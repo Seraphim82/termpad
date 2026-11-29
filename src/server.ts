@@ -10,6 +10,7 @@ import type { Duplex } from "node:stream";
 import { WebSocketServer, WebSocket } from "ws";
 import { verifyToken } from "./auth.ts";
 import { clampDim, encode, parseClientMessage, MAX_INPUT_CHARS } from "./protocol.ts";
+import { localAddresses } from "./qr.ts";
 import { SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from "./sessions.ts";
 import { applyVersion, assetVersion, resolveRoute } from "./static.ts";
 import { MAX_UPLOAD_BYTES, saveUpload } from "./uploads.ts";
@@ -29,6 +30,8 @@ export interface ServerOptions {
   maxSessions?: number;
   /** Máximo de falhas 401 por IP em 1 minuto antes de responder 429. */
   maxAuthFailuresPerMin?: number;
+  /** Hostnames extras permitidos no header Host (anti-DNS rebinding). */
+  allowedHosts?: string[];
 }
 
 export interface TermpadServer {
@@ -88,6 +91,35 @@ class AuthRateLimiter {
     list.push(now);
     this.hits.set(ip, list);
   }
+}
+
+/** Extrai o hostname (sem porta) de um header Host. */
+export function extractHostname(hostHeader: string | undefined): string | null {
+  if (!hostHeader) return null;
+  try {
+    return new URL(`http://${hostHeader}`).hostname.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Valida que o header Host pertence à máquina local, ao Tailscale (*.ts.net) ou
+ * à lista explicitamente autorizada — bloqueando ataques de DNS rebinding.
+ */
+export function isAllowedHost(hostHeader: string | undefined, extraAllowed: Iterable<string> = []): boolean {
+  const hostname = extractHostname(hostHeader);
+  if (!hostname) return false;
+  if (hostname === "localhost" || hostname === "127.0.0.1" || hostname === "::1" || hostname === "[::1]") {
+    return true;
+  }
+  if (hostname.endsWith(".ts.net") && hostname.length > ".ts.net".length) {
+    return true;
+  }
+  for (const h of extraAllowed) {
+    if (h.toLowerCase() === hostname) return true;
+  }
+  return false;
 }
 
 /** Valida que o header Origin (quando enviado por navegadores) bate com o Host do servidor (anti-CSWSH). */
@@ -196,7 +228,16 @@ export function createServer(opts: ServerOptions): TermpadServer {
     return true;
   }
 
+  const extraAllowedHosts = (opts.allowedHosts ?? []).map((h) => h.toLowerCase());
+  function checkAllowedHost(req: IncomingMessage): boolean {
+    return isAllowedHost(req.headers.host, [...extraAllowedHosts, ...localAddresses()]);
+  }
+
   const http = createHttpServer((req, res) => {
+    if (!checkAllowedHost(req)) {
+      res.writeHead(403, SECURITY_HEADERS).end("forbidden");
+      return;
+    }
     const pathname = new URL(req.url ?? "/", "http://x").pathname;
 
     // O app pergunta "meu token vale?" para distinguir token errado de Mac fora do ar.
@@ -327,7 +368,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
       return;
     }
-    if (!isAllowedOrigin(req.headers.origin, req.headers.host)) {
+    if (!checkAllowedHost(req) || !isAllowedOrigin(req.headers.origin, req.headers.host)) {
       socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
       return;
     }

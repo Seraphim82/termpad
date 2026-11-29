@@ -71,6 +71,7 @@ Escaneie o **QR Code** no iPad e pronto.
 |---|---|---|
 | `TERMPAD_PORT` | `7681` | Porta HTTP/WebSocket |
 | `TERMPAD_HOST` | IP Tailscale ou `127.0.0.1` | Endereço de escuta seguro por padrão. Só use `0.0.0.0` em rede confiável |
+| `TERMPAD_ALLOWED_HOSTS` | *(vazio)* | Hostnames extras aceitos no header `Host` separados por vírgula (anti-DNS rebinding) |
 | `TERMPAD_CWD` | `$HOME` | Diretório inicial das sessões |
 | `TERMPAD_SHELL` | `$SHELL` | Shell utilizado |
 | `TERMPAD_SESSION_TTL_MIN` | `60` | Minutos que uma sessão sem cliente conectado sobrevive |

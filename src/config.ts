@@ -28,6 +28,8 @@ export interface Config {
   sessionTtlMs: number;
   /** Quanto da saída recente guardamos para reexibir ao reconectar (caracteres). */
   scrollbackChars: number;
+  /** Hostnames extras aceitos no header Host (proteção anti-DNS rebinding). */
+  allowedHosts: string[];
 }
 
 type Env = Record<string, string | undefined>;
@@ -59,6 +61,11 @@ export function loadConfig(env: Env = process.env, opts?: { addresses?: string[]
   const explicitHost = env.TERMPAD_HOST?.trim();
   const defaultHost = findTailscaleIp(opts?.addresses ?? localAddresses()) ?? "127.0.0.1";
 
+  const allowedHosts = (env.TERMPAD_ALLOWED_HOSTS ?? "")
+    .split(",")
+    .map((h) => h.trim().toLowerCase())
+    .filter(Boolean);
+
   return {
     host: explicitHost || defaultHost,
     port,
@@ -70,5 +77,6 @@ export function loadConfig(env: Env = process.env, opts?: { addresses?: string[]
     uploadDir: env.TERMPAD_UPLOAD_DIR ?? join(home, "termpad-uploads"),
     sessionTtlMs: parsePositiveInt(env.TERMPAD_SESSION_TTL_MIN, 60) * 60_000,
     scrollbackChars: parsePositiveInt(env.TERMPAD_SCROLLBACK, 200_000),
+    allowedHosts,
   };
 }

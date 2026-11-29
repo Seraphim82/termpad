@@ -5,13 +5,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { WebSocket } from "ws";
-import { createServer, isAllowedOrigin } from "../src/server.ts";
+import { createServer, isAllowedHost, isAllowedOrigin } from "../src/server.ts";
 import { sanitizeSessionName } from "../src/sessions.ts";
 import { FakePty } from "./helpers.ts";
 
 const TOKEN = "seguranca-token-super-secreto-123456";
 
-async function startTestServer(overrides: { maxSessions?: number; maxAuthFailuresPerMin?: number } = {}) {
+async function startTestServer(
+  overrides: { maxSessions?: number; maxAuthFailuresPerMin?: number; allowedHosts?: string[] } = {},
+) {
   const ptys: FakePty[] = [];
   const srv = createServer({
     token: TOKEN,
@@ -206,6 +208,65 @@ test("anti-CSWSH: WebSocket rejeita Origin de outro domínio com 403 e aceita me
       legitWs.on("error", rej);
     });
     legitWs.close();
+  } finally {
+    await srv.close();
+  }
+});
+
+test("anti-DNS rebinding: rejeita Host desconhecido com 403 no HTTP e no WebSocket", async () => {
+  assert.equal(isAllowedHost("127.0.0.1:7681"), true);
+  assert.equal(isAllowedHost("localhost:7681"), true);
+  assert.equal(isAllowedHost("[::1]:7681"), true);
+  assert.equal(isAllowedHost("meu-mac.tail1234.ts.net:7681"), true);
+  assert.equal(isAllowedHost("evil.com:7681"), false);
+  assert.equal(isAllowedHost("custom.local:7681", ["custom.local"]), true);
+
+  const { srv, base } = await startTestServer({ allowedHosts: ["meu-mac.local"] });
+  const port = base.split(":")[1];
+  try {
+    // WebSocket com Host: evil.com e Origin igual (simulação de DNS rebinding) → 403!
+    const rebindWs = new WebSocket(`ws://${base}/ws?token=${TOKEN}`, {
+      headers: {
+        Host: `evil.com:${port}`,
+        Origin: `http://evil.com:${port}`,
+      },
+    });
+    await assert.rejects(
+      new Promise<void>((res, rej) => {
+        rebindWs.on("open", () => res());
+        rebindWs.on("error", rej);
+      }),
+      /403/,
+    );
+
+    // HTTP com Host: evil.com → 403!
+    const httpRebind = await new Promise<number>((resolve, reject) => {
+      import("node:http").then(({ request }) => {
+        const req = request(
+          { host: "127.0.0.1", port: Number(port), path: "/", headers: { Host: `evil.com:${port}` } },
+          (res) => {
+            res.resume();
+            resolve(res.statusCode ?? 0);
+          },
+        );
+        req.on("error", reject);
+        req.end();
+      });
+    });
+    assert.equal(httpRebind, 403);
+
+    // Host na allowlist customizada (TERMPAD_ALLOWED_HOSTS) funciona normalmente
+    const allowedWs = new WebSocket(`ws://${base}/ws?token=${TOKEN}`, {
+      headers: {
+        Host: `meu-mac.local:${port}`,
+        Origin: `http://meu-mac.local:${port}`,
+      },
+    });
+    await new Promise<void>((res, rej) => {
+      allowedWs.on("open", () => res());
+      allowedWs.on("error", rej);
+    });
+    allowedWs.close();
   } finally {
     await srv.close();
   }

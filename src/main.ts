@@ -18,6 +18,7 @@ const server = createServer({
   sessionTtlMs: config.sessionTtlMs,
   scrollbackChars: config.scrollbackChars,
   uploadDir: config.uploadDir,
+  allowedHosts: config.allowedHosts,
 });
 
 const MAX_BIND_RETRIES = 12;
