@@ -231,6 +231,35 @@ struct TerminalWebView: UIViewRepresentable {
 
         func webView(
             _ webView: WKWebView,
+            decidePolicyFor navigationAction: WKNavigationAction,
+            decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
+        ) {
+            guard let url = navigationAction.request.url else {
+                decisionHandler(.cancel)
+                return
+            }
+            if url.absoluteString == "about:blank" {
+                decisionHandler(.allow)
+                return
+            }
+            let scheme = url.scheme?.lowercased() ?? ""
+            guard scheme == "http" || scheme == "https" else {
+                decisionHandler(.cancel)
+                return
+            }
+            if let allowed = lastLoadedURL,
+               url.host?.lowercased() == allowed.host?.lowercased(),
+               url.port == allowed.port {
+                decisionHandler(.allow)
+                return
+            }
+            // Qualquer navegação para fora do servidor ativo abre no Safari em vez de sair do terminal.
+            UIApplication.shared.open(url)
+            decisionHandler(.cancel)
+        }
+
+        func webView(
+            _ webView: WKWebView,
             createWebViewWith configuration: WKWebViewConfiguration,
             for navigationAction: WKNavigationAction,
             windowFeatures: WKWindowFeatures

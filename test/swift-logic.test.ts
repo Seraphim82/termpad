@@ -68,6 +68,23 @@ vault.remove(id: p1.id)
 expect(vault.profiles.count == 1, "remoção reduz lista")
 expect(vault.activeProfile?.id == p2.id, "remover o ativo faz fallback pro próximo")
 
+// 5. Classificação de hosts para confirmação segura de QR Code
+expect(ConnectionConfig.classifyHost("100.64.0.10") == .tailscale, "100.64.0.10 é Tailscale")
+expect(ConnectionConfig.classifyHost("100.127.255.255") == .tailscale, "100.127.255.255 é Tailscale")
+expect(ConnectionConfig.classifyHost("meu-mac.tail1234.ts.net") == .tailscale, "*.ts.net é Tailscale")
+expect(ConnectionConfig.classifyHost("192.168.1.50") == .privateNetwork, "192.168.x é privado")
+expect(ConnectionConfig.classifyHost("10.0.0.5") == .privateNetwork, "10.x é privado")
+expect(ConnectionConfig.classifyHost("172.16.0.1") == .privateNetwork, "172.16.x é privado")
+expect(ConnectionConfig.classifyHost("127.0.0.1") == .privateNetwork, "loopback é privado")
+expect(ConnectionConfig.classifyHost("localhost") == .privateNetwork, "localhost é privado")
+expect(ConnectionConfig.classifyHost("meu-mac.local") == .privateNetwork, "*.local é privado")
+expect(ConnectionConfig.classifyHost("100.1.2.3") == .publicHost, "100.1.2.3 está fora de 100.64/10 (público)")
+expect(ConnectionConfig.classifyHost("100.128.0.1") == .publicHost, "100.128.0.1 está fora de 100.64/10 (público)")
+expect(ConnectionConfig.classifyHost("172.32.0.1") == .publicHost, "172.32.0.1 é público")
+expect(ConnectionConfig.classifyHost("evil.com") == .publicHost, "domínio externo é público")
+expect(p1.hostAndPortLabel == "100.64.0.10:7681", "hostAndPortLabel inclui porta")
+expect(p1.hostClassification == .tailscale, "ServerProfile classifica host corretamente")
+
 print("SWIFT_TESTS_OK")
 `,
   );

@@ -1,5 +1,12 @@
 import Foundation
 
+/// Classificação de confiança do host para alertar o usuário antes de aceitar um QR Code.
+enum HostClassification: Equatable {
+    case tailscale
+    case privateNetwork
+    case publicHost
+}
+
 /// Configuração legada (v1) mantida para migração automática sem perder o servidor salvo.
 struct ConnectionConfig: Codable, Equatable {
     let baseURL: String
@@ -9,6 +16,44 @@ struct ConnectionConfig: Codable, Equatable {
         guard var components = URLComponents(string: baseURL) else { return nil }
         components.fragment = "t=\(token)"
         return components.url
+    }
+
+    /// Classifica se um hostname/IP pertence ao Tailscale (100.64.0.0/10 ou *.ts.net),
+    /// a uma rede privada local (RFC1918 / loopback / *.local) ou a um host público.
+    static func classifyHost(_ rawHost: String) -> HostClassification {
+        let host = rawHost.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        if host.isEmpty { return .publicHost }
+        if host.hasSuffix(".ts.net") && host.count > ".ts.net".count {
+            return .tailscale
+        }
+        if host == "localhost" || host == "::1" || host == "[::1]" || (host.hasSuffix(".local") && host.count > ".local".count) {
+            return .privateNetwork
+        }
+
+        let parts = host.split(separator: ".", omittingEmptySubsequences: false)
+        if parts.count == 4 {
+            var octets: [Int] = []
+            var valid = true
+            for part in parts {
+                if part.isEmpty || part.count > 3 || (part.count > 1 && part.hasPrefix("0")) {
+                    valid = false
+                    break
+                }
+                guard let n = Int(part), n >= 0, n <= 255 else {
+                    valid = false
+                    break
+                }
+                octets.append(n)
+            }
+            if valid {
+                let a = octets[0], b = octets[1]
+                if a == 100 && b >= 64 && b <= 127 { return .tailscale }
+                if a == 127 || a == 10 { return .privateNetwork }
+                if a == 172 && b >= 16 && b <= 31 { return .privateNetwork }
+                if a == 192 && b == 168 { return .privateNetwork }
+            }
+        }
+        return .publicHost
     }
 
     static func parse(rawLink: String, manualToken: String = "") -> ConnectionConfig? {
@@ -60,6 +105,20 @@ struct ServerProfile: Codable, Equatable, Identifiable {
 
     var hostLabel: String {
         URLComponents(string: baseURL)?.host ?? baseURL
+    }
+
+    var hostAndPortLabel: String {
+        guard let components = URLComponents(string: baseURL), let host = components.host else {
+            return baseURL
+        }
+        if let port = components.port {
+            return "\(host):\(port)"
+        }
+        return host
+    }
+
+    var hostClassification: HostClassification {
+        ConnectionConfig.classifyHost(hostLabel)
     }
 
     static func parse(

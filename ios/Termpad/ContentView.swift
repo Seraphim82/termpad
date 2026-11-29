@@ -97,6 +97,7 @@ private struct ServerManagerView: View {
     @State private var tokenText: String = ""
     @State private var errorMessage: String?
     @State private var showScanner = false
+    @State private var pendingQRProfile: ServerProfile? = nil
 
     var body: some View {
         NavigationStack {
@@ -200,11 +201,43 @@ private struct ServerManagerView: View {
             }
             .sheet(isPresented: $showScanner) {
                 QRScannerSheet { scanned in
-                    linkText = scanned
-                    tokenText = ""
-                    addServer()
+                    guard let parsed = ServerProfile.parse(
+                        name: nameText,
+                        rawLink: scanned,
+                        manualToken: ""
+                    ) else {
+                        errorMessage = "QR Code inválido. Escaneie o QR gerado por `npm run qr`."
+                        return
+                    }
+                    errorMessage = nil
+                    pendingQRProfile = parsed
                 }
                 .preferredColorScheme(.dark)
+            }
+            .alert(
+                "Conectar ao servidor?",
+                isPresented: Binding(
+                    get: { pendingQRProfile != nil },
+                    set: { if !$0 { pendingQRProfile = nil } }
+                ),
+                presenting: pendingQRProfile
+            ) { profile in
+                Button("Conectar") {
+                    saveAndActivate(profile)
+                    pendingQRProfile = nil
+                }
+                Button("Cancelar", role: .cancel) {
+                    pendingQRProfile = nil
+                }
+            } message: { profile in
+                switch profile.hostClassification {
+                case .tailscale:
+                    Text("Servidor Tailscale: \(profile.hostAndPortLabel).\nDeseja salvar no Keychain e conectar?")
+                case .privateNetwork:
+                    Text("Rede local: \(profile.hostAndPortLabel).\nConfirme que este é o seu Mac antes de conectar.")
+                case .publicHost:
+                    Text("⚠️ ATENÇÃO: \(profile.hostAndPortLabel) NÃO é Tailscale nem rede privada. Tudo o que você digitar no terminal será enviado a este host. Só conecte se você confia nele.")
+                }
             }
         }
     }
@@ -218,6 +251,10 @@ private struct ServerManagerView: View {
             errorMessage = "Link ou token inválido. Cole o link completo com #t=TOKEN."
             return
         }
+        saveAndActivate(profile)
+    }
+
+    private func saveAndActivate(_ profile: ServerProfile) {
         errorMessage = nil
         vault.upsert(profile, activate: true)
         onSaveVault()
