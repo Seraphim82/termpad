@@ -12,7 +12,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadOrCreateToken } from "./auth.ts";
 import { loadConfig } from "./config.ts";
-import { buildPlistXml, plistPathForHome, SERVICE_LABEL } from "./launchd.ts";
+import { buildPlistXml, collectServiceEnv, plistPathForHome, SERVICE_LABEL } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses, printConnectionInfo } from "./qr.ts";
 
@@ -33,28 +33,14 @@ function runLaunchctl(args: string[], ignoreError = false): string {
   }
 }
 
-function collectTermpadEnv(): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const key of [
-    "TERMPAD_HOST",
-    "TERMPAD_PORT",
-    "TERMPAD_CWD",
-    "TERMPAD_SHELL",
-    "TERMPAD_SESSION_TTL_MIN",
-    "TERMPAD_SCROLLBACK",
-    "TERMPAD_TOKEN",
-  ]) {
-    if (process.env[key]) out[key] = process.env[key]!;
-  }
-  return out;
-}
-
 async function install(): Promise<void> {
   if (process.platform !== "darwin") {
     console.error("O serviço launchd só funciona no macOS.");
     process.exit(1);
   }
-  const config = loadConfig();
+  const addresses = localAddresses();
+  const serviceEnv = collectServiceEnv(process.env, addresses);
+  const config = loadConfig({ ...process.env, ...serviceEnv }, { addresses });
   const token = config.token ?? loadOrCreateToken(config.tokenFile);
 
   mkdirSync(logDir, { recursive: true, mode: 0o700 });
@@ -68,7 +54,7 @@ async function install(): Promise<void> {
     homeDir: home,
     logDir,
     keepAwake,
-    env: collectTermpadEnv(),
+    env: serviceEnv,
   });
   writeFileSync(plistPath, xml, { mode: 0o600 });
 

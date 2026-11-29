@@ -3,30 +3,46 @@
  * gera novo token 0600, reinicia o serviço launchd (se instalado) e exibe o novo QR Code.
  */
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { rotateToken } from "./auth.ts";
 import { loadConfig } from "./config.ts";
-import { plistPathForHome, SERVICE_LABEL } from "./launchd.ts";
+import { plistHasFixedToken, plistPathForHome, SERVICE_LABEL } from "./launchd.ts";
 import { printConnectionInfo } from "./qr.ts";
 
 const config = loadConfig();
+const plistPath = process.platform === "darwin" ? plistPathForHome(homedir()) : null;
+const hasPlist = plistPath !== null && existsSync(plistPath);
+const fixedInEnv = Boolean(process.env.TERMPAD_TOKEN?.trim());
+const fixedInPlist = hasPlist && plistHasFixedToken(readFileSync(plistPath, "utf8"));
+
+if (fixedInEnv || fixedInPlist) {
+  console.error("⚠️  ATENÇÃO: TERMPAD_TOKEN está fixo no ambiente ou no plist do launchd.");
+  console.error("   Enquanto TERMPAD_TOKEN estiver definido, o servidor ignora ~/.termpad/token e a rotação não tem efeito.");
+  console.error("   Remova TERMPAD_TOKEN (e rode `npm run service:install` se usar serviço) antes de rotacionar.");
+  process.exit(1);
+}
+
 const token = rotateToken(config.tokenFile);
 console.log(`Novo token gerado e salvo em ${config.tokenFile} (permissão 0600).`);
 
-if (process.platform === "darwin") {
-  const plistPath = plistPathForHome(homedir());
-  if (existsSync(plistPath)) {
-    const uid = typeof process.getuid === "function" ? process.getuid() : 0;
-    const target = `gui/${uid}/${SERVICE_LABEL}`;
-    try {
-      execFileSync("/bin/launchctl", ["kickstart", "-k", target], { stdio: "ignore" });
-      console.log(`Serviço ${SERVICE_LABEL} reiniciado com o novo token.`);
-    } catch {
-      console.log(`Aviso: reinicie o serviço manualmente com 'npm run service:install'.`);
-    }
+let restartedService = false;
+if (hasPlist) {
+  const uid = typeof process.getuid === "function" ? process.getuid() : 0;
+  const target = `gui/${uid}/${SERVICE_LABEL}`;
+  try {
+    execFileSync("/bin/launchctl", ["kickstart", "-k", target], { stdio: "ignore" });
+    restartedService = true;
+    console.log(`Serviço ${SERVICE_LABEL} reiniciado com o novo token (todas as abas abertas foram encerradas).`);
+  } catch {
+    console.log(`Aviso: reinicie o serviço manualmente com 'npm run service:install'.`);
   }
 }
 
-console.log("\nReescaneie no iPad (o token anterior deixou de valer):\n");
+if (restartedService) {
+  console.log("\nReescaneie no iPad (o token anterior deixou de valer):\n");
+} else {
+  console.log("\nSe o servidor estiver rodando manualmente (`npm start`), reinicie-o para o novo token valer.");
+  console.log("Depois reescaneie no iPad:\n");
+}
 await printConnectionInfo({ host: config.host, port: config.port, token });

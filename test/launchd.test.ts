@@ -1,9 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildPlistXml, escapeXml, plistPathForHome, rotateLogIfOversized, SERVICE_LABEL } from "../src/launchd.ts";
+import {
+  buildPlistXml,
+  collectServiceEnv,
+  escapeXml,
+  plistHasFixedToken,
+  plistPathForHome,
+  rotateLogIfOversized,
+  SERVICE_LABEL,
+} from "../src/launchd.ts";
 
 test("escapeXml protege caracteres especiais", () => {
   assert.equal(escapeXml(`a&b <c> "d" 'e'`), "a&amp;b &lt;c&gt; &quot;d&quot; &apos;e&apos;");
@@ -50,7 +58,39 @@ test("buildPlistXml com keepAwake envolve o node com caffeinate -s", () => {
   );
 });
 
-test("rotateLogIfOversized rotaciona log acima do limite e preserva logs pequenos", () => {
+test("collectServiceEnv fixa IP do Tailscale em TERMPAD_HOST quando não definido", () => {
+  const auto = collectServiceEnv({}, ["192.168.1.50", "100.88.1.2"]);
+  assert.equal(auto.TERMPAD_HOST, "100.88.1.2");
+
+  const xml = buildPlistXml({
+    nodePath: "/opt/homebrew/bin/node",
+    entryPath: "/Users/dev/termpad/src/main.ts",
+    workingDir: "/Users/dev/termpad",
+    homeDir: "/Users/dev",
+    logDir: "/Users/dev/.termpad",
+    env: auto,
+  });
+  assert.match(xml, /<key>TERMPAD_HOST<\/key>\s*<string>100\.88\.1\.2<\/string>/);
+  assert.equal(plistHasFixedToken(xml), false);
+
+  const explicit = collectServiceEnv({ TERMPAD_HOST: "127.0.0.1", TERMPAD_TOKEN: "fixo" }, ["100.88.1.2"]);
+  assert.equal(explicit.TERMPAD_HOST, "127.0.0.1");
+  assert.equal(explicit.TERMPAD_TOKEN, "fixo");
+  const xmlWithToken = buildPlistXml({
+    nodePath: "/opt/homebrew/bin/node",
+    entryPath: "/Users/dev/termpad/src/main.ts",
+    workingDir: "/Users/dev/termpad",
+    homeDir: "/Users/dev",
+    logDir: "/Users/dev/.termpad",
+    env: explicit,
+  });
+  assert.equal(plistHasFixedToken(xmlWithToken), true);
+
+  const noTs = collectServiceEnv({}, ["192.168.1.50"]);
+  assert.equal(noTs.TERMPAD_HOST, undefined);
+});
+
+test("rotateLogIfOversized copia para .1 e trunca o original mantendo o arquivo ativo", () => {
   const dir = mkdtempSync(join(tmpdir(), "termpad-log-"));
   try {
     const logPath = join(dir, "server.log");
@@ -60,10 +100,12 @@ test("rotateLogIfOversized rotaciona log acima do limite e preserva logs pequeno
     assert.equal(rotateLogIfOversized(logPath, 100), false);
     assert.equal(existsSync(`${logPath}.1`), false);
 
-    writeFileSync(logPath, "b".repeat(150));
+    const oldContent = "b".repeat(150);
+    writeFileSync(logPath, oldContent);
     assert.equal(rotateLogIfOversized(logPath, 100), true);
-    assert.equal(existsSync(logPath), false);
-    assert.equal(existsSync(`${logPath}.1`), true);
+    assert.equal(existsSync(logPath), true);
+    assert.equal(statSync(logPath).size, 0);
+    assert.equal(readFileSync(`${logPath}.1`, "utf8"), oldContent);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

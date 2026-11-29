@@ -2,18 +2,61 @@
  * Geração do arquivo .plist do launchd (macOS) para o termpad iniciar sozinho com o Mac.
  * Lógica pura, sem efeitos colaterais — testada em test/launchd.test.ts.
  */
-import { existsSync, renameSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, statSync, truncateSync } from "node:fs";
 import { join } from "node:path";
+import { findTailscaleIp } from "./net.ts";
 
 export const SERVICE_LABEL = "com.termpad.server";
 export const DEFAULT_MAX_LOG_BYTES = 5 * 1024 * 1024;
 
-/** Rotaciona um arquivo de log para `<arquivo>.1` quando ultrapassa `maxBytes`. */
+const SERVICE_ENV_KEYS = [
+  "TERMPAD_HOST",
+  "TERMPAD_PORT",
+  "TERMPAD_CWD",
+  "TERMPAD_SHELL",
+  "TERMPAD_SESSION_TTL_MIN",
+  "TERMPAD_SCROLLBACK",
+  "TERMPAD_TOKEN",
+  "TERMPAD_ALLOWED_HOSTS",
+  "TERMPAD_UPLOAD_DIR",
+] as const;
+
+/**
+ * Monta as variáveis TERMPAD_* gravadas no plist do launchd.
+ * Se TERMPAD_HOST não foi informado, fixa o IP do Tailscale detectado na instalação
+ * para que, após reboot, o servidor faça retry (EADDRNOTAVAIL) em vez de cair em 127.0.0.1.
+ */
+export function collectServiceEnv(
+  env: Record<string, string | undefined>,
+  addresses: string[],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of SERVICE_ENV_KEYS) {
+    const val = env[key]?.trim();
+    if (val) out[key] = val;
+  }
+  if (!out.TERMPAD_HOST) {
+    const tailscaleIp = findTailscaleIp(addresses);
+    if (tailscaleIp) out.TERMPAD_HOST = tailscaleIp;
+  }
+  return out;
+}
+
+/** Verifica se um plist XML fixa TERMPAD_TOKEN diretamente nas variáveis de ambiente. */
+export function plistHasFixedToken(plistXml: string): boolean {
+  return /<key>TERMPAD_TOKEN<\/key>/.test(plistXml);
+}
+
+/**
+ * Rotaciona um arquivo de log quando ultrapassa `maxBytes`, copiando para `<arquivo>.1`
+ * e truncando o original em 0 bytes (preserva o file descriptor já aberto pelo launchd).
+ */
 export function rotateLogIfOversized(logPath: string, maxBytes = DEFAULT_MAX_LOG_BYTES): boolean {
   try {
     if (!existsSync(logPath)) return false;
     if (statSync(logPath).size <= maxBytes) return false;
-    renameSync(logPath, `${logPath}.1`);
+    copyFileSync(logPath, `${logPath}.1`);
+    truncateSync(logPath, 0);
     return true;
   } catch {
     return false;
