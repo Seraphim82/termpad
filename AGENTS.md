@@ -13,6 +13,7 @@ Estas regras valem para **qualquer implementação, correção ou refatoração*
 - Ou, de uma vez no backend/web: `npm run check`.
 
 ## 2. Segurança Inegociável
+- Nunca commitar `DEVELOPMENT_TEAM` pessoal, `PRODUCT_BUNDLE_IDENTIFIER` pessoal, IPs reais do Tailscale, tokens ou dados pessoais em `ios/Termpad.xcodeproj/project.pbxproj` ou nos testes (sempre checar `git diff ios/Termpad.xcodeproj/project.pbxproj` antes de commitar).
 - Nunca gravar tokens ou segredos em logs (`server.log`, `console.log` no modo daemon ou `print` no Swift).
 - Toda nova rota de API em `src/server.ts` deve passar por `checkHttpAuth` (Bearer token em tempo constante + `AuthRateLimiter`).
 - Manter a lista fechada de arquivos estáticos em `src/static.ts` (nunca servir diretórios arbitrários).
