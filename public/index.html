@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="termpad">
+  <meta name="theme-color" content="#000000">
+  <title>termpad</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="icon" href="/icon.svg">
+  <link rel="apple-touch-icon" href="/icon.svg">
+  <link rel="stylesheet" href="/vendor/xterm.css?v=__VERSION__">
+  <link rel="stylesheet" href="/style.css?v=__VERSION__">
+</head>
+<body>
+  <header id="tabs" aria-label="Abas de terminal">
+    <div id="tab-list" role="tablist"></div>
+    <div id="tab-tools" aria-label="Aparência">
+      <button id="font-dec" type="button" aria-label="Diminuir fonte" title="Diminuir fonte (Cmd+-)">A-</button>
+      <button id="font-inc" type="button" aria-label="Aumentar fonte" title="Aumentar fonte (Cmd++)">A+</button>
+      <button id="theme-btn" type="button" aria-label="Trocar tema" title="Trocar tema">◐</button>
+      <button id="tab-add" type="button" aria-label="Nova aba" title="Nova aba (Cmd+T / Ctrl+Shift+T)">+</button>
+    </div>
+  </header>
+  <div id="term"></div>
+  <div id="status" hidden></div>
+  <form id="login" hidden>
+    <label for="token-input">Cole o token mostrado no Mac (<code>npm start</code>)</label>
+    <input id="token-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <button type="submit">Conectar</button>
+    <p id="login-error" hidden>Token recusado.</p>
+  </form>
+  <form id="rename" hidden>
+    <label for="rename-input">Nome da aba</label>
+    <input id="rename-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" required>
+    <div class="rename-actions">
+      <button type="button" id="rename-cancel">Cancelar</button>
+      <button type="submit">Salvar</button>
+    </div>
+  </form>
+  <nav id="keys" aria-label="Teclas extras">
+    <button data-key="upload" aria-label="Enviar arquivo do iPad" title="Enviar arquivo ou foto do iPad para o Mac">📎</button>
+    <button data-key="esc">esc</button>
+    <button data-key="tab">tab</button>
+    <button data-key="shiftTab">⇧tab</button>
+    <button data-key="ctrlC">^C</button>
+    <button data-key="ctrl">ctrl</button>
+    <button data-key="left">←</button>
+    <button data-key="up">↑</button>
+    <button data-key="down">↓</button>
+    <button data-key="right">→</button>
+  </nav>
+  <input id="upload-input" type="file" hidden>
+  <script src="/vendor/xterm.js?v=__VERSION__"></script>
+  <script src="/vendor/addon-fit.js?v=__VERSION__"></script>
+  <script src="/vendor/addon-web-links.js?v=__VERSION__"></script>
+  <script type="module" src="/app.js?v=__VERSION__"></script>
+</body>
+</html>

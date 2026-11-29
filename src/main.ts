@@ -1,0 +1,62 @@
+/**
+ * Ponto de entrada: `npm start`.
+ * Sobe o servidor e mostra os endereços para abrir no iPad.
+ */
+import { loadConfig } from "./config.ts";
+import { loadOrCreateToken } from "./auth.ts";
+import { createSpawner } from "./pty.ts";
+import { printConnectionInfo } from "./qr.ts";
+import { createServer } from "./server.ts";
+
+export { localAddresses } from "./qr.ts";
+
+const config = loadConfig();
+const token = config.token ?? loadOrCreateToken(config.tokenFile);
+const server = createServer({
+  token,
+  spawn: createSpawner(config),
+  sessionTtlMs: config.sessionTtlMs,
+  scrollbackChars: config.scrollbackChars,
+  uploadDir: config.uploadDir,
+});
+
+const MAX_BIND_RETRIES = 12;
+const BIND_RETRY_MS = 3_000;
+let bindAttempt = 0;
+
+function startListening(): void {
+  server.http.listen(config.port, config.host, () => {
+    // No modo daemon (launchd), nunca grava o token em texto puro no arquivo server.log.
+    if (process.env.TERMPAD_DAEMON === "1") {
+      console.log(`termpad rodando em ${config.host}:${config.port} (use 'npm run qr' para ver o link/QR Code).`);
+      return;
+    }
+    console.log("termpad rodando. Abra no Safari do iPad:\n");
+    void printConnectionInfo({ host: config.host, port: config.port, token }).then(() => {
+      console.log("Ctrl+C para parar.");
+    });
+  });
+}
+
+server.http.on("error", (err: NodeJS.ErrnoException) => {
+  if (err.code === "EADDRNOTAVAIL" && bindAttempt < MAX_BIND_RETRIES) {
+    bindAttempt++;
+    console.error(
+      `Interface ${config.host} ainda indisponível (aguardando Tailscale/rede, tentativa ${bindAttempt}/${MAX_BIND_RETRIES})…`,
+    );
+    setTimeout(startListening, BIND_RETRY_MS);
+    return;
+  }
+  if (err.code === "EADDRINUSE") {
+    console.error(`Porta ${config.port} ocupada. Use TERMPAD_PORT=outra npm start`);
+  } else {
+    console.error(err);
+  }
+  process.exit(1);
+});
+
+startListening();
+
+for (const sig of ["SIGINT", "SIGTERM"] as const) {
+  process.on(sig, () => server.close().then(() => process.exit(0)));
+}

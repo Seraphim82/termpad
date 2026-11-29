@@ -1,0 +1,283 @@
+import SwiftUI
+import UIKit
+import WebKit
+
+/// Ponte de comandos nativos (Magic Keyboard) → `window.termpadBridge` no cliente web.
+@MainActor
+final class TerminalBridge: ObservableObject {
+    weak var webView: WKWebView?
+    var currentURL: URL?
+    var onOpenSettings: (() -> Void)?
+    @Published var isLoading: Bool = false
+    @Published var loadError: String? = nil
+
+    func newTab() { eval("window.termpadBridge?.newTab()") }
+    func closeTab() { eval("window.termpadBridge?.closeTab()") }
+    func prevTab() { eval("window.termpadBridge?.prevTab()") }
+    func nextTab() { eval("window.termpadBridge?.nextTab()") }
+    func gotoTab(_ index: Int) { eval("window.termpadBridge?.gotoTab(\(index))") }
+    func clear() { eval("window.termpadBridge?.clear()") }
+    func zoomIn() { eval("window.termpadBridge?.zoomIn()") }
+    func zoomOut() { eval("window.termpadBridge?.zoomOut()") }
+    func zoomReset() { eval("window.termpadBridge?.zoomReset()") }
+    func cycleTheme() { eval("window.termpadBridge?.cycleTheme()") }
+    func focus() { eval("window.termpadBridge?.focus()") }
+    func openSettings() { onOpenSettings?() }
+
+    func reload() {
+        loadError = nil
+        isLoading = true
+        if let url = currentURL ?? webView?.url {
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            request.timeoutInterval = 10
+            webView?.load(request)
+        } else {
+            webView?.reload()
+        }
+    }
+
+    private func eval(_ js: String) {
+        guard let webView else {
+            print("[termpad] eval skipped: webView is nil (\(js))")
+            return
+        }
+        webView.evaluateJavaScript(js) { _, error in
+            if let error {
+                print("[termpad] JS error for \(js): \(error.localizedDescription)")
+            }
+        }
+    }
+}
+
+/// Subclasse de WKWebView que captura atalhos do Magic Keyboard diretamente na responder chain,
+/// garantindo que Cmd+T, Cmd+W, Cmd+1..9, Cmd+K etc. funcionem mesmo com o foco dentro do xterm.js.
+final class TermpadWKWebView: WKWebView {
+    weak var bridge: TerminalBridge?
+
+    private func makeCommand(
+        _ title: String,
+        input: String,
+        modifiers: UIKeyModifierFlags,
+        action: Selector
+    ) -> UIKeyCommand {
+        let cmd = UIKeyCommand(title: title, action: action, input: input, modifierFlags: modifiers)
+        cmd.wantsPriorityOverSystemBehavior = true
+        return cmd
+    }
+
+    private static let customActions: Set<Selector> = [
+        #selector(handleNewTab),
+        #selector(handleCloseTab),
+        #selector(handlePrevTab),
+        #selector(handleNextTab),
+        #selector(handleClear),
+        #selector(handleZoomIn),
+        #selector(handleZoomOut),
+        #selector(handleZoomReset),
+        #selector(handleReload),
+        #selector(handleSettings),
+        #selector(handleTab1),
+        #selector(handleTab2),
+        #selector(handleTab3),
+        #selector(handleTab4),
+        #selector(handleTab5),
+        #selector(handleTab6),
+        #selector(handleTab7),
+        #selector(handleTab8),
+        #selector(handleTab9),
+    ]
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if Self.customActions.contains(action) {
+            return true
+        }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        [
+            makeCommand("Nova aba", input: "t", modifiers: .command, action: #selector(handleNewTab)),
+            makeCommand("Fechar aba", input: "w", modifiers: .command, action: #selector(handleCloseTab)),
+            makeCommand("Aba anterior", input: "[", modifiers: [.command, .shift], action: #selector(handlePrevTab)),
+            makeCommand("Próxima aba", input: "]", modifiers: [.command, .shift], action: #selector(handleNextTab)),
+            makeCommand("Limpar tela", input: "k", modifiers: .command, action: #selector(handleClear)),
+            makeCommand("Aumentar fonte", input: "=", modifiers: .command, action: #selector(handleZoomIn)),
+            makeCommand("Diminuir fonte", input: "-", modifiers: .command, action: #selector(handleZoomOut)),
+            makeCommand("Resetar fonte", input: "0", modifiers: .command, action: #selector(handleZoomReset)),
+            makeCommand("Recarregar", input: "r", modifiers: .command, action: #selector(handleReload)),
+            makeCommand("Configurar servidor", input: ",", modifiers: .command, action: #selector(handleSettings)),
+            makeCommand("Ir para aba 1", input: "1", modifiers: .command, action: #selector(handleTab1)),
+            makeCommand("Ir para aba 2", input: "2", modifiers: .command, action: #selector(handleTab2)),
+            makeCommand("Ir para aba 3", input: "3", modifiers: .command, action: #selector(handleTab3)),
+            makeCommand("Ir para aba 4", input: "4", modifiers: .command, action: #selector(handleTab4)),
+            makeCommand("Ir para aba 5", input: "5", modifiers: .command, action: #selector(handleTab5)),
+            makeCommand("Ir para aba 6", input: "6", modifiers: .command, action: #selector(handleTab6)),
+            makeCommand("Ir para aba 7", input: "7", modifiers: .command, action: #selector(handleTab7)),
+            makeCommand("Ir para aba 8", input: "8", modifiers: .command, action: #selector(handleTab8)),
+            makeCommand("Ir para aba 9", input: "9", modifiers: .command, action: #selector(handleTab9)),
+        ]
+    }
+
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for press in presses {
+            guard let key = press.key else { continue }
+            let mods = key.modifierFlags.intersection([.command, .control, .alternate, .shift])
+            if mods == .command, let idx = Self.tabIndex(for: key.keyCode) {
+                Task { @MainActor in bridge?.gotoTab(idx) }
+                return
+            }
+        }
+        super.pressesBegan(presses, with: event)
+    }
+
+    private static func tabIndex(for code: UIKeyboardHIDUsage) -> Int? {
+        switch code {
+        case .keyboard1: return 0
+        case .keyboard2: return 1
+        case .keyboard3: return 2
+        case .keyboard4: return 3
+        case .keyboard5: return 4
+        case .keyboard6: return 5
+        case .keyboard7: return 6
+        case .keyboard8: return 7
+        case .keyboard9: return 8
+        default: return nil
+        }
+    }
+
+    @objc private func handleNewTab() { Task { @MainActor in bridge?.newTab() } }
+    @objc private func handleCloseTab() { Task { @MainActor in bridge?.closeTab() } }
+    @objc private func handlePrevTab() { Task { @MainActor in bridge?.prevTab() } }
+    @objc private func handleNextTab() { Task { @MainActor in bridge?.nextTab() } }
+    @objc private func handleClear() { Task { @MainActor in bridge?.clear() } }
+    @objc private func handleZoomIn() { Task { @MainActor in bridge?.zoomIn() } }
+    @objc private func handleZoomOut() { Task { @MainActor in bridge?.zoomOut() } }
+    @objc private func handleZoomReset() { Task { @MainActor in bridge?.zoomReset() } }
+    @objc private func handleReload() { Task { @MainActor in bridge?.reload() } }
+    @objc private func handleSettings() { Task { @MainActor in bridge?.openSettings() } }
+    @objc private func handleTab1() { Task { @MainActor in bridge?.gotoTab(0) } }
+    @objc private func handleTab2() { Task { @MainActor in bridge?.gotoTab(1) } }
+    @objc private func handleTab3() { Task { @MainActor in bridge?.gotoTab(2) } }
+    @objc private func handleTab4() { Task { @MainActor in bridge?.gotoTab(3) } }
+    @objc private func handleTab5() { Task { @MainActor in bridge?.gotoTab(4) } }
+    @objc private func handleTab6() { Task { @MainActor in bridge?.gotoTab(5) } }
+    @objc private func handleTab7() { Task { @MainActor in bridge?.gotoTab(6) } }
+    @objc private func handleTab8() { Task { @MainActor in bridge?.gotoTab(7) } }
+    @objc private func handleTab9() { Task { @MainActor in bridge?.gotoTab(8) } }
+}
+
+/// WKWebView em tela cheia real do iPadOS, fundo preto sem flash branco e relato claro de erros.
+struct TerminalWebView: UIViewRepresentable {
+    let url: URL
+    let bridge: TerminalBridge
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(bridge: bridge)
+    }
+
+    func makeUIView(context: Context) -> TermpadWKWebView {
+        let config = WKWebViewConfiguration()
+        config.allowsInlineMediaPlayback = true
+        config.userContentController.add(context.coordinator, name: "termpadNotify")
+
+        let webView = TermpadWKWebView(frame: .zero, configuration: config)
+        webView.bridge = bridge
+        // isOpaque = false evita a tela branca padrão do WebKit antes/durante carregamento.
+        webView.isOpaque = false
+        webView.backgroundColor = .black
+        webView.scrollView.backgroundColor = .black
+        webView.scrollView.bounces = false
+        webView.scrollView.isScrollEnabled = false
+        webView.scrollView.contentInsetAdjustmentBehavior = .never
+        webView.allowsBackForwardNavigationGestures = false
+        webView.navigationDelegate = context.coordinator
+        webView.uiDelegate = context.coordinator
+
+        bridge.webView = webView
+        context.coordinator.load(url: url, in: webView)
+        return webView
+    }
+
+    func updateUIView(_ webView: TermpadWKWebView, context: Context) {
+        webView.bridge = bridge
+        bridge.webView = webView
+        if context.coordinator.lastLoadedURL != url {
+            context.coordinator.load(url: url, in: webView)
+        }
+    }
+
+    static func dismantleUIView(_ uiView: TermpadWKWebView, coordinator: Coordinator) {
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadNotify")
+    }
+
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+        let bridge: TerminalBridge
+        var lastLoadedURL: URL?
+
+        init(bridge: TerminalBridge) {
+            self.bridge = bridge
+        }
+
+        func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            guard message.name == "termpadNotify",
+                  let dict = message.body as? [String: Any],
+                  let title = dict["title"] as? String,
+                  let body = dict["body"] as? String
+            else {
+                return
+            }
+            NotificationManager.shared.notify(title: title, body: body)
+        }
+
+        func webView(
+            _ webView: WKWebView,
+            createWebViewWith configuration: WKWebViewConfiguration,
+            for navigationAction: WKNavigationAction,
+            windowFeatures: WKWindowFeatures
+        ) -> WKWebView? {
+            if let url = navigationAction.request.url,
+               let scheme = url.scheme?.lowercased(),
+               (scheme == "http" || scheme == "https") {
+                UIApplication.shared.open(url)
+            }
+            return nil
+        }
+
+        func load(url: URL, in webView: WKWebView) {
+            lastLoadedURL = url
+            Task { @MainActor in
+                bridge.currentURL = url
+                bridge.loadError = nil
+                bridge.isLoading = true
+            }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            request.timeoutInterval = 10
+            webView.load(request)
+        }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            Task { @MainActor in
+                bridge.isLoading = false
+                bridge.loadError = nil
+            }
+            webView.evaluateJavaScript("window.termpadBridge?.focus()", completionHandler: nil)
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            report(error)
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            report(error)
+        }
+
+        private func report(_ error: Error) {
+            let ns = error as NSError
+            if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
+            Task { @MainActor in
+                bridge.isLoading = false
+                bridge.loadError = error.localizedDescription
+            }
+        }
+    }
+}

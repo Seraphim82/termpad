@@ -1,0 +1,58 @@
+/**
+ * Configuração do termpad, lida de variáveis de ambiente.
+ * Tudo tem um padrão seguro; nada é obrigatório.
+ */
+import { homedir } from "node:os";
+import { join } from "node:path";
+
+export interface Config {
+  /** Endereço de escuta. "0.0.0.0" = rede local + Tailscale. */
+  host: string;
+  /** Porta HTTP/WebSocket. */
+  port: number;
+  /** Shell que abre em cada sessão. */
+  shell: string;
+  /** Argumentos do shell ("-l" = login shell, carrega seu PATH do .zprofile). */
+  shellArgs: string[];
+  /** Pasta onde a sessão começa. */
+  cwd: string;
+  /** Token fixo vindo do ambiente (opcional; senão é gerado e salvo em disco). */
+  token: string | undefined;
+  /** Arquivo onde o token gerado fica guardado. */
+  tokenFile: string;
+  /** Pasta onde os arquivos enviados do iPad são salvos. */
+  uploadDir: string;
+  /** Tempo que uma sessão sem ninguém conectado continua viva (ms). */
+  sessionTtlMs: number;
+  /** Quanto da saída recente guardamos para reexibir ao reconectar (caracteres). */
+  scrollbackChars: number;
+}
+
+type Env = Record<string, string | undefined>;
+
+/** Converte um texto em inteiro positivo; usa o padrão se for inválido. */
+export function parsePositiveInt(value: string | undefined, fallback: number): number {
+  if (value === undefined || value.trim() === "") return fallback;
+  const n = Number(value);
+  return Number.isInteger(n) && n > 0 ? n : fallback;
+}
+
+/** Monta a configuração a partir do ambiente. Função pura: fácil de testar. */
+export function loadConfig(env: Env = process.env): Config {
+  const home = env.HOME ?? homedir();
+  const port = parsePositiveInt(env.TERMPAD_PORT, 7681);
+  if (port > 65535) throw new Error(`TERMPAD_PORT inválida: ${port}`);
+
+  return {
+    host: env.TERMPAD_HOST ?? "0.0.0.0",
+    port,
+    shell: env.TERMPAD_SHELL ?? env.SHELL ?? "/bin/zsh",
+    shellArgs: ["-l"],
+    cwd: env.TERMPAD_CWD ?? home,
+    token: env.TERMPAD_TOKEN || undefined,
+    tokenFile: join(home, ".termpad", "token"),
+    uploadDir: env.TERMPAD_UPLOAD_DIR ?? join(home, "termpad-uploads"),
+    sessionTtlMs: parsePositiveInt(env.TERMPAD_SESSION_TTL_MIN, 60) * 60_000,
+    scrollbackChars: parsePositiveInt(env.TERMPAD_SCROLLBACK, 200_000),
+  };
+}

@@ -1,0 +1,389 @@
+/**
+ * Servidor HTTP + WebSocket.
+ *
+ * - GET das rotas fixas em `static.ts` → interface web (pública, sem segredos).
+ * - WebSocket em /ws?token=...&session=...&cols=..&rows=.. → terminal (exige token).
+ */
+import { createServer as createHttpServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createReadStream, readFileSync } from "node:fs";
+import type { Duplex } from "node:stream";
+import { WebSocketServer, WebSocket } from "ws";
+import { verifyToken } from "./auth.ts";
+import { clampDim, encode, parseClientMessage, MAX_INPUT_CHARS } from "./protocol.ts";
+import { SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from "./sessions.ts";
+import { applyVersion, assetVersion, resolveRoute } from "./static.ts";
+import { MAX_UPLOAD_BYTES, saveUpload } from "./uploads.ts";
+
+export interface ServerOptions {
+  token: string;
+  spawn: SpawnPty;
+  sessionTtlMs: number;
+  scrollbackChars: number;
+  /** Pasta onde uploads do iPad são salvos (opcional; padrão ~/termpad-uploads). */
+  uploadDir?: string;
+  /** Limite máximo em bytes por upload (padrão 20 MB). */
+  maxUploadBytes?: number;
+  /** Intervalo do ping que detecta iPad desconectado sem aviso (ms). */
+  heartbeatMs?: number;
+  /** Limite máximo de sessões simultâneas (protege contra exaustão de PTYs). */
+  maxSessions?: number;
+  /** Máximo de falhas 401 por IP em 1 minuto antes de responder 429. */
+  maxAuthFailuresPerMin?: number;
+}
+
+export interface TermpadServer {
+  http: Server;
+  sessions: SessionManager;
+  close(): Promise<void>;
+}
+
+const SECURITY_HEADERS = {
+  "Cache-Control": "no-store", // o app do iPad não pode guardar versão velha
+  "Referrer-Policy": "no-referrer", // o token pode estar na URL
+  "X-Content-Type-Options": "nosniff",
+  "X-Frame-Options": "DENY",
+  "Content-Security-Policy":
+    "default-src 'self'; connect-src 'self' ws: wss:; style-src 'self' 'unsafe-inline'; img-src 'self' data:",
+};
+
+const MAX_API_BODY_BYTES = 4096;
+const DEFAULT_MAX_SESSIONS = 20;
+const DEFAULT_MAX_AUTH_FAILURES = 20;
+const AUTH_WINDOW_MS = 60_000;
+const MAX_TRACKED_IPS = 1000;
+
+/** Limita tentativas falhas de autenticação por IP (proteção contra força bruta local). */
+class AuthRateLimiter {
+  private readonly hits = new Map<string, number[]>();
+  private readonly maxPerMin: number;
+
+  constructor(maxPerMin: number) {
+    this.maxPerMin = maxPerMin;
+  }
+
+  private prune(ip: string, now: number): number[] {
+    const list = (this.hits.get(ip) ?? []).filter((t) => now - t < AUTH_WINDOW_MS);
+    if (list.length === 0) this.hits.delete(ip);
+    else this.hits.set(ip, list);
+    return list;
+  }
+
+  private sweepIfFull(now: number): void {
+    if (this.hits.size < MAX_TRACKED_IPS) return;
+    for (const ip of this.hits.keys()) this.prune(ip, now);
+    if (this.hits.size >= MAX_TRACKED_IPS) {
+      const oldest = this.hits.keys().next().value;
+      if (oldest !== undefined) this.hits.delete(oldest);
+    }
+  }
+
+  isBlocked(ip: string): boolean {
+    return this.prune(ip, Date.now()).length >= this.maxPerMin;
+  }
+
+  recordFailure(ip: string): void {
+    const now = Date.now();
+    this.sweepIfFull(now);
+    const list = this.prune(ip, now);
+    list.push(now);
+    this.hits.set(ip, list);
+  }
+}
+
+/** Valida que o header Origin (quando enviado por navegadores) bate com o Host do servidor (anti-CSWSH). */
+export function isAllowedOrigin(origin: string | undefined, host: string | undefined): boolean {
+  if (!origin) return true; // clientes não-browser (CLI/testes) não enviam Origin
+  if (!host) return false;
+  try {
+    return new URL(origin).host === host;
+  } catch {
+    return false;
+  }
+}
+
+function clientIp(req: IncomingMessage): string {
+  return req.socket.remoteAddress ?? "unknown";
+}
+
+function isAuthorized(req: IncomingMessage, token: string): boolean {
+  const header = req.headers.authorization ?? "";
+  if (!header.startsWith("Bearer ")) return false;
+  return verifyToken(header.slice("Bearer ".length), token);
+}
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  res
+    .writeHead(status, { ...SECURITY_HEADERS, "Content-Type": "application/json; charset=utf-8" })
+    .end(JSON.stringify(body));
+}
+
+function readJsonBody(req: IncomingMessage): Promise<unknown> {
+  return new Promise((resolve) => {
+    let total = 0;
+    const chunks: Buffer[] = [];
+    let aborted = false;
+    req.on("data", (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > MAX_API_BODY_BYTES) {
+        aborted = true;
+        resolve(null);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (aborted) return;
+      try {
+        resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+      } catch {
+        resolve(null);
+      }
+    });
+    req.on("error", () => resolve(null));
+  });
+}
+
+function readBinaryBody(req: IncomingMessage, maxBytes: number): Promise<Buffer | "too_large" | null> {
+  return new Promise((resolve) => {
+    let total = 0;
+    const chunks: Buffer[] = [];
+    let settled = false;
+    req.on("data", (chunk: Buffer) => {
+      if (settled) return;
+      total += chunk.length;
+      if (total > maxBytes) {
+        settled = true;
+        resolve("too_large");
+        req.resume();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => {
+      if (settled) return;
+      settled = true;
+      resolve(Buffer.concat(chunks));
+    });
+    req.on("error", () => {
+      if (settled) return;
+      settled = true;
+      resolve(null);
+    });
+  });
+}
+
+export function createServer(opts: ServerOptions): TermpadServer {
+  const maxSessions = opts.maxSessions ?? DEFAULT_MAX_SESSIONS;
+  const maxUploadBytes = opts.maxUploadBytes ?? MAX_UPLOAD_BYTES;
+  const authLimiter = new AuthRateLimiter(opts.maxAuthFailuresPerMin ?? DEFAULT_MAX_AUTH_FAILURES);
+  const sessions = new SessionManager(opts.spawn, {
+    ttlMs: opts.sessionTtlMs,
+    scrollbackChars: opts.scrollbackChars,
+  });
+
+  function checkHttpAuth(req: IncomingMessage, res: ServerResponse): boolean {
+    const ip = clientIp(req);
+    if (authLimiter.isBlocked(ip)) {
+      res.writeHead(429, SECURITY_HEADERS).end();
+      return false;
+    }
+    if (!isAuthorized(req, opts.token)) {
+      authLimiter.recordFailure(ip);
+      res.writeHead(401, SECURITY_HEADERS).end();
+      return false;
+    }
+    return true;
+  }
+
+  const http = createHttpServer((req, res) => {
+    const pathname = new URL(req.url ?? "/", "http://x").pathname;
+
+    // O app pergunta "meu token vale?" para distinguir token errado de Mac fora do ar.
+    if (req.method === "POST" && pathname === "/auth") {
+      if (!checkHttpAuth(req, res)) return;
+      res.writeHead(204, SECURITY_HEADERS).end();
+      return;
+    }
+
+    // Upload seguro de arquivo/print do iPad para a pasta do Mac.
+    if (pathname === "/api/upload" && req.method === "POST") {
+      if (!checkHttpAuth(req, res)) return;
+      if (!opts.uploadDir) {
+        sendJson(res, 503, { error: "uploads_disabled" });
+        return;
+      }
+      const uploadDir = opts.uploadDir;
+      const rawHeader = typeof req.headers["x-filename"] === "string" ? req.headers["x-filename"] : "upload.bin";
+      let filename = "upload.bin";
+      try {
+        filename = decodeURIComponent(rawHeader);
+      } catch {
+        filename = rawHeader;
+      }
+      void readBinaryBody(req, maxUploadBytes).then((body) => {
+        if (body === "too_large") {
+          sendJson(res, 413, { error: "file_too_large" });
+          return;
+        }
+        if (!body || body.length === 0) {
+          sendJson(res, 400, { error: "empty_body" });
+          return;
+        }
+        const saved = saveUpload(uploadDir, filename, body);
+        sendJson(res, 201, saved);
+      });
+      return;
+    }
+
+    // API autenticada de sessões (para listar, renomear e fechar abas no iPad).
+    if (pathname === "/api/sessions" && req.method === "GET") {
+      if (!checkHttpAuth(req, res)) return;
+      sendJson(res, 200, { sessions: sessions.list() });
+      return;
+    }
+
+    if (pathname.startsWith("/api/sessions/")) {
+      if (!checkHttpAuth(req, res)) return;
+      let id: string;
+      try {
+        id = decodeURIComponent(pathname.slice("/api/sessions/".length));
+      } catch {
+        res.writeHead(400, SECURITY_HEADERS).end();
+        return;
+      }
+      if (!id || id.includes("/")) {
+        res.writeHead(404, SECURITY_HEADERS).end();
+        return;
+      }
+      if (req.method === "DELETE") {
+        res.writeHead(sessions.kill(id) ? 204 : 404, SECURITY_HEADERS).end();
+        return;
+      }
+      if (req.method === "PATCH") {
+        void readJsonBody(req).then((body) => {
+          const rawName =
+            typeof body === "object" && body !== null && "name" in body && typeof body.name === "string"
+              ? body.name
+              : null;
+          if (rawName === null || !sanitizeSessionName(rawName)) {
+            sendJson(res, 400, { error: "invalid_name" });
+            return;
+          }
+          const updated = sessions.rename(id, rawName);
+          if (!updated) {
+            res.writeHead(404, SECURITY_HEADERS).end();
+            return;
+          }
+          sendJson(res, 200, { session: updated });
+        });
+        return;
+      }
+      res.writeHead(405, SECURITY_HEADERS).end();
+      return;
+    }
+
+    const file = req.method === "GET" ? resolveRoute(req.url) : undefined;
+    if (!file) {
+      res.writeHead(404, SECURITY_HEADERS).end("not found");
+      return;
+    }
+    res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": file.type });
+    if (file.template) {
+      res.end(applyVersion(readFileSync(file.path, "utf8"), assetVersion()));
+      return;
+    }
+    createReadStream(file.path)
+      .on("error", () => res.destroy())
+      .pipe(res);
+  });
+
+  // Proteção anti-Slowloris / conexões HTTP penduradas.
+  http.headersTimeout = 10_000;
+  http.requestTimeout = 30_000;
+  http.maxHeadersCount = 64;
+
+  // maxPayload: JSON da maior colagem permitida + folga para o escape.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_INPUT_CHARS * 6 + 1024 });
+
+  http.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const ip = clientIp(req);
+    const url = new URL(req.url ?? "/", "http://x");
+    if (url.pathname !== "/ws") {
+      socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    if (!isAllowedOrigin(req.headers.origin, req.headers.host)) {
+      socket.end("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    if (authLimiter.isBlocked(ip)) {
+      socket.end("HTTP/1.1 429 Too Many Requests\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    if (!verifyToken(url.searchParams.get("token"), opts.token)) {
+      authLimiter.recordFailure(ip);
+      socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    const requestedId = url.searchParams.get("session");
+    const isExisting = requestedId ? sessions.has(requestedId) : false;
+    if (!isExisting && sessions.size >= maxSessions) {
+      socket.end("HTTP/1.1 503 Service Unavailable\r\nConnection: close\r\n\r\n");
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, url));
+  });
+
+  function onConnection(ws: WebSocket, url: URL): void {
+    const session = sessions.getOrCreate(
+      url.searchParams.get("session"),
+      clampDim(url.searchParams.get("cols"), 80),
+      clampDim(url.searchParams.get("rows"), 24),
+    );
+    const send = (data: string) => {
+      if (ws.readyState === WebSocket.OPEN) ws.send(data);
+    };
+    const viewer: Viewer = {
+      output: (d) => send(encode({ t: "o", d })),
+      exit: (code) => {
+        send(encode({ t: "x", code }));
+        ws.close(1000, "shell exited");
+      },
+    };
+
+    send(encode({ t: "s", id: session.id, name: session.name }));
+    session.attach(viewer);
+
+    let alive = true;
+    ws.on("pong", () => (alive = true));
+    const heartbeat = setInterval(() => {
+      if (!alive) return ws.terminate();
+      alive = false;
+      ws.ping();
+    }, opts.heartbeatMs ?? 30_000);
+
+    ws.on("message", (raw, isBinary) => {
+      if (isBinary) return;
+      const msg = parseClientMessage(raw.toString());
+      if (msg?.t === "i") session.write(msg.d);
+      else if (msg?.t === "r") session.resize(msg.cols, msg.rows);
+    });
+    ws.on("close", () => {
+      clearInterval(heartbeat);
+      session.detach(viewer);
+    });
+  }
+
+  return {
+    http,
+    sessions,
+    close: () =>
+      new Promise<void>((resolve) => {
+        for (const client of wss.clients) client.terminate();
+        sessions.disposeAll();
+        wss.close();
+        http.close(() => resolve());
+      }),
+  };
+}

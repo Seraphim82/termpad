@@ -1,0 +1,80 @@
+import SwiftUI
+
+@main
+struct TermpadApp: App {
+    @StateObject private var bridge = TerminalBridge()
+    @State private var showSettings = false
+
+    init() {
+        NotificationManager.shared.configure()
+    }
+
+    var body: some Scene {
+        WindowGroup {
+            ContentView(bridge: bridge, showSettings: $showSettings)
+                .preferredColorScheme(.dark)
+        }
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("Nova aba") { bridge.newTab() }
+                    .keyboardShortcut("t", modifiers: .command)
+
+                Button("Fechar aba") { bridge.closeTab() }
+                    .keyboardShortcut("w", modifiers: .command)
+
+                Divider()
+
+                Button("Aba anterior") { bridge.prevTab() }
+                    .keyboardShortcut("[", modifiers: [.command, .shift])
+
+                Button("Próxima aba") { bridge.nextTab() }
+                    .keyboardShortcut("]", modifiers: [.command, .shift])
+
+                Divider()
+
+                Button("Ir para aba 1") { bridge.gotoTab(0) }
+                    .keyboardShortcut("1", modifiers: .command)
+                Button("Ir para aba 2") { bridge.gotoTab(1) }
+                    .keyboardShortcut("2", modifiers: .command)
+                Button("Ir para aba 3") { bridge.gotoTab(2) }
+                    .keyboardShortcut("3", modifiers: .command)
+                Button("Ir para aba 4") { bridge.gotoTab(3) }
+                    .keyboardShortcut("4", modifiers: .command)
+                Button("Ir para aba 5") { bridge.gotoTab(4) }
+                    .keyboardShortcut("5", modifiers: .command)
+                Button("Ir para aba 6") { bridge.gotoTab(5) }
+                    .keyboardShortcut("6", modifiers: .command)
+                Button("Ir para aba 7") { bridge.gotoTab(6) }
+                    .keyboardShortcut("7", modifiers: .command)
+                Button("Ir para aba 8") { bridge.gotoTab(7) }
+                    .keyboardShortcut("8", modifiers: .command)
+                Button("Ir para aba 9") { bridge.gotoTab(8) }
+                    .keyboardShortcut("9", modifiers: .command)
+
+                Divider()
+
+                Button("Limpar tela") { bridge.clear() }
+                    .keyboardShortcut("k", modifiers: .command)
+
+                Button("Aumentar fonte") { bridge.zoomIn() }
+                    .keyboardShortcut("=", modifiers: .command)
+
+                Button("Diminuir fonte") { bridge.zoomOut() }
+                    .keyboardShortcut("-", modifiers: .command)
+
+                Button("Tamanho padrão da fonte") { bridge.zoomReset() }
+                    .keyboardShortcut("0", modifiers: .command)
+
+                Button("Trocar tema") { bridge.cycleTheme() }
+
+                Divider()
+
+                Button("Recarregar") { bridge.reload() }
+                    .keyboardShortcut("r", modifiers: .command)
+
+                Button("Configurar servidor…") { showSettings = true }
+                    .keyboardShortcut(",", modifiers: .command)
+            }
+        }
+    }
+}

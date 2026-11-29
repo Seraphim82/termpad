@@ -1,0 +1,279 @@
+:root {
+  --term-bg: #000;
+  --chrome-bg: #0d0d0d;
+  --chrome-border: #1f1f1f;
+}
+
+/* Tela preta, terminal ocupando tudo, barra de teclas embaixo. */
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--term-bg);
+  color: #e6e6e6;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+body {
+  /* Presa na tela: o Safari não consegue empurrar a página quando o teclado abre. */
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  box-sizing: border-box;
+}
+
+#tabs {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  height: 38px;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--chrome-border);
+  font: 13px -apple-system, system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#tab-list {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+#tab-list::-webkit-scrollbar { display: none; }
+
+.tab {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  max-width: 180px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: #141414;
+  color: #8c8c8c;
+  font: inherit;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.tab.active {
+  background: #222;
+  border-color: #3a3a3a;
+  color: #fff;
+}
+
+.tab-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tab-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #4ea1ff;
+  display: none;
+}
+.tab.unread .tab-dot { display: inline-block; }
+
+.tab-close {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  margin-right: -4px;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: #888;
+  font: 15px -apple-system, system-ui, sans-serif;
+  line-height: 1;
+  padding: 0;
+  touch-action: manipulation;
+}
+.tab.active .tab-close { color: #bbb; }
+.tab-close:active { background: #3a3a3a; color: #fff; }
+
+#tab-tools {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: stretch;
+  border-left: 1px solid var(--chrome-border);
+}
+
+#tab-tools button {
+  flex: 0 0 auto;
+  min-width: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-left: 1px solid var(--chrome-border);
+  background: var(--chrome-bg);
+  color: #bbb;
+  font: 13px -apple-system, system-ui, sans-serif;
+  line-height: 1;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+#tab-tools button:first-child { border-left: 0; }
+#tab-tools button:active { background: #222; color: #fff; }
+#tab-add {
+  min-width: 40px;
+  font-size: 20px !important;
+  color: #ddd !important;
+}
+
+#term {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.pane {
+  position: absolute;
+  inset: 4px 6px 0;
+  display: none;
+}
+.pane.active { display: block; }
+
+#status {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 46px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #222;
+  color: #ccc;
+  font: 13px -apple-system, system-ui, sans-serif;
+  z-index: 10;
+}
+
+#keys {
+  display: flex;
+  gap: 6px;
+  padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
+  background: var(--chrome-bg);
+  border-top: 1px solid var(--chrome-border);
+  overflow-x: auto;
+}
+
+#keys button {
+  flex: 0 0 auto;
+  min-width: 48px;
+  height: 36px;
+  border: 1px solid #333;
+  border-radius: 8px;
+  background: #1a1a1a;
+  color: #ddd;
+  font: 15px Menlo, monospace;
+  -webkit-user-select: none;
+  user-select: none;
+  touch-action: manipulation;
+}
+
+#keys button:active,
+#keys button.on {
+  background: #3a3a3a;
+  border-color: #666;
+  color: #fff;
+}
+
+#login {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  /* tela inteira coberta; conteúdo numa coluna de até 420px no centro */
+  padding: 0 max(16px, calc(50% - 210px));
+  background: #000;
+  font: 15px -apple-system, system-ui, sans-serif;
+  z-index: 20;
+}
+#login[hidden] { display: none; }
+#login input,
+#login button {
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid #333;
+  background: #111;
+  color: #fff;
+  font: 16px Menlo, monospace; /* 16px evita o zoom automático do iOS */
+  padding: 0 12px;
+}
+#login button { background: #2a2a2a; font-family: -apple-system, system-ui, sans-serif; }
+#login-error { color: #ff6b6b; margin: 0; }
+
+#rename {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 max(16px, calc(50% - 180px));
+  background: rgba(0, 0, 0, 0.85);
+  font: 15px -apple-system, system-ui, sans-serif;
+  z-index: 25;
+}
+#rename[hidden] { display: none; }
+#rename input {
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid #3a3a3a;
+  background: #141414;
+  color: #fff;
+  font: 16px -apple-system, system-ui, sans-serif;
+  padding: 0 12px;
+}
+.rename-actions {
+  display: flex;
+  gap: 8px;
+}
+.rename-actions button {
+  flex: 1;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid #333;
+  background: #1a1a1a;
+  color: #ddd;
+  font: 15px -apple-system, system-ui, sans-serif;
+}
+.rename-actions button[type="submit"] {
+  background: #2f6fed;
+  border-color: #2f6fed;
+  color: #fff;
+}
+
+/* Modo diagnóstico (#debug=1): eventos de teclado no canto da tela. */
+#debug {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 4px);
+  right: 4px;
+  max-width: 60%;
+  margin: 0;
+  padding: 6px 8px;
+  background: rgba(20, 20, 60, 0.9);
+  color: #9cf;
+  font: 11px Menlo, monospace;
+  pointer-events: none;
+  z-index: 30;
+  white-space: pre-wrap;
+}

@@ -1,0 +1,308 @@
+// @ts-check
+/**
+ * Lógica pura do cliente (sem DOM), testada em test/keys.test.ts.
+ */
+
+/** Sequências enviadas pelos botões da barra de teclas do iPad. */
+export const KEYS = Object.freeze({
+  esc: "\x1b",
+  tab: "\t",
+  shiftTab: "\x1b[Z", // Claude Code: alterna modo (plan/auto-accept)
+  ctrlC: "\x03", // interrompe; 2x sai do Claude Code (um toque, sem depender do teclado)
+  up: "\x1b[A",
+  down: "\x1b[B",
+  right: "\x1b[C",
+  left: "\x1b[D",
+});
+
+/**
+ * Aplica Ctrl a uma tecla: "c" → "\x03" (Ctrl+C), "[" → Esc etc.
+ * Se a tecla não tiver versão Ctrl, devolve como veio.
+ * @param {string} data
+ * @returns {string}
+ */
+export function applyCtrl(data) {
+  if (!data || data.startsWith("\x1b")) return data; // setas etc. não levam Ctrl
+  // O iPad pode entregar a letra junto com outras (texto segurado pela sugestão):
+  // o Ctrl vale para a primeira, o resto segue normal.
+  const [first, ...rest] = [...data];
+  return ctrlOf(/** @type {string} */ (first)) + rest.join("");
+}
+
+/**
+ * Ctrl+tecla vindo de um teclado físico (Magic Keyboard). O Safari do iPad nem sempre
+ * entrega isso de um jeito que o xterm entenda (a letra pode vir vazia ou estranha),
+ * então decidimos aqui, usando a letra OU a posição física da tecla (code "KeyC").
+ * @param {{key: string, code?: string, ctrlKey: boolean, shiftKey?: boolean, altKey: boolean, metaKey: boolean}} e
+ * @returns {string | null} o caractere de controle, ou null se não for Ctrl+letra
+ */
+export function ctrlFromKeyEvent(e) {
+  if (!e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return null;
+  const fromCode = /^Key([A-Z])$/.exec(e.code ?? "")?.[1];
+  const letter = fromCode ?? (/^[a-zA-Z]$/.test(e.key) ? e.key : null);
+  return letter ? ctrlOf(letter) : null;
+}
+
+/**
+ * Atalhos de abas para teclado físico (Magic Keyboard) que não conflitam com o Safari:
+ *  - Ctrl+Shift+T → nova aba
+ *  - Ctrl+Shift+W → fechar aba ativa
+ *  - Ctrl+Shift+[ / Ctrl+Shift+] → aba anterior / próxima
+ *  - Alt+1..9 → ir direto para a aba 1..9
+ *  - (No app nativo iPadOS) Cmd+1..9 → ir direto para a aba 1..9
+ * @typedef {{ action: "new" | "close" | "prev" | "next" } | { action: "goto"; index: number }} TabShortcut
+ * @param {{key: string, code?: string, ctrlKey: boolean, shiftKey: boolean, altKey: boolean, metaKey: boolean}} e
+ * @param {boolean} [allowMeta] true quando rodando dentro do app nativo iPadOS (WKWebView)
+ * @returns {TabShortcut | null}
+ */
+export function tabShortcutFromKeyEvent(e, allowMeta = false) {
+  if (e.metaKey) {
+    if (!allowMeta || e.ctrlKey || e.altKey || e.shiftKey) return null;
+    const fromCode = /^Digit([1-9])$/.exec(e.code ?? "")?.[1];
+    const digit = fromCode ?? (/^[1-9]$/.test(e.key) ? e.key : null);
+    return digit ? { action: "goto", index: Number(digit) - 1 } : null;
+  }
+  if (e.ctrlKey && e.shiftKey && !e.altKey) {
+    const code = e.code ?? "";
+    const k = e.key.toLowerCase();
+    if (code === "KeyT" || k === "t") return { action: "new" };
+    if (code === "KeyW" || k === "w") return { action: "close" };
+    if (code === "BracketLeft" || k === "[" || k === "{") return { action: "prev" };
+    if (code === "BracketRight" || k === "]" || k === "}") return { action: "next" };
+  }
+  if (e.altKey && !e.ctrlKey && !e.shiftKey) {
+    const fromCode = /^Digit([1-9])$/.exec(e.code ?? "")?.[1];
+    const digit = fromCode ?? (/^[1-9]$/.test(e.key) ? e.key : null);
+    if (digit) return { action: "goto", index: Number(digit) - 1 };
+  }
+  return null;
+}
+
+/** @param {string} ch um caractere */
+function ctrlOf(ch) {
+  const code = ch.toUpperCase().charCodeAt(0);
+  if (code >= 64 && code <= 95) return String.fromCharCode(code - 64); // @ A-Z [ \ ] ^ _
+  if (ch === " ") return "\x00";
+  if (ch === "?") return "\x7f";
+  return ch;
+}
+
+/**
+ * Lê o token do fragmento da URL (#t=...). O fragmento nunca vai para o servidor
+ * nem para logs, e é mantido quando você "Adiciona à Tela de Início".
+ * @param {string} hash ex.: "#t=abc"
+ * @returns {string | null}
+ */
+export function tokenFromHash(hash) {
+  const t = new URLSearchParams(hash.replace(/^#/, "")).get("t");
+  return t && t.trim() ? t.trim() : null;
+}
+
+/**
+ * Monta a URL do WebSocket.
+ * @param {{protocol: string, host: string}} loc
+ * @param {{token: string, session: string | null, cols: number, rows: number}} p
+ * @returns {string}
+ */
+export function wsUrl(loc, p) {
+  const scheme = loc.protocol === "https:" ? "wss:" : "ws:";
+  const q = new URLSearchParams({ token: p.token, cols: String(p.cols), rows: String(p.rows) });
+  if (p.session) q.set("session", p.session);
+  return `${scheme}//${loc.host}/ws?${q}`;
+}
+
+/**
+ * Prévias de tecla morta que o iOS mostra antes de confirmar o acento
+ * (ex.: "˜" U+02DC antes do "~" de verdade). Nunca são o que você quis digitar.
+ */
+export const DEAD_KEY_PREVIEWS = new Set(["˜", "ˆ", "´", "¨", "ˇ"]);
+
+/**
+ * Espaço "inquebrável" (U+00A0). O iPad o envia ao confirmar uma tecla morta com espaço;
+ * parece um espaço, mas o shell o trata como parte do nome ("cd ~/Desktop " falha).
+ */
+const NBSP = " ";
+
+/** Caracteres que o teclado do iPad monta por composição (sujeitos a eco duplicado). */
+function isComposedChar(/** @type {string} */ s) {
+  return [...s].length === 1 && (`~^\`'"`.includes(s) || s.charCodeAt(0) > 127);
+}
+
+/** Janela em que um caractere repetido é eco, não digitação humana (ms). */
+export const ECHO_WINDOW_MS = 40;
+
+/** Quanto tempo um possível acento fica segurado esperando a letra (ms). */
+export const DEAD_KEY_HOLD_MS = 800;
+
+/**
+ * Acento que o iPad "vaza" antes da letra pronta → marca Unicode que ele vira.
+ * Ex.: ele envia "'" e logo depois "á" (que decomposto é "a" + U+0301).
+ */
+const ACCENT_MARKS = {
+  "'": ["\u0301", "\u0327"], // agudo (á) e cedilha (ç: ' + c no teclado internacional)
+  "`": ["\u0300"], // grave (à)
+  "^": ["\u0302"], // circunflexo (â)
+  "~": ["\u0303"], // til (ã)
+  '"': ["\u0308"], // trema (ü)
+};
+
+/** "á" completa o acento "'"? (compara pela decomposição Unicode) */
+function completesAccent(/** @type {string} */ accent, /** @type {string} */ next) {
+  const marks = ACCENT_MARKS[/** @type {keyof typeof ACCENT_MARKS} */ (accent)];
+  const decomposed = next.normalize("NFD");
+  return !!marks && [...next].length === 1 && marks.some((m) => decomposed.includes(m));
+}
+
+/**
+ * @typedef {object} InputFilter
+ * @property {(data: string) => string} push  recebe o que o xterm enviou, devolve o que mandar ("" = nada)
+ * @property {() => string} flush  libera o acento segurado (chamar após DEAD_KEY_HOLD_MS)
+ * @property {() => boolean} hasPending  há um acento segurado?
+ */
+
+/**
+ * Corrige a entrada do teclado do iPad em português (teclas mortas):
+ *  1. remove a prévia ("˜~" → "~", "˜" sozinho → nada) e troca espaço inquebrável por espaço;
+ *  2. descarta o eco: o mesmo caractere composto chegando de novo em < 40ms
+ *     (o xterm envia no compositionend e de novo no evento input);
+ *  3. segura um possível acento (' ` ^ ~ ") até a próxima tecla: se ela for a letra
+ *     acentuada correspondente ("'" + "á"), o acento vazado é descartado; senão, vai junto.
+ * Colagens (texto longo) passam intactas.
+ * @param {() => number} [now] relógio em ms (injetável para testes)
+ * @returns {InputFilter}
+ */
+export function createInputFilter(now = () => performance.now()) {
+  let last = "";
+  let lastAt = -Infinity;
+  let pending = "";
+
+  /** @param {string} data */
+  function push(data) {
+    if (data.length > 4) return flush() + data; // colagem ou sequência longa: não mexe
+    const cleaned = [...data]
+      .filter((c) => !DEAD_KEY_PREVIEWS.has(c))
+      .map((c) => (c === NBSP ? " " : c))
+      .join("");
+    if (!cleaned) return "";
+    const t = now();
+    const isEcho = cleaned === last && isComposedChar(cleaned) && t - lastAt < ECHO_WINDOW_MS;
+    last = cleaned;
+    lastAt = t;
+    if (isEcho) return "";
+
+    if (pending && completesAccent(pending, cleaned)) {
+      pending = "";
+      return cleaned; // "'" + "á" → "á"
+    }
+    const out = flush();
+    if (cleaned in ACCENT_MARKS) {
+      pending = cleaned; // pode ser o vazamento de uma tecla morta: espera a próxima
+      return out;
+    }
+    return out + cleaned;
+  }
+
+  function flush() {
+    const out = pending;
+    pending = "";
+    return out;
+  }
+
+  return { push, flush, hasPending: () => pending !== "" };
+}
+
+/**
+ * Escapa um caminho de arquivo para colar com segurança no zsh/bash.
+ * @param {string} filePath
+ * @returns {string}
+ */
+export function shellQuotePath(filePath) {
+  if (/^[a-zA-Z0-9_./~:-]+$/.test(filePath)) return filePath;
+  return `'${filePath.replaceAll("'", "'\\''")}'`;
+}
+
+/**
+ * Permite abrir apenas URLs http/https (bloqueia javascript:, file:, data: etc.).
+ * Também reescreve localhost / 127.0.0.1 para o host do Mac (ex.: 100.x.x.x),
+ * permitindo abrir servidores dev do Mac direto no Safari do iPad!
+ * @param {string} raw
+ * @param {string} [macHostname]
+ * @returns {string | null}
+ */
+export function resolveClickableUrl(raw, macHostname = "") {
+  let u;
+  try {
+    u = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return null;
+  if (
+    macHostname &&
+    macHostname !== "localhost" &&
+    macHostname !== "127.0.0.1" &&
+    (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "0.0.0.0")
+  ) {
+    u.hostname = macHostname;
+  }
+  return u.toString();
+}
+
+/**
+ * Detector de fim de tarefa longa em uma aba: dispara `onNotify` quando uma rajada real
+ * de saída (>= minBurstBytes) termina e fica silenciosa por `quietMs`, com `cooldownMs` anti-spam.
+ * @param {{
+ *   minBurstBytes?: number,
+ *   quietMs?: number,
+ *   cooldownMs?: number,
+ *   onNotify: () => void,
+ *   setTimer?: (fn: () => void, ms: number) => any,
+ *   clearTimer?: (id: any) => void,
+ *   now?: () => number,
+ * }} opts
+ */
+export function createIdleNotifier(opts) {
+  const minBurstBytes = opts.minBurstBytes ?? 200;
+  const quietMs = opts.quietMs ?? 3000;
+  const cooldownMs = opts.cooldownMs ?? 15_000;
+  const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
+  const clearTimer = opts.clearTimer ?? ((id) => clearTimeout(id));
+  const now = opts.now ?? (() => Date.now());
+
+  let burstBytes = 0;
+  let lastNotifiedAt = -Infinity;
+  /** @type {any} */ let timer = undefined;
+
+  function reset() {
+    if (timer !== undefined) clearTimer(timer);
+    timer = undefined;
+    burstBytes = 0;
+  }
+
+  /** @param {string} chunk */
+  function onOutput(chunk) {
+    if (!chunk) return;
+    burstBytes += chunk.length;
+    if (timer !== undefined) clearTimer(timer);
+    if (burstBytes < minBurstBytes) return;
+    timer = setTimer(() => {
+      timer = undefined;
+      burstBytes = 0;
+      const t = now();
+      if (t - lastNotifiedAt < cooldownMs) return;
+      lastNotifiedAt = t;
+      opts.onNotify();
+    }, quietMs);
+  }
+
+  return { onOutput, reset };
+}
+
+/**
+ * Espera antes de tentar reconectar: 0.5s, 1s, 2s, 4s... até 10s.
+ * @param {number} attempt começa em 0
+ * @returns {number} milissegundos
+ */
+export function backoff(attempt) {
+  return Math.min(10_000, 500 * 2 ** attempt);
+}

@@ -1,0 +1,223 @@
+/**
+ * Testes rigorosos de segurança, fuzzing e estresse de uso.
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import type { AddressInfo } from "node:net";
+import { WebSocket } from "ws";
+import { createServer, isAllowedOrigin } from "../src/server.ts";
+import { sanitizeSessionName } from "../src/sessions.ts";
+import { FakePty } from "./helpers.ts";
+
+const TOKEN = "seguranca-token-super-secreto-123456";
+
+async function startTestServer(overrides: { maxSessions?: number; maxAuthFailuresPerMin?: number } = {}) {
+  const ptys: FakePty[] = [];
+  const srv = createServer({
+    token: TOKEN,
+    spawn: (c, r) => {
+      const p = new FakePty(c, r);
+      ptys.push(p);
+      return p;
+    },
+    sessionTtlMs: 60_000,
+    scrollbackChars: 10_000,
+    ...overrides,
+  });
+  await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+  const base = `127.0.0.1:${(srv.http.address() as AddressInfo).port}`;
+  return { srv, ptys, base };
+}
+
+function connectWs(base: string, query: string) {
+  const ws = new WebSocket(`ws://${base}/ws?${query}`);
+  const msgs: Array<Record<string, unknown>> = [];
+  ws.on("message", (d) => msgs.push(JSON.parse(d.toString())));
+  const ready = new Promise<void>((res, rej) => {
+    ws.on("open", () => res());
+    ws.on("error", rej);
+  });
+  const waitFor = async (pred: (m: typeof msgs) => boolean) => {
+    for (let i = 0; i < 100 && !pred(msgs); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.ok(pred(msgs), `timeout esperando mensagem; recebido=${JSON.stringify(msgs)}`);
+  };
+  return { ws, msgs, ready, waitFor };
+}
+
+test("headers de segurança (CSP, X-Frame-Options, nosniff, no-store, no-referrer)", async () => {
+  const { srv, base } = await startTestServer();
+  try {
+    const res = await fetch(`http://${base}/`);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get("cache-control"), "no-store");
+    assert.equal(res.headers.get("referrer-policy"), "no-referrer");
+    assert.equal(res.headers.get("x-content-type-options"), "nosniff");
+    assert.equal(res.headers.get("x-frame-options"), "DENY");
+    assert.match(res.headers.get("content-security-policy") ?? "", /default-src 'self'/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("sanitizeSessionName remove ANSI, caracteres de controle e respeita limite de 40 chars", () => {
+  assert.equal(sanitizeSessionName("\x1b[31mclaude\x1b[0m\r\n\0"), "claude");
+  assert.equal(sanitizeSessionName("\x00\x07\x1b[2J   "), null);
+  assert.equal(sanitizeSessionName("a".repeat(80))?.length, 40);
+});
+
+test("fuzzing de URLs malformadas e payload oversized em PATCH não derrubam o servidor", async () => {
+  const { srv, base } = await startTestServer();
+  const auth = { Authorization: `Bearer ${TOKEN}` };
+  try {
+    // Percent-encoding quebrado → 400 (nunca 500 ou crash)
+    const malformed = await fetch(`http://${base}/api/sessions/%E0%A4%A`, {
+      method: "DELETE",
+      headers: auth,
+    });
+    assert.equal(malformed.status, 400);
+
+    // Path traversal em /api/sessions/
+    const traversal = await fetch(`http://${base}/api/sessions/a/b`, {
+      method: "DELETE",
+      headers: auth,
+    });
+    assert.equal(traversal.status, 404);
+
+    // Abre uma sessão válida para testar PATCH abusivo
+    const c = connectWs(base, `token=${TOKEN}`);
+    await c.ready;
+    await c.waitFor((m) => m.some((x) => x.t === "s"));
+    const id = c.msgs.find((x) => x.t === "s")!.id as string;
+
+    // Payload > 4KB → rejeitado com erro sem derrubar o servidor
+    try {
+      const big = await fetch(`http://${base}/api/sessions/${id}`, {
+        method: "PATCH",
+        headers: { ...auth, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: "x".repeat(10_000) }),
+      });
+      assert.ok(big.status >= 400);
+    } catch {
+      // Conexão derrubada pelo servidor ao exceder MAX_API_BODY_BYTES é esperado
+    }
+
+    // Servidor continua 100% saudável depois do abuso
+    const health = await fetch(`http://${base}/api/sessions`, { headers: auth });
+    assert.equal(health.status, 200);
+    c.ws.close();
+  } finally {
+    await srv.close();
+  }
+});
+
+test("rate limit bloqueia força bruta de token com 429 (HTTP e WebSocket)", async () => {
+  const { srv, base } = await startTestServer({ maxAuthFailuresPerMin: 5 });
+  try {
+    for (let i = 0; i < 5; i++) {
+      const res = await fetch(`http://${base}/auth`, {
+        method: "POST",
+        headers: { Authorization: "Bearer chute-errado" },
+      });
+      assert.equal(res.status, 401);
+    }
+    // 6ª tentativa bloqueada com 429 mesmo com token válido
+    const blockedHttp = await fetch(`http://${base}/auth`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${TOKEN}` },
+    });
+    assert.equal(blockedHttp.status, 429);
+
+    const { ready } = connectWs(base, `token=${TOKEN}`);
+    await assert.rejects(ready, /429/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("estresse de múltiplas sessões: respeita maxSessions, permite reconectar e zera PTYs ao fechar", async () => {
+  const { srv, ptys, base } = await startTestServer({ maxSessions: 3 });
+  const auth = { Authorization: `Bearer ${TOKEN}` };
+  try {
+    const clients = [];
+    const ids: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const c = connectWs(base, `token=${TOKEN}`);
+      await c.ready;
+      await c.waitFor((m) => m.some((x) => x.t === "s"));
+      ids.push(c.msgs.find((x) => x.t === "s")!.id as string);
+      clients.push(c);
+    }
+    assert.equal(srv.sessions.size, 3);
+
+    // 4ª sessão nova deve ser recusada com 503
+    const overflow = connectWs(base, `token=${TOKEN}`);
+    await assert.rejects(overflow.ready, /503/);
+
+    // Reconectar a uma sessão existente continua funcionando mesmo no limite!
+    const reconnect = connectWs(base, `token=${TOKEN}&session=${ids[0]}`);
+    await reconnect.ready;
+    await reconnect.waitFor((m) => m.some((x) => x.t === "s" && x.id === ids[0]));
+    reconnect.ws.close();
+
+    // Rajada de 100 mensagens rápidas + frame binário + JSON quebrado na sessão 1
+    for (let i = 0; i < 100; i++) {
+      clients[0]!.ws.send(JSON.stringify({ t: "i", d: `cmd${i}\r` }));
+    }
+    clients[0]!.ws.send(Buffer.from([0, 1, 2, 3]));
+    clients[0]!.ws.send("{json quebrado");
+    await clients[0]!.waitFor((m) => m.some((x) => x.t === "o" && x.d === "echo:cmd99\r"));
+
+    // Fecha todas via API e garante 0 vazamentos
+    for (const id of ids) {
+      const del = await fetch(`http://${base}/api/sessions/${id}`, { method: "DELETE", headers: auth });
+      assert.equal(del.status, 204);
+    }
+    assert.equal(srv.sessions.size, 0);
+    assert.ok(ptys.every((p) => p.killed));
+  } finally {
+    await srv.close();
+  }
+});
+
+test("anti-CSWSH: WebSocket rejeita Origin de outro domínio com 403 e aceita mesma origem", async () => {
+  assert.equal(isAllowedOrigin(undefined, "127.0.0.1:7681"), true);
+  assert.equal(isAllowedOrigin("http://127.0.0.1:7681", "127.0.0.1:7681"), true);
+  assert.equal(isAllowedOrigin("https://evil.example", "127.0.0.1:7681"), false);
+  assert.equal(isAllowedOrigin("null", "127.0.0.1:7681"), false);
+
+  const { srv, base } = await startTestServer();
+  try {
+    // Mesmo com o token certo, um site malicioso (Origin diferente) é bloqueado com 403!
+    const evilWs = new WebSocket(`ws://${base}/ws?token=${TOKEN}`, {
+      headers: { Origin: "https://evil.example" },
+    });
+    const evilReady = new Promise<void>((res, rej) => {
+      evilWs.on("open", () => res());
+      evilWs.on("error", rej);
+    });
+    await assert.rejects(evilReady, /403/);
+
+    // Mesma origem funciona normalmente
+    const legitWs = new WebSocket(`ws://${base}/ws?token=${TOKEN}`, {
+      headers: { Origin: `http://${base}` },
+    });
+    await new Promise<void>((res, rej) => {
+      legitWs.on("open", () => res());
+      legitWs.on("error", rej);
+    });
+    legitWs.close();
+  } finally {
+    await srv.close();
+  }
+});
+
+test("anti-Slowloris: servidor HTTP configura headersTimeout, requestTimeout e maxHeadersCount", async () => {
+  const { srv } = await startTestServer();
+  try {
+    assert.ok(srv.http.headersTimeout > 0 && srv.http.headersTimeout <= 15_000);
+    assert.ok(srv.http.requestTimeout > 0 && srv.http.requestTimeout <= 60_000);
+    assert.ok(srv.http.maxHeadersCount !== null && srv.http.maxHeadersCount > 0 && srv.http.maxHeadersCount <= 100);
+  } finally {
+    await srv.close();
+  }
+});

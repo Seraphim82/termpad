@@ -1,0 +1,850 @@
+// @ts-check
+/**
+ * Cliente do termpad: múltiplas abas/sessões com xterm.js + WebSocket,
+ * cuidando das manias do iPad (teclado virtual, Magic Keyboard, Safari em segundo plano).
+ */
+import {
+  DEAD_KEY_HOLD_MS,
+  KEYS,
+  applyCtrl,
+  backoff,
+  createIdleNotifier,
+  createInputFilter,
+  ctrlFromKeyEvent,
+  resolveClickableUrl,
+  shellQuotePath,
+  tabShortcutFromKeyEvent,
+  tokenFromHash,
+  wsUrl,
+} from "./keys.js?v=__VERSION__";
+import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
+
+/** @type {any} */ const g = globalThis;
+const isNativeApp = Boolean(g.webkit?.messageHandlers) || !/Safari\//.test(navigator.userAgent);
+const STORE = {
+  token: "termpad.token",
+  activeSession: "termpad.session",
+  theme: "termpad.theme",
+  fontSize: "termpad.fontSize",
+};
+
+/** localStorage pode falhar (aba privada); nunca deixe isso quebrar o terminal. */
+const store = {
+  /** @param {string} k */ get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
+  /** @param {string} k @param {string} v */ set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
+  /** @param {string} k */ del: (k) => { try { localStorage.removeItem(k); } catch {} },
+};
+
+const termHost = /** @type {HTMLElement} */ (document.getElementById("term"));
+const tabListEl = /** @type {HTMLElement} */ (document.getElementById("tab-list"));
+const tabAddBtn = /** @type {HTMLButtonElement} */ (document.getElementById("tab-add"));
+const fontDecBtn = /** @type {HTMLButtonElement} */ (document.getElementById("font-dec"));
+const fontIncBtn = /** @type {HTMLButtonElement} */ (document.getElementById("font-inc"));
+const themeBtn = /** @type {HTMLButtonElement} */ (document.getElementById("theme-btn"));
+const statusEl = /** @type {HTMLElement} */ (document.getElementById("status"));
+const ctrlBtn = /** @type {HTMLElement} */ (document.querySelector('[data-key="ctrl"]'));
+
+const loginForm = /** @type {HTMLFormElement} */ (document.getElementById("login"));
+const tokenInput = /** @type {HTMLInputElement} */ (document.getElementById("token-input"));
+const loginError = /** @type {HTMLElement} */ (document.getElementById("login-error"));
+
+const renameForm = /** @type {HTMLFormElement} */ (document.getElementById("rename"));
+const renameInput = /** @type {HTMLInputElement} */ (document.getElementById("rename-input"));
+const renameCancelBtn = /** @type {HTMLButtonElement} */ (document.getElementById("rename-cancel"));
+const uploadInput = /** @type {HTMLInputElement} */ (document.getElementById("upload-input"));
+
+const hashToken = tokenFromHash(location.hash);
+let token = hashToken ?? store.get(STORE.token);
+if (token) store.set(STORE.token, token);
+// Remove #t=TOKEN da barra de endereço assim que salvo, evitando vazamento em prints/histórico.
+if (hashToken) {
+  const params = new URLSearchParams(location.hash.slice(1));
+  params.delete("t");
+  const cleanHash = params.toString() ? `#${params.toString()}` : "";
+  try { history.replaceState(null, "", location.pathname + location.search + cleanHash); } catch {}
+}
+
+let ctrlArmed = false;
+let tabSeq = 1;
+let currentTheme = resolveTheme(store.get(STORE.theme));
+let currentFontSize = clampFontSize(store.get(STORE.fontSize));
+
+/** Aplica tema atual na interface e em todas as abas abertas. @param {import("./themes.js").TermTheme} theme @param {boolean} [announce] */
+function applyTheme(theme, announce = false) {
+  currentTheme = theme;
+  store.set(STORE.theme, theme.id);
+  const root = document.documentElement.style;
+  root.setProperty("--term-bg", theme.xterm.background);
+  root.setProperty("--chrome-bg", theme.chromeBg);
+  root.setProperty("--chrome-border", theme.chromeBorder);
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) metaTheme.setAttribute("content", theme.xterm.background);
+  themeBtn.title = `Tema: ${theme.label}`;
+  for (const t of tabs) {
+    t.term.options.theme = theme.xterm;
+  }
+  if (announce) {
+    setStatus(`tema: ${theme.label}`, true);
+    setTimeout(syncStatus, 1400);
+  }
+}
+
+/** Aplica tamanho de fonte em todas as abas abertas e recalcula colunas/linhas. @param {number} nextSize @param {boolean} [announce] */
+function applyFontSize(nextSize, announce = false) {
+  currentFontSize = clampFontSize(nextSize);
+  store.set(STORE.fontSize, String(currentFontSize));
+  for (const t of tabs) {
+    t.term.options.fontSize = currentFontSize;
+  }
+  fitActiveTab();
+  if (announce) {
+    setStatus(`fonte: ${currentFontSize}px`, true);
+    setTimeout(syncStatus, 1200);
+  }
+}
+
+/**
+ * @typedef {object} Tab
+ * @property {string} localId
+ * @property {string | null} sessionId
+ * @property {string} name
+ * @property {boolean} unread
+ * @property {boolean} exited
+ * @property {boolean} closing
+ * @property {string} statusText
+ * @property {HTMLDivElement} pane
+ * @property {any} term
+ * @property {any} fit
+ * @property {WebSocket | null} ws
+ * @property {number} attempt
+ * @property {number | undefined} retryTimer
+ * @property {ReturnType<typeof createInputFilter>} inputFilter
+ * @property {ReturnType<typeof createIdleNotifier>} idleNotifier
+ * @property {number | undefined} holdTimer
+ */
+
+/** @type {Tab[]} */
+const tabs = [];
+/** @type {Tab | null} */
+let activeTab = null;
+/** @type {Tab | null} */
+let renamingTab = null;
+/** @type {Tab | null} */
+let lastTapTab = null;
+let lastTapAt = 0;
+
+/**
+ * Modo diagnóstico: abra com #debug=1 na URL. Mostra na tela os eventos de teclado
+ * que o iOS dispara e o que foi enviado ao Mac (para caçar bugs de teclas mortas).
+ */
+const debug = new URLSearchParams(location.hash.slice(1)).get("debug") === "1";
+/** @type {(label: string, value?: unknown) => void} */
+let debugLog = () => {};
+if (debug) {
+  const panel = document.createElement("pre");
+  panel.id = "debug";
+  document.body.append(panel);
+  /** @type {string[]} */ const lines = [];
+  debugLog = (label, value) => {
+    lines.push(`${label} ${JSON.stringify(value) ?? ""}`);
+    if (lines.length > 18) lines.shift();
+    panel.textContent = lines.join("\n");
+  };
+}
+
+/** @param {string} text @param {boolean} [visible] */
+function setStatus(text, visible = true) {
+  statusEl.textContent = text;
+  statusEl.hidden = !visible;
+}
+
+/** Atualiza a barra de status com base na aba ativa. */
+function syncStatus() {
+  if (!activeTab || !activeTab.statusText) setStatus("", false);
+  else setStatus(activeTab.statusText, true);
+}
+
+/** @param {Tab} tab @param {string} text */
+function setTabStatus(tab, text) {
+  tab.statusText = text;
+  if (tab === activeTab) syncStatus();
+}
+
+/** @param {boolean} on */
+function setCtrl(on) {
+  ctrlArmed = on;
+  ctrlBtn.classList.toggle("on", on);
+}
+
+/** @param {Tab} tab @param {object} msg */
+function send(tab, msg) {
+  if (tab.ws?.readyState === WebSocket.OPEN) tab.ws.send(JSON.stringify(msg));
+}
+
+/** Envia teclas ao Mac, aplicando o Ctrl da barra se estiver armado. @param {Tab} tab @param {string} data */
+function sendInput(tab, data) {
+  if (!data) return;
+  if (ctrlArmed) {
+    data = applyCtrl(data);
+    setCtrl(false);
+  }
+  send(tab, { t: "i", d: data });
+}
+
+/** @param {string} path @param {RequestInit} [init] */
+async function apiFetch(path, init = {}) {
+  const headers = new Headers(init.headers);
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  return fetch(path, { ...init, headers });
+}
+
+/** Mostra a tela de token (no lugar de prompt(), que trava a página). @param {boolean} rejected */
+function askToken(rejected) {
+  for (const t of tabs) clearTimeout(t.retryTimer);
+  setStatus("", false);
+  loginError.hidden = !rejected;
+  loginForm.hidden = false;
+  tokenInput.focus();
+}
+
+/**
+ * Pergunta ao Mac se o token vale. O WebSocket não informa o motivo da recusa,
+ * então sem isso não daria para separar "token errado" de "Mac desligado".
+ * @param {string} t
+ * @returns {Promise<"ok" | "denied" | "offline">}
+ */
+async function checkToken(t) {
+  try {
+    const res = await fetch("/auth", { method: "POST", headers: { Authorization: `Bearer ${t}` } });
+    return res.status === 204 ? "ok" : res.status === 401 ? "denied" : "offline";
+  } catch {
+    return "offline";
+  }
+}
+
+/** Envia notificação local nativa (iPadOS) quando uma aba termina uma tarefa longa. @param {Tab} tab */
+function notifyTaskFinished(tab) {
+  if (tab === activeTab && !document.hidden) return;
+  const title = `termpad · ${tab.name}`;
+  const body = "Tarefa concluída — aguardando você.";
+  try {
+    g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title, body });
+  } catch {}
+}
+
+/** @param {Tab} tab */
+function connectTab(tab) {
+  clearTimeout(tab.retryTimer);
+  if (tab.closing) return;
+  if (!token) return askToken(false);
+  if (tab.ws && tab.ws.readyState <= WebSocket.OPEN) return;
+
+  if (tab === activeTab) {
+    try { tab.fit.fit(); } catch {}
+  }
+  const cols = tab.term.cols || 80;
+  const rows = tab.term.rows || 24;
+  tab.exited = false;
+  setTabStatus(tab, "conectando…");
+
+  const sock = new WebSocket(wsUrl(location, { token, session: tab.sessionId, cols, rows }));
+  tab.ws = sock;
+  let opened = false;
+
+  sock.onopen = () => {
+    if (tab.ws !== sock) return;
+    opened = true;
+    tab.attempt = 0;
+    setTabStatus(tab, "");
+    tab.term.reset(); // o servidor reenvia o histórico; evita duplicar
+  };
+
+  sock.onmessage = (ev) => {
+    if (tab.ws !== sock) return;
+    const msg = JSON.parse(ev.data);
+    if (msg.t === "o") {
+      tab.term.write(msg.d);
+      if (tab !== activeTab || document.hidden) {
+        tab.idleNotifier.onOutput(msg.d);
+      }
+      if (tab !== activeTab && !tab.unread) {
+        tab.unread = true;
+        renderTabs();
+      }
+    } else if (msg.t === "s") {
+      tab.sessionId = msg.id;
+      if (typeof msg.name === "string" && msg.name) tab.name = msg.name;
+      if (tab === activeTab) store.set(STORE.activeSession, msg.id);
+      renderTabs();
+    } else if (msg.t === "x") {
+      tab.exited = true;
+      tab.sessionId = null;
+      if (tab === activeTab) store.del(STORE.activeSession);
+      tab.term.write(`\r\n\x1b[90m[shell encerrado (${msg.code}). Toque para abrir outro.]\x1b[0m\r\n`);
+      setTabStatus(tab, "");
+    }
+  };
+
+  sock.onclose = async () => {
+    if (tab.ws !== sock) return;
+    tab.ws = null;
+    if (tab.closing || tab.exited) return;
+    // Nem chegou a abrir: só pede outro token se o Mac disser que este não vale.
+    // Mac desligado/reiniciando NÃO apaga o token; seguimos tentando.
+    if (!opened && token && (await checkToken(token)) === "denied") {
+      store.del(STORE.token);
+      token = null;
+      return askToken(true);
+    }
+    const wait = backoff(tab.attempt++);
+    setTabStatus(tab, `desconectado, reconectando em ${Math.round(wait / 1000)}s… (toque para já)`);
+    tab.retryTimer = window.setTimeout(() => connectTab(tab), wait);
+  };
+}
+
+/** @param {Tab} tab */
+function bindDebugEvents(tab) {
+  if (!debug) return;
+  const ta = tab.term.textarea;
+  ta?.addEventListener("keydown", (/** @type {KeyboardEvent} */ e) =>
+    debugLog("keydown", [e.key, e.code, e.keyCode, e.ctrlKey ? "ctrl" : "", e.isComposing]), true);
+  for (const type of ["compositionstart", "compositionupdate", "compositionend"]) {
+    ta?.addEventListener(type, (/** @type {Event} */ e) =>
+      debugLog(type, /** @type {CompositionEvent} */ (e).data), true);
+  }
+  ta?.addEventListener("input", (/** @type {Event} */ e) => {
+    const ie = /** @type {InputEvent} */ (e);
+    debugLog("input", [ie.inputType, ie.data]);
+  }, true);
+}
+
+/** @param {import("./keys.js").TabShortcut} shortcut */
+function runTabShortcut(shortcut) {
+  if (shortcut.action === "new") {
+    createTab(null, null, true);
+  } else if (shortcut.action === "close") {
+    if (activeTab) void closeTab(activeTab);
+  } else if (shortcut.action === "prev" && tabs.length > 1 && activeTab) {
+    const idx = tabs.indexOf(activeTab);
+    activateTab(tabs[(idx - 1 + tabs.length) % tabs.length]);
+  } else if (shortcut.action === "next" && tabs.length > 1 && activeTab) {
+    const idx = tabs.indexOf(activeTab);
+    activateTab(tabs[(idx + 1) % tabs.length]);
+  } else if (shortcut.action === "goto") {
+    const target = tabs[shortcut.index];
+    if (target) activateTab(target);
+  }
+}
+
+/**
+ * Cria uma nova aba com sua própria instância de Terminal + WebSocket.
+ * @param {string | null} sessionId
+ * @param {string | null} name
+ * @param {boolean} activate
+ * @returns {Tab}
+ */
+function createTab(sessionId = null, name = null, activate = true) {
+  const pane = document.createElement("div");
+  pane.className = "pane";
+  termHost.append(pane);
+
+  const term = new g.Terminal({
+    cursorBlink: true,
+    fontFamily: "Menlo, 'SF Mono', monospace",
+    fontSize: currentFontSize,
+    scrollback: 10_000,
+    theme: currentTheme.xterm,
+    allowProposedApi: false,
+  });
+  const fit = new g.FitAddon.FitAddon();
+  term.loadAddon(fit);
+  if (g.WebLinksAddon?.WebLinksAddon) {
+    term.loadAddon(
+      new g.WebLinksAddon.WebLinksAddon((/** @type {MouseEvent} */ _ev, /** @type {string} */ uri) => {
+        const safe = resolveClickableUrl(uri, location.hostname);
+        if (safe) window.open(safe, "_blank", "noopener,noreferrer");
+      }),
+    );
+  }
+  term.open(pane);
+
+  /** @type {Tab} */
+  const tab = {
+    localId: `tab-${tabSeq++}`,
+    sessionId,
+    name: name ?? `zsh ${tabs.length + 1}`,
+    unread: false,
+    exited: false,
+    closing: false,
+    statusText: "",
+    pane,
+    term,
+    fit,
+    ws: null,
+    attempt: 0,
+    retryTimer: undefined,
+    inputFilter: createInputFilter(),
+    idleNotifier: createIdleNotifier({
+      onNotify: () => notifyTaskFinished(tab),
+    }),
+    holdTimer: undefined,
+  };
+
+  bindDebugEvents(tab);
+
+  // Atalhos de abas e Ctrl+letra do teclado físico (Magic Keyboard).
+  term.attachCustomKeyEventHandler((/** @type {KeyboardEvent} */ e) => {
+    if (e.type !== "keydown") return true;
+    const tabShortcut = tabShortcutFromKeyEvent(e, isNativeApp);
+    if (tabShortcut) {
+      e.preventDefault();
+      e.stopPropagation();
+      runTabShortcut(tabShortcut);
+      return false;
+    }
+    const ctrl = ctrlFromKeyEvent(e);
+    if (ctrl === null) return true;
+    e.preventDefault();
+    clearTimeout(tab.holdTimer);
+    sendInput(tab, tab.inputFilter.flush());
+    debugLog("ctrl físico", ctrl);
+    send(tab, { t: "i", d: ctrl });
+    return false;
+  });
+
+  // Teclas digitadas → filtro de teclas mortas → servidor.
+  term.onData((/** @type {string} */ raw) => {
+    clearTimeout(tab.holdTimer);
+    const data = tab.inputFilter.push(raw);
+    debugLog("xterm→", raw);
+    if (data !== raw) debugLog("  filtro→", data);
+    sendInput(tab, data);
+    if (tab.inputFilter.hasPending()) {
+      tab.holdTimer = window.setTimeout(() => sendInput(tab, tab.inputFilter.flush()), DEAD_KEY_HOLD_MS);
+    }
+  });
+
+  term.onResize((/** @type {{cols:number, rows:number}} */ { cols, rows }) => send(tab, { t: "r", cols, rows }));
+
+  // O iOS anima o teclado: refaz o ajuste quando a animação termina.
+  term.textarea?.addEventListener("focus", () => setTimeout(relayout, 350));
+  term.textarea?.addEventListener("blur", () => setTimeout(relayout, 350));
+
+  tabs.push(tab);
+  if (activate || !activeTab) {
+    activateTab(tab);
+  } else {
+    renderTabs();
+  }
+  connectTab(tab);
+  return tab;
+}
+
+/** @param {Tab} tab */
+function activateTab(tab) {
+  if (activeTab === tab) {
+    tab.term.focus();
+    return;
+  }
+  if (activeTab) activeTab.pane.classList.remove("active");
+  activeTab = tab;
+  tab.unread = false;
+  tab.idleNotifier.reset();
+  tab.pane.classList.add("active");
+  if (tab.sessionId) store.set(STORE.activeSession, tab.sessionId);
+  renderTabs();
+  syncStatus();
+  fitActiveTab();
+  tab.term.focus();
+  if (!tab.ws && !tab.exited) {
+    tab.attempt = 0;
+    connectTab(tab);
+  }
+}
+
+/** @param {Tab} tab */
+async function closeTab(tab) {
+  if (tab.closing) return;
+  tab.closing = true;
+  clearTimeout(tab.retryTimer);
+  clearTimeout(tab.holdTimer);
+  tab.idleNotifier.reset();
+
+  const sessionId = tab.sessionId;
+  if (tab.ws) {
+    try { tab.ws.close(1000, "tab closed"); } catch {}
+    tab.ws = null;
+  }
+  tab.term.dispose();
+  tab.pane.remove();
+
+  const idx = tabs.indexOf(tab);
+  if (idx !== -1) tabs.splice(idx, 1);
+
+  if (sessionId && token) {
+    apiFetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }).catch(() => {});
+  }
+
+  if (tabs.length === 0) {
+    activeTab = null;
+    store.del(STORE.activeSession);
+    createTab(null, null, true);
+    return;
+  }
+  if (activeTab === tab) {
+    activeTab = null;
+    activateTab(tabs[Math.min(idx, tabs.length - 1)]);
+  } else {
+    renderTabs();
+  }
+}
+
+/** @param {Tab} tab */
+function openRename(tab) {
+  renamingTab = tab;
+  renameInput.value = tab.name;
+  renameForm.hidden = false;
+  renameInput.focus();
+  renameInput.select();
+}
+
+function closeRename() {
+  renamingTab = null;
+  renameForm.hidden = true;
+  activeTab?.term.focus();
+}
+
+renameCancelBtn.addEventListener("click", closeRename);
+renameForm.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closeRename();
+  }
+});
+renameForm.addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const target = renamingTab;
+  const nextName = renameInput.value.trim();
+  if (!target || !nextName) return closeRename();
+
+  target.name = nextName;
+  renderTabs();
+  closeRename();
+
+  if (target.sessionId && token) {
+    try {
+      const res = await apiFetch(`/api/sessions/${encodeURIComponent(target.sessionId)}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: nextName }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.session?.name) {
+          target.name = data.session.name;
+          renderTabs();
+        }
+      }
+    } catch {}
+  }
+});
+
+/** Renderiza a barra superior de abas. */
+function renderTabs() {
+  tabListEl.textContent = "";
+  for (const tab of tabs) {
+    const isActive = tab === activeTab;
+    const btn = document.createElement("div");
+    btn.className = `tab${isActive ? " active" : ""}${tab.unread ? " unread" : ""}`;
+    btn.setAttribute("role", "tab");
+    btn.setAttribute("aria-selected", String(isActive));
+
+    const dot = document.createElement("span");
+    dot.className = "tab-dot";
+    dot.setAttribute("aria-hidden", "true");
+
+    const label = document.createElement("span");
+    label.className = "tab-label";
+    label.textContent = tab.name;
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "tab-close";
+    closeBtn.setAttribute("aria-label", `Fechar ${tab.name}`);
+    closeBtn.textContent = "×";
+    closeBtn.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      ev.stopPropagation();
+      void closeTab(tab);
+    });
+
+    // Toque simples ativa; duplo toque na aba ativa abre renomear.
+    btn.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      const now = Date.now();
+      if (tab === activeTab && lastTapTab === tab && now - lastTapAt < 350) {
+        lastTapTab = null;
+        lastTapAt = 0;
+        openRename(tab);
+        return;
+      }
+      lastTapTab = tab;
+      lastTapAt = now;
+      activateTab(tab);
+    });
+
+    btn.append(dot, label, closeBtn);
+    tabListEl.append(btn);
+    if (isActive) btn.scrollIntoView({ inline: "nearest", block: "nearest" });
+  }
+}
+
+tabAddBtn.addEventListener("pointerdown", (ev) => {
+  ev.preventDefault();
+  createTab(null, null, true);
+});
+
+fontDecBtn.addEventListener("pointerdown", (ev) => {
+  ev.preventDefault();
+  applyFontSize(currentFontSize - 1, true);
+  activeTab?.term.focus();
+});
+
+fontIncBtn.addEventListener("pointerdown", (ev) => {
+  ev.preventDefault();
+  applyFontSize(currentFontSize + 1, true);
+  activeTab?.term.focus();
+});
+
+themeBtn.addEventListener("pointerdown", (ev) => {
+  ev.preventDefault();
+  applyTheme(nextTheme(currentTheme.id), true);
+  activeTab?.term.focus();
+});
+
+loginForm.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  token = tokenInput.value.trim();
+  tokenInput.value = "";
+  loginForm.hidden = true;
+  store.set(STORE.token, token);
+  void initSessions();
+});
+
+/** Envia um arquivo selecionado do iPad (Arquivos, iCloud, Google Drive, OneDrive, Fotos) para o Mac. @param {File} file */
+async function uploadFileToMac(file) {
+  const tab = activeTab;
+  if (!token || !tab) return;
+  setStatus(`enviando ${file.name}…`, true);
+  try {
+    const res = await apiFetch("/api/upload", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/octet-stream",
+        "X-Filename": encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    if (res.status === 413) {
+      setStatus("arquivo muito grande (máximo 20 MB)", true);
+      setTimeout(syncStatus, 3000);
+      return;
+    }
+    if (!res.ok) {
+      setStatus(`falha ao enviar (${res.status})`, true);
+      setTimeout(syncStatus, 3000);
+      return;
+    }
+    const data = await res.json();
+    if (typeof data?.path === "string") {
+      send(tab, { t: "i", d: `${shellQuotePath(data.path)} ` });
+      setStatus(`salvo: ${data.filename}`, true);
+      setTimeout(syncStatus, 2500);
+    }
+  } catch {
+    setStatus("erro de rede ao enviar arquivo", true);
+    setTimeout(syncStatus, 3000);
+  } finally {
+    tab.term.focus();
+  }
+}
+
+uploadInput.addEventListener("change", () => {
+  const file = uploadInput.files?.[0];
+  uploadInput.value = "";
+  if (file) void uploadFileToMac(file);
+});
+
+// Barra de teclas: pointerdown + preventDefault mantém o teclado aberto.
+for (const btn of document.querySelectorAll("#keys button")) {
+  btn.addEventListener("pointerdown", (ev) => {
+    const key = /** @type {HTMLElement} */ (btn).dataset.key ?? "";
+    if (key === "upload") {
+      ev.preventDefault();
+      uploadInput.click();
+      return;
+    }
+    ev.preventDefault();
+    const tab = activeTab;
+    if (!tab) return;
+    debugLog("botão", key);
+    if (key === "ctrl") setCtrl(!ctrlArmed);
+    else if (key in KEYS) {
+      clearTimeout(tab.holdTimer);
+      sendInput(tab, tab.inputFilter.flush()); // acento segurado vai antes da tecla da barra
+      send(tab, { t: "i", d: KEYS[/** @type {keyof typeof KEYS} */ (key)] });
+    }
+    tab.term.focus();
+  });
+}
+
+// Atalhos globais de teclado físico (quando o foco não estiver em um input de formulário).
+window.addEventListener("keydown", (ev) => {
+  if (!loginForm.hidden || !renameForm.hidden) return;
+  const tabShortcut = tabShortcutFromKeyEvent(ev, isNativeApp);
+  if (!tabShortcut) return;
+  ev.preventDefault();
+  runTabShortcut(tabShortcut);
+});
+
+/**
+ * O teclado virtual encolhe a área visível, e o Safari do iPad ainda "empurra" a página
+ * para cima (visualViewport.offsetTop). Sem compensar, o terminal fica desenhado fora
+ * da tela até o teclado fechar.
+ */
+let relayoutFrame = 0;
+/** @type {number | undefined} */ let fitTimer;
+
+/** Acompanha o deslocamento do teclado (barato; não muda o tamanho do terminal). */
+function followViewport() {
+  const vv = window.visualViewport;
+  document.body.style.height = `${vv?.height ?? window.innerHeight}px`;
+  document.body.style.transform = `translateY(${vv?.offsetTop ?? 0}px)`;
+  if (window.scrollY !== 0) window.scrollTo(0, 0);
+}
+
+/** Ajusta linhas/colunas apenas da aba ativa. */
+function fitActiveTab() {
+  const tab = activeTab;
+  if (!tab) return;
+  followViewport();
+  const before = `${tab.term.cols}x${tab.term.rows}`;
+  try { tab.fit.fit(); } catch { return; }
+  if (`${tab.term.cols}x${tab.term.rows}` !== before) {
+    debugLog("tamanho", `${before} → ${tab.term.cols}x${tab.term.rows}`);
+  }
+  tab.term.refresh(0, tab.term.rows - 1);
+  tab.term.scrollToBottom();
+}
+
+/**
+ * Recalcula linhas/colunas só quando a tela PARA de mudar (150ms).
+ * Evita redesenhos encavalados do Claude Code durante a animação do teclado.
+ */
+function relayout() {
+  cancelAnimationFrame(relayoutFrame);
+  relayoutFrame = requestAnimationFrame(followViewport);
+  clearTimeout(fitTimer);
+  fitTimer = window.setTimeout(fitActiveTab, 150);
+}
+
+window.visualViewport?.addEventListener("resize", relayout);
+window.visualViewport?.addEventListener("scroll", () => {
+  cancelAnimationFrame(relayoutFrame);
+  relayoutFrame = requestAnimationFrame(followViewport);
+});
+window.addEventListener("resize", relayout);
+
+// Voltou para o app: reconecta na hora todas as abas desconectadas.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible" || !token) return;
+  for (const tab of tabs) {
+    if (!tab.ws && !tab.exited && !tab.closing) {
+      tab.attempt = 0;
+      connectTab(tab);
+    }
+  }
+});
+
+statusEl.addEventListener("click", () => {
+  if (!activeTab) return;
+  activeTab.attempt = 0;
+  connectTab(activeTab);
+});
+
+termHost.addEventListener("click", () => {
+  if (activeTab && !activeTab.ws) {
+    activeTab.attempt = 0;
+    connectTab(activeTab);
+  }
+});
+
+/** Sincroniza com as sessões já vivas no Mac ao abrir o app. */
+async function initSessions() {
+  if (!token) return askToken(false);
+  followViewport();
+
+  // Limpa abas anteriores caso o usuário tenha trocado de token.
+  for (const t of tabs.splice(0)) {
+    t.closing = true;
+    clearTimeout(t.retryTimer);
+    try { t.ws?.close(); } catch {}
+    t.term.dispose();
+    t.pane.remove();
+  }
+  activeTab = null;
+
+  const savedActive = store.get(STORE.activeSession);
+  try {
+    const res = await apiFetch("/api/sessions");
+    if (res.status === 401) {
+      store.del(STORE.token);
+      token = null;
+      return askToken(true);
+    }
+    if (res.ok) {
+      const data = await res.json();
+      /** @type {Array<{ id: string; name: string }>} */
+      const existing = Array.isArray(data?.sessions) ? data.sessions : [];
+      if (existing.length > 0) {
+        for (const s of existing) {
+          createTab(s.id, s.name, s.id === savedActive);
+        }
+        if (!activeTab && tabs[0]) activateTab(tabs[0]);
+        return;
+      }
+      createTab(null, null, true);
+      return;
+    }
+  } catch {
+    // Mac momentaneamente fora do ar: cria 1 aba tentando reconectar à última sessão salva.
+  }
+  createTab(savedActive, null, true);
+}
+
+// Ponte para o App Nativo iPadOS (SwiftUI + WKWebView) acionar atalhos Cmd+T/W/1..9/K.
+g.termpadBridge = Object.freeze({
+  newTab: () => runTabShortcut({ action: "new" }),
+  closeTab: () => runTabShortcut({ action: "close" }),
+  prevTab: () => runTabShortcut({ action: "prev" }),
+  nextTab: () => runTabShortcut({ action: "next" }),
+  /** @param {number} index */
+  gotoTab: (index) => {
+    if (Number.isInteger(index) && index >= 0) runTabShortcut({ action: "goto", index });
+  },
+  clear: () => {
+    if (!activeTab) return;
+    activeTab.term.clear();
+    send(activeTab, { t: "i", d: "\x0c" });
+    activeTab.term.focus();
+  },
+  zoomIn: () => applyFontSize(currentFontSize + 1, true),
+  zoomOut: () => applyFontSize(currentFontSize - 1, true),
+  zoomReset: () => applyFontSize(DEFAULT_FONT_SIZE, true),
+  cycleTheme: () => applyTheme(nextTheme(currentTheme.id), true),
+  focus: () => activeTab?.term.focus(),
+});
+
+applyTheme(currentTheme, false);
+relayout();
+void initSessions();

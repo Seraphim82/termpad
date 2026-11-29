@@ -1,0 +1,116 @@
+<p align="center">
+  <img src="public/icon.svg" alt="termpad logo" width="88" height="88">
+</p>
+
+<h1 align="center">termpad</h1>
+
+<p align="center">
+  <strong>Terminal de nível app nativo no iPad conectado ao shell real do seu Mac.</strong><br>
+  Rode <code>claude</code>, <code>agy</code>, <code>git</code>, servidores dev e tudo mais — de casa ou da rua via Tailscale.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Seraphim82/termpad/actions/workflows/ci.yml">
+    <img src="https://github.com/Seraphim82/termpad/actions/workflows/ci.yml/badge.svg" alt="CI">
+  </a>
+  <a href="./LICENSE">
+    <img src="https://img.shields.io/badge/license-MIT-3ddc84.svg" alt="License: MIT">
+  </a>
+  <img src="https://img.shields.io/badge/node-%3E%3D23.6-brightgreen.svg" alt="Node >= 23.6">
+  <img src="https://img.shields.io/badge/iPadOS-PWA%20%2B%20SwiftUI-blue.svg" alt="iPadOS PWA + SwiftUI">
+</p>
+
+---
+
+```text
+iPad (App Nativo SwiftUI ou PWA) ──WebSocket + Bearer Token (Tailscale)──▶ Mac (termpad) ──▶ zsh
+```
+
+O iPadOS isola aplicativos em sandbox e não permite rodar Node, Docker, Claude Code ou Antigravity localmente. No **termpad**, o processamento fica no seu Mac e o iPad vira uma tela rápida, responsiva e com atalhos reais de teclado.
+
+## Recursos
+
+- **Múltiplas abas/sessões persistentes:** sessões continuam vivas no Mac quando você bloqueia o iPad ou troca de app, com ponto indicador de atividade em segundo plano e renomeação por duplo toque.
+- **App Nativo iPadOS (`ios/`) + PWA:** funciona direto no Safari (*Adicionar à Tela de Início*, sem expirar) ou como app nativo SwiftUI com atalhos reais do Magic Keyboard (`Cmd+T`, `Cmd+W`, `Cmd+1..9`, `Cmd+K`, `Cmd+`/`Cmd-`/`Cmd+0`, `Cmd+,`), scanner nativo de QR Code, múltiplos servidores no Keychain e notificações locais.
+- **Temas e zoom:** OLED, Tokyo Night, Catppuccin e Dracula com ajuste de fonte instantâneo.
+- **Links clicáveis inteligentes:** abre URLs no Safari e reescreve `localhost` / `127.0.0.1` automaticamente para o IP do Mac.
+- **Arquivos do iPad no terminal (`📎`) + Drives em nuvem:** envia fotos, prints e arquivos de qualquer provedor (iCloud Drive, Google Drive, OneDrive, Dropbox, USB-C) para `~/termpad-uploads/` colando o caminho escapado no terminal, além de `npm run drives:setup` para mapear drives em `~/termpad-drives/`.
+- **Zero fricção no Mac:** instalador guiado (`npm run setup`), serviço automático `launchd` + `caffeinate -s` com retry no boot, detecção/instalação do Tailscale e QR Code no terminal (`npm run qr`).
+
+## Início rápido
+
+> Guia completo passo a passo (incluindo iPad PWA, App Nativo via Xcode e deploy Wi-Fi): **[INSTALL.md](./INSTALL.md)**
+
+```bash
+git clone https://github.com/Seraphim82/termpad.git
+cd termpad
+npm install
+npm run setup
+```
+
+Escaneie o **QR Code** no iPad e pronto.
+
+## Comandos
+
+| Comando | Descrição |
+|---|---|
+| `npm run setup` | Instalador guiado (Node, Tailscale, drives, `launchd` e QR Code) |
+| `npm start` | Inicia o servidor no terminal atual e exibe links + QR Code |
+| `npm run qr` | Exibe os links e o QR Code do token atual |
+| `npm run drives:setup` | Vincula iCloud Drive, Google Drive, OneDrive e Dropbox em `~/termpad-drives/` |
+| `npm run service:install` | Instala e inicia o serviço em segundo plano (`launchd` + `caffeinate -s`) |
+| `npm run service:status` | Verifica status do serviço e IP do Tailscale |
+| `npm run service:uninstall` | Para e remove o serviço em segundo plano |
+| `npm run ios:deploy` | Compila e instala/renova o app nativo no iPad via Wi-Fi ou cabo |
+| `npm run check` | Roda `tsc --noEmit`, `node --check public/app.js` e toda a suíte de testes |
+
+## Configuração (variáveis de ambiente)
+
+| Variável | Padrão | Descrição |
+|---|---|---|
+| `TERMPAD_PORT` | `7681` | Porta HTTP/WebSocket |
+| `TERMPAD_HOST` | `0.0.0.0` | Use seu IP Tailscale (`100.x.x.x`) para ficar invisível em Wi-Fi público |
+| `TERMPAD_CWD` | `$HOME` | Diretório inicial das sessões |
+| `TERMPAD_SHELL` | `$SHELL` | Shell utilizado |
+| `TERMPAD_SESSION_TTL_MIN` | `60` | Minutos que uma sessão sem cliente conectado sobrevive |
+| `TERMPAD_UPLOAD_DIR` | `~/termpad-uploads` | Destino dos arquivos enviados pelo botão `📎` |
+| `TERMPAD_KEEP_AWAKE` | `1` | `0` desativa `caffeinate -s` no serviço `launchd` |
+| `TERMPAD_TOKEN` | gerado | Token fixo opcional (padrão salvo em `~/.termpad/token` com `0600`) |
+
+## Segurança
+
+- **Token de 192 bits** salvo em `~/.termpad/token` (`0600`), validado com comparação em tempo constante (`SHA-256` + `timingSafeEqual`), nunca gravado em logs no modo daemon.
+- **Proteção contra força bruta:** rate limit em `/auth`, `/api/*` e `/ws` (`429 Too Many Requests` após 20 falhas `401`/min por IP).
+- **Hardening HTTP e uploads:** lista fechada de arquivos estáticos (zero path traversal), `CSP`, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, `no-store`, limite de sessões simultâneas (`503`), uploads atômicos (`flag: "wx"`, `0600`, máx. 20 MB).
+- **Rede:** prefira sempre o **Tailscale** (criptografia WireGuard) e nunca exponha a porta `7681` diretamente na internet.
+
+## Estrutura do projeto
+
+```text
+src/
+  auth.ts         geração e validação de token em tempo constante
+  config.ts       leitura tipada de variáveis de ambiente
+  drives.ts       detecção e vínculo de drives em nuvem (~/termpad-drives)
+  ios-deploy.ts   build e instalação do app nativo no iPad via USB/Wi-Fi
+  launchd.ts      geração de LaunchAgent (.plist) com caffeinate
+  main.ts         ponto de entrada com retry de bind no boot
+  pair.ts         CLI para exibir links e QR Code (npm run qr)
+  protocol.ts     validação do protocolo JSON WebSocket
+  pty.ts          pseudo-terminal real via node-pty
+  qr.ts           endereços de rede e renderização de QR Code no terminal
+  server.ts       HTTP + WebSocket + REST + rate limiter + headers
+  service.ts      CLI de gerenciamento do serviço launchd
+  sessions.ts     gerenciamento de sessões PTY persistentes e scrollback
+  setup.ts        instalador guiado interativo (npm run setup)
+  static.ts       allowlist fechada de arquivos servidos
+  uploads.ts      sanitização e gravação atômica de uploads do iPad
+public/           cliente web (xterm.js, abas, temas, teclas PT-BR, upload)
+ios/              app nativo iPadOS em SwiftUI + WKWebView + Keychain + QR Scanner
+test/             suíte automatizada (unitários, segurança, E2E e lógica Swift)
+```
+
+TypeScript roda direto no **Node 23.6+** (zero-build).
+
+## Licença
+
+[MIT](./LICENSE)

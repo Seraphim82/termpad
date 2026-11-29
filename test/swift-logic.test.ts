@@ -1,0 +1,82 @@
+/**
+ * Compila e executa testes unitários reais em Swift contra ios/Termpad/ConnectionConfig.swift
+ * (parsing de links, validação de tokens e operações do ServerVault).
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const CONFIG_SWIFT = join(ROOT, "ios", "Termpad", "ConnectionConfig.swift");
+
+test("Swift ConnectionConfig, ServerProfile e ServerVault passam em todos os cenários", {
+  skip: process.platform !== "darwin",
+}, () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-swift-test-"));
+  const mainSwift = join(dir, "main.swift");
+  const bin = join(dir, "swift-tests");
+
+  writeFileSync(
+    mainSwift,
+    `import Foundation
+
+func expect(_ cond: Bool, _ msg: String) {
+    if !cond {
+        fputs("FAIL: \\(msg)\\n", stderr)
+        exit(1)
+    }
+}
+
+// 1. Parsing válido com Tailscale + fragmento #t=
+let c1 = ConnectionConfig.parse(rawLink: "http://100.64.0.10:7681/#t=ABC_123")
+expect(c1 != nil, "deveria aceitar link Tailscale válido")
+expect(c1?.baseURL == "http://100.64.0.10:7681/", "baseURL limpa esperada")
+expect(c1?.token == "ABC_123", "token extraído do fragmento")
+expect(c1?.launchURL?.absoluteString == "http://100.64.0.10:7681/#t=ABC_123", "launchURL correta")
+
+// 2. Parsing sem esquema + token manual
+let c2 = ConnectionConfig.parse(rawLink: "192.168.1.50:7681", manualToken: "tok999")
+expect(c2?.baseURL == "http://192.168.1.50:7681/", "deveria adicionar http://")
+expect(c2?.token == "tok999", "deveria usar token manual")
+
+// 3. Rejeição de links inválidos / inseguros / sem token
+expect(ConnectionConfig.parse(rawLink: "") == nil, "vazio deve falhar")
+expect(ConnectionConfig.parse(rawLink: "http://100.64.0.10:7681/") == nil, "sem token deve falhar")
+expect(ConnectionConfig.parse(rawLink: "javascript:alert(1)#t=abc") == nil, "javascript: deve falhar")
+expect(ConnectionConfig.parse(rawLink: "file:///etc/passwd#t=abc") == nil, "file: deve falhar")
+
+// 4. ServerVault: múltiplos servidores, seleção, remoção e fallback do ativo
+var vault = ServerVault()
+let p1 = ServerProfile.parse(name: "Mac Casa", rawLink: "http://100.64.0.10:7681/#t=t1")!
+let p2 = ServerProfile.parse(name: "", rawLink: "http://100.64.0.20:7681/#t=t2")!
+expect(p1.name == "Mac Casa", "nome personalizado preservado")
+expect(p2.name == "100.64.0.20", "fallback para host quando nome vazio")
+
+vault.upsert(p1)
+vault.upsert(p2)
+expect(vault.profiles.count == 2, "2 servidores salvos")
+expect(vault.activeProfile?.id == p2.id, "último adicionado fica ativo")
+
+vault.select(p1.id)
+expect(vault.activeProfile?.id == p1.id, "troca de servidor ativo")
+
+vault.remove(id: p1.id)
+expect(vault.profiles.count == 1, "remoção reduz lista")
+expect(vault.activeProfile?.id == p2.id, "remover o ativo faz fallback pro próximo")
+
+print("SWIFT_TESTS_OK")
+`,
+  );
+
+  try {
+    execFileSync("/usr/bin/swiftc", [CONFIG_SWIFT, mainSwift, "-o", bin], { stdio: "pipe" });
+    const out = execFileSync(bin, [], { encoding: "utf8" });
+    assert.match(out, /SWIFT_TESTS_OK/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

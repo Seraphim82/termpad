@@ -1,0 +1,64 @@
+/**
+ * Arquivos da interface web.
+ *
+ * Em vez de servir uma pasta inteira (risco de "../../" ler arquivos do Mac),
+ * usamos uma lista fechada de rotas → arquivos. O que não está aqui é 404.
+ */
+import { statSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const require = createRequire(import.meta.url);
+const publicDir = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
+const xtermDir = dirname(dirname(require.resolve("@xterm/xterm")));
+const fitDir = dirname(dirname(require.resolve("@xterm/addon-fit")));
+const webLinksDir = dirname(dirname(require.resolve("@xterm/addon-web-links")));
+
+export interface StaticFile {
+  path: string;
+  type: string;
+  /** Se true, "__VERSION__" no arquivo é trocado pela versão atual (quebra o cache do iPad). */
+  template?: boolean;
+}
+
+export const ROUTES: Readonly<Record<string, StaticFile>> = {
+  "/": { path: join(publicDir, "index.html"), type: "text/html; charset=utf-8", template: true },
+  "/keys.js": { path: join(publicDir, "keys.js"), type: "text/javascript; charset=utf-8" },
+  "/themes.js": { path: join(publicDir, "themes.js"), type: "text/javascript; charset=utf-8" },
+  "/app.js": { path: join(publicDir, "app.js"), type: "text/javascript; charset=utf-8", template: true },
+  "/style.css": { path: join(publicDir, "style.css"), type: "text/css; charset=utf-8" },
+  "/icon.svg": { path: join(publicDir, "icon.svg"), type: "image/svg+xml" },
+  "/manifest.webmanifest": {
+    path: join(publicDir, "manifest.webmanifest"),
+    type: "application/manifest+json",
+  },
+  "/vendor/xterm.js": { path: join(xtermDir, "lib", "xterm.js"), type: "text/javascript" },
+  "/vendor/xterm.css": { path: join(xtermDir, "css", "xterm.css"), type: "text/css" },
+  "/vendor/addon-fit.js": { path: join(fitDir, "lib", "addon-fit.js"), type: "text/javascript" },
+  "/vendor/addon-web-links.js": { path: join(webLinksDir, "lib", "addon-web-links.js"), type: "text/javascript" },
+};
+
+/** Encontra o arquivo de uma URL (ignora query string). */
+export function resolveRoute(url: string | undefined): StaticFile | undefined {
+  const pathname = new URL(url ?? "/", "http://x").pathname;
+  return Object.hasOwn(ROUTES, pathname) ? ROUTES[pathname] : undefined;
+}
+
+/**
+ * Versão dos arquivos = data da última modificação entre eles.
+ * Muda sozinha a cada edição, sem precisar reiniciar o servidor. Vai nas URLs
+ * (/app.js?v=...), então o app da Tela de Início do iPad não usa arquivo velho.
+ */
+export function assetVersion(): string {
+  let newest = 0;
+  for (const file of Object.values(ROUTES)) {
+    newest = Math.max(newest, statSync(file.path).mtimeMs);
+  }
+  return Math.floor(newest).toString(36);
+}
+
+/** Troca o marcador de versão pelo valor atual. */
+export function applyVersion(content: string, version: string): string {
+  return content.replaceAll("__VERSION__", version);
+}

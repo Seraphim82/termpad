@@ -1,0 +1,41 @@
+{
+  "name": "termpad",
+  "version": "1.0.0",
+  "description": "Terminal web para iPad que roda os agentes de IA (Claude Code, Antigravity) no Mac.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=23.6"
+  },
+  "scripts": {
+    "postinstall": "chmod +x node_modules/node-pty/prebuilds/*/spawn-helper || true",
+    "start": "node src/main.ts",
+    "setup": "node src/setup.ts",
+    "qr": "node src/pair.ts",
+    "drives:setup": "node src/drives.ts",
+    "ios:deploy": "node src/ios-deploy.ts",
+    "service:install": "node src/service.ts install",
+    "service:uninstall": "node src/service.ts uninstall",
+    "service:status": "node src/service.ts status",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && node --check public/app.js && npm test"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/addon-web-links": "^0.12.0",
+    "@xterm/xterm": "6.0.0",
+    "node-pty": "1.1.0",
+    "qrcode": "^1.5.4",
+    "ws": "8.23.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/qrcode": "^1.5.6",
+    "@types/ws": "^8.5.0",
+    "typescript": "^5.9.0"
+  },
+  "allowScripts": {
+    "node-pty@1.1.0": true
+  }
+}
