@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
@@ -84,6 +84,42 @@ test("POST /api/upload exige token, rejeita arquivo gigante (413) e salva com su
     assert.equal(json.filename, "meu_script.py");
     assert.ok(json.path.startsWith(dir));
     assert.equal(readFileSync(json.path, "utf8"), "print('ola ipad')\n");
+  } finally {
+    await srv.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("POST /api/upload com uploadDir inválido responde 500 rápido e mantém o servidor de pé", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-bad-up-"));
+  const notADir = join(dir, "arquivo-no-lugar-da-pasta");
+  writeFileSync(notADir, "bloqueio");
+  const TOKEN = "upload-err-token-123456";
+  const srv = createServer({
+    token: TOKEN,
+    spawn: (c, r) => new FakePty(c, r),
+    sessionTtlMs: 60_000,
+    scrollbackChars: 1000,
+    uploadDir: notADir,
+  });
+  await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+  const base = `127.0.0.1:${(srv.http.address() as AddressInfo).port}`;
+  try {
+    const start = Date.now();
+    const res = await fetch(`http://${base}/api/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${TOKEN}`, "X-Filename": "teste.txt" },
+      body: Buffer.from("conteudo"),
+    });
+    const elapsed = Date.now() - start;
+    assert.equal(res.status, 500);
+    assert.ok(elapsed < 1000, `esperava resposta < 1s, levou ${elapsed}ms`);
+    const body = (await res.json()) as { error: string };
+    assert.equal(body.error, "upload_failed");
+
+    // Servidor deve continuar vivo e atendendo requisições normalmente
+    const health = await fetch(`http://${base}/`);
+    assert.equal(health.status, 200);
   } finally {
     await srv.close();
     rmSync(dir, { recursive: true, force: true });

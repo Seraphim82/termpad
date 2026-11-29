@@ -55,6 +55,10 @@ server.http.on("error", (err: NodeJS.ErrnoException) => {
   process.exit(1);
 });
 
+process.on("unhandledRejection", (reason) => {
+  console.error("[termpad] unhandledRejection:", reason);
+});
+
 startListening();
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {

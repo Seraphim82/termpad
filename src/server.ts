@@ -221,18 +221,28 @@ export function createServer(opts: ServerOptions): TermpadServer {
       } catch {
         filename = rawHeader;
       }
-      void readBinaryBody(req, maxUploadBytes).then((body) => {
-        if (body === "too_large") {
-          sendJson(res, 413, { error: "file_too_large" });
-          return;
-        }
-        if (!body || body.length === 0) {
-          sendJson(res, 400, { error: "empty_body" });
-          return;
-        }
-        const saved = saveUpload(uploadDir, filename, body);
-        sendJson(res, 201, saved);
-      });
+      void readBinaryBody(req, maxUploadBytes)
+        .then((body) => {
+          if (body === "too_large") {
+            sendJson(res, 413, { error: "file_too_large" });
+            return;
+          }
+          if (!body || body.length === 0) {
+            sendJson(res, 400, { error: "empty_body" });
+            return;
+          }
+          let saved;
+          try {
+            saved = saveUpload(uploadDir, filename, body);
+          } catch {
+            sendJson(res, 500, { error: "upload_failed" });
+            return;
+          }
+          sendJson(res, 201, saved);
+        })
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "upload_failed" });
+        });
       return;
     }
 
@@ -261,22 +271,26 @@ export function createServer(opts: ServerOptions): TermpadServer {
         return;
       }
       if (req.method === "PATCH") {
-        void readJsonBody(req).then((body) => {
-          const rawName =
-            typeof body === "object" && body !== null && "name" in body && typeof body.name === "string"
-              ? body.name
-              : null;
-          if (rawName === null || !sanitizeSessionName(rawName)) {
-            sendJson(res, 400, { error: "invalid_name" });
-            return;
-          }
-          const updated = sessions.rename(id, rawName);
-          if (!updated) {
-            res.writeHead(404, SECURITY_HEADERS).end();
-            return;
-          }
-          sendJson(res, 200, { session: updated });
-        });
+        void readJsonBody(req)
+          .then((body) => {
+            const rawName =
+              typeof body === "object" && body !== null && "name" in body && typeof body.name === "string"
+                ? body.name
+                : null;
+            if (rawName === null || !sanitizeSessionName(rawName)) {
+              sendJson(res, 400, { error: "invalid_name" });
+              return;
+            }
+            const updated = sessions.rename(id, rawName);
+            if (!updated) {
+              res.writeHead(404, SECURITY_HEADERS).end();
+              return;
+            }
+            sendJson(res, 200, { session: updated });
+          })
+          .catch(() => {
+            if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+          });
         return;
       }
       res.writeHead(405, SECURITY_HEADERS).end();
