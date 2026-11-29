@@ -21,6 +21,8 @@ final class TerminalBridge: ObservableObject {
     func zoomOut() { eval("window.termpadBridge?.zoomOut()") }
     func zoomReset() { eval("window.termpadBridge?.zoomReset()") }
     func cycleTheme() { eval("window.termpadBridge?.cycleTheme()") }
+    func find() { eval("window.termpadBridge?.find()") }
+    func toggleSplit() { eval("window.termpadBridge?.toggleSplit()") }
     func focus() { eval("window.termpadBridge?.focus()") }
     func openSettings() { onOpenSettings?() }
 
@@ -71,6 +73,8 @@ final class TermpadWKWebView: WKWebView {
         #selector(handlePrevTab),
         #selector(handleNextTab),
         #selector(handleClear),
+        #selector(handleFind),
+        #selector(handleToggleSplit),
         #selector(handleZoomIn),
         #selector(handleZoomOut),
         #selector(handleZoomReset),
@@ -101,6 +105,8 @@ final class TermpadWKWebView: WKWebView {
             makeCommand("Aba anterior", input: "[", modifiers: [.command, .shift], action: #selector(handlePrevTab)),
             makeCommand("Próxima aba", input: "]", modifiers: [.command, .shift], action: #selector(handleNextTab)),
             makeCommand("Limpar tela", input: "k", modifiers: .command, action: #selector(handleClear)),
+            makeCommand("Buscar no terminal", input: "f", modifiers: .command, action: #selector(handleFind)),
+            makeCommand("Dividir tela", input: "\\", modifiers: .command, action: #selector(handleToggleSplit)),
             makeCommand("Aumentar fonte", input: "=", modifiers: .command, action: #selector(handleZoomIn)),
             makeCommand("Diminuir fonte", input: "-", modifiers: .command, action: #selector(handleZoomOut)),
             makeCommand("Resetar fonte", input: "0", modifiers: .command, action: #selector(handleZoomReset)),
@@ -150,6 +156,8 @@ final class TermpadWKWebView: WKWebView {
     @objc private func handlePrevTab() { Task { @MainActor in bridge?.prevTab() } }
     @objc private func handleNextTab() { Task { @MainActor in bridge?.nextTab() } }
     @objc private func handleClear() { Task { @MainActor in bridge?.clear() } }
+    @objc private func handleFind() { Task { @MainActor in bridge?.find() } }
+    @objc private func handleToggleSplit() { Task { @MainActor in bridge?.toggleSplit() } }
     @objc private func handleZoomIn() { Task { @MainActor in bridge?.zoomIn() } }
     @objc private func handleZoomOut() { Task { @MainActor in bridge?.zoomOut() } }
     @objc private func handleZoomReset() { Task { @MainActor in bridge?.zoomReset() } }

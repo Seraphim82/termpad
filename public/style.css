@@ -262,6 +262,38 @@ body {
   color: #fff;
 }
 
+#search-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--chrome-border);
+}
+#search-bar[hidden] { display: none; }
+#search-bar input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border-radius: 7px;
+  border: 1px solid #333;
+  background: #141414;
+  color: #fff;
+  font: 16px Menlo, monospace; /* 16px evita zoom automático no iPadOS */
+  padding: 0 10px;
+}
+#search-bar button {
+  min-width: 32px;
+  height: 32px;
+  border-radius: 7px;
+  border: 1px solid #333;
+  background: #1a1a1a;
+  color: #ddd;
+  font: 14px -apple-system, system-ui, sans-serif;
+  touch-action: manipulation;
+}
+#search-bar button:active { background: #333; color: #fff; }
+
 /* Modo diagnóstico (#debug=1): eventos de teclado no canto da tela. */
 #debug {
   position: fixed;

@@ -14,6 +14,7 @@ const publicDir = join(dirname(fileURLToPath(import.meta.url)), "..", "public");
 const xtermDir = dirname(dirname(require.resolve("@xterm/xterm")));
 const fitDir = dirname(dirname(require.resolve("@xterm/addon-fit")));
 const webLinksDir = dirname(dirname(require.resolve("@xterm/addon-web-links")));
+const searchDir = dirname(dirname(require.resolve("@xterm/addon-search")));
 
 export interface StaticFile {
   path: string;
@@ -38,6 +39,7 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/vendor/xterm.css": { path: join(xtermDir, "css", "xterm.css"), type: "text/css" },
   "/vendor/addon-fit.js": { path: join(fitDir, "lib", "addon-fit.js"), type: "text/javascript" },
   "/vendor/addon-web-links.js": { path: join(webLinksDir, "lib", "addon-web-links.js"), type: "text/javascript" },
+  "/vendor/addon-search.js": { path: join(searchDir, "lib", "addon-search.js"), type: "text/javascript" },
 };
 
 /** Encontra o arquivo de uma URL (ignora query string). */

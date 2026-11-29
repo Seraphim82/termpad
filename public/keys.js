@@ -50,7 +50,7 @@ export function ctrlFromKeyEvent(e) {
  *  - Ctrl+Shift+[ / Ctrl+Shift+] → aba anterior / próxima
  *  - Alt+1..9 → ir direto para a aba 1..9
  *  - (No app nativo iPadOS) Cmd+1..9 → ir direto para a aba 1..9
- * @typedef {{ action: "new" | "close" | "prev" | "next" } | { action: "goto"; index: number }} TabShortcut
+ * @typedef {{ action: "new" | "close" | "prev" | "next" | "find" | "split" } | { action: "goto"; index: number }} TabShortcut
  * @param {{key: string, code?: string, ctrlKey: boolean, shiftKey: boolean, altKey: boolean, metaKey: boolean}} e
  * @param {boolean} [allowMeta] true quando rodando dentro do app nativo iPadOS (WKWebView)
  * @returns {TabShortcut | null}
@@ -58,7 +58,11 @@ export function ctrlFromKeyEvent(e) {
 export function tabShortcutFromKeyEvent(e, allowMeta = false) {
   if (e.metaKey) {
     if (!allowMeta || e.ctrlKey || e.altKey || e.shiftKey) return null;
-    const fromCode = /^Digit([1-9])$/.exec(e.code ?? "")?.[1];
+    const code = e.code ?? "";
+    const k = e.key.toLowerCase();
+    if (code === "KeyF" || k === "f") return { action: "find" };
+    if (code === "Backslash" || k === "\\") return { action: "split" };
+    const fromCode = /^Digit([1-9])$/.exec(code)?.[1];
     const digit = fromCode ?? (/^[1-9]$/.test(e.key) ? e.key : null);
     return digit ? { action: "goto", index: Number(digit) - 1 } : null;
   }
@@ -67,6 +71,8 @@ export function tabShortcutFromKeyEvent(e, allowMeta = false) {
     const k = e.key.toLowerCase();
     if (code === "KeyT" || k === "t") return { action: "new" };
     if (code === "KeyW" || k === "w") return { action: "close" };
+    if (code === "KeyF" || k === "f") return { action: "find" };
+    if (code === "Backslash" || k === "\\" || k === "|") return { action: "split" };
     if (code === "BracketLeft" || k === "[" || k === "{") return { action: "prev" };
     if (code === "BracketRight" || k === "]" || k === "}") return { action: "next" };
   }

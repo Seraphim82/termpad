@@ -56,6 +56,12 @@ struct TermpadApp: App {
                 Button("Limpar tela") { bridge.clear() }
                     .keyboardShortcut("k", modifiers: .command)
 
+                Button("Buscar no terminal") { bridge.find() }
+                    .keyboardShortcut("f", modifiers: .command)
+
+                Button("Dividir tela") { bridge.toggleSplit() }
+                    .keyboardShortcut("\\", modifiers: .command)
+
                 Button("Aumentar fonte") { bridge.zoomIn() }
                     .keyboardShortcut("=", modifiers: .command)
 

@@ -38,11 +38,18 @@ const store = {
 const termHost = /** @type {HTMLElement} */ (document.getElementById("term"));
 const tabListEl = /** @type {HTMLElement} */ (document.getElementById("tab-list"));
 const tabAddBtn = /** @type {HTMLButtonElement} */ (document.getElementById("tab-add"));
+const searchBtn = /** @type {HTMLButtonElement} */ (document.getElementById("search-btn"));
 const fontDecBtn = /** @type {HTMLButtonElement} */ (document.getElementById("font-dec"));
 const fontIncBtn = /** @type {HTMLButtonElement} */ (document.getElementById("font-inc"));
 const themeBtn = /** @type {HTMLButtonElement} */ (document.getElementById("theme-btn"));
 const statusEl = /** @type {HTMLElement} */ (document.getElementById("status"));
 const ctrlBtn = /** @type {HTMLElement} */ (document.querySelector('[data-key="ctrl"]'));
+
+const searchBar = /** @type {HTMLFormElement} */ (document.getElementById("search-bar"));
+const searchInput = /** @type {HTMLInputElement} */ (document.getElementById("search-input"));
+const searchPrevBtn = /** @type {HTMLButtonElement} */ (document.getElementById("search-prev"));
+const searchNextBtn = /** @type {HTMLButtonElement} */ (document.getElementById("search-next"));
+const searchCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("search-close"));
 
 const loginForm = /** @type {HTMLFormElement} */ (document.getElementById("login"));
 const tokenInput = /** @type {HTMLInputElement} */ (document.getElementById("token-input"));
@@ -115,6 +122,7 @@ function applyFontSize(nextSize, announce = false) {
  * @property {HTMLDivElement} pane
  * @property {any} term
  * @property {any} fit
+ * @property {any} search
  * @property {WebSocket | null} ws
  * @property {number} attempt
  * @property {number | undefined} retryTimer
@@ -333,7 +341,34 @@ function runTabShortcut(shortcut) {
   } else if (shortcut.action === "goto") {
     const target = tabs[shortcut.index];
     if (target) activateTab(target);
+  } else if (shortcut.action === "find") {
+    openSearch();
   }
+}
+
+/** Abre a barra de busca no histórico do terminal ativo. */
+function openSearch() {
+  searchBar.hidden = false;
+  searchInput.focus();
+  searchInput.select();
+  relayout();
+}
+
+/** Fecha a barra de busca e devolve o foco ao terminal ativo. */
+function closeSearch() {
+  if (searchBar.hidden) return;
+  searchBar.hidden = true;
+  activeTab?.search?.clearDecorations?.();
+  relayout();
+  activeTab?.term.focus();
+}
+
+/** @param {"next" | "prev"} direction */
+function runSearch(direction) {
+  const q = searchInput.value;
+  if (!q || !activeTab?.search) return;
+  if (direction === "prev") activeTab.search.findPrevious(q);
+  else activeTab.search.findNext(q);
 }
 
 /**
@@ -358,6 +393,8 @@ function createTab(sessionId = null, name = null, activate = true) {
   });
   const fit = new g.FitAddon.FitAddon();
   term.loadAddon(fit);
+  const search = g.SearchAddon?.SearchAddon ? new g.SearchAddon.SearchAddon() : null;
+  if (search) term.loadAddon(search);
   if (g.WebLinksAddon?.WebLinksAddon) {
     term.loadAddon(
       new g.WebLinksAddon.WebLinksAddon((/** @type {MouseEvent} */ _ev, /** @type {string} */ uri) => {
@@ -380,6 +417,7 @@ function createTab(sessionId = null, name = null, activate = true) {
     pane,
     term,
     fit,
+    search,
     ws: null,
     attempt: 0,
     retryTimer: undefined,
@@ -622,6 +660,33 @@ themeBtn.addEventListener("pointerdown", (ev) => {
   activeTab?.term.focus();
 });
 
+searchBtn.addEventListener("pointerdown", (ev) => {
+  ev.preventDefault();
+  if (searchBar.hidden) openSearch();
+  else closeSearch();
+});
+
+searchBar.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  runSearch("next");
+});
+searchInput.addEventListener("input", () => {
+  if (searchInput.value) runSearch("next");
+  else activeTab?.search?.clearDecorations?.();
+});
+searchInput.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closeSearch();
+  } else if (ev.key === "Enter" && ev.shiftKey) {
+    ev.preventDefault();
+    runSearch("prev");
+  }
+});
+searchPrevBtn.addEventListener("click", () => runSearch("prev"));
+searchNextBtn.addEventListener("click", () => runSearch("next"));
+searchCloseBtn.addEventListener("click", () => closeSearch());
+
 loginForm.addEventListener("submit", (ev) => {
   ev.preventDefault();
   const entered = tokenInput.value.trim();
@@ -847,6 +912,7 @@ g.termpadBridge = Object.freeze({
   zoomOut: () => applyFontSize(currentFontSize - 1, true),
   zoomReset: () => applyFontSize(DEFAULT_FONT_SIZE, true),
   cycleTheme: () => applyTheme(nextTheme(currentTheme.id), true),
+  find: () => openSearch(),
   focus: () => activeTab?.term.focus(),
 });
 

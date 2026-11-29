@@ -19,12 +19,19 @@
   <header id="tabs" aria-label="Abas de terminal">
     <div id="tab-list" role="tablist"></div>
     <div id="tab-tools" aria-label="Aparência">
+      <button id="search-btn" type="button" aria-label="Buscar no terminal" title="Buscar no terminal (Cmd+F / Ctrl+Shift+F)">⌕</button>
       <button id="font-dec" type="button" aria-label="Diminuir fonte" title="Diminuir fonte (Cmd+-)">A-</button>
       <button id="font-inc" type="button" aria-label="Aumentar fonte" title="Aumentar fonte (Cmd++)">A+</button>
       <button id="theme-btn" type="button" aria-label="Trocar tema" title="Trocar tema">◐</button>
       <button id="tab-add" type="button" aria-label="Nova aba" title="Nova aba (Cmd+T / Ctrl+Shift+T)">+</button>
     </div>
   </header>
+  <form id="search-bar" hidden aria-label="Buscar no terminal">
+    <input id="search-input" type="search" placeholder="Buscar no terminal…" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button type="button" id="search-prev" aria-label="Resultado anterior" title="Anterior (Shift+Enter)">↑</button>
+    <button type="button" id="search-next" aria-label="Próximo resultado" title="Próximo (Enter)">↓</button>
+    <button type="button" id="search-close" aria-label="Fechar busca" title="Fechar (Esc)">×</button>
+  </form>
   <div id="term"></div>
   <div id="status" hidden></div>
   <form id="login" hidden>
@@ -57,6 +64,7 @@
   <script src="/vendor/xterm.js?v=__VERSION__"></script>
   <script src="/vendor/addon-fit.js?v=__VERSION__"></script>
   <script src="/vendor/addon-web-links.js?v=__VERSION__"></script>
+  <script src="/vendor/addon-search.js?v=__VERSION__"></script>
   <script type="module" src="/app.js?v=__VERSION__"></script>
 </body>
 </html>

@@ -181,6 +181,10 @@ test("atalhos de abas no teclado físico (Magic Keyboard)", () => {
   assert.equal(tabShortcutFromKeyEvent(ev({ key: "1", code: "Digit1", metaKey: true })), null);
   assert.deepEqual(tabShortcutFromKeyEvent(ev({ key: "1", code: "Digit1", metaKey: true }), true), { action: "goto", index: 0 });
   assert.deepEqual(tabShortcutFromKeyEvent(ev({ key: "2", code: "Digit2", metaKey: true }), true), { action: "goto", index: 1 });
+  assert.deepEqual(tabShortcutFromKeyEvent(ev({ key: "F", code: "KeyF", ctrlKey: true, shiftKey: true })), { action: "find" });
+  assert.deepEqual(tabShortcutFromKeyEvent(ev({ key: "f", code: "KeyF", metaKey: true }), true), { action: "find" });
+  assert.deepEqual(tabShortcutFromKeyEvent(ev({ key: "|", code: "Backslash", ctrlKey: true, shiftKey: true })), { action: "split" });
+  assert.deepEqual(tabShortcutFromKeyEvent(ev({ key: "\\", code: "Backslash", metaKey: true }), true), { action: "split" });
 });
 
 test("resolveClickableUrl permite http/https, reescreve localhost pro IP do Mac e bloqueia XSS", () => {
