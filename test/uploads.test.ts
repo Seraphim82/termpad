@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
@@ -120,6 +121,82 @@ test("POST /api/upload com uploadDir inválido responde 500 rápido e mantém o 
     // Servidor deve continuar vivo e atendendo requisições normalmente
     const health = await fetch(`http://${base}/`);
     assert.equal(health.status, 200);
+  } finally {
+    await srv.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("POST /api/upload limita uploads simultâneos (429) e não deixa arquivos temporários após 413", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-conc-up-"));
+  const TOKEN = "upload-conc-token-123456";
+  const srv = createServer({
+    token: TOKEN,
+    spawn: (c, r) => new FakePty(c, r),
+    sessionTtlMs: 60_000,
+    scrollbackChars: 1000,
+    uploadDir: dir,
+    maxUploadBytes: 50,
+    maxConcurrentUploads: 2,
+  });
+  await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+  const port = (srv.http.address() as AddressInfo).port;
+  const base = `127.0.0.1:${port}`;
+
+  const openSlowUpload = (name: string) => {
+    let finish!: () => void;
+    const statusPromise = new Promise<number>((resolve, reject) => {
+      const req = httpRequest(
+        {
+          host: "127.0.0.1",
+          port,
+          method: "POST",
+          path: "/api/upload",
+          headers: { Authorization: `Bearer ${TOKEN}`, "X-Filename": name },
+        },
+        (res) => {
+          res.resume();
+          res.on("end", () => resolve(res.statusCode ?? 0));
+        },
+      );
+      req.on("error", reject);
+      req.write("parte-1-");
+      finish = () => req.end("parte-2");
+    });
+    return { statusPromise, finish };
+  };
+
+  try {
+    const u1 = openSlowUpload("um.txt");
+    const u2 = openSlowUpload("dois.txt");
+    // Aguarda um instante para garantir que u1 e u2 já entraram no handler
+    await new Promise((r) => setTimeout(r, 40));
+
+    // 3º upload simultâneo deve receber 429
+    const overflow = await fetch(`http://${base}/api/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${TOKEN}`, "X-Filename": "tres.txt" },
+      body: Buffer.from("bloqueado"),
+    });
+    assert.equal(overflow.status, 429);
+
+    // Conclui os 2 primeiros → ambos 201
+    u1.finish();
+    u2.finish();
+    assert.equal(await u1.statusPromise, 201);
+    assert.equal(await u2.statusPromise, 201);
+
+    // Upload acima do limite → 413 e nenhum .termpad-tmp-* sobrando em disco
+    const big = await fetch(`http://${base}/api/upload`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${TOKEN}`, "X-Filename": "gigante.bin" },
+      body: Buffer.alloc(60, 65),
+    });
+    assert.equal(big.status, 413);
+
+    const files = readdirSync(dir);
+    assert.equal(files.filter((f) => f.startsWith(".termpad-tmp-")).length, 0);
+    assert.equal(files.length, 2);
   } finally {
     await srv.close();
     rmSync(dir, { recursive: true, force: true });

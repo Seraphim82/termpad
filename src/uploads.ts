@@ -3,8 +3,9 @@
  * Garante sanitização do nome, bloqueio de path traversal, permissão 0600 e sem sobrescrita.
  */
 import { randomBytes } from "node:crypto";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { constants, createWriteStream, linkSync, mkdirSync, openSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, extname, join, resolve, sep } from "node:path";
+import type { Readable } from "node:stream";
 
 /** Limite padrão por arquivo enviado do iPad (20 MB). */
 export const MAX_UPLOAD_BYTES = 20 * 1024 * 1024;
@@ -67,4 +68,135 @@ export function saveUpload(uploadDir: string, rawFilename: string, data: Buffer)
     }
   }
   throw new Error("Não foi possível gerar nome único para o upload");
+}
+
+export type StreamUploadResult =
+  | { ok: true; saved: SavedUpload }
+  | { ok: false; reason: "too_large" | "empty_body" | "upload_failed" };
+
+/**
+ * Grava um stream HTTP diretamente no disco (arquivo temporário 0600 dentro de `uploadDir`)
+ * sem acumular o arquivo inteiro na RAM, respeitando `maxBytes` e publicando atomicamente
+ * sem nunca sobrescrever arquivos existentes.
+ */
+export function streamUpload(
+  source: Readable,
+  uploadDir: string,
+  rawFilename: string,
+  maxBytes: number,
+): Promise<StreamUploadResult> {
+  const dir = resolve(uploadDir);
+  try {
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
+  } catch {
+    source.resume();
+    return Promise.resolve({ ok: false, reason: "upload_failed" });
+  }
+
+  const tmpName = `.termpad-tmp-${process.pid}-${Date.now().toString(36)}-${randomBytes(4).toString("hex")}`;
+  const tmpPath = resolve(dir, tmpName);
+  if (!tmpPath.startsWith(dir + sep)) {
+    source.resume();
+    return Promise.resolve({ ok: false, reason: "upload_failed" });
+  }
+
+  const clean = sanitizeUploadFilename(rawFilename);
+  const ext = extname(clean);
+  const stem = ext ? clean.slice(0, -ext.length) : clean;
+
+  let fd: number;
+  try {
+    // Abre atomicamente (O_CREAT | O_EXCL) antes de ler chunks, evitando corrida com createWriteStream.
+    fd = openSync(tmpPath, constants.O_CREAT | constants.O_EXCL | constants.O_WRONLY, 0o600);
+  } catch {
+    source.resume();
+    return Promise.resolve({ ok: false, reason: "upload_failed" });
+  }
+
+  return new Promise((resolvePromise) => {
+    let bytes = 0;
+    let settled = false;
+    const out = createWriteStream(tmpPath, { fd, autoClose: true });
+
+    const cleanupTmp = () => {
+      try {
+        unlinkSync(tmpPath);
+      } catch {}
+    };
+
+    const fail = (reason: "too_large" | "empty_body" | "upload_failed") => {
+      if (settled) return;
+      settled = true;
+      source.off("data", onData);
+      source.off("end", onEnd);
+      source.off("error", onSourceError);
+      source.resume();
+      out.destroy();
+      cleanupTmp();
+      resolvePromise({ ok: false, reason });
+    };
+
+    const onData = (chunk: Buffer) => {
+      if (settled) return;
+      bytes += chunk.length;
+      if (bytes > maxBytes) {
+        fail("too_large");
+        return;
+      }
+      if (!out.write(chunk)) {
+        source.pause();
+        out.once("drain", () => {
+          if (!settled) source.resume();
+        });
+      }
+    };
+
+    const onEnd = () => {
+      if (settled) return;
+      out.end();
+    };
+
+    const onSourceError = () => fail("upload_failed");
+
+    out.on("error", () => fail("upload_failed"));
+
+    out.on("finish", () => {
+      if (settled) return;
+      if (bytes === 0) {
+        fail("empty_body");
+        return;
+      }
+      try {
+        for (let attempt = 0; attempt < 16; attempt++) {
+          const filename =
+            attempt === 0
+              ? clean
+              : `${stem}-${Date.now().toString(36)}-${randomBytes(3).toString("hex")}${ext}`;
+          const dest = resolve(dir, filename);
+          if (!dest.startsWith(dir + sep)) {
+            fail("upload_failed");
+            return;
+          }
+          try {
+            // linkSync falha atomicamente com EEXIST se dest já existe (nunca sobrescreve).
+            linkSync(tmpPath, dest);
+            cleanupTmp();
+            settled = true;
+            resolvePromise({ ok: true, saved: { filename, path: dest, bytes } });
+            return;
+          } catch (err) {
+            if ((err as NodeJS.ErrnoException).code === "EEXIST") continue;
+            throw err;
+          }
+        }
+        fail("upload_failed");
+      } catch {
+        fail("upload_failed");
+      }
+    });
+
+    source.on("data", onData);
+    source.on("end", onEnd);
+    source.on("error", onSourceError);
+  });
 }

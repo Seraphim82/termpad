@@ -13,7 +13,7 @@ import { clampDim, encode, parseClientMessage, MAX_INPUT_CHARS } from "./protoco
 import { localAddresses } from "./qr.ts";
 import { SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from "./sessions.ts";
 import { applyVersion, assetVersion, resolveRoute } from "./static.ts";
-import { MAX_UPLOAD_BYTES, saveUpload } from "./uploads.ts";
+import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
 
 export interface ServerOptions {
   token: string;
@@ -24,6 +24,8 @@ export interface ServerOptions {
   uploadDir?: string;
   /** Limite máximo em bytes por upload (padrão 20 MB). */
   maxUploadBytes?: number;
+  /** Máximo de uploads simultâneos aceitos antes de responder 429 (padrão 5). */
+  maxConcurrentUploads?: number;
   /** Intervalo do ping que detecta iPad desconectado sem aviso (ms). */
   heartbeatMs?: number;
   /** Limite máximo de sessões simultâneas (protege contra exaustão de PTYs). */
@@ -51,6 +53,7 @@ const SECURITY_HEADERS = {
 
 const MAX_API_BODY_BYTES = 4096;
 const DEFAULT_MAX_SESSIONS = 20;
+const DEFAULT_MAX_CONCURRENT_UPLOADS = 5;
 const DEFAULT_MAX_AUTH_FAILURES = 20;
 const AUTH_WINDOW_MS = 60_000;
 const MAX_TRACKED_IPS = 1000;
@@ -176,38 +179,11 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
   });
 }
 
-function readBinaryBody(req: IncomingMessage, maxBytes: number): Promise<Buffer | "too_large" | null> {
-  return new Promise((resolve) => {
-    let total = 0;
-    const chunks: Buffer[] = [];
-    let settled = false;
-    req.on("data", (chunk: Buffer) => {
-      if (settled) return;
-      total += chunk.length;
-      if (total > maxBytes) {
-        settled = true;
-        resolve("too_large");
-        req.resume();
-        return;
-      }
-      chunks.push(chunk);
-    });
-    req.on("end", () => {
-      if (settled) return;
-      settled = true;
-      resolve(Buffer.concat(chunks));
-    });
-    req.on("error", () => {
-      if (settled) return;
-      settled = true;
-      resolve(null);
-    });
-  });
-}
-
 export function createServer(opts: ServerOptions): TermpadServer {
   const maxSessions = opts.maxSessions ?? DEFAULT_MAX_SESSIONS;
   const maxUploadBytes = opts.maxUploadBytes ?? MAX_UPLOAD_BYTES;
+  const maxConcurrentUploads = opts.maxConcurrentUploads ?? DEFAULT_MAX_CONCURRENT_UPLOADS;
+  let activeUploads = 0;
   const authLimiter = new AuthRateLimiter(opts.maxAuthFailuresPerMin ?? DEFAULT_MAX_AUTH_FAILURES);
   const sessions = new SessionManager(opts.spawn, {
     ttlMs: opts.sessionTtlMs,
@@ -262,27 +238,31 @@ export function createServer(opts: ServerOptions): TermpadServer {
       } catch {
         filename = rawHeader;
       }
-      void readBinaryBody(req, maxUploadBytes)
-        .then((body) => {
-          if (body === "too_large") {
-            sendJson(res, 413, { error: "file_too_large" });
+      if (activeUploads >= maxConcurrentUploads) {
+        req.resume();
+        sendJson(res, 429, { error: "too_many_uploads" });
+        return;
+      }
+      activeUploads++;
+      void streamUpload(req, uploadDir, filename, maxUploadBytes)
+        .then((result) => {
+          if (!result.ok) {
+            if (result.reason === "too_large") {
+              sendJson(res, 413, { error: "file_too_large" });
+            } else if (result.reason === "empty_body") {
+              sendJson(res, 400, { error: "empty_body" });
+            } else {
+              sendJson(res, 500, { error: "upload_failed" });
+            }
             return;
           }
-          if (!body || body.length === 0) {
-            sendJson(res, 400, { error: "empty_body" });
-            return;
-          }
-          let saved;
-          try {
-            saved = saveUpload(uploadDir, filename, body);
-          } catch {
-            sendJson(res, 500, { error: "upload_failed" });
-            return;
-          }
-          sendJson(res, 201, saved);
+          sendJson(res, 201, result.saved);
         })
         .catch(() => {
           if (!res.headersSent) sendJson(res, 500, { error: "upload_failed" });
+        })
+        .finally(() => {
+          activeUploads--;
         });
       return;
     }
