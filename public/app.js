@@ -624,7 +624,12 @@ themeBtn.addEventListener("pointerdown", (ev) => {
 
 loginForm.addEventListener("submit", (ev) => {
   ev.preventDefault();
-  token = tokenInput.value.trim();
+  const entered = tokenInput.value.trim();
+  if (!entered) {
+    tokenInput.focus();
+    return;
+  }
+  token = entered;
   tokenInput.value = "";
   loginForm.hidden = true;
   store.set(STORE.token, token);

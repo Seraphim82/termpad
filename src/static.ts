@@ -29,6 +29,7 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/app.js": { path: join(publicDir, "app.js"), type: "text/javascript; charset=utf-8", template: true },
   "/style.css": { path: join(publicDir, "style.css"), type: "text/css; charset=utf-8" },
   "/icon.svg": { path: join(publicDir, "icon.svg"), type: "image/svg+xml" },
+  "/apple-touch-icon.png": { path: join(publicDir, "apple-touch-icon.png"), type: "image/png" },
   "/manifest.webmanifest": {
     path: join(publicDir, "manifest.webmanifest"),
     type: "application/manifest+json",

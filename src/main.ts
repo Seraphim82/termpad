@@ -2,8 +2,10 @@
  * Ponto de entrada: `npm start`.
  * Sobe o servidor e mostra os endereços para abrir no iPad.
  */
+import { dirname, join } from "node:path";
 import { insecureBindWarning, loadConfig } from "./config.ts";
 import { loadOrCreateToken } from "./auth.ts";
+import { rotateLogIfOversized } from "./launchd.ts";
 import { createSpawner } from "./pty.ts";
 import { printConnectionInfo } from "./qr.ts";
 import { createServer } from "./server.ts";
@@ -11,6 +13,11 @@ import { createServer } from "./server.ts";
 export { localAddresses } from "./qr.ts";
 
 const config = loadConfig();
+if (process.env.TERMPAD_DAEMON === "1") {
+  const logDir = dirname(config.tokenFile);
+  rotateLogIfOversized(join(logDir, "server.log"));
+  rotateLogIfOversized(join(logDir, "server.err.log"));
+}
 const token = config.token ?? loadOrCreateToken(config.tokenFile);
 const server = createServer({
   token,

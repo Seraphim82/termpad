@@ -2,9 +2,23 @@
  * Geração do arquivo .plist do launchd (macOS) para o termpad iniciar sozinho com o Mac.
  * Lógica pura, sem efeitos colaterais — testada em test/launchd.test.ts.
  */
+import { existsSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 
 export const SERVICE_LABEL = "com.termpad.server";
+export const DEFAULT_MAX_LOG_BYTES = 5 * 1024 * 1024;
+
+/** Rotaciona um arquivo de log para `<arquivo>.1` quando ultrapassa `maxBytes`. */
+export function rotateLogIfOversized(logPath: string, maxBytes = DEFAULT_MAX_LOG_BYTES): boolean {
+  try {
+    if (!existsSync(logPath)) return false;
+    if (statSync(logPath).size <= maxBytes) return false;
+    renameSync(logPath, `${logPath}.1`);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 export interface LaunchdOptions {
   label?: string;
