@@ -71,7 +71,7 @@ expect(vault.activeProfile?.id == p2.id, "remover o ativo faz fallback pro próx
 // 5. Classificação de hosts para confirmação segura de QR Code
 expect(ConnectionConfig.classifyHost("100.64.0.10") == .tailscale, "100.64.0.10 é Tailscale")
 expect(ConnectionConfig.classifyHost("100.127.255.255") == .tailscale, "100.127.255.255 é Tailscale")
-expect(ConnectionConfig.classifyHost("meu-mac.tail1234.ts.net") == .tailscale, "*.ts.net é Tailscale")
+expect(ConnectionConfig.classifyHost("meu-mac.tail1234.ts.net") == .tailscaleName, "*.ts.net é tailscaleName (não confiável automaticamente por causa do Funnel)")
 expect(ConnectionConfig.classifyHost("192.168.1.50") == .privateNetwork, "192.168.x é privado")
 expect(ConnectionConfig.classifyHost("10.0.0.5") == .privateNetwork, "10.x é privado")
 expect(ConnectionConfig.classifyHost("172.16.0.1") == .privateNetwork, "172.16.x é privado")

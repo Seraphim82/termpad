@@ -97,6 +97,7 @@ private struct ServerManagerView: View {
     @State private var tokenText: String = ""
     @State private var errorMessage: String?
     @State private var showScanner = false
+    @State private var scannedQRProfile: ServerProfile? = nil
     @State private var pendingQRProfile: ServerProfile? = nil
 
     var body: some View {
@@ -199,7 +200,12 @@ private struct ServerManagerView: View {
                     }
                 }
             }
-            .sheet(isPresented: $showScanner) {
+            .sheet(isPresented: $showScanner, onDismiss: {
+                if let scanned = scannedQRProfile {
+                    scannedQRProfile = nil
+                    pendingQRProfile = scanned
+                }
+            }) {
                 QRScannerSheet { scanned in
                     guard let parsed = ServerProfile.parse(
                         name: nameText,
@@ -210,7 +216,7 @@ private struct ServerManagerView: View {
                         return
                     }
                     errorMessage = nil
-                    pendingQRProfile = parsed
+                    scannedQRProfile = parsed
                 }
                 .preferredColorScheme(.dark)
             }
@@ -233,6 +239,8 @@ private struct ServerManagerView: View {
                 switch profile.hostClassification {
                 case .tailscale:
                     Text("Servidor Tailscale: \(profile.hostAndPortLabel).\nDeseja salvar no Keychain e conectar?")
+                case .tailscaleName:
+                    Text("Endereço Tailscale: \(profile.hostAndPortLabel).\nConfirme que este é o nome do SEU Mac na sua tailnet (endereços .ts.net também podem ser publicados via Funnel).")
                 case .privateNetwork:
                     Text("Rede local: \(profile.hostAndPortLabel).\nConfirme que este é o seu Mac antes de conectar.")
                 case .publicHost:

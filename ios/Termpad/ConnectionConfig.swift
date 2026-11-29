@@ -2,7 +2,10 @@ import Foundation
 
 /// Classificação de confiança do host para alertar o usuário antes de aceitar um QR Code.
 enum HostClassification: Equatable {
+    /// IP 100.64.0.0/10 (só alcançável dentro da própria tailnet do usuário).
     case tailscale
+    /// Nome *.ts.net (pode ser MagicDNS próprio ou Tailscale Funnel público — exige conferência).
+    case tailscaleName
     case privateNetwork
     case publicHost
 }
@@ -24,7 +27,7 @@ struct ConnectionConfig: Codable, Equatable {
         let host = rawHost.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if host.isEmpty { return .publicHost }
         if host.hasSuffix(".ts.net") && host.count > ".ts.net".count {
-            return .tailscale
+            return .tailscaleName
         }
         if host == "localhost" || host == "::1" || host == "[::1]" || (host.hasSuffix(".local") && host.count > ".local".count) {
             return .privateNetwork
