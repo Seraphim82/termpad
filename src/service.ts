@@ -13,6 +13,7 @@ import { fileURLToPath } from "node:url";
 import { loadOrCreateToken } from "./auth.ts";
 import { loadConfig } from "./config.ts";
 import { buildPlistXml, plistPathForHome, SERVICE_LABEL } from "./launchd.ts";
+import { findTailscaleIp } from "./net.ts";
 import { localAddresses, printConnectionInfo } from "./qr.ts";
 
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -75,7 +76,7 @@ async function install(): Promise<void> {
   runLaunchctl(["bootout", target], true);
   runLaunchctl(["bootstrap", domain, plistPath]);
 
-  const tailscaleIp = localAddresses().find((ip) => ip.startsWith("100."));
+  const tailscaleIp = findTailscaleIp(localAddresses());
   console.log(`Serviço ${SERVICE_LABEL} instalado e rodando em segundo plano!`);
   console.log(`  plist:      ${plistPath}`);
   console.log(`  logs:       ${join(logDir, "server.log")}`);
@@ -110,7 +111,7 @@ function status(): void {
   }
   const pid = out.match(/pid = (\d+)/)?.[1] ?? "desconhecido";
   const state = out.match(/state = (\S+)/)?.[1] ?? "desconhecido";
-  const tailscaleIp = localAddresses().find((ip) => ip.startsWith("100."));
+  const tailscaleIp = findTailscaleIp(localAddresses());
   console.log(`Serviço ${SERVICE_LABEL}: ${state} (PID ${pid})`);
   console.log(`  tailscale: ${tailscaleIp ? `conectado (${tailscaleIp})` : "não detectado"}`);
   console.log(`  logs:      ${join(logDir, "server.log")}`);

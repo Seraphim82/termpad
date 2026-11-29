@@ -12,6 +12,7 @@ import { fileURLToPath } from "node:url";
 import { loadOrCreateToken } from "./auth.ts";
 import { loadConfig } from "./config.ts";
 import { detectCloudDrives, linkCloudDrives } from "./drives.ts";
+import { findTailscaleIp } from "./net.ts";
 import { localAddresses, pickPrimaryAddress, printConnectionInfo } from "./qr.ts";
 
 export type TailscaleState = "connected" | "installed_disconnected" | "not_installed";
@@ -39,7 +40,7 @@ export function evaluateSetupEnvironment(opts: {
   const nodeMajor = Number(match?.[1] ?? 0);
   const nodeMinor = Number(match?.[2] ?? 0);
   const nodeOk = nodeMajor > 23 || (nodeMajor === 23 && nodeMinor >= 6);
-  const tailscaleIp = opts.addresses.find((ip) => ip.startsWith("100.")) ?? null;
+  const tailscaleIp = findTailscaleIp(opts.addresses);
   const tailscaleState: TailscaleState = tailscaleIp
     ? "connected"
     : opts.tailscaleInstalled
@@ -119,7 +120,7 @@ async function runWizard(): Promise<void> {
             execFileSync(brewPath, ["install", "--cask", "tailscale"], { stdio: "inherit" });
             execFileSync("/usr/bin/open", ["-a", "Tailscale"], { stdio: "ignore" });
             await rl.question("\n   Faça login no Tailscale que acabou de abrir e aperte Enter para continuar… ");
-            tailscaleIp = localAddresses().find((ip) => ip.startsWith("100.")) ?? null;
+            tailscaleIp = findTailscaleIp(localAddresses());
           } catch {
             console.log("   Não foi possível instalar via Homebrew automaticamente.");
             console.log("   Baixe direto em: https://tailscale.com/download/mac");
@@ -134,7 +135,7 @@ async function runWizard(): Promise<void> {
             execFileSync("/usr/bin/open", ["-a", "Tailscale"], { stdio: "ignore" });
           } catch {}
           await rl.question("   Conecte o Tailscale na barra superior do Mac e aperte Enter para continuar… ");
-          tailscaleIp = localAddresses().find((ip) => ip.startsWith("100.")) ?? null;
+          tailscaleIp = findTailscaleIp(localAddresses());
         }
       }
     }

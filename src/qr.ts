@@ -3,6 +3,7 @@
  */
 import { networkInterfaces } from "node:os";
 import QRCode from "qrcode";
+import { findTailscaleIp, isTailscaleIp } from "./net.ts";
 
 /** IPs IPv4 desta máquina (Wi-Fi, Tailscale etc.), sem o loopback. */
 export function localAddresses(): string[] {
@@ -12,9 +13,9 @@ export function localAddresses(): string[] {
     .map((a) => a!.address);
 }
 
-/** Prefere IP do Tailscale (100.x.x.x, funciona fora de casa); senão usa o primeiro da rede local. */
+/** Prefere IP do Tailscale (100.64.0.0/10, funciona fora de casa); senão usa o primeiro da rede local. */
 export function pickPrimaryAddress(hosts: string[]): string | null {
-  return hosts.find((h) => h.startsWith("100.")) ?? hosts[0] ?? null;
+  return findTailscaleIp(hosts) ?? hosts[0] ?? null;
 }
 
 /** Monta a URL completa do termpad com o token no fragmento (#t=...). */
@@ -44,7 +45,7 @@ export async function printConnectionInfo(opts: {
   const primary = pickPrimaryAddress(hosts);
   if (primary) {
     const primaryUrl = buildTermpadUrl(primary, opts.port, opts.token);
-    const label = primary.startsWith("100.") ? "Tailscale" : "rede local";
+    const label = isTailscaleIp(primary) ? "Tailscale" : "rede local";
     console.log(`\nAponte a câmera do iPad para este QR Code (${label} — ${primary}):\n`);
     console.log(await renderTerminalQr(primaryUrl));
   }
