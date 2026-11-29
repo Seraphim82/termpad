@@ -4,9 +4,11 @@
  */
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { findTailscaleIp } from "./net.ts";
+import { localAddresses } from "./qr.ts";
 
 export interface Config {
-  /** Endereço de escuta. "0.0.0.0" = rede local + Tailscale. */
+  /** Endereço de escuta. Padrão seguro: IP do Tailscale (se ativo) ou 127.0.0.1. */
   host: string;
   /** Porta HTTP/WebSocket. */
   port: number;
@@ -37,14 +39,28 @@ export function parsePositiveInt(value: string | undefined, fallback: number): n
   return Number.isInteger(n) && n > 0 ? n : fallback;
 }
 
-/** Monta a configuração a partir do ambiente. Função pura: fácil de testar. */
-export function loadConfig(env: Env = process.env): Config {
+/** Retorna um aviso visível quando o servidor é exposto em todas as interfaces sem TLS. */
+export function insecureBindWarning(host: string): string | null {
+  if (host === "0.0.0.0" || host === "::") {
+    return (
+      `⚠️  AVISO: termpad escutando em ${host} sem criptografia (HTTP). ` +
+      `Em Wi-Fi público o token pode ser capturado; prefira Tailscale ou 'tailscale serve --https=443'.`
+    );
+  }
+  return null;
+}
+
+/** Monta a configuração a partir do ambiente. Função pura quando `addresses` é fornecido. */
+export function loadConfig(env: Env = process.env, opts?: { addresses?: string[] }): Config {
   const home = env.HOME ?? homedir();
   const port = parsePositiveInt(env.TERMPAD_PORT, 7681);
   if (port > 65535) throw new Error(`TERMPAD_PORT inválida: ${port}`);
 
+  const explicitHost = env.TERMPAD_HOST?.trim();
+  const defaultHost = findTailscaleIp(opts?.addresses ?? localAddresses()) ?? "127.0.0.1";
+
   return {
-    host: env.TERMPAD_HOST ?? "0.0.0.0",
+    host: explicitHost || defaultHost,
     port,
     shell: env.TERMPAD_SHELL ?? env.SHELL ?? "/bin/zsh",
     shellArgs: ["-l"],

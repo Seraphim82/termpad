@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { generateToken, loadOrCreateToken, verifyToken } from "../src/auth.ts";
+import { generateToken, loadOrCreateToken, rotateToken, verifyToken } from "../src/auth.ts";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "termpad-"));
 
@@ -26,6 +26,16 @@ test("arquivo com token curto demais é substituído", () => {
   const file = join(tmp(), "token");
   writeFileSync(file, "curto");
   assert.notEqual(loadOrCreateToken(file), "curto");
+});
+
+test("rotateToken gera um token diferente e mantém permissão 0600", () => {
+  const file = join(tmp(), "token");
+  const first = loadOrCreateToken(file);
+  const rotated = rotateToken(file);
+  assert.notEqual(rotated, first);
+  assert.equal(rotated.length, 32);
+  assert.equal(statSync(file).mode & 0o777, 0o600);
+  assert.equal(loadOrCreateToken(file), rotated);
 });
 
 test("verifyToken", () => {

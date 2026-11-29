@@ -46,7 +46,7 @@ export function evaluateSetupEnvironment(opts: {
     : opts.tailscaleInstalled
       ? "installed_disconnected"
       : "not_installed";
-  const recommendedHost = tailscaleIp ?? "0.0.0.0";
+  const recommendedHost = tailscaleIp ?? "127.0.0.1";
   return {
     nodeMajor,
     nodeMinor,
@@ -140,7 +140,7 @@ async function runWizard(): Promise<void> {
       }
     }
 
-    let chosenHost = "0.0.0.0";
+    let chosenHost = "127.0.0.1";
     if (tailscaleIp) {
       const lockTailscale = await askYesNo(
         `\n2) Restringir o termpad APENAS ao Tailscale (${tailscaleIp})? (Recomendado: fica invisível em Wi-Fi público)`,
@@ -148,7 +148,11 @@ async function runWizard(): Promise<void> {
       );
       chosenHost = lockTailscale ? tailscaleIp : "0.0.0.0";
     } else {
-      console.log("\n2) Continuando na rede Wi-Fi local (0.0.0.0). Quando ativar o Tailscale, rode `npm run setup` novamente.");
+      const exposeLan = await askYesNo(
+        "\n2) Tailscale não detectado. Expor na rede Wi-Fi local (0.0.0.0, sem criptografia HTTP)? (Não = apenas 127.0.0.1)",
+        false,
+      );
+      chosenHost = exposeLan ? "0.0.0.0" : "127.0.0.1";
     }
 
     const home = homedir();

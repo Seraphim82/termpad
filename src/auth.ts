@@ -22,6 +22,14 @@ export function loadOrCreateToken(file: string): string {
     const saved = readFileSync(file, "utf8").trim();
     if (saved.length >= 16) return saved;
   }
+  return rotateToken(file);
+}
+
+/**
+ * Gera um novo token (192 bits) e sobrescreve `file` com permissão 0600,
+ * invalidando imediatamente o token anterior após reinício do servidor.
+ */
+export function rotateToken(file: string): string {
   const token = generateToken();
   mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file, token + "\n", { mode: 0o600 });

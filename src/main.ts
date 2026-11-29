@@ -2,7 +2,7 @@
  * Ponto de entrada: `npm start`.
  * Sobe o servidor e mostra os endereços para abrir no iPad.
  */
-import { loadConfig } from "./config.ts";
+import { insecureBindWarning, loadConfig } from "./config.ts";
 import { loadOrCreateToken } from "./auth.ts";
 import { createSpawner } from "./pty.ts";
 import { printConnectionInfo } from "./qr.ts";
@@ -26,6 +26,8 @@ let bindAttempt = 0;
 
 function startListening(): void {
   server.http.listen(config.port, config.host, () => {
+    const bindWarning = insecureBindWarning(config.host);
+    if (bindWarning) console.warn(bindWarning);
     // No modo daemon (launchd), nunca grava o token em texto puro no arquivo server.log.
     if (process.env.TERMPAD_DAEMON === "1") {
       console.log(`termpad rodando em ${config.host}:${config.port} (use 'npm run qr' para ver o link/QR Code).`);

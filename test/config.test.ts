@@ -1,16 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadConfig, parsePositiveInt } from "../src/config.ts";
+import { insecureBindWarning, loadConfig, parsePositiveInt } from "../src/config.ts";
 
-test("padrões seguros com ambiente vazio", () => {
-  const c = loadConfig({ HOME: "/Users/x", SHELL: "/bin/zsh" });
+test("padrões seguros com ambiente vazio (nunca expõe 0.0.0.0 por padrão)", () => {
+  const c = loadConfig({ HOME: "/Users/x", SHELL: "/bin/zsh" }, { addresses: [] });
   assert.equal(c.port, 7681);
-  assert.equal(c.host, "0.0.0.0");
+  assert.equal(c.host, "127.0.0.1");
   assert.equal(c.shell, "/bin/zsh");
   assert.equal(c.cwd, "/Users/x");
   assert.equal(c.token, undefined);
   assert.equal(c.tokenFile, "/Users/x/.termpad/token");
   assert.equal(c.sessionTtlMs, 60 * 60_000);
+});
+
+test("loadConfig prefere IP do Tailscale quando disponível e emite aviso para 0.0.0.0 explícito", () => {
+  const withTs = loadConfig({ HOME: "/h" }, { addresses: ["192.168.1.20", "100.88.10.2"] });
+  assert.equal(withTs.host, "100.88.10.2");
+  assert.equal(insecureBindWarning(withTs.host), null);
+  assert.equal(insecureBindWarning("127.0.0.1"), null);
+
+  const explicitLan = loadConfig({ HOME: "/h", TERMPAD_HOST: "0.0.0.0" }, { addresses: [] });
+  assert.equal(explicitLan.host, "0.0.0.0");
+  assert.match(insecureBindWarning(explicitLan.host) ?? "", /sem criptografia/i);
 });
 
 test("lê variáveis TERMPAD_*", () => {

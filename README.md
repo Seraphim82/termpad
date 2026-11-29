@@ -57,6 +57,7 @@ Escaneie o **QR Code** no iPad e pronto.
 | `npm run setup` | Instalador guiado (Node, Tailscale, drives, `launchd` e QR Code) |
 | `npm start` | Inicia o servidor no terminal atual e exibe links + QR Code |
 | `npm run qr` | Exibe os links e o QR Code do token atual |
+| `npm run token:rotate` | Gera um novo token (`0600`), reinicia o serviço e exibe o novo QR Code |
 | `npm run drives:setup` | Vincula iCloud Drive, Google Drive, OneDrive e Dropbox em `~/termpad-drives/` |
 | `npm run service:install` | Instala e inicia o serviço em segundo plano (`launchd` + `caffeinate -s`) |
 | `npm run service:status` | Verifica status do serviço e IP do Tailscale |
@@ -69,7 +70,7 @@ Escaneie o **QR Code** no iPad e pronto.
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `TERMPAD_PORT` | `7681` | Porta HTTP/WebSocket |
-| `TERMPAD_HOST` | `0.0.0.0` | Use seu IP Tailscale (`100.x.x.x`) para ficar invisível em Wi-Fi público |
+| `TERMPAD_HOST` | IP Tailscale ou `127.0.0.1` | Endereço de escuta seguro por padrão. Só use `0.0.0.0` em rede confiável |
 | `TERMPAD_CWD` | `$HOME` | Diretório inicial das sessões |
 | `TERMPAD_SHELL` | `$SHELL` | Shell utilizado |
 | `TERMPAD_SESSION_TTL_MIN` | `60` | Minutos que uma sessão sem cliente conectado sobrevive |
@@ -82,7 +83,7 @@ Escaneie o **QR Code** no iPad e pronto.
 - **Token de 192 bits** salvo em `~/.termpad/token` (`0600`), validado com comparação em tempo constante (`SHA-256` + `timingSafeEqual`), nunca gravado em logs no modo daemon.
 - **Proteção contra força bruta:** rate limit em `/auth`, `/api/*` e `/ws` (`429 Too Many Requests` após 20 falhas `401`/min por IP).
 - **Hardening HTTP e uploads:** lista fechada de arquivos estáticos (zero path traversal), `CSP`, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, `no-store`, limite de sessões simultâneas (`503`), uploads atômicos (`flag: "wx"`, `0600`, máx. 20 MB).
-- **Rede:** prefira sempre o **Tailscale** (criptografia WireGuard) e nunca exponha a porta `7681` diretamente na internet.
+- **Rede e HTTPS:** por padrão, o servidor escuta apenas no IP do **Tailscale** (criptografia WireGuard) ou em `127.0.0.1` — nunca em `0.0.0.0` sem opção explícita (`TERMPAD_HOST=0.0.0.0`). Para HTTPS/WSS com certificado válido na sua tailnet, use `tailscale serve --https=443 http://127.0.0.1:7681`. Se suspeitar de vazamento de token, rode `npm run token:rotate`.
 
 ## Estrutura do projeto
 

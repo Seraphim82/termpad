@@ -12,6 +12,7 @@
     "start": "node src/main.ts",
     "setup": "node src/setup.ts",
     "qr": "node src/pair.ts",
+    "token:rotate": "node src/rotate-token.ts",
     "drives:setup": "node src/drives.ts",
     "ios:deploy": "node src/ios-deploy.ts",
     "service:install": "node src/service.ts install",

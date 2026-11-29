@@ -27,7 +27,7 @@ test("evaluateSetupEnvironment detecta Node >= 23.6 e estados do Tailscale", () 
   assert.equal(disconnected.nodeOk, true);
   assert.equal(disconnected.tailscaleIp, null);
   assert.equal(disconnected.tailscaleState, "installed_disconnected");
-  assert.equal(disconnected.recommendedHost, "0.0.0.0");
+  assert.equal(disconnected.recommendedHost, "127.0.0.1");
 
   const notInstalled = evaluateSetupEnvironment({
     nodeVersion: "v24.0.0",
