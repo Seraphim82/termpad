@@ -39,7 +39,7 @@ O iPadOS isola aplicativos em sandbox e não permite rodar Node, Docker, Claude 
 
 ## Início rápido
 
-> Guia completo passo a passo (incluindo iPad PWA, App Nativo via Xcode e deploy Wi-Fi): **[INSTALL.md](./INSTALL.md)**
+> Guia completo passo a passo (incluindo iPad PWA, App Nativo via Xcode e deploy Wi-Fi): **[INSTALL.md](./INSTALL.md)** · Apresentação & Manual em PDF: **[termpad-guia-completo.pdf](./docs/termpad-guia-completo.pdf)**
 
 ```bash
 git clone https://github.com/Seraphim82/termpad.git
