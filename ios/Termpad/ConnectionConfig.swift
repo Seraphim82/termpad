@@ -292,6 +292,20 @@ struct ServerVault: Codable, Equatable {
         }
     }
 
+    /// Depois que o token de `id` foi aceito pelo Mac, apaga as outras entradas do mesmo
+    /// endereço (tokens antigos/revogados). Outros Macs não são tocados. Devolve se mudou algo.
+    @discardableResult
+    mutating func pruneOthers(forServerOf id: UUID) -> Bool {
+        guard let keep = profiles.first(where: { $0.id == id }) else { return false }
+        let key = Self.serverKey(keep.baseURL)
+        let before = profiles.count
+        profiles.removeAll { $0.id != id && Self.serverKey($0.baseURL) == key }
+        if let activeID, !profiles.contains(where: { $0.id == activeID }) {
+            self.activeID = id
+        }
+        return profiles.count != before
+    }
+
     mutating func select(_ id: UUID) {
         if profiles.contains(where: { $0.id == id }) {
             activeID = id

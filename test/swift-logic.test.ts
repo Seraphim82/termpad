@@ -158,6 +158,22 @@ expect(ConnectionConfig.versionLabel(appVersion: "1.2.1", serverVersion: "1.2.1"
 expect(ConnectionConfig.versionLabel(appVersion: "1.0", serverVersion: "1.2.1") == "termpad 1.0 · Mac 1.2.1 (atualize o app)", "app desatualizado")
 expect(ConnectionConfig.versionLabel(appVersion: "1.2.1", serverVersion: "<b>") == "termpad 1.2.1", "versão inválida do servidor é ignorada")
 
+// 10. Depois que o token conecta, apaga os outros salvos para o mesmo Mac
+var v10 = ServerVault()
+let velho1 = ServerProfile.parse(name: "", rawLink: "https://mac.tail1234.ts.net/#t=velho1")!
+let velho2 = ServerProfile.parse(name: "", rawLink: "https://MAC.tail1234.ts.net/#t=velho2")!
+let outroMac = ServerProfile.parse(name: "Trabalho", rawLink: "http://100.64.0.20:7681/#t=t2")!
+let atual = ServerProfile.parse(name: "", rawLink: "https://mac.tail1234.ts.net/#t=novo")!
+v10.profiles = [velho1, outroMac, velho2, atual]
+v10.activeID = atual.id
+expect(v10.pruneOthers(forServerOf: atual.id) == true, "removeu entradas antigas")
+expect(v10.profiles.count == 2, "fica o token que conectou + o outro Mac")
+expect(v10.profiles.contains(where: { $0.id == atual.id }), "mantém o que conectou")
+expect(v10.profiles.contains(where: { $0.id == outroMac.id }), "outro Mac não é tocado")
+expect(v10.activeProfile?.token == "novo", "ativo continua o token novo")
+expect(v10.pruneOthers(forServerOf: atual.id) == false, "segunda vez não muda nada")
+expect(v10.pruneOthers(forServerOf: UUID()) == false, "id desconhecido não apaga nada")
+
 print("SWIFT_TESTS_OK")
 `,
   );

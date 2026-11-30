@@ -156,6 +156,10 @@ struct ContentView: View {
         case .unknown:
             return
         case .valid:
+            // Token aceito: apaga entradas antigas do mesmo Mac (tokens de antes do token:rotate).
+            if vault.activeProfile?.id == profile.id, vault.pruneOthers(forServerOf: profile.id) {
+                persistVault()
+            }
             guard let body = try? JSONDecoder().decode(ServerVersionResponse.self, from: data) else { return }
             bridge.serverVersion = body.version
             let key = "\(profile.baseURL)|\(body.version)"
