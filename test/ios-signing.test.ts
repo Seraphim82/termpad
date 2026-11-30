@@ -35,3 +35,11 @@ test("Local.xcconfig está no .gitignore e nunca é rastreado", () => {
   assert.match(read(".gitignore"), /^ios\/Config\/Local\.xcconfig$/m);
   assert.ok(existsSync(new URL("../ios/Config/Local.xcconfig.example", import.meta.url)));
 });
+
+test("versão mínima do iOS é fixa (17.0), não 'a recomendada pelo Xcode instalado'", () => {
+  // Com $(RECOMMENDED_IPHONEOS_DEPLOYMENT_TARGET) o build dependia da versão do Xcode: passava no
+  // Mac (Xcode 27) e falhava na CI ("NavigationStack is only available in iOS 16.0 or newer").
+  const targets = [...pbx.matchAll(/IPHONEOS_DEPLOYMENT_TARGET = ([^;]+);/g)].map((m) => m[1]!.trim());
+  assert.ok(targets.length >= 2);
+  assert.deepEqual([...new Set(targets)], ["17.0"]);
+});
