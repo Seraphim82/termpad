@@ -1,0 +1,10 @@
+// Configuração de build do app Termpad (pública, vai para o Git).
+//
+// Assinatura pessoal NÃO fica aqui nem no project.pbxproj: copie Local.xcconfig.example
+// para Local.xcconfig (ignorado pelo Git) e coloque seu Team ID e Bundle ID lá.
+// Sem o arquivo local o projeto continua compilando (ex.: Simulador / CI sem assinatura).
+
+PRODUCT_BUNDLE_IDENTIFIER = com.example.termpad
+DEVELOPMENT_TEAM =
+
+#include? "Local.xcconfig"

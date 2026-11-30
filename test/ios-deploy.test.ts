@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   describeProvisionExpiry,
+  missingSigningConfigHelp,
   parseDevicectlDevices,
   parseProvisionExpiry,
   pickDeployTarget,
@@ -118,4 +119,14 @@ test("describeProvisionExpiry avisa quantos dias faltam e alerta quando está pe
 
   const gone = describeProvisionExpiry(exp, new Date("2026-12-06T00:00:00Z"));
   assert.match(gone, /venceu/);
+});
+
+test("missingSigningConfigHelp explica como criar ios/Config/Local.xcconfig antes de compilar", () => {
+  assert.equal(missingSigningConfigHelp(true), null, "com o arquivo local, segue o deploy");
+  const msg = missingSigningConfigHelp(false);
+  assert.ok(msg);
+  assert.match(msg!, /cp ios\/Config\/Local\.xcconfig\.example ios\/Config\/Local\.xcconfig/);
+  assert.match(msg!, /DEVELOPMENT_TEAM/);
+  assert.match(msg!, /PRODUCT_BUNDLE_IDENTIFIER/);
+  assert.match(msg!, /Git/);
 });

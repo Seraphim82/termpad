@@ -1,0 +1,4 @@
+// Copie este arquivo para ios/Config/Local.xcconfig (ignorado pelo Git) e preencha com
+// os seus dados. Team ID: Xcode → Settings → Accounts → seu time (10 letras/números).
+DEVELOPMENT_TEAM = ABCDE12345
+PRODUCT_BUNDLE_IDENTIFIER = com.seunome.termpad

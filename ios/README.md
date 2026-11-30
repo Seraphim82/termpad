@@ -8,9 +8,7 @@ Wrapper nativo em SwiftUI para rodar o Termpad como app real no iPadOS, liberand
    ```bash
    open ~/Desktop/meu-projeto/termpad/ios/Termpad.xcodeproj
    ```
-2. Clique em **Termpad** no topo da barra esquerda → aba **Signing & Capabilities**:
-   - Em **Team**, selecione sua **Apple ID** (se não aparecer, adicione em **Xcode → Settings → Accounts**).
-   - Em **Bundle Identifier**, mude para algo único seu (ex.: `com.seuusuario.termpad`).
+2. Configure sua assinatura em `ios/Config/Local.xcconfig` (ignorado pelo Git): copie `ios/Config/Local.xcconfig.example` e preencha `DEVELOPMENT_TEAM` (Team ID em **Xcode → Settings → Accounts**) e `PRODUCT_BUNDLE_IDENTIFIER` (ex.: `com.seuusuario.termpad`). Não use a aba **Signing & Capabilities** para isso — ela grava os dados no `project.pbxproj`.
 3. Conecte o iPad no Mac, selecione o seu **iPad** no seletor de dispositivo no topo do Xcode e aperte **Run (▶)** (`Cmd + R`).
 4. Na primeira vez no iPad:
    - **Ajustes → Privacidade e Segurança → Modo de Desenvolvedor** (ative se pedir).

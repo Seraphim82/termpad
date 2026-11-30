@@ -53,6 +53,19 @@ export function parseDevicectlDevices(rawJson: string): IosDevice[] {
   return out;
 }
 
+/** Instruções quando falta ios/Config/Local.xcconfig (Team ID e Bundle ID pessoais). */
+export function missingSigningConfigHelp(localConfigExists: boolean): string | null {
+  if (localConfigExists) return null;
+  return [
+    "Falta a sua configuração de assinatura (ios/Config/Local.xcconfig).",
+    "",
+    "Crie uma vez, a partir do exemplo:",
+    "  cp ios/Config/Local.xcconfig.example ios/Config/Local.xcconfig",
+    "e preencha DEVELOPMENT_TEAM (Xcode → Settings → Accounts) e PRODUCT_BUNDLE_IDENTIFIER.",
+    "Esse arquivo fica fora do Git, então seus dados nunca vão para o repositório.",
+  ].join("\n");
+}
+
 /** Escolhe o aparelho para instalar: só os acessíveis, preferindo um iPad. */
 export function pickDeployTarget(devices: IosDevice[]): IosDevice | null {
   const reachable = devices.filter((d) => d.reachable);
@@ -132,6 +145,12 @@ function deploy(): void {
   const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
   const xcodeproj = join(projectDir, "ios", "Termpad.xcodeproj");
   const derivedData = join(projectDir, "ios", "build", "deploy");
+
+  const signingHelp = missingSigningConfigHelp(existsSync(join(projectDir, "ios", "Config", "Local.xcconfig")));
+  if (signingHelp) {
+    console.error(signingHelp);
+    process.exit(1);
+  }
 
   let devices: IosDevice[];
   try {

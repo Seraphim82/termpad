@@ -60,9 +60,15 @@ Ideal para começar em 30 segundos, sem cabo e sem renovação de certificado:
    ```bash
    open ios/Termpad.xcodeproj
    ```
-3. Clique em **Termpad** no topo esquerdo → aba **Signing & Capabilities**:
-   - Em **Team**, selecione sua **Apple ID** *(pode ser conta gratuita; adicione em **Xcode → Settings → Accounts** se precisar)*.
-   - Em **Bundle Identifier**, mude para um nome único seu (ex.: `com.seunome.termpad`).
+3. Configure **sua assinatura** num arquivo local que **nunca vai para o Git**:
+   ```bash
+   cp ios/Config/Local.xcconfig.example ios/Config/Local.xcconfig
+   ```
+   Edite `ios/Config/Local.xcconfig`:
+   - `DEVELOPMENT_TEAM` = seu Team ID *(10 letras/números; veja em **Xcode → Settings → Accounts** → seu time — pode ser conta gratuita)*.
+   - `PRODUCT_BUNDLE_IDENTIFIER` = um nome único seu (ex.: `com.seunome.termpad`).
+
+   > Não escolha o Team pela aba **Signing & Capabilities**: o Xcode gravaria seus dados no `project.pbxproj` (e o `npm run check` acusa).
 4. Conecte o iPad no Mac por cabo USB, selecione seu iPad no topo do Xcode e aperte **Run (▶)** (`Cmd + R`).
 5. **No iPad (apenas na 1ª vez):**
    - **Ajustes → Privacidade e Segurança → Modo de Desenvolvedor** → Ativar (o iPad reinicia para confirmar).
