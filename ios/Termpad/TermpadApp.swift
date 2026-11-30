@@ -77,7 +77,11 @@ struct TermpadApp: App {
 
                 Button("Recarregar") { bridge.reload() }
                     .keyboardShortcut("r", modifiers: .command)
+            }
 
+            // Substitui o item "Ajustes do App" do sistema, que também usa ⌘, — dois itens com
+            // o mesmo atalho geram _UIMenuBuilderError e o sistema ficava com o ⌘, sem foco no terminal.
+            CommandGroup(replacing: .appSettings) {
                 Button("Configurar servidor…") { showSettings = true }
                     .keyboardShortcut(",", modifiers: .command)
             }
