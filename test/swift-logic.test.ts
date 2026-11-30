@@ -147,6 +147,17 @@ expect(ConnectionConfig.outdatedAppMessage(appVersion: "1.0", serverVersion: "1.
 expect(ConnectionConfig.versionURL(baseURL: "https://meu-mac.tail1234.ts.net/")?.absoluteString == "https://meu-mac.tail1234.ts.net/api/version", "URL da versão")
 expect(ConnectionConfig.versionURL(baseURL: "http://100.64.0.10:7681/")?.absoluteString == "http://100.64.0.10:7681/api/version", "URL da versão com porta")
 
+// 9. Token revogado no Mac (token:rotate) e rótulo de versão
+expect(ConnectionConfig.tokenStatus(httpStatus: 200) == .valid, "200 = token válido")
+expect(ConnectionConfig.tokenStatus(httpStatus: 401) == .rejected, "401 = token recusado")
+expect(ConnectionConfig.tokenStatus(httpStatus: 429) == .unknown, "429 (muitas tentativas) não é token revogado")
+expect(ConnectionConfig.tokenStatus(httpStatus: 500) == .unknown, "erro do servidor não apaga nada")
+expect(ConnectionConfig.tokenStatus(httpStatus: 404) == .unknown, "Mac antigo sem /api/version não conta como recusa")
+expect(ConnectionConfig.versionLabel(appVersion: "1.2.1", serverVersion: nil) == "termpad 1.2.1", "só a versão do app")
+expect(ConnectionConfig.versionLabel(appVersion: "1.2.1", serverVersion: "1.2.1") == "termpad 1.2.1 · Mac 1.2.1", "app e Mac iguais")
+expect(ConnectionConfig.versionLabel(appVersion: "1.0", serverVersion: "1.2.1") == "termpad 1.0 · Mac 1.2.1 (atualize o app)", "app desatualizado")
+expect(ConnectionConfig.versionLabel(appVersion: "1.2.1", serverVersion: "<b>") == "termpad 1.2.1", "versão inválida do servidor é ignorada")
+
 print("SWIFT_TESTS_OK")
 `,
   );

@@ -6,6 +6,10 @@ struct ContentView: View {
 
     @State private var vault: ServerVault = KeychainStore.loadVault()
     @State private var outdatedMessage: String?
+    /// Versão informada pelo Mac conectado (nil até a primeira resposta).
+    @State private var serverVersion: String?
+    /// Servidor cujo token o Mac recusou (401), para oferecer escanear de novo ou remover.
+    @State private var rejectedProfile: ServerProfile?
     /// Evita repetir o aviso para o mesmo servidor e versão enquanto o app estiver aberto.
     @State private var warnedVersionKey: String?
 
@@ -65,6 +69,7 @@ struct ContentView: View {
                 ServerManagerView(
                     vault: $vault,
                     canDismiss: false,
+                    versionText: versionText,
                     onSaveVault: persistVault,
                     onClose: { showSettings = false }
                 )
@@ -87,10 +92,32 @@ struct ContentView: View {
         } message: {
             Text(outdatedMessage ?? "")
         }
+        .alert(
+            "Token recusado pelo Mac",
+            isPresented: Binding(
+                get: { rejectedProfile != nil },
+                set: { if !$0 { rejectedProfile = nil } }
+            ),
+            presenting: rejectedProfile
+        ) { profile in
+            Button("Escanear QR novo") {
+                rejectedProfile = nil
+                showSettings = true
+            }
+            Button("Remover este servidor", role: .destructive) {
+                vault.remove(id: profile.id)
+                persistVault()
+                rejectedProfile = nil
+            }
+            Button("Agora não", role: .cancel) { rejectedProfile = nil }
+        } message: { profile in
+            Text("O Mac não aceita mais o token salvo de \(profile.name) (por exemplo, depois de `npm run token:rotate`). Escaneie o QR novo para substituir o token, ou remova este servidor.")
+        }
         .sheet(isPresented: $showSettings) {
             ServerManagerView(
                 vault: $vault,
                 canDismiss: vault.activeProfile != nil,
+                versionText: versionText,
                 onSaveVault: persistVault,
                 onClose: { showSettings = false }
             )
@@ -102,25 +129,44 @@ struct ContentView: View {
         KeychainStore.saveVault(vault)
     }
 
-    /// Pergunta a versão ao Mac (rota autenticada) e avisa se o app instalado é mais antigo.
+    private var appVersion: String {
+        Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+    }
+
+    private var versionText: String {
+        ConnectionConfig.versionLabel(appVersion: appVersion, serverVersion: serverVersion)
+    }
+
+    /// Pergunta a versão ao Mac (rota autenticada). Também detecta token revogado (401):
+    /// nesse caso oferece escanear o QR novo ou remover o servidor — nunca apaga sozinho.
     /// Falhas de rede são ignoradas: a conexão do terminal já mostra os próprios erros.
     private func checkServerVersion() async {
+        serverVersion = nil
         guard let profile = vault.activeProfile,
               let url = ConnectionConfig.versionURL(baseURL: profile.baseURL)
         else { return }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
         request.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
         guard let (data, response) = try? await URLSession.shared.data(for: request),
-              (response as? HTTPURLResponse)?.statusCode == 200,
-              let body = try? JSONDecoder().decode(ServerVersionResponse.self, from: data)
+              let http = response as? HTTPURLResponse
         else { return }
-        let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        let key = "\(profile.baseURL)|\(body.version)"
-        guard key != warnedVersionKey,
-              let message = ConnectionConfig.outdatedAppMessage(appVersion: appVersion, serverVersion: body.version)
-        else { return }
-        warnedVersionKey = key
-        outdatedMessage = message
+        switch ConnectionConfig.tokenStatus(httpStatus: http.statusCode) {
+        case .rejected:
+            if vault.activeProfile?.id == profile.id, vault.activeProfile?.token == profile.token {
+                rejectedProfile = profile
+            }
+        case .unknown:
+            return
+        case .valid:
+            guard let body = try? JSONDecoder().decode(ServerVersionResponse.self, from: data) else { return }
+            serverVersion = body.version
+            let key = "\(profile.baseURL)|\(body.version)"
+            guard key != warnedVersionKey,
+                  let message = ConnectionConfig.outdatedAppMessage(appVersion: appVersion, serverVersion: body.version)
+            else { return }
+            warnedVersionKey = key
+            outdatedMessage = message
+        }
     }
 }
 
@@ -131,6 +177,7 @@ private struct ServerVersionResponse: Decodable {
 private struct ServerManagerView: View {
     @Binding var vault: ServerVault
     let canDismiss: Bool
+    let versionText: String
     let onSaveVault: () -> Void
     let onClose: () -> Void
 
@@ -233,6 +280,14 @@ private struct ServerManagerView: View {
                         .frame(maxWidth: .infinity)
                     }
                 }
+
+                Section {
+                    Text(versionText)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
+                .listRowBackground(Color.clear)
             }
             .navigationTitle("termpad")
             .toolbar {

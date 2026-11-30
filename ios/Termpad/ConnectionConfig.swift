@@ -64,6 +64,27 @@ struct ConnectionConfig: Codable, Equatable {
             + "Algumas funções podem não funcionar. Para atualizar, rode `npm run ios:deploy` no Mac com o iPad conectado."
     }
 
+    enum TokenStatus: Equatable { case valid, rejected, unknown }
+
+    /// Só 401 significa token revogado (ex.: `npm run token:rotate`). 429, 5xx e 404
+    /// (Mac antigo sem /api/version) não provam nada e nunca levam a apagar servidor.
+    static func tokenStatus(httpStatus: Int) -> TokenStatus {
+        switch httpStatus {
+        case 200: return .valid
+        case 401: return .rejected
+        default: return .unknown
+        }
+    }
+
+    /// Texto curto de versão mostrado na tela de servidores.
+    static func versionLabel(appVersion: String, serverVersion: String?) -> String {
+        guard let serverVersion, parseVersion(serverVersion) != nil else {
+            return "termpad \(appVersion)"
+        }
+        let outdated = outdatedAppMessage(appVersion: appVersion, serverVersion: serverVersion) != nil
+        return "termpad \(appVersion) · Mac \(serverVersion)" + (outdated ? " (atualize o app)" : "")
+    }
+
     /// Endpoint autenticado que devolve a versão do servidor.
     static func versionURL(baseURL: String) -> URL? {
         guard let base = URL(string: baseURL) else { return nil }
