@@ -85,6 +85,15 @@ expect(ConnectionConfig.classifyHost("evil.com") == .publicHost, "domínio exter
 expect(p1.hostAndPortLabel == "100.64.0.10:7681", "hostAndPortLabel inclui porta")
 expect(p1.hostClassification == .tailscale, "ServerProfile classifica host corretamente")
 
+// 6. Política de navegação do WKWebView (downloads blob:, links externos e bloqueio XSS)
+let allowed = URL(string: "http://100.64.0.10:7681/")!
+expect(ConnectionConfig.navigationDecision(for: URL(string: "blob:http://100.64.0.10:7681/abc")!, allowedURL: allowed, shouldPerformDownload: true) == .download, "blob: dispara download")
+expect(ConnectionConfig.navigationDecision(for: URL(string: "http://100.64.0.10:7681/file.pdf")!, allowedURL: allowed, shouldPerformDownload: true) == .download, "shouldPerformDownload dispara download")
+expect(ConnectionConfig.navigationDecision(for: URL(string: "http://100.64.0.10:7681/")!, allowedURL: allowed, shouldPerformDownload: false) == .allow, "mesmo host é permitido")
+expect(ConnectionConfig.navigationDecision(for: URL(string: "https://github.com/Seraphim82/termpad")!, allowedURL: allowed, shouldPerformDownload: false) == .openExternally, "link externo abre no Safari")
+expect(ConnectionConfig.navigationDecision(for: URL(string: "javascript:alert(1)")!, allowedURL: allowed, shouldPerformDownload: false) == .cancel, "javascript: é cancelado")
+expect(ConnectionConfig.navigationDecision(for: URL(string: "file:///etc/passwd")!, allowedURL: allowed, shouldPerformDownload: false) == .cancel, "file: é cancelado")
+
 print("SWIFT_TESTS_OK")
 `,
   );

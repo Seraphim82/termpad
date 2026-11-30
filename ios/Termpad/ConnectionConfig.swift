@@ -1,5 +1,13 @@
 import Foundation
 
+/// Decisão pura de navegação para `WKNavigationDelegate.decidePolicyFor`.
+enum NavigationDecision: Equatable {
+    case allow
+    case download
+    case openExternally
+    case cancel
+}
+
 /// Classificação de confiança do host para alertar o usuário antes de aceitar um QR Code.
 enum HostClassification: Equatable {
     /// IP 100.64.0.0/10 (só alcançável dentro da própria tailnet do usuário).
@@ -19,6 +27,35 @@ struct ConnectionConfig: Codable, Equatable {
         guard var components = URLComponents(string: baseURL) else { return nil }
         components.fragment = "t=\(token)"
         return components.url
+    }
+
+    /// Decide como o WKWebView deve tratar uma navegação: permite o próprio servidor e about:blank,
+    /// encaminha downloads (`blob:` ou `shouldPerformDownload`) para `WKDownloadDelegate`, abre
+    /// links externos http/https no Safari e cancela esquemas perigosos (`javascript:`, `file:`, `data:`).
+    static func navigationDecision(
+        for url: URL,
+        allowedURL: URL?,
+        shouldPerformDownload: Bool
+    ) -> NavigationDecision {
+        if url.absoluteString == "about:blank" {
+            return .allow
+        }
+        let scheme = url.scheme?.lowercased() ?? ""
+        if scheme == "blob" {
+            return .download
+        }
+        guard scheme == "http" || scheme == "https" else {
+            return .cancel
+        }
+        if shouldPerformDownload {
+            return .download
+        }
+        if let allowedURL,
+           url.host?.lowercased() == allowedURL.host?.lowercased(),
+           url.port == allowedURL.port {
+            return .allow
+        }
+        return .openExternally
     }
 
     /// Classifica se um hostname/IP pertence ao Tailscale (100.64.0.0/10 ou *.ts.net),

@@ -33,12 +33,16 @@ export function normalizeSnippetLabel(raw) {
 }
 
 /**
- * Lê snippets salvos no localStorage; se vazio ou corrompido, devolve uma cópia de DEFAULT_SNIPPETS.
+ * Lê snippets salvos no localStorage:
+ * - null/undefined (nunca salvou) ou JSON corrompido → devolve cópia de DEFAULT_SNIPPETS.
+ * - "[]" (usuário apagou todos os snippets) → respeita a lista vazia [].
  * @param {string | null | undefined} rawJson
  * @returns {Snippet[]}
  */
 export function parseSnippets(rawJson) {
-  if (!rawJson) return DEFAULT_SNIPPETS.map((s) => ({ ...s }));
+  if (rawJson === null || rawJson === undefined || rawJson === "") {
+    return DEFAULT_SNIPPETS.map((s) => ({ ...s }));
+  }
   try {
     const arr = JSON.parse(rawJson);
     if (!Array.isArray(arr)) return DEFAULT_SNIPPETS.map((s) => ({ ...s }));
@@ -51,7 +55,7 @@ export function parseSnippets(rawJson) {
       if (label && cmd) valid.push({ label, cmd });
       if (valid.length >= MAX_SNIPPETS) break;
     }
-    return valid.length > 0 ? valid : DEFAULT_SNIPPETS.map((s) => ({ ...s }));
+    return valid;
   } catch {
     return DEFAULT_SNIPPETS.map((s) => ({ ...s }));
   }

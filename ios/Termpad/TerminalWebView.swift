@@ -218,9 +218,10 @@ struct TerminalWebView: UIViewRepresentable {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadNotify")
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
         let bridge: TerminalBridge
         var lastLoadedURL: URL?
+        private var downloadDestinations: [ObjectIdentifier: URL] = [:]
 
         init(bridge: TerminalBridge) {
             self.bridge = bridge
@@ -246,24 +247,77 @@ struct TerminalWebView: UIViewRepresentable {
                 decisionHandler(.cancel)
                 return
             }
-            if url.absoluteString == "about:blank" {
+            let decision = ConnectionConfig.navigationDecision(
+                for: url,
+                allowedURL: lastLoadedURL,
+                shouldPerformDownload: navigationAction.shouldPerformDownload
+            )
+            switch decision {
+            case .allow:
                 decisionHandler(.allow)
-                return
-            }
-            let scheme = url.scheme?.lowercased() ?? ""
-            guard scheme == "http" || scheme == "https" else {
+            case .download:
+                decisionHandler(.download)
+            case .openExternally:
+                UIApplication.shared.open(url)
                 decisionHandler(.cancel)
+            case .cancel:
+                decisionHandler(.cancel)
+            }
+        }
+
+        func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
+            download.delegate = self
+        }
+
+        func download(
+            _ download: WKDownload,
+            decideDestinationUsing response: URLResponse,
+            suggestedFilename: String,
+            completionHandler: @escaping (URL?) -> Void
+        ) {
+            let safeName = (suggestedFilename as NSString).lastPathComponent
+            let finalName = safeName.isEmpty ? "download.bin" : safeName
+            let dir = FileManager.default.temporaryDirectory
+                .appendingPathComponent("termpad-downloads-\(UUID().uuidString)", isDirectory: true)
+            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            let dest = dir.appendingPathComponent(finalName)
+            downloadDestinations[ObjectIdentifier(download)] = dest
+            completionHandler(dest)
+        }
+
+        func downloadDidFinish(_ download: WKDownload) {
+            let key = ObjectIdentifier(download)
+            guard let fileURL = downloadDestinations.removeValue(forKey: key) else { return }
+            let filename = fileURL.lastPathComponent
+            Task { @MainActor in
+                presentExportPicker(for: fileURL)
+                let escaped = filename
+                    .replacingOccurrences(of: "\\", with: "\\\\")
+                    .replacingOccurrences(of: "'", with: "\\'")
+                bridge.webView?.evaluateJavaScript("window.termpadBridge?.onDownloadComplete('\(escaped)')", completionHandler: nil)
+            }
+        }
+
+        func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
+            downloadDestinations.removeValue(forKey: ObjectIdentifier(download))
+            Task { @MainActor in
+                bridge.webView?.evaluateJavaScript("window.termpadBridge?.onDownloadFailed()", completionHandler: nil)
+            }
+        }
+
+        @MainActor
+        private func presentExportPicker(for fileURL: URL) {
+            guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
+                  let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController
+            else {
                 return
             }
-            if let allowed = lastLoadedURL,
-               url.host?.lowercased() == allowed.host?.lowercased(),
-               url.port == allowed.port {
-                decisionHandler(.allow)
-                return
+            var top = root
+            while let presented = top.presentedViewController {
+                top = presented
             }
-            // Qualquer navegação para fora do servidor ativo abre no Safari em vez de sair do terminal.
-            UIApplication.shared.open(url)
-            decisionHandler(.cancel)
+            let picker = UIDocumentPickerViewController(forExporting: [fileURL], asCopy: true)
+            top.present(picker, animated: true)
         }
 
         func webView(

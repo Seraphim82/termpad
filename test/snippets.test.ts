@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 // @ts-ignore: módulo JS do navegador.
 import { DEFAULT_SNIPPETS, MAX_SNIPPETS, addSnippet, parseSnippets, removeSnippet } from "../public/snippets.js";
 
-test("parseSnippets retorna padrões quando vazio ou corrompido e valida itens", () => {
+test("parseSnippets retorna padrões quando nunca salvo/corrompido e respeita lista vazia salva", () => {
   assert.deepEqual(parseSnippets(null), [...DEFAULT_SNIPPETS]);
   assert.deepEqual(parseSnippets("{quebrado"), [...DEFAULT_SNIPPETS]);
-  assert.deepEqual(parseSnippets("[]"), [...DEFAULT_SNIPPETS]);
+  assert.deepEqual(parseSnippets("[]"), []);
 
   const parsed = parseSnippets(JSON.stringify([{ label: "deploy", cmd: "npm run ios:deploy" }, { bad: true }]));
   assert.deepEqual(parsed, [{ label: "deploy", cmd: "npm run ios:deploy\r" }]);

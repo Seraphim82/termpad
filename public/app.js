@@ -413,8 +413,13 @@ function syncSplitPanes() {
   splitBtn.classList.toggle("on", enabled);
 }
 
-/** Liga/desliga Split View com 2 terminais lado a lado. */
+let lastSplitToggleAt = 0;
+
+/** Liga/desliga Split View com 2 terminais lado a lado (com trava anti-duplo disparo de 150ms). */
 function toggleSplit() {
+  const now = performance.now();
+  if (now - lastSplitToggleAt < 150) return;
+  lastSplitToggleAt = now;
   if (splitTab) {
     splitTab = null;
     syncSplitPanes();
@@ -888,7 +893,7 @@ async function downloadFileFromMac(rawPath) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
-    setStatus(`baixado: ${filename}`, true);
+    setStatus(isNativeApp ? `preparando: ${filename}…` : `download iniciado: ${filename}`, true);
     setTimeout(syncStatus, 2500);
   } catch {
     setStatus("erro de rede ao baixar arquivo", true);
@@ -1116,6 +1121,15 @@ g.termpadBridge = Object.freeze({
   cycleTheme: () => applyTheme(nextTheme(currentTheme.id), true),
   find: () => openSearch(),
   toggleSplit: () => toggleSplit(),
+  /** @param {string} filename */
+  onDownloadComplete: (filename) => {
+    setStatus(`pronto para salvar: ${filename}`, true);
+    setTimeout(syncStatus, 3000);
+  },
+  onDownloadFailed: () => {
+    setStatus("falha ao baixar arquivo no iPad", true);
+    setTimeout(syncStatus, 3000);
+  },
   focus: () => activeTab?.term.focus(),
 });
 
