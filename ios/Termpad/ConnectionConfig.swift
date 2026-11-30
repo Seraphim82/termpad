@@ -29,6 +29,47 @@ struct ConnectionConfig: Codable, Equatable {
         return components.url
     }
 
+    /// Versão no formato numérico x.y(.z) — rejeita qualquer outra coisa vinda do servidor.
+    static func parseVersion(_ raw: String) -> [Int]? {
+        let parts = raw.split(separator: ".", omittingEmptySubsequences: false)
+        guard (1...4).contains(parts.count) else { return nil }
+        var nums: [Int] = []
+        for p in parts {
+            guard !p.isEmpty, p.count <= 6, p.allSatisfy({ $0.isASCII && $0.isNumber }), let n = Int(p) else {
+                return nil
+            }
+            nums.append(n)
+        }
+        return nums
+    }
+
+    /// Compara versões numéricas: negativo se a < b, zero se iguais, positivo se a > b.
+    static func compareVersions(_ a: String, _ b: String) -> Int {
+        let va = parseVersion(a) ?? [0]
+        let vb = parseVersion(b) ?? [0]
+        for i in 0..<max(va.count, vb.count) {
+            let x = i < va.count ? va[i] : 0
+            let y = i < vb.count ? vb[i] : 0
+            if x != y { return x < y ? -1 : 1 }
+        }
+        return 0
+    }
+
+    /// Mensagem de aviso quando o Mac roda uma versão mais nova que o app instalado.
+    static func outdatedAppMessage(appVersion: String, serverVersion: String) -> String? {
+        guard parseVersion(appVersion) != nil, parseVersion(serverVersion) != nil,
+              compareVersions(appVersion, serverVersion) < 0
+        else { return nil }
+        return "O Mac está na versão \(serverVersion) e este app está na \(appVersion). "
+            + "Algumas funções podem não funcionar. Para atualizar, rode `npm run ios:deploy` no Mac com o iPad conectado."
+    }
+
+    /// Endpoint autenticado que devolve a versão do servidor.
+    static func versionURL(baseURL: String) -> URL? {
+        guard let base = URL(string: baseURL) else { return nil }
+        return URL(string: "api/version", relativeTo: base)?.absoluteURL
+    }
+
     /// Decide como o WKWebView deve tratar uma navegação: permite o próprio servidor e about:blank,
     /// encaminha downloads (`blob:` ou `shouldPerformDownload`) para `WKDownloadDelegate`, abre
     /// links externos http/https no Safari e cancela esquemas perigosos (`javascript:`, `file:`, `data:`).

@@ -131,6 +131,22 @@ edited.name = "Mac Escritório"
 v7.upsert(edited)
 expect(v7.profiles.first(where: { $0.id == old.id })?.name == "Mac Escritório", "upsert por id ainda edita")
 
+// 8. Aviso de app desatualizado (servidor atualizado por git pull, app não reinstalado)
+expect(ConnectionConfig.compareVersions("1.2.1", "1.2.1") == 0, "versões iguais")
+expect(ConnectionConfig.compareVersions("1.0", "1.2.1") < 0, "1.0 < 1.2.1")
+expect(ConnectionConfig.compareVersions("1.10.0", "1.9.9") > 0, "comparação numérica, não alfabética")
+expect(ConnectionConfig.compareVersions("2.0", "1.99.99") > 0, "major manda")
+expect(ConnectionConfig.compareVersions("1.2", "1.2.0") == 0, "zeros à direita são iguais")
+expect(ConnectionConfig.outdatedAppMessage(appVersion: "1.0", serverVersion: "1.2.1") != nil, "app mais velho gera aviso")
+expect(ConnectionConfig.outdatedAppMessage(appVersion: "1.0", serverVersion: "1.2.1")!.contains("npm run ios:deploy"), "aviso ensina o comando")
+expect(ConnectionConfig.outdatedAppMessage(appVersion: "1.2.1", serverVersion: "1.2.1") == nil, "mesma versão não avisa")
+expect(ConnectionConfig.outdatedAppMessage(appVersion: "1.3.0", serverVersion: "1.2.1") == nil, "app mais novo não avisa")
+expect(ConnectionConfig.outdatedAppMessage(appVersion: "1.0", serverVersion: "") == nil, "versão vazia não avisa")
+expect(ConnectionConfig.outdatedAppMessage(appVersion: "1.0", serverVersion: "<script>") == nil, "versão inválida não avisa")
+expect(ConnectionConfig.outdatedAppMessage(appVersion: "1.0", serverVersion: "1.2.1-beta") == nil, "só aceita formato numérico x.y.z")
+expect(ConnectionConfig.versionURL(baseURL: "https://meu-mac.tail1234.ts.net/")?.absoluteString == "https://meu-mac.tail1234.ts.net/api/version", "URL da versão")
+expect(ConnectionConfig.versionURL(baseURL: "http://100.64.0.10:7681/")?.absoluteString == "http://100.64.0.10:7681/api/version", "URL da versão com porta")
+
 print("SWIFT_TESTS_OK")
 `,
   );

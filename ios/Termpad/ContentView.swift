@@ -5,6 +5,9 @@ struct ContentView: View {
     @Binding var showSettings: Bool
 
     @State private var vault: ServerVault = KeychainStore.loadVault()
+    @State private var outdatedMessage: String?
+    /// Evita repetir o aviso para o mesmo servidor e versão enquanto o app estiver aberto.
+    @State private var warnedVersionKey: String?
 
     var body: some View {
         ZStack {
@@ -70,6 +73,20 @@ struct ContentView: View {
         .onAppear {
             bridge.onOpenSettings = { showSettings = true }
         }
+        .task(id: vault.activeProfile.map { "\($0.baseURL)|\($0.token)" }) {
+            await checkServerVersion()
+        }
+        .alert(
+            "App desatualizado",
+            isPresented: Binding(
+                get: { outdatedMessage != nil },
+                set: { if !$0 { outdatedMessage = nil } }
+            )
+        ) {
+            Button("Entendi", role: .cancel) { outdatedMessage = nil }
+        } message: {
+            Text(outdatedMessage ?? "")
+        }
         .sheet(isPresented: $showSettings) {
             ServerManagerView(
                 vault: $vault,
@@ -84,6 +101,31 @@ struct ContentView: View {
     private func persistVault() {
         KeychainStore.saveVault(vault)
     }
+
+    /// Pergunta a versão ao Mac (rota autenticada) e avisa se o app instalado é mais antigo.
+    /// Falhas de rede são ignoradas: a conexão do terminal já mostra os próprios erros.
+    private func checkServerVersion() async {
+        guard let profile = vault.activeProfile,
+              let url = ConnectionConfig.versionURL(baseURL: profile.baseURL)
+        else { return }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let body = try? JSONDecoder().decode(ServerVersionResponse.self, from: data)
+        else { return }
+        let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        let key = "\(profile.baseURL)|\(body.version)"
+        guard key != warnedVersionKey,
+              let message = ConnectionConfig.outdatedAppMessage(appVersion: appVersion, serverVersion: body.version)
+        else { return }
+        warnedVersionKey = key
+        outdatedMessage = message
+    }
+}
+
+private struct ServerVersionResponse: Decodable {
+    let version: String
 }
 
 private struct ServerManagerView: View {

@@ -15,6 +15,7 @@ import { SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from 
 import { applyVersion, assetVersion, resolveRoute } from "./static.ts";
 import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
+import { TERMPAD_VERSION } from "./version.ts";
 
 export interface ServerOptions {
   token: string;
@@ -261,6 +262,13 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (req.method === "POST" && pathname === "/auth") {
       if (!checkHttpAuth(req, res)) return;
       res.writeHead(204, SECURITY_HEADERS).end();
+      return;
+    }
+
+    // Versão do servidor (o app iOS avisa quando está desatualizado em relação ao Mac).
+    if (pathname === "/api/version" && req.method === "GET") {
+      if (!checkHttpAuth(req, res)) return;
+      sendJson(res, 200, { version: TERMPAD_VERSION });
       return;
     }
 
