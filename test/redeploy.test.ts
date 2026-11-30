@@ -1,11 +1,11 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, rmSync, statSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
-import { createRedeployRunner, type RedeployRunner } from "../src/redeploy.ts";
+import { createRedeployRunner, redactForDisplay, type RedeployRunner } from "../src/redeploy.ts";
 import { createServer } from "../src/server.ts";
 import { FakePty } from "./helpers.ts";
 
@@ -22,35 +22,52 @@ function fakeSpawn() {
   return { spawn, calls, children };
 }
 
-test("createRedeployRunner roda o comando fixo uma vez por vez e grava log 0600", () => {
+test("createRedeployRunner roda o comando fixo uma vez por vez, aplica cooldown e grava log 0600", () => {
   const dir = mkdtempSync(join(tmpdir(), "termpad-redeploy-"));
   try {
     const f = fakeSpawn();
     const logPath = join(dir, "deploy.log");
+    let clock = 1_000_000;
     const runner = createRedeployRunner({
       command: "/usr/bin/node",
       args: ["/proj/src/ios-deploy.ts"],
       cwd: "/proj",
       logPath,
+      cooldownMs: 60_000,
+      now: () => clock,
       spawn: f.spawn,
     });
     assert.equal(runner.isRunning(), false);
-    assert.deepEqual(runner.start(), { started: true });
+    assert.equal(runner.status().state, "idle");
+    assert.deepEqual(runner.start("100.64.0.5"), { started: true });
     assert.equal(runner.isRunning(), true);
+    assert.equal(runner.status().state, "running");
+    assert.equal(runner.status().requestedBy, "100.64.0.5");
     assert.deepEqual(f.calls, [{ cmd: "/usr/bin/node", args: ["/proj/src/ios-deploy.ts"], cwd: "/proj" }]);
     assert.equal(statSync(logPath).mode & 0o777, 0o600);
+    assert.match(readFileSync(logPath, "utf8"), /redeploy solicitado por 100\.64\.0\.5/);
 
     // Segundo toque enquanto roda: não dispara outro build.
-    assert.deepEqual(runner.start(), { started: false, reason: "already_running" });
+    assert.deepEqual(runner.start("100.64.0.5"), { started: false, reason: "already_running" });
     assert.equal(f.calls.length, 1);
 
-    // Terminou: libera para rodar de novo.
+    // Terminou com sucesso: entra em cooldown de 60s.
     f.children[0]!.emit("exit", 0);
     assert.equal(runner.isRunning(), false);
-    assert.deepEqual(runner.start(), { started: true });
-    // Erro ao iniciar também libera.
+    assert.equal(runner.status().state, "succeeded");
+    assert.equal(runner.status().exitCode, 0);
+    const cool = runner.start("100.64.0.5");
+    assert.equal(cool.started, false);
+    if (!cool.started) assert.equal(cool.reason, "cooldown");
+
+    // Após passar o cooldown: libera para rodar de novo e registra falha quando erro.
+    clock += 61_000;
+    assert.deepEqual(runner.start("ts:user"), { started: true });
     f.children[1]!.emit("error", new Error("ENOENT"));
     assert.equal(runner.isRunning(), false);
+    assert.equal(runner.status().state, "failed");
+    assert.equal(runner.status().exitCode, 1);
+    assert.match(runner.status().tail, /redeploy solicitado por ts:user/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -58,13 +75,23 @@ test("createRedeployRunner roda o comando fixo uma vez por vez e grava log 0600"
 
 const TOKEN = "token-redeploy-1234567890";
 let fakeRunning = false;
-const starts: number[] = [];
+let fakeCooldown = false;
+const starts: string[] = [];
 const fakeRunner: RedeployRunner = {
   isRunning: () => fakeRunning,
-  start: () => {
+  status: () => ({
+    state: fakeRunning ? "running" : "failed",
+    startedAt: "2026-11-30T12:00:00.000Z",
+    finishedAt: fakeRunning ? null : "2026-11-30T12:01:00.000Z",
+    exitCode: fakeRunning ? null : 1,
+    requestedBy: starts.at(-1) ?? null,
+    tail: "iPad inacessível",
+  }),
+  start: (requester = "unknown") => {
     if (fakeRunning) return { started: false, reason: "already_running" };
+    if (fakeCooldown) return { started: false, reason: "cooldown", retryAfterSec: 45 };
     fakeRunning = true;
-    starts.push(Date.now());
+    starts.push(requester);
     return { started: true };
   },
 };
@@ -105,6 +132,25 @@ test("POST /api/redeploy responde 503 quando o Mac não oferece reinstalação",
   assert.deepEqual(await r.json(), { error: "redeploy_unavailable" });
 });
 
+test("GET /api/redeploy/status exige token, retorna status + tail e POST respeita cooldown (429)", async () => {
+  assert.equal((await fetch(`http://${base1}/api/redeploy/status`)).status, 401);
+  assert.equal((await fetch(`http://${base2}/api/redeploy/status`, { headers: auth })).status, 503);
+
+  fakeRunning = false;
+  fakeCooldown = true;
+  const cd = await fetch(`http://${base1}/api/redeploy`, { method: "POST", headers: auth });
+  assert.equal(cd.status, 429);
+  assert.deepEqual(await cd.json(), { error: "cooldown", retryAfterSec: 45 });
+  fakeCooldown = false;
+
+  const st = await fetch(`http://${base1}/api/redeploy/status`, { headers: auth });
+  assert.equal(st.status, 200);
+  const body = (await st.json()) as { state: string; exitCode: number; tail: string };
+  assert.equal(body.state, "failed");
+  assert.equal(body.exitCode, 1);
+  assert.match(body.tail, /iPad inacessível/);
+});
+
 test("main.ts só liga a reinstalação no macOS e grava o log em ~/.termpad/deploy.log", async () => {
   const { readFileSync } = await import("node:fs");
   const main = readFileSync(new URL("../src/main.ts", import.meta.url), "utf8");
@@ -113,4 +159,99 @@ test("main.ts só liga a reinstalação no macOS e grava o log em ~/.termpad/dep
   assert.match(main, /"deploy\.log"/);
   assert.match(main, /ios-deploy\.ts/);
   assert.ok(!existsSync("/proj"), "sanidade: o spawn falso nunca rodou nada de verdade");
+});
+
+test("depois de uma FALHA a espera para tentar de novo é curta (10 s); depois de sucesso continua 60 s", () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-redeploy-fail-"));
+  try {
+    const f = fakeSpawn();
+    let clock = 5_000_000;
+    const runner = createRedeployRunner({
+      command: "/usr/bin/node", args: ["x"], cwd: "/proj", logPath: join(dir, "deploy.log"),
+      cooldownMs: 60_000, failureCooldownMs: 10_000, now: () => clock, spawn: f.spawn,
+    });
+    assert.deepEqual(runner.start("a"), { started: true });
+    f.children[0]!.emit("exit", 65); // falhou rápido (ex.: iPad em outro Wi-Fi)
+    clock += 5_000;
+    const cedo = runner.start("a");
+    assert.equal(cedo.started, false);
+    if (!cedo.started && cedo.reason === "cooldown") assert.equal(cedo.retryAfterSec, 5);
+    clock += 5_001;
+    assert.deepEqual(runner.start("a"), { started: true }, "10 s depois da falha já pode tentar de novo");
+    f.children[1]!.emit("exit", 0);
+    clock += 10_001;
+    assert.equal(runner.start("a").started, false, "depois de sucesso o cooldown continua 60 s");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("erro síncrono ao iniciar o processo vira falha registrada (não derruba o servidor)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-redeploy-throw-"));
+  try {
+    const runner = createRedeployRunner({
+      command: "/nao/existe", args: [], cwd: "/proj", logPath: join(dir, "deploy.log"),
+      spawn: (() => { throw new Error("spawn EACCES"); }) as never,
+    });
+    const r = runner.start("a");
+    assert.deepEqual(r, { started: false, reason: "spawn_failed" });
+    assert.equal(runner.status().state, "failed");
+    assert.equal(runner.status().exitCode, 1);
+    assert.equal(runner.isRunning(), false);
+    assert.match(readFileSync(join(dir, "deploy.log"), "utf8"), /spawn EACCES/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("POST /api/redeploy responde 500 quando o processo não consegue iniciar", async () => {
+  const failing: RedeployRunner = {
+    isRunning: () => false,
+    status: () => ({ state: "failed", startedAt: null, finishedAt: null, exitCode: 1, requestedBy: null, tail: "" }),
+    start: () => ({ started: false, reason: "spawn_failed" }),
+  };
+  const srv = createServer({ ...opts, redeploy: failing });
+  await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+  try {
+    const port = (srv.http.address() as AddressInfo).port;
+    const r = await fetch(`http://127.0.0.1:${port}/api/redeploy`, { method: "POST", headers: auth });
+    assert.equal(r.status, 500);
+    assert.deepEqual(await r.json(), { error: "spawn_failed" });
+  } finally {
+    await srv.close();
+  }
+});
+
+test("redactForDisplay esconde e-mail, Team ID e nome de usuário do que vai para o iPad", () => {
+  const raw = [
+    'Signing Identity:     "Apple Development: fulano.silva@exemplo.com (ABCDE12345)"',
+    "Provisioning Profile: iOS Team Provisioning Profile: com.example.termpad (N7Q2X4Z9K1)",
+    "DEVELOPMENT_TEAM = ZZYYXX9988",
+    "/Users/fulano/Desktop/meu-projeto/termpad/ios/build/x.app",
+    "error: Unable to install (CoreDeviceError 4016)",
+  ].join("\n");
+  const out = redactForDisplay(raw);
+  assert.doesNotMatch(out, /fulano\.silva@exemplo\.com|ABCDE12345|N7Q2X4Z9K1|ZZYYXX9988|\/Users\/fulano/);
+  assert.match(out, /<e-mail>/);
+  assert.match(out, /\(<team>\)/);
+  assert.match(out, /DEVELOPMENT_TEAM = <team>/);
+  assert.match(out, /~\/Desktop\/meu-projeto/);
+  assert.match(out, /CoreDeviceError 4016/, "o erro útil continua visível");
+  assert.equal(redactForDisplay("100.64.0.5"), "100.64.0.5");
+});
+
+test("status() devolve tail e requestedBy mascarados, mas o deploy.log no Mac fica completo", () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-redeploy-redact-"));
+  try {
+    const f = fakeSpawn();
+    const logPath = join(dir, "deploy.log");
+    const runner = createRedeployRunner({ command: "x", args: [], cwd: "/p", logPath, spawn: f.spawn });
+    runner.start("ts:fulano.silva@exemplo.com");
+    const st = runner.status();
+    assert.equal(st.requestedBy, "ts:<e-mail>");
+    assert.doesNotMatch(st.tail, /fulano\.silva@exemplo\.com/);
+    assert.match(readFileSync(logPath, "utf8"), /fulano\.silva@exemplo\.com/, "o log local (0600) não é alterado");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

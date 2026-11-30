@@ -268,7 +268,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
 
-    // Reinstala o app iOS (assinatura de 7 dias perto de vencer): comando fixo, um por vez.
+    // Reinstala o app iOS (assinatura de 7 dias perto de vencer): comando fixo, um por vez + cooldown.
     if (pathname === "/api/redeploy" && req.method === "POST") {
       if (!checkHttpAuth(req, res)) return;
       req.resume();
@@ -276,9 +276,22 @@ export function createServer(opts: ServerOptions): TermpadServer {
         sendJson(res, 503, { error: "redeploy_unavailable" });
         return;
       }
-      const r = opts.redeploy.start();
+      const r = opts.redeploy.start(clientIp(req));
       if (r.started) sendJson(res, 202, { status: "started" });
+      else if (r.reason === "cooldown") sendJson(res, 429, { error: "cooldown", retryAfterSec: r.retryAfterSec });
+      else if (r.reason === "spawn_failed") sendJson(res, 500, { error: "spawn_failed" });
       else sendJson(res, 409, { error: r.reason });
+      return;
+    }
+
+    // Status da última reinstalação do app iOS (permite ao iPad avisar se o build falhou).
+    if (pathname === "/api/redeploy/status" && req.method === "GET") {
+      if (!checkHttpAuth(req, res)) return;
+      if (!opts.redeploy) {
+        sendJson(res, 503, { error: "redeploy_unavailable" });
+        return;
+      }
+      sendJson(res, 200, opts.redeploy.status());
       return;
     }
 
