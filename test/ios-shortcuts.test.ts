@@ -39,3 +39,14 @@ test("menu Ajuda mostra a versão do app e do Mac", () => {
   assert.match(block, /bridge\.serverVersion/);
   assert.match(block, /CFBundleShortVersionString/);
 });
+
+test("pop-up de vencimento tem 'Reinstalar agora' e o menu Ajuda tem o mesmo atalho de reinstalação", () => {
+  const content = readFileSync(join(ROOT, "ios", "Termpad", "ContentView.swift"), "utf8");
+  assert.match(content, /"O app vence em breve"/);
+  assert.match(content, /Button\("Reinstalar agora"\)[\s\S]{0,120}requestRedeploy\(\)/);
+  assert.match(content, /ConnectionConfig\.redeployURL\(/);
+  assert.match(content, /httpMethod = "POST"/);
+  assert.match(content, /scheduleExpiryReminder\(/);
+  const help = appSwift.slice(appSwift.indexOf("CommandGroup(after: .help)"));
+  assert.match(help, /Reinstalar app agora[^"]*"\) \{ bridge\.onRedeploy\?\(\) \}/);
+});

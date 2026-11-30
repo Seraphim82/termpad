@@ -8,6 +8,10 @@ struct ContentView: View {
     @State private var outdatedMessage: String?
     /// Servidor cujo token o Mac recusou (401), para oferecer escanear de novo ou remover.
     @State private var rejectedProfile: ServerProfile?
+    /// Aviso de que a assinatura do app (conta gratuita, 7 dias) vence em até 1 dia.
+    @State private var expiryMessage: String?
+    /// Resultado depois de tocar em "Reinstalar agora".
+    @State private var redeployMessage: String?
     /// Evita repetir o aviso para o mesmo servidor e versão enquanto o app estiver aberto.
     @State private var warnedVersionKey: String?
 
@@ -75,6 +79,8 @@ struct ContentView: View {
         }
         .onAppear {
             bridge.onOpenSettings = { showSettings = true }
+            bridge.onRedeploy = { Task { await requestRedeploy() } }
+            checkAppExpiry()
         }
         .task(id: vault.activeProfile.map { "\($0.baseURL)|\($0.token)" }) {
             await checkServerVersion()
@@ -89,6 +95,32 @@ struct ContentView: View {
             Button("Entendi", role: .cancel) { outdatedMessage = nil }
         } message: {
             Text(outdatedMessage ?? "")
+        }
+        .alert(
+            "O app vence em breve",
+            isPresented: Binding(
+                get: { expiryMessage != nil },
+                set: { if !$0 { expiryMessage = nil } }
+            )
+        ) {
+            Button("Reinstalar agora") {
+                expiryMessage = nil
+                Task { await requestRedeploy() }
+            }
+            Button("Depois", role: .cancel) { expiryMessage = nil }
+        } message: {
+            Text(expiryMessage ?? "")
+        }
+        .alert(
+            "Reinstalação do app",
+            isPresented: Binding(
+                get: { redeployMessage != nil },
+                set: { if !$0 { redeployMessage = nil } }
+            )
+        ) {
+            Button("OK", role: .cancel) { redeployMessage = nil }
+        } message: {
+            Text(redeployMessage ?? "")
         }
         .alert(
             "Token recusado pelo Mac",
@@ -125,6 +157,39 @@ struct ContentView: View {
 
     private func persistVault() {
         KeychainStore.saveVault(vault)
+    }
+
+    /// Lê a validade da assinatura embutida no app; avisa 1 dia antes e agenda o lembrete.
+    private func checkAppExpiry() {
+        guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let expiry = ConnectionConfig.provisionExpiry(fromProfileData: data)
+        else { return }
+        if let reminder = ConnectionConfig.expiryReminderDate(expiry: expiry) {
+            NotificationManager.shared.scheduleExpiryReminder(
+                at: reminder,
+                body: "Abra o termpad e toque em Reinstalar agora para renovar por mais 7 dias."
+            )
+        }
+        if let message = ConnectionConfig.expiryWarning(expiry: expiry) {
+            expiryMessage = message
+        }
+    }
+
+    /// Pede ao Mac (rota autenticada) para rodar `npm run ios:deploy`.
+    private func requestRedeploy() async {
+        guard let profile = vault.activeProfile,
+              let url = ConnectionConfig.redeployURL(baseURL: profile.baseURL)
+        else {
+            redeployMessage = ConnectionConfig.redeployResultMessage(httpStatus: nil)
+            return
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpMethod = "POST"
+        request.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
+        let status = (try? await URLSession.shared.data(for: request))
+            .flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
+        redeployMessage = ConnectionConfig.redeployResultMessage(httpStatus: status)
     }
 
     private var appVersion: String {

@@ -8,6 +8,8 @@ final class TerminalBridge: ObservableObject {
     weak var webView: WKWebView?
     var currentURL: URL?
     var onOpenSettings: (() -> Void)?
+    /// Pede ao Mac para reinstalar o app (menu Ajuda e pop-up de vencimento).
+    var onRedeploy: (() -> Void)?
     @Published var isLoading: Bool = false
     @Published var loadError: String? = nil
     /// Versão informada pelo Mac conectado (GET /api/version); nil até a primeira resposta.

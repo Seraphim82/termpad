@@ -3,11 +3,13 @@
  * Sobe o servidor e mostra os endereços para abrir no iPad.
  */
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { insecureBindWarning, loadConfig } from "./config.ts";
 import { loadOrCreateToken } from "./auth.ts";
 import { hardenLogPermissions, rotateLogIfOversized } from "./launchd.ts";
 import { createSpawner } from "./pty.ts";
 import { printConnectionInfo } from "./qr.ts";
+import { createRedeployRunner } from "./redeploy.ts";
 import { createServer } from "./server.ts";
 
 export { localAddresses } from "./qr.ts";
@@ -20,7 +22,19 @@ if (process.env.TERMPAD_DAEMON === "1") {
   hardenLogPermissions(logDir);
 }
 const token = config.token ?? loadOrCreateToken(config.tokenFile);
+const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+// Botão "Reinstalar agora" do app: roda `node src/ios-deploy.ts` (só faz sentido no Mac com Xcode).
+const redeploy =
+  process.platform === "darwin"
+    ? createRedeployRunner({
+        command: process.execPath,
+        args: [join(projectDir, "src", "ios-deploy.ts")],
+        cwd: projectDir,
+        logPath: join(dirname(config.tokenFile), "deploy.log"),
+      })
+    : undefined;
 const server = createServer({
+  redeploy,
   token,
   spawn: createSpawner(config),
   sessionTtlMs: config.sessionTtlMs,

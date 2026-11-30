@@ -16,12 +16,15 @@ import { applyVersion, assetVersion, resolveRoute } from "./static.ts";
 import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
 import { TERMPAD_VERSION } from "./version.ts";
+import type { RedeployRunner } from "./redeploy.ts";
 
 export interface ServerOptions {
   token: string;
   spawn: SpawnPty;
   sessionTtlMs: number;
   scrollbackChars: number;
+  /** Reinstalação do app iOS pelo botão do iPad (só no macOS; ausente = 503). */
+  redeploy?: RedeployRunner;
   /** Pasta onde uploads do iPad são salvos (opcional; padrão ~/termpad-uploads). */
   uploadDir?: string;
   /** Pasta raiz permitida para downloads Mac → iPad (opcional; padrão desabilitado se omitido). */
@@ -262,6 +265,20 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (req.method === "POST" && pathname === "/auth") {
       if (!checkHttpAuth(req, res)) return;
       res.writeHead(204, SECURITY_HEADERS).end();
+      return;
+    }
+
+    // Reinstala o app iOS (assinatura de 7 dias perto de vencer): comando fixo, um por vez.
+    if (pathname === "/api/redeploy" && req.method === "POST") {
+      if (!checkHttpAuth(req, res)) return;
+      req.resume();
+      if (!opts.redeploy) {
+        sendJson(res, 503, { error: "redeploy_unavailable" });
+        return;
+      }
+      const r = opts.redeploy.start();
+      if (r.started) sendJson(res, 202, { status: "started" });
+      else sendJson(res, 409, { error: r.reason });
       return;
     }
 

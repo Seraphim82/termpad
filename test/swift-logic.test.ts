@@ -174,6 +174,47 @@ expect(v10.activeProfile?.token == "novo", "ativo continua o token novo")
 expect(v10.pruneOthers(forServerOf: atual.id) == false, "segunda vez não muda nada")
 expect(v10.pruneOthers(forServerOf: UUID()) == false, "id desconhecido não apaga nada")
 
+// 11. Validade do app (perfil embutido, conta gratuita = 7 dias) e aviso antes de vencer
+let plistXML = """
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>ExpirationDate</key><date>2026-12-05T18:31:09Z</date>
+<key>Name</key><string>iOS Team Provisioning Profile</string>
+</dict></plist>
+"""
+var profileData = Data([0x30, 0x82, 0x0F, 0xFF, 0x00, 0x06])   // cabeçalho CMS binário
+profileData.append(plistXML.data(using: .utf8)!)
+profileData.append(Data([0xA0, 0x82, 0x00, 0x01]))              // assinatura binária no fim
+let expiry = ConnectionConfig.provisionExpiry(fromProfileData: profileData)
+expect(expiry == ISO8601DateFormatter().date(from: "2026-12-05T18:31:09Z"), "lê ExpirationDate do perfil")
+expect(ConnectionConfig.provisionExpiry(fromProfileData: Data([0x00, 0x01, 0x02])) == nil, "perfil inválido = nil")
+expect(ConnectionConfig.provisionExpiry(fromProfileData: Data()) == nil, "sem perfil (Simulador/App Store) = nil")
+
+let iso = ISO8601DateFormatter()
+let exp = iso.date(from: "2026-12-05T18:31:09Z")!
+var utc = Calendar(identifier: .gregorian)
+utc.timeZone = TimeZone(identifier: "UTC")!
+expect(ConnectionConfig.expiryWarning(expiry: exp, now: iso.date(from: "2026-11-30T12:00:00Z")!, calendar: utc) == nil, "5 dias: sem pop-up")
+expect(ConnectionConfig.expiryWarning(expiry: exp, now: iso.date(from: "2026-12-03T19:00:00Z")!, calendar: utc) == nil, "2 dias: ainda sem pop-up (o aviso é 1 dia antes)")
+let w1 = ConnectionConfig.expiryWarning(expiry: exp, now: iso.date(from: "2026-12-04T12:00:00Z")!, calendar: utc)
+expect(w1 != nil && w1!.contains("falta 1 dia") && w1!.contains("Reinstalar agora"), "1 dia antes: avisa e aponta o botão")
+let w0 = ConnectionConfig.expiryWarning(expiry: exp, now: iso.date(from: "2026-12-05T10:00:00Z")!, calendar: utc)
+expect(w0 != nil && w0!.contains("vence hoje") && w0!.contains("18:31"), "último dia: vence hoje, com a hora no fuso do calendário")
+expect(ConnectionConfig.expiryWarning(expiry: exp, now: iso.date(from: "2026-12-06T00:00:00Z")!, calendar: utc) == nil, "já vencido: nada (o app nem abriria)")
+
+let r = ConnectionConfig.expiryReminderDate(expiry: exp, now: iso.date(from: "2026-11-30T12:00:00Z")!)
+expect(r == iso.date(from: "2026-12-04T18:31:09Z"), "lembrete 24h antes de vencer")
+expect(ConnectionConfig.expiryReminderDate(expiry: exp, now: iso.date(from: "2026-12-05T00:00:00Z")!) == nil, "menos de 24h: sem lembrete (o pop-up cobre)")
+
+// 12. Botão "Reinstalar agora": URL da rota e mensagem para cada resposta do Mac
+expect(ConnectionConfig.redeployURL(baseURL: "https://mac.tail1234.ts.net/")?.absoluteString == "https://mac.tail1234.ts.net/api/redeploy", "URL do redeploy")
+expect(ConnectionConfig.redeployResultMessage(httpStatus: 202).contains("fecha sozinho"), "202: avisa que o app vai fechar")
+expect(ConnectionConfig.redeployResultMessage(httpStatus: 409).contains("já está"), "409: já em andamento")
+expect(ConnectionConfig.redeployResultMessage(httpStatus: 503).contains("npm run ios:deploy"), "503: ensina o comando manual")
+expect(ConnectionConfig.redeployResultMessage(httpStatus: 401).contains("token"), "401: token recusado")
+expect(ConnectionConfig.redeployResultMessage(httpStatus: nil).contains("npm run ios:deploy"), "sem rede: ensina o comando manual")
+
 print("SWIFT_TESTS_OK")
 `,
   );

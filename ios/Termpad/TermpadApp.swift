@@ -90,6 +90,8 @@ struct TermpadApp: App {
                     )
                 ) {}
                 .disabled(true)
+
+                Button("Reinstalar app agora (renovar assinatura)…") { bridge.onRedeploy?() }
             }
 
             CommandGroup(replacing: .appSettings) {

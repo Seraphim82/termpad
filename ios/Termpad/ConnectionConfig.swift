@@ -64,6 +64,69 @@ struct ConnectionConfig: Codable, Equatable {
             + "Algumas funções podem não funcionar. Para atualizar, rode `npm run ios:deploy` no Mac com o iPad conectado."
     }
 
+    /// Lê a validade do perfil de provisionamento embutido no app (embedded.mobileprovision).
+    /// O arquivo é um CMS assinado com o plist em texto no meio; nil se não houver (Simulador).
+    static func provisionExpiry(fromProfileData data: Data) -> Date? {
+        guard let start = data.range(of: Data("<?xml".utf8)) ?? data.range(of: Data("<plist".utf8)),
+              let end = data.range(of: Data("</plist>".utf8), in: start.lowerBound..<data.endIndex)
+        else { return nil }
+        let plistData = data.subdata(in: start.lowerBound..<end.upperBound)
+        guard let dict = try? PropertyListSerialization.propertyList(from: plistData, format: nil) as? [String: Any]
+        else { return nil }
+        return dict["ExpirationDate"] as? Date
+    }
+
+    /// Dias de calendário até vencer (0 = vence hoje), no fuso do aparelho.
+    private static func calendarDaysUntil(_ expiry: Date, now: Date, calendar cal: Calendar) -> Int {
+        return cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: expiry)).day ?? 0
+    }
+
+    /// Texto do pop-up a partir de 1 dia antes de vencer. Depois de vencido o app nem abre, então nil.
+    static func expiryWarning(expiry: Date, now: Date = Date(), calendar: Calendar = .current) -> String? {
+        guard expiry > now else { return nil }
+        let days = calendarDaysUntil(expiry, now: now, calendar: calendar)
+        guard days <= 1 else { return nil }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "pt_BR")
+        formatter.timeZone = calendar.timeZone
+        formatter.dateFormat = "dd/MM 'às' HH:mm"
+        let when: String
+        switch days {
+        case ...0: when = "vence hoje (\(formatter.string(from: expiry)))"
+        default: when = "vence em \(formatter.string(from: expiry)) — falta 1 dia"
+        }
+        return "A assinatura deste app \(when). Depois disso ele não abre até ser reinstalado. "
+            + "Toque em Reinstalar agora (o Mac roda `npm run ios:deploy`; o iPad precisa estar no mesmo Wi-Fi). "
+            + "O app fecha sozinho ao terminar; é só abrir de novo."
+    }
+
+    /// Quando disparar o lembrete (notificação local): 24h antes de vencer; nil se já passou disso.
+    static func expiryReminderDate(expiry: Date, now: Date = Date()) -> Date? {
+        let reminder = expiry.addingTimeInterval(-24 * 60 * 60)
+        return reminder > now ? reminder : nil
+    }
+
+    /// Rota autenticada que pede ao Mac para reinstalar o app (roda `npm run ios:deploy`).
+    static func redeployURL(baseURL: String) -> URL? {
+        guard let base = URL(string: baseURL) else { return nil }
+        return URL(string: "api/redeploy", relativeTo: base)?.absoluteURL
+    }
+
+    /// Mensagem mostrada depois de tocar em "Reinstalar agora" (nil = sem resposta do Mac).
+    static func redeployResultMessage(httpStatus: Int?) -> String {
+        switch httpStatus {
+        case 202:
+            return "O Mac começou a reinstalar o app. Em 1 a 2 minutos o termpad fecha sozinho; é só abrir de novo. "
+                + "Deixe o iPad desbloqueado e no mesmo Wi-Fi do Mac."
+        case 409:
+            return "A reinstalação já está em andamento. Aguarde o app fechar sozinho e abra de novo."
+        case 401:
+            return "O Mac recusou o token salvo. Escaneie o QR novo e tente de novo."
+        default:
+            return "Não consegui pedir a reinstalação ao Mac. Rode `npm run ios:deploy` no Mac com o iPad no mesmo Wi-Fi."
+        }
+    }
+
     enum TokenStatus: Equatable { case valid, rejected, unknown }
 
     /// Só 401 significa token revogado (ex.: `npm run token:rotate`). 429, 5xx e 404

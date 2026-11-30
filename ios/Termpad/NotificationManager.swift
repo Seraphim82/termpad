@@ -34,6 +34,21 @@ final class NotificationManager: NSObject, UNUserNotificationCenterDelegate {
         UNUserNotificationCenter.current().add(request, withCompletionHandler: nil)
     }
 
+    /// Agenda (ou reagenda) o lembrete de que a assinatura do app vai vencer. Um só por vez.
+    func scheduleExpiryReminder(at date: Date, body: String) {
+        let center = UNUserNotificationCenter.current()
+        let id = "termpad-expiry-reminder"
+        center.removePendingNotificationRequests(withIdentifiers: [id])
+        let interval = date.timeIntervalSinceNow
+        guard interval > 60 else { return }
+        let content = UNMutableNotificationContent()
+        content.title = "termpad vence amanhã"
+        content.body = String(body.prefix(160))
+        content.sound = .default
+        let trigger = UNTimeIntervalNotificationTrigger(timeInterval: interval, repeats: false)
+        center.add(UNNotificationRequest(identifier: id, content: content, trigger: trigger), withCompletionHandler: nil)
+    }
+
     // Exibe banner discreto mesmo quando o usuário estiver em outra aba dentro do app.
     func userNotificationCenter(
         _ center: UNUserNotificationCenter,
