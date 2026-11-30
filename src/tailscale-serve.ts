@@ -48,7 +48,9 @@ export function enableTailscaleHttps(port: number): { ok: true; dnsName: string 
   const cli = findTailscaleCli();
   if (!cli) return { ok: false, reason: "CLI do Tailscale não encontrada." };
   try {
-    execFileSync(cli, buildTailscaleServeArgs(port), { stdio: "pipe" });
+    console.log("   Configurando `tailscale serve`… (se o Tailscale exibir um link abaixo, abra no navegador para habilitar HTTPS na sua conta)");
+    // stdio: "inherit" garante que o link de ativação interativa do Tailscale apareça na tela em vez de travar em silêncio.
+    execFileSync(cli, buildTailscaleServeArgs(port), { stdio: "inherit", timeout: 60_000 });
     const statusRaw = execFileSync(cli, ["status", "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     const dnsName = parseTailscaleDnsName(statusRaw);
     if (!dnsName) {
