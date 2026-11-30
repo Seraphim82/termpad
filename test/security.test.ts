@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { WebSocket } from "ws";
-import { createServer, isAllowedHost, isAllowedOrigin } from "../src/server.ts";
+import { createServer, isAllowedHost, isAllowedOrigin, resolveClientKey } from "../src/server.ts";
 import { sanitizeSessionName } from "../src/sessions.ts";
 import { FakePty } from "./helpers.ts";
 
@@ -131,6 +131,39 @@ test("rate limit bloqueia força bruta de token com 429 (HTTP e WebSocket)", asy
 
     const { ready } = connectWs(base, `token=${TOKEN}`);
     await assert.rejects(ready, /429/);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("rate limit atrás de proxy loopback (tailscale serve) separa clientes por X-Forwarded-For/Tailscale-User-Login e ignora header fora de loopback", async () => {
+  // Função pura: confia em headers apenas para loopback
+  assert.equal(resolveClientKey("127.0.0.1", { "x-forwarded-for": "100.64.0.10, 127.0.0.1" }), "xff:100.64.0.10");
+  assert.equal(resolveClientKey("::1", { "tailscale-user-login": "Alice@Example.com" }), "ts:alice@example.com");
+  assert.equal(resolveClientKey("192.168.1.50", { "x-forwarded-for": "100.64.0.10" }), "192.168.1.50");
+  assert.equal(resolveClientKey("100.64.0.20", { "tailscale-user-login": "spoof@evil" }), "100.64.0.20");
+
+  // Integração real: 100.64.0.1 bloqueado não bloqueia 100.64.0.2 atrás de 127.0.0.1
+  const { srv, base } = await startTestServer({ maxAuthFailuresPerMin: 2 });
+  try {
+    for (let i = 0; i < 2; i++) {
+      const r = await fetch(`http://${base}/auth`, {
+        method: "POST",
+        headers: { Authorization: "Bearer errado", "X-Forwarded-For": "100.64.0.1" },
+      });
+      assert.equal(r.status, 401);
+    }
+    const blockedA = await fetch(`http://${base}/auth`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${TOKEN}`, "X-Forwarded-For": "100.64.0.1" },
+    });
+    assert.equal(blockedA.status, 429);
+
+    const allowedB = await fetch(`http://${base}/auth`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${TOKEN}`, "X-Forwarded-For": "100.64.0.2" },
+    });
+    assert.equal(allowedB.status, 204);
   } finally {
     await srv.close();
   }

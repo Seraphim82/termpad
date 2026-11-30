@@ -141,8 +141,36 @@ export function isAllowedOrigin(origin: string | undefined, host: string | undef
   }
 }
 
+function isLoopbackAddress(addr: string | undefined): boolean {
+  return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+}
+
+/**
+ * Determina a chave de cliente para o AuthRateLimiter.
+ * Só confia em Tailscale-User-Login / X-Forwarded-For quando a conexão vem de loopback
+ * (ex.: proxy local do `tailscale serve`), nunca quando vem diretamente de rede externa.
+ */
+export function resolveClientKey(
+  remoteAddress: string | undefined,
+  headers: Record<string, string | string[] | undefined>,
+): string {
+  const remote = remoteAddress ?? "unknown";
+  if (!isLoopbackAddress(remoteAddress)) return remote;
+
+  const tsUser = headers["tailscale-user-login"];
+  if (typeof tsUser === "string" && tsUser.trim()) {
+    return `ts:${tsUser.trim().toLowerCase()}`;
+  }
+  const xff = headers["x-forwarded-for"];
+  if (typeof xff === "string" && xff.trim()) {
+    const first = xff.split(",")[0]?.trim();
+    if (first) return `xff:${first}`;
+  }
+  return remote;
+}
+
 function clientIp(req: IncomingMessage): string {
-  return req.socket.remoteAddress ?? "unknown";
+  return resolveClientKey(req.socket.remoteAddress, req.headers);
 }
 
 function isAuthorized(req: IncomingMessage, token: string): boolean {
