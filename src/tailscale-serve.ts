@@ -43,6 +43,50 @@ export function buildHttpsTermpadUrl(dnsName: string, token: string): string {
   return `https://${dnsName}/#t=${token}`;
 }
 
+/**
+ * Extrai a URL HTTPS ativa de `tailscale serve status --json` que encaminha para `127.0.0.1:<port>`.
+ * Retorna ex.: "https://mac.tail1234.ts.net" ou null se não houver proxy ativo para essa porta.
+ */
+export function parseTailscaleServeHttpsUrl(serveStatusJson: string, port: number): string | null {
+  try {
+    const parsed = JSON.parse(serveStatusJson) as {
+      Web?: Record<string, { Handlers?: Record<string, { Proxy?: unknown }> }>;
+    };
+    const web = parsed?.Web;
+    if (!web || typeof web !== "object") return null;
+    const expectedProxy = `http://127.0.0.1:${port}`;
+    for (const [hostPort, entry] of Object.entries(web)) {
+      const handlers = entry?.Handlers;
+      if (!handlers || typeof handlers !== "object") continue;
+      for (const h of Object.values(handlers)) {
+        if (typeof h?.Proxy === "string" && h.Proxy.replace(/\/+$/, "") === expectedProxy) {
+          const host = hostPort.replace(/:443$/, "").toLowerCase();
+          if (host.endsWith(".ts.net")) return `https://${host}`;
+        }
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** Detecta em tempo real se há um `tailscale serve` ativo apontando para `127.0.0.1:<port>`. */
+export function detectActiveTailscaleHttpsUrl(port: number): string | null {
+  const cli = findTailscaleCli();
+  if (!cli) return null;
+  try {
+    const raw = execFileSync(cli, ["serve", "status", "--json"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 3_000,
+    });
+    return parseTailscaleServeHttpsUrl(raw, port);
+  } catch {
+    return null;
+  }
+}
+
 /** Ativa `tailscale serve --bg --https=443 http://127.0.0.1:<port>` e devolve o DNSName se funcionar. */
 export function enableTailscaleHttps(port: number): { ok: true; dnsName: string } | { ok: false; reason: string } {
   const cli = findTailscaleCli();

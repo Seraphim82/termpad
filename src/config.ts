@@ -32,6 +32,8 @@ export interface Config {
   scrollbackChars: number;
   /** Hostnames extras aceitos no header Host (proteção anti-DNS rebinding). */
   allowedHosts: string[];
+  /** URL pública opcional (ex.: https://<mac>.<tailnet>.ts.net via tailscale serve). */
+  publicUrl: string | undefined;
 }
 
 type Env = Record<string, string | undefined>;
@@ -81,5 +83,6 @@ export function loadConfig(env: Env = process.env, opts?: { addresses?: string[]
     sessionTtlMs: parsePositiveInt(env.TERMPAD_SESSION_TTL_MIN, 60) * 60_000,
     scrollbackChars: parsePositiveInt(env.TERMPAD_SCROLLBACK, 200_000),
     allowedHosts,
+    publicUrl: env.TERMPAD_PUBLIC_URL?.trim().replace(/\/+$/, "") || undefined,
   };
 }

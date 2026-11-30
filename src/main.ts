@@ -43,7 +43,7 @@ function startListening(): void {
       return;
     }
     console.log("termpad rodando. Abra no Safari do iPad:\n");
-    void printConnectionInfo({ host: config.host, port: config.port, token }).then(() => {
+    void printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl }).then(() => {
       console.log("Ctrl+C para parar.");
     });
   });

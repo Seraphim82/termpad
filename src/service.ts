@@ -71,7 +71,7 @@ async function install(): Promise<void> {
     `  tailscale:  ${tailscaleIp ? `conectado (${tailscaleIp})` : "não detectado agora (ative o Tailscale para acessar na rua)"}`,
   );
   console.log("\nO termpad agora sobe sozinho sempre que o Mac ligar.\n");
-  await printConnectionInfo({ host: config.host, port: config.port, token });
+  await printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl });
 }
 
 function uninstall(): void {

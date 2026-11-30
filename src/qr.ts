@@ -4,6 +4,7 @@
 import { networkInterfaces } from "node:os";
 import QRCode from "qrcode";
 import { findTailscaleIp, isTailscaleIp } from "./net.ts";
+import { buildHttpsTermpadUrl, detectActiveTailscaleHttpsUrl } from "./tailscale-serve.ts";
 
 /** IPs IPv4 desta máquina (Wi-Fi, Tailscale etc.), sem o loopback. */
 export function localAddresses(): string[] {
@@ -28,36 +29,103 @@ export async function renderTerminalQr(url: string): Promise<string> {
   return QRCode.toString(url, { type: "terminal", small: true });
 }
 
-import { buildHttpsTermpadUrl } from "./tailscale-serve.ts";
+export interface ConnectionResolution {
+  urls: string[];
+  primaryUrl: string | null;
+  primaryLabel: string | null;
+  warning: string | null;
+}
+
+/**
+ * Resolve quais URLs devem ser exibidas ao usuário (função pura testável).
+ * - Se `publicUrl` ou `httpsDnsName` estiver ativo, usa somente a URL HTTPS.
+ * - Se o host for loopback (`127.0.0.1` / `::1`) sem URL pública, não gera QR inútil.
+ */
+export function resolveConnectionUrls(opts: {
+  host: string;
+  port: number;
+  token: string;
+  addresses: string[];
+  publicUrl?: string | null;
+  httpsDnsName?: string | null;
+}): ConnectionResolution {
+  const cleanPublic = opts.publicUrl?.trim().replace(/\/+$/, "");
+  if (cleanPublic) {
+    const url = `${cleanPublic}/#t=${opts.token}`;
+    return {
+      urls: [url],
+      primaryUrl: url,
+      primaryLabel: `HTTPS Tailscale — ${cleanPublic.replace(/^https?:\/\//, "")}`,
+      warning: null,
+    };
+  }
+  if (opts.httpsDnsName) {
+    const url = buildHttpsTermpadUrl(opts.httpsDnsName, opts.token);
+    return {
+      urls: [url],
+      primaryUrl: url,
+      primaryLabel: `HTTPS Tailscale — ${opts.httpsDnsName}`,
+      warning: null,
+    };
+  }
+  if (opts.host === "127.0.0.1" || opts.host === "::1" || opts.host === "localhost") {
+    return {
+      urls: [],
+      primaryUrl: null,
+      primaryLabel: null,
+      warning:
+        "O servidor só aceita conexões deste Mac (127.0.0.1). Para conectar do iPad, ative o Tailscale/HTTPS com `npm run setup`.",
+    };
+  }
+  const hosts = opts.host === "0.0.0.0" ? opts.addresses : [opts.host];
+  if (hosts.length === 0) {
+    return {
+      urls: [],
+      primaryUrl: null,
+      primaryLabel: null,
+      warning: "Nenhuma interface de rede disponível para parear o iPad. Conecte o Wi-Fi ou Tailscale.",
+    };
+  }
+  const urls = hosts.map((h) => buildTermpadUrl(h, opts.port, opts.token));
+  const primary = pickPrimaryAddress(hosts);
+  const primaryUrl = primary ? buildTermpadUrl(primary, opts.port, opts.token) : null;
+  const primaryLabel = primary
+    ? `${isTailscaleIp(primary) ? "Tailscale" : "rede local"} — ${primary}`
+    : null;
+  return { urls, primaryUrl, primaryLabel, warning: null };
+}
 
 /** Imprime os links e o QR Code do endereço principal para abrir no iPad. */
 export async function printConnectionInfo(opts: {
   host: string;
   port: number;
   token: string;
+  publicUrl?: string | null;
   httpsDnsName?: string | null;
 }): Promise<void> {
-  if (opts.httpsDnsName) {
-    const httpsUrl = buildHttpsTermpadUrl(opts.httpsDnsName, opts.token);
-    console.log(`  ${httpsUrl}  (HTTPS via Tailscale Serve ✅)`);
-    console.log(`\nAponte a câmera do iPad para este QR Code (HTTPS Tailscale — ${opts.httpsDnsName}):\n`);
-    console.log(await renderTerminalQr(httpsUrl));
+  const detectedHttps =
+    !opts.publicUrl && !opts.httpsDnsName ? detectActiveTailscaleHttpsUrl(opts.port) : null;
+  const res = resolveConnectionUrls({
+    host: opts.host,
+    port: opts.port,
+    token: opts.token,
+    addresses: localAddresses(),
+    publicUrl: opts.publicUrl ?? detectedHttps,
+    httpsDnsName: opts.httpsDnsName,
+  });
+
+  if (res.warning) {
+    console.log(`⚠️  ${res.warning}`);
     return;
   }
-  const hosts = opts.host === "0.0.0.0" ? localAddresses() : [opts.host];
-  if (hosts.length === 0) {
-    console.log(`  http://127.0.0.1:${opts.port}/#t=${opts.token}`);
-    return;
+  for (const u of res.urls) {
+    console.log(`  ${u}`);
   }
-  for (const h of hosts) {
-    console.log(`  ${buildTermpadUrl(h, opts.port, opts.token)}`);
+  if (res.primaryUrl && res.primaryLabel) {
+    console.log(`\nAponte a câmera do iPad para este QR Code (${res.primaryLabel}):\n`);
+    console.log(await renderTerminalQr(res.primaryUrl));
   }
-  const primary = pickPrimaryAddress(hosts);
-  if (primary) {
-    const primaryUrl = buildTermpadUrl(primary, opts.port, opts.token);
-    const label = isTailscaleIp(primary) ? "Tailscale" : "rede local";
-    console.log(`\nAponte a câmera do iPad para este QR Code (${label} — ${primary}):\n`);
-    console.log(await renderTerminalQr(primaryUrl));
+  if (!res.primaryUrl?.startsWith("https://")) {
+    console.log("(IPs 100.64.0.0/10 são do Tailscale: funcionam fora de casa.)");
   }
-  console.log("(IPs 100.x.x.x são do Tailscale: funcionam fora de casa.)");
 }

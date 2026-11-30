@@ -193,16 +193,13 @@ async function runWizard(): Promise<void> {
         true,
       );
       if (installSvc) {
+        const svcEnv: Record<string, string | undefined> = { ...process.env, TERMPAD_HOST: chosenHost };
+        if (httpsDnsName) svcEnv.TERMPAD_PUBLIC_URL = `https://${httpsDnsName}`;
+        else delete svcEnv.TERMPAD_PUBLIC_URL;
         execFileSync(process.execPath, [join(projectDir, "src", "service.ts"), "install"], {
           stdio: "inherit",
-          env: { ...process.env, TERMPAD_HOST: chosenHost },
+          env: svcEnv,
         });
-        if (httpsDnsName) {
-          const config = loadConfig({ ...process.env, TERMPAD_HOST: chosenHost });
-          const token = config.token ?? loadOrCreateToken(config.tokenFile);
-          console.log("\nQR Code HTTPS (Tailscale Serve):\n");
-          await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName });
-        }
       } else {
         const config = loadConfig({ ...process.env, TERMPAD_HOST: chosenHost });
         const token = config.token ?? loadOrCreateToken(config.tokenFile);

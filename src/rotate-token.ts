@@ -45,4 +45,4 @@ if (restartedService) {
   console.log("\nSe o servidor estiver rodando manualmente (`npm start`), reinicie-o para o novo token valer.");
   console.log("Depois reescaneie no iPad:\n");
 }
-await printConnectionInfo({ host: config.host, port: config.port, token });
+await printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl });

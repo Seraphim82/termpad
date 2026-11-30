@@ -10,4 +10,4 @@ const config = loadConfig();
 const token = config.token ?? loadOrCreateToken(config.tokenFile);
 
 console.log("Abra no Safari do iPad (ou escaneie o QR Code):\n");
-await printConnectionInfo({ host: config.host, port: config.port, token });
+await printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl });
