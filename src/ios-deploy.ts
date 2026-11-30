@@ -14,6 +14,8 @@ export interface IosDevice {
   name: string;
   platform: string;
   transport: string;
+  /** Mac consegue falar com o aparelho agora (cabo ou mesmo Wi-Fi, desbloqueado). */
+  reachable: boolean;
 }
 
 /**
@@ -42,10 +44,71 @@ export function parseDevicectlDevices(rawJson: string): IosDevice[] {
     const udid = String(d?.hardwareProperties?.udid ?? identifier);
     const name = String(d?.deviceProperties?.name ?? "iPad");
     const transport = String(d?.connectionProperties?.transportType ?? "unknown");
+    const tunnelState = String(d?.connectionProperties?.tunnelState ?? "");
+    // Pareado mas sem transporte (outra rede Wi-Fi, desligado) aparece como "unavailable".
+    const reachable = tunnelState !== "unavailable" && (transport === "wired" || transport === "localNetwork");
     if (!identifier || !udid) continue;
-    out.push({ identifier, udid, name, platform, transport });
+    out.push({ identifier, udid, name, platform, transport, reachable });
   }
   return out;
+}
+
+/** Escolhe o aparelho para instalar: só os acessíveis, preferindo um iPad. */
+export function pickDeployTarget(devices: IosDevice[]): IosDevice | null {
+  const reachable = devices.filter((d) => d.reachable);
+  return reachable.find((d) => /ipad/i.test(d.name)) ?? reachable[0] ?? null;
+}
+
+/** Explicação mostrada ANTES de compilar quando o iPad está pareado mas fora de alcance. */
+export function unreachableDeviceHelp(name: string): string {
+  return [
+    `${name} está pareado, mas o Mac não consegue alcançá-lo agora.`,
+    "",
+    "Para instalar pelo Wi-Fi:",
+    "  • deixe o Mac e o iPad no mesmo Wi-Fi (o Tailscale não serve para instalar);",
+    "  • deixe o iPad desbloqueado, com a tela acesa;",
+    "  • ou conecte o cabo USB-C.",
+    "",
+    "Confira com `xcrun devicectl list devices` (o estado deve ser available ou connected)",
+    "e rode `npm run ios:deploy` de novo.",
+  ].join("\n");
+}
+
+/** Lê a data de validade (ExpirationDate) de um perfil de provisionamento decodificado. */
+export function parseProvisionExpiry(plistXml: string): Date | null {
+  const m = /<key>ExpirationDate<\/key>\s*<date>([^<]+)<\/date>/.exec(plistXml);
+  if (!m) return null;
+  const d = new Date(m[1]!.trim());
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** Frase sobre a validade do app instalado (conta Apple gratuita vence a cada 7 dias). */
+export function describeProvisionExpiry(expiry: Date, now = new Date()): string {
+  const date = expiry.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const days = Math.floor((expiry.getTime() - now.getTime()) / 86_400_000);
+  if (expiry.getTime() <= now.getTime()) {
+    return `⚠️ A assinatura deste app venceu em ${date}. Rode \`npm run ios:deploy\` de novo.`;
+  }
+  const dias = `${days} ${days === 1 ? "dia" : "dias"}`;
+  if (days <= 2) {
+    return `⚠️ O app vence em ${date} (falta${days === 1 ? "" : "m"} ${dias}). Rode \`npm run ios:deploy\` antes disso, com o iPad no mesmo Wi-Fi.`;
+  }
+  return `O app vale até ${date} (faltam ${dias}). Renove com \`npm run ios:deploy\` antes disso.`;
+}
+
+/** Lê a validade do perfil embutido no app compilado (null se não conseguir). */
+function readAppExpiry(appPath: string): Date | null {
+  const profile = join(appPath, "embedded.mobileprovision");
+  if (!existsSync(profile)) return null;
+  try {
+    const xml = execFileSync("/usr/bin/security", ["cms", "-D", "-i", profile], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
+    return parseProvisionExpiry(xml);
+  } catch {
+    return null;
+  }
 }
 
 function listConnectedDevices(): IosDevice[] {
@@ -88,7 +151,12 @@ function deploy(): void {
     process.exit(1);
   }
 
-  const target = devices.find((d) => /ipad/i.test(d.name)) ?? devices[0]!;
+  const target = pickDeployTarget(devices);
+  if (!target) {
+    const paired = devices.find((d) => /ipad/i.test(d.name)) ?? devices[0]!;
+    console.error(unreachableDeviceHelp(paired.name));
+    process.exit(1);
+  }
   console.log(`Dispositivo encontrado: ${target.name} (${target.transport})`);
   console.log("Compilando Termpad para iPadOS…\n");
 
@@ -123,6 +191,8 @@ function deploy(): void {
     { stdio: "inherit" },
   );
   console.log(`\n✅ Termpad instalado/renovado em ${target.name}!`);
+  const expiry = readAppExpiry(appPath);
+  if (expiry) console.log(describeProvisionExpiry(expiry));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
