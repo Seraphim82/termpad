@@ -24,6 +24,8 @@ export interface Config {
   tokenFile: string;
   /** Pasta onde os arquivos enviados do iPad são salvos. */
   uploadDir: string;
+  /** Pasta raiz permitida para downloads Mac → iPad (padrão $HOME). */
+  downloadDir: string;
   /** Tempo que uma sessão sem ninguém conectado continua viva (ms). */
   sessionTtlMs: number;
   /** Quanto da saída recente guardamos para reexibir ao reconectar (caracteres). */
@@ -75,6 +77,7 @@ export function loadConfig(env: Env = process.env, opts?: { addresses?: string[]
     token: env.TERMPAD_TOKEN || undefined,
     tokenFile: join(home, ".termpad", "token"),
     uploadDir: env.TERMPAD_UPLOAD_DIR ?? join(home, "termpad-uploads"),
+    downloadDir: env.TERMPAD_DOWNLOAD_DIR ?? home,
     sessionTtlMs: parsePositiveInt(env.TERMPAD_SESSION_TTL_MIN, 60) * 60_000,
     scrollbackChars: parsePositiveInt(env.TERMPAD_SCROLLBACK, 200_000),
     allowedHosts,

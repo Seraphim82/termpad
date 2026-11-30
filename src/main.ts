@@ -25,6 +25,7 @@ const server = createServer({
   sessionTtlMs: config.sessionTtlMs,
   scrollbackChars: config.scrollbackChars,
   uploadDir: config.uploadDir,
+  downloadDir: config.downloadDir,
   allowedHosts: config.allowedHosts,
 });
 

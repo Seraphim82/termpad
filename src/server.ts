@@ -13,6 +13,7 @@ import { clampDim, encode, parseClientMessage, MAX_INPUT_CHARS } from "./protoco
 import { localAddresses } from "./qr.ts";
 import { SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from "./sessions.ts";
 import { applyVersion, assetVersion, resolveRoute } from "./static.ts";
+import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
 
 export interface ServerOptions {
@@ -22,6 +23,10 @@ export interface ServerOptions {
   scrollbackChars: number;
   /** Pasta onde uploads do iPad são salvos (opcional; padrão ~/termpad-uploads). */
   uploadDir?: string;
+  /** Pasta raiz permitida para downloads Mac → iPad (opcional; padrão desabilitado se omitido). */
+  downloadDir?: string;
+  /** Limite máximo em bytes por download (padrão 50 MB). */
+  maxDownloadBytes?: number;
   /** Limite máximo em bytes por upload (padrão 20 MB). */
   maxUploadBytes?: number;
   /** Máximo de uploads simultâneos aceitos antes de responder 429 (padrão 5). */
@@ -182,6 +187,7 @@ function readJsonBody(req: IncomingMessage): Promise<unknown> {
 export function createServer(opts: ServerOptions): TermpadServer {
   const maxSessions = opts.maxSessions ?? DEFAULT_MAX_SESSIONS;
   const maxUploadBytes = opts.maxUploadBytes ?? MAX_UPLOAD_BYTES;
+  const maxDownloadBytes = opts.maxDownloadBytes ?? MAX_DOWNLOAD_BYTES;
   const maxConcurrentUploads = opts.maxConcurrentUploads ?? DEFAULT_MAX_CONCURRENT_UPLOADS;
   let activeUploads = 0;
   const authLimiter = new AuthRateLimiter(opts.maxAuthFailuresPerMin ?? DEFAULT_MAX_AUTH_FAILURES);
@@ -220,6 +226,31 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (req.method === "POST" && pathname === "/auth") {
       if (!checkHttpAuth(req, res)) return;
       res.writeHead(204, SECURITY_HEADERS).end();
+      return;
+    }
+
+    // Download seguro de arquivo do Mac para o iPad (com bloqueio de traversal/symlinks/segredos).
+    if (pathname === "/api/download" && req.method === "GET") {
+      if (!checkHttpAuth(req, res)) return;
+      if (!opts.downloadDir) {
+        sendJson(res, 503, { error: "downloads_disabled" });
+        return;
+      }
+      const reqUrl = new URL(req.url ?? "/", "http://x");
+      const resolved = resolveSafeDownloadPath(opts.downloadDir, reqUrl.searchParams.get("path"), maxDownloadBytes);
+      if (!resolved.ok) {
+        sendJson(res, resolved.status, { error: resolved.error });
+        return;
+      }
+      res.writeHead(200, {
+        ...SECURITY_HEADERS,
+        "Content-Type": "application/octet-stream",
+        "Content-Length": String(resolved.bytes),
+        "Content-Disposition": `attachment; filename="${resolved.filename}"`,
+      });
+      createReadStream(resolved.path)
+        .on("error", () => res.destroy())
+        .pipe(res);
       return;
     }
 

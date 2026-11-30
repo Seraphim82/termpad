@@ -58,6 +58,9 @@ const loginError = /** @type {HTMLElement} */ (document.getElementById("login-er
 const renameForm = /** @type {HTMLFormElement} */ (document.getElementById("rename"));
 const renameInput = /** @type {HTMLInputElement} */ (document.getElementById("rename-input"));
 const renameCancelBtn = /** @type {HTMLButtonElement} */ (document.getElementById("rename-cancel"));
+const downloadModal = /** @type {HTMLFormElement} */ (document.getElementById("download-modal"));
+const downloadPathInput = /** @type {HTMLInputElement} */ (document.getElementById("download-path"));
+const downloadCancelBtn = /** @type {HTMLButtonElement} */ (document.getElementById("download-cancel"));
 const uploadInput = /** @type {HTMLInputElement} */ (document.getElementById("upload-input"));
 
 const hashToken = tokenFromHash(location.hash);
@@ -739,6 +742,67 @@ async function uploadFileToMac(file) {
   }
 }
 
+/** Baixa um arquivo do Mac para o iPad via fetch autenticado (sem expor token na URL). @param {string} rawPath */
+async function downloadFileFromMac(rawPath) {
+  const clean = rawPath.trim();
+  if (!token || !clean) return;
+  setStatus(`baixando ${clean}…`, true);
+  try {
+    const res = await apiFetch(`/api/download?path=${encodeURIComponent(clean)}`);
+    if (res.status === 403) {
+      setStatus("caminho bloqueado por segurança", true);
+      setTimeout(syncStatus, 3000);
+      return;
+    }
+    if (res.status === 404) {
+      setStatus("arquivo não encontrado no Mac", true);
+      setTimeout(syncStatus, 3000);
+      return;
+    }
+    if (res.status === 413) {
+      setStatus("arquivo muito grande (máximo 50 MB)", true);
+      setTimeout(syncStatus, 3000);
+      return;
+    }
+    if (!res.ok) {
+      setStatus(`falha ao baixar (${res.status})`, true);
+      setTimeout(syncStatus, 3000);
+      return;
+    }
+    const dispo = res.headers.get("Content-Disposition") ?? "";
+    const match = /filename="([^"]+)"/.exec(dispo);
+    const filename = match?.[1] ?? clean.split("/").pop() ?? "download.bin";
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    setStatus(`baixado: ${filename}`, true);
+    setTimeout(syncStatus, 2500);
+  } catch {
+    setStatus("erro de rede ao baixar arquivo", true);
+    setTimeout(syncStatus, 3000);
+  } finally {
+    activeTab?.term.focus();
+  }
+}
+
+downloadCancelBtn.addEventListener("click", () => {
+  downloadModal.hidden = true;
+  activeTab?.term.focus();
+});
+
+downloadModal.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const path = downloadPathInput.value.trim();
+  downloadModal.hidden = true;
+  if (path) void downloadFileFromMac(path);
+});
+
 uploadInput.addEventListener("change", () => {
   const file = uploadInput.files?.[0];
   uploadInput.value = "";
@@ -752,6 +816,13 @@ for (const btn of document.querySelectorAll("#keys button")) {
     if (key === "upload") {
       ev.preventDefault();
       uploadInput.click();
+      return;
+    }
+    if (key === "download") {
+      ev.preventDefault();
+      downloadModal.hidden = false;
+      downloadPathInput.focus();
+      downloadPathInput.select();
       return;
     }
     ev.preventDefault();
@@ -770,7 +841,7 @@ for (const btn of document.querySelectorAll("#keys button")) {
 
 // Atalhos globais de teclado físico (quando o foco não estiver em um input de formulário).
 window.addEventListener("keydown", (ev) => {
-  if (!loginForm.hidden || !renameForm.hidden) return;
+  if (!loginForm.hidden || !renameForm.hidden || !downloadModal.hidden) return;
   const tabShortcut = tabShortcutFromKeyEvent(ev, isNativeApp);
   if (!tabShortcut) return;
   ev.preventDefault();

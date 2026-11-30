@@ -48,8 +48,17 @@
       <button type="submit">Salvar</button>
     </div>
   </form>
+  <form id="download-modal" hidden>
+    <label for="download-path">Baixar arquivo do Mac para o iPad</label>
+    <input id="download-path" type="text" placeholder="~/Desktop/relatorio.pdf" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+    <div class="rename-actions">
+      <button type="button" id="download-cancel">Cancelar</button>
+      <button type="submit">Baixar</button>
+    </div>
+  </form>
   <nav id="keys" aria-label="Teclas extras">
     <button data-key="upload" aria-label="Enviar arquivo do iPad" title="Enviar arquivo ou foto do iPad para o Mac">📎</button>
+    <button data-key="download" aria-label="Baixar arquivo do Mac" title="Baixar arquivo do Mac para o iPad">📥</button>
     <button data-key="esc">esc</button>
     <button data-key="tab">tab</button>
     <button data-key="shiftTab">⇧tab</button>

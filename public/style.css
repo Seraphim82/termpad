@@ -221,7 +221,8 @@ body {
 #login button { background: #2a2a2a; font-family: -apple-system, system-ui, sans-serif; }
 #login-error { color: #ff6b6b; margin: 0; }
 
-#rename {
+#rename,
+#download-modal {
   position: fixed;
   inset: 0;
   display: flex;
@@ -233,8 +234,10 @@ body {
   font: 15px -apple-system, system-ui, sans-serif;
   z-index: 25;
 }
-#rename[hidden] { display: none; }
-#rename input {
+#rename[hidden],
+#download-modal[hidden] { display: none; }
+#rename input,
+#download-modal input {
   height: 44px;
   border-radius: 10px;
   border: 1px solid #3a3a3a;
