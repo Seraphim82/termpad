@@ -105,6 +105,18 @@ export function tokenFromHash(hash) {
 }
 
 /**
+ * Token novo chegou pelo #t= com a página já aberta (QR reescaneado no app nativo)?
+ * Devolve o token novo, ou null se não há token ou é o mesmo que já está em uso.
+ * @param {string} hash
+ * @param {string | null} current
+ * @returns {string | null}
+ */
+export function hashTokenChange(hash, current) {
+  const t = tokenFromHash(hash);
+  return t && t !== current ? t : null;
+}
+
+/**
  * Monta a URL do WebSocket.
  * @param {{protocol: string, host: string}} loc
  * @param {{token: string, session: string | null, cols: number, rows: number}} p

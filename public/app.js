@@ -12,6 +12,7 @@ import {
   createInputFilter,
   ctrlFromKeyEvent,
   resolveClickableUrl,
+  hashTokenChange,
   shellQuotePath,
   tabShortcutFromKeyEvent,
   tokenFromHash,
@@ -85,6 +86,16 @@ if (hashToken) {
   const cleanHash = params.toString() ? `#${params.toString()}` : "";
   try { history.replaceState(null, "", location.pathname + location.search + cleanHash); } catch {}
 }
+
+// O app nativo troca só o #t= ao escanear um QR com token novo: isso não recarrega a
+// página, então adotamos o token aqui e recarregamos para todas as abas usarem o novo.
+window.addEventListener("hashchange", () => {
+  const fresh = hashTokenChange(location.hash, token);
+  if (!fresh) return;
+  store.set(STORE.token, fresh);
+  try { history.replaceState(null, "", location.pathname + location.search); } catch {}
+  location.reload();
+});
 
 let ctrlArmed = false;
 let tabSeq = 1;
