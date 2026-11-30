@@ -1,0 +1,86 @@
+/* Estilo compartilhado dos PDFs do termpad (gerados por docs/build-pdfs.sh com Chrome headless). */
+@page { size: A4; margin: 0; }
+:root {
+  --bg: #0a0a0f;
+  --card: #12121a;
+  --card-border: #23233a;
+  --text: #e9e9f2;
+  --muted: #9b9bb2;
+  --dim: #6c6c84;
+  --green: #3ddc84;
+  --purple: #b48cff;
+  --blue: #7aa2ff;
+  --amber: #f5c242;
+  --red: #ff6b6b;
+  --chip: #1a2030;
+  --chip-text: #9cc0ff;
+  --sans: -apple-system, "SF Pro Text", "Helvetica Neue", Arial, sans-serif;
+  --mono: "SF Mono", Menlo, Monaco, monospace;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg); color: var(--text); font-family: var(--sans); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.page {
+  width: 210mm; height: 297mm; padding: 13mm 15mm 11mm; position: relative; overflow: hidden;
+  page-break-after: always; break-after: page; display: flex; flex-direction: column;
+  background: radial-gradient(ellipse 70% 28% at 50% 0%, rgba(140, 90, 220, 0.16), transparent 70%), var(--bg);
+}
+.page:last-child { page-break-after: auto; break-after: auto; }
+.topbar { display: flex; justify-content: space-between; align-items: center; padding-bottom: 4.5mm; border-bottom: 1px solid var(--card-border); margin-bottom: 6mm; }
+.brand { font-weight: 700; font-size: 11pt; letter-spacing: 0.2px; }
+.brand .p { color: var(--green); font-family: var(--mono); margin-right: 1.5mm; }
+.topbar .section { color: var(--muted); font-size: 8.5pt; }
+.badge-mono { font-family: var(--mono); font-size: 7.5pt; color: var(--purple); border: 1px solid #4a3a72; background: #1a1428; padding: 1mm 2.5mm; border-radius: 1.5mm; letter-spacing: 0.4px; }
+.footer { margin-top: auto; padding-top: 3.5mm; border-top: 1px solid var(--card-border); display: flex; justify-content: space-between; color: var(--dim); font-size: 7.5pt; }
+h1 { font-size: 22pt; font-weight: 800; letter-spacing: -0.4px; margin-bottom: 2.5mm; }
+h2 { font-size: 13.5pt; font-weight: 750; margin: 0 0 3mm; letter-spacing: -0.2px; }
+h3 { font-size: 9.5pt; font-weight: 700; margin-bottom: 1.5mm; }
+p, li, td { font-size: 8.3pt; line-height: 1.5; color: #c9c9da; }
+.lead { font-size: 9pt; color: var(--muted); line-height: 1.55; margin-bottom: 4mm; }
+b, strong { color: var(--text); font-weight: 650; }
+code, .c { font-family: var(--mono); font-size: 7.3pt; color: var(--chip-text); background: var(--chip); border-radius: 1mm; padding: 0.2mm 1.2mm; white-space: nowrap; }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 3mm; }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3mm; }
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; }
+.card { background: var(--card); border: 1px solid var(--card-border); border-radius: 2.5mm; padding: 3.2mm 3.6mm; }
+.card.l-green { border-left: 2px solid var(--green); }
+.card.l-purple { border-left: 2px solid var(--purple); }
+.card.new { border-color: #2c5a40; box-shadow: inset 0 0 0 1px rgba(61, 220, 132, 0.08); }
+.tag { display: inline-block; font-size: 6.5pt; font-weight: 700; letter-spacing: 0.9px; text-transform: uppercase; padding: 0.6mm 1.8mm; border-radius: 1mm; margin-bottom: 1.8mm; }
+.tag.g { color: var(--green); background: #10261a; }
+.tag.p { color: var(--purple); background: #1c1530; }
+.tag.b { color: var(--blue); background: #121c33; }
+.tag.a { color: var(--amber); background: #2a2210; }
+.novo { display: inline-block; font-size: 6pt; font-weight: 800; color: #0a0a0f; background: var(--green); border-radius: 0.8mm; padding: 0.2mm 1.2mm; margin-left: 1.2mm; vertical-align: 1px; letter-spacing: 0.4px; }
+.mt { margin-top: 5mm; }
+.mt-s { margin-top: 3mm; }
+table { width: 100%; border-collapse: collapse; background: var(--card); border: 1px solid var(--card-border); border-radius: 2.5mm; overflow: hidden; }
+th { text-align: left; font-size: 6.6pt; font-weight: 700; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); padding: 2.2mm 3mm; border-bottom: 1px solid var(--card-border); background: #0f0f16; }
+td { padding: 1.7mm 3mm; border-bottom: 1px solid #1b1b29; vertical-align: top; font-size: 7.8pt; }
+tr:last-child td { border-bottom: 0; }
+.code-block { font-family: var(--mono); font-size: 7.4pt; line-height: 1.65; background: #07070b; border: 1px solid var(--card-border); border-radius: 2.5mm; padding: 3.5mm 4mm; color: #c8c8d8; white-space: pre; }
+.code-block .cm { color: var(--dim); }
+.code-block .g { color: var(--green); }
+.code-block .p { color: var(--purple); }
+.code-block .b { color: var(--blue); }
+ul { padding-left: 4mm; }
+li { margin-bottom: 1mm; }
+.stat { text-align: center; padding: 4mm 3mm; }
+.stat .n { font-size: 17pt; font-weight: 800; color: var(--green); letter-spacing: -0.4px; }
+.stat .l { font-size: 7.5pt; color: var(--muted); margin-top: 1mm; }
+.kv .k { font-size: 6.6pt; letter-spacing: 0.8px; text-transform: uppercase; color: var(--muted); }
+.kv .v { font-size: 10pt; font-weight: 700; color: var(--green); margin-top: 1mm; }
+.flow { display: flex; align-items: center; justify-content: space-between; gap: 2mm; }
+.flow .node { background: #171722; border: 1px solid var(--card-border); border-radius: 2mm; padding: 2.5mm 3mm; text-align: center; min-width: 30mm; }
+.flow .node b { display: block; font-size: 8.5pt; }
+.flow .node span { font-size: 7pt; color: var(--muted); }
+.flow .arrow { flex: 1; text-align: center; font-size: 7.3pt; color: var(--purple); }
+.flow .arrow small { display: block; color: var(--dim); font-size: 6.6pt; }
+.dot { display: inline-block; width: 2mm; height: 2mm; border-radius: 50%; vertical-align: 0; margin-right: 1mm; }
+.dot.g { background: var(--green); box-shadow: 0 0 4px var(--green); }
+.dot.a { background: var(--amber); }
+.dot.r { background: var(--red); }
+/* Página com muitas tabelas: linhas mais baixas para caber em A4. */
+.dense td { padding: 1.05mm 3mm; font-size: 7.6pt; line-height: 1.4; }
+.dense th { padding: 1.6mm 3mm; }
+.dense h2 { margin-bottom: 2.2mm; }
+.dense h2.mt { margin-top: 4mm; }
