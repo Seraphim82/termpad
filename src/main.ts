@@ -27,6 +27,7 @@ const server = createServer({
   uploadDir: config.uploadDir,
   downloadDir: config.downloadDir,
   allowedHosts: config.allowedHosts,
+  trustLoopbackProxy: Boolean(config.publicUrl),
 });
 
 const MAX_BIND_RETRIES = 12;

@@ -12,7 +12,12 @@ import { FakePty } from "./helpers.ts";
 const TOKEN = "seguranca-token-super-secreto-123456";
 
 async function startTestServer(
-  overrides: { maxSessions?: number; maxAuthFailuresPerMin?: number; allowedHosts?: string[] } = {},
+  overrides: {
+    maxSessions?: number;
+    maxAuthFailuresPerMin?: number;
+    allowedHosts?: string[];
+    trustLoopbackProxy?: boolean;
+  } = {},
 ) {
   const ptys: FakePty[] = [];
   const srv = createServer({
@@ -136,37 +141,59 @@ test("rate limit bloqueia força bruta de token com 429 (HTTP e WebSocket)", asy
   }
 });
 
-test("rate limit atrás de proxy loopback (tailscale serve) usa o último IP de X-Forwarded-For, impede bypass e ignora header fora de loopback", async () => {
-  // Função pura: confia em headers apenas para loopback e usa o ÚLTIMO IP (adicionado pelo proxy)
-  assert.equal(resolveClientKey("127.0.0.1", { "x-forwarded-for": "10.0.0.1, 100.64.0.10" }), "xff:100.64.0.10");
-  assert.equal(resolveClientKey("::1", { "tailscale-user-login": "Alice@Example.com" }), "ts:alice@example.com");
-  assert.equal(resolveClientKey("192.168.1.50", { "x-forwarded-for": "100.64.0.10" }), "192.168.1.50");
-  assert.equal(resolveClientKey("100.64.0.20", { "tailscale-user-login": "spoof@evil" }), "100.64.0.20");
+test("rate limit só confia em X-Forwarded-For/Tailscale-User-Login quando trustLoopbackProxy está ativo (modo tailscale serve)", async () => {
+  // Sem trustLoopbackProxy (padrão sem TERMPAD_PUBLIC_URL): ignora headers mesmo vindo de loopback
+  assert.equal(resolveClientKey("127.0.0.1", { "x-forwarded-for": "100.64.0.10" }, false), "127.0.0.1");
+  assert.equal(resolveClientKey("::1", { "tailscale-user-login": "Alice@Example.com" }, false), "::1");
 
-  // Integração real: variar o primeiro IP forjado com o último fixo (100.64.0.9) ainda bloqueia com 429!
-  const { srv, base } = await startTestServer({ maxAuthFailuresPerMin: 3 });
+  // Com trustLoopbackProxy=true: confia em headers apenas para loopback e usa o ÚLTIMO IP
+  assert.equal(resolveClientKey("127.0.0.1", { "x-forwarded-for": "10.0.0.1, 100.64.0.10" }, true), "xff:100.64.0.10");
+  assert.equal(resolveClientKey("::1", { "tailscale-user-login": "Alice@Example.com" }, true), "ts:alice@example.com");
+  assert.equal(resolveClientKey("192.168.1.50", { "x-forwarded-for": "100.64.0.10" }, true), "192.168.1.50");
+  assert.equal(resolveClientKey("100.64.0.20", { "tailscale-user-login": "spoof@evil" }, true), "100.64.0.20");
+
+  // 1) Sem trustLoopbackProxy: 21 tentativas de 127.0.0.1 variando X-Forwarded-For → 429!
+  const direct = await startTestServer({ maxAuthFailuresPerMin: 20 });
+  try {
+    for (let i = 0; i < 20; i++) {
+      const r = await fetch(`http://${direct.base}/auth`, {
+        method: "POST",
+        headers: { Authorization: "Bearer errado", "X-Forwarded-For": `100.64.0.${i + 1}` },
+      });
+      assert.equal(r.status, 401);
+    }
+    const blocked = await fetch(`http://${direct.base}/auth`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${TOKEN}`, "X-Forwarded-For": "100.64.0.99" },
+    });
+    assert.equal(blocked.status, 429);
+  } finally {
+    await direct.srv.close();
+  }
+
+  // 2) Com trustLoopbackProxy=true: variar primeiro IP com último fixo bloqueia (429), outro último IP passa (204)
+  const proxied = await startTestServer({ maxAuthFailuresPerMin: 3, trustLoopbackProxy: true });
   try {
     for (let i = 0; i < 3; i++) {
-      const r = await fetch(`http://${base}/auth`, {
+      const r = await fetch(`http://${proxied.base}/auth`, {
         method: "POST",
         headers: { Authorization: "Bearer errado", "X-Forwarded-For": `10.0.${i}.1, 100.64.0.9` },
       });
       assert.equal(r.status, 401);
     }
-    const blockedA = await fetch(`http://${base}/auth`, {
+    const blockedA = await fetch(`http://${proxied.base}/auth`, {
       method: "POST",
       headers: { Authorization: `Bearer ${TOKEN}`, "X-Forwarded-For": "10.0.99.1, 100.64.0.9" },
     });
     assert.equal(blockedA.status, 429);
 
-    // Mudar o ÚLTIMO IP (outro aparelho real atrás do proxy) continua separado e permitido
-    const allowedB = await fetch(`http://${base}/auth`, {
+    const allowedB = await fetch(`http://${proxied.base}/auth`, {
       method: "POST",
       headers: { Authorization: `Bearer ${TOKEN}`, "X-Forwarded-For": "10.0.99.1, 100.64.0.2" },
     });
     assert.equal(allowedB.status, 204);
   } finally {
-    await srv.close();
+    await proxied.srv.close();
   }
 });
 

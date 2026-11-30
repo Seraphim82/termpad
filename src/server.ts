@@ -39,6 +39,8 @@ export interface ServerOptions {
   maxAuthFailuresPerMin?: number;
   /** Hostnames extras permitidos no header Host (anti-DNS rebinding). */
   allowedHosts?: string[];
+  /** Confia em Tailscale-User-Login / X-Forwarded-For vindos de loopback (modo tailscale serve). */
+  trustLoopbackProxy?: boolean;
 }
 
 export interface TermpadServer {
@@ -147,15 +149,16 @@ function isLoopbackAddress(addr: string | undefined): boolean {
 
 /**
  * Determina a chave de cliente para o AuthRateLimiter.
- * Só confia em Tailscale-User-Login / X-Forwarded-For quando a conexão vem de loopback
- * (ex.: proxy local do `tailscale serve`), nunca quando vem diretamente de rede externa.
+ * Só confia em Tailscale-User-Login / X-Forwarded-For quando `trustLoopbackProxy` está ativo
+ * (modo `tailscale serve` com `TERMPAD_PUBLIC_URL`) E a conexão vem de loopback.
  */
 export function resolveClientKey(
   remoteAddress: string | undefined,
   headers: Record<string, string | string[] | undefined>,
+  trustLoopbackProxy = false,
 ): string {
   const remote = remoteAddress ?? "unknown";
-  if (!isLoopbackAddress(remoteAddress)) return remote;
+  if (!trustLoopbackProxy || !isLoopbackAddress(remoteAddress)) return remote;
 
   const tsUser = headers["tailscale-user-login"];
   if (typeof tsUser === "string" && tsUser.trim()) {
@@ -172,10 +175,6 @@ export function resolveClientKey(
     if (last) return `xff:${last}`;
   }
   return remote;
-}
-
-function clientIp(req: IncomingMessage): string {
-  return resolveClientKey(req.socket.remoteAddress, req.headers);
 }
 
 function isAuthorized(req: IncomingMessage, token: string): boolean {
@@ -222,6 +221,9 @@ export function createServer(opts: ServerOptions): TermpadServer {
   const maxUploadBytes = opts.maxUploadBytes ?? MAX_UPLOAD_BYTES;
   const maxDownloadBytes = opts.maxDownloadBytes ?? MAX_DOWNLOAD_BYTES;
   const maxConcurrentUploads = opts.maxConcurrentUploads ?? DEFAULT_MAX_CONCURRENT_UPLOADS;
+  const trustLoopbackProxy = Boolean(opts.trustLoopbackProxy);
+  const clientIp = (req: IncomingMessage): string =>
+    resolveClientKey(req.socket.remoteAddress, req.headers, trustLoopbackProxy);
   let activeUploads = 0;
   const authLimiter = new AuthRateLimiter(opts.maxAuthFailuresPerMin ?? DEFAULT_MAX_AUTH_FAILURES);
   const sessions = new SessionManager(opts.spawn, {
