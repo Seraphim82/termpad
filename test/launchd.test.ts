@@ -240,3 +240,30 @@ test("reloadLaunchdService não espera para sempre se o serviço nunca descarreg
   assert.ok(f.calls.filter((c) => c === "print").length <= 11);
   assert.equal(f.calls.at(-1), "bootstrap");
 });
+
+test("collectServiceEnv mantém o HTTPS do tailscale serve quando ele já está ativo", () => {
+  const url = "https://meu-mac.tail1234.ts.net";
+  // service:install sozinho (sem HOST/PUBLIC_URL no ambiente) não pode derrubar o HTTPS.
+  const env = collectServiceEnv({}, ["192.168.1.50", "100.88.1.2"], url);
+  assert.equal(env.TERMPAD_HOST, "127.0.0.1");
+  assert.equal(env.TERMPAD_PUBLIC_URL, url);
+
+  // Escolha explícita de host (ex.: setup restringindo ao IP do Tailscale) é respeitada.
+  const explicit = collectServiceEnv({ TERMPAD_HOST: "100.88.1.2" }, ["100.88.1.2"], url);
+  assert.equal(explicit.TERMPAD_HOST, "100.88.1.2");
+  assert.equal(explicit.TERMPAD_PUBLIC_URL, undefined);
+
+  // PUBLIC_URL explícita vence a detectada.
+  const own = collectServiceEnv({ TERMPAD_PUBLIC_URL: "https://outro.tail9.ts.net" }, ["100.88.1.2"], url);
+  assert.equal(own.TERMPAD_PUBLIC_URL, "https://outro.tail9.ts.net");
+  assert.equal(own.TERMPAD_HOST, "127.0.0.1");
+
+  // Sem serve ativo, mantém o comportamento antigo (fixa o IP do Tailscale).
+  assert.equal(collectServiceEnv({}, ["100.88.1.2"], null).TERMPAD_HOST, "100.88.1.2");
+  assert.equal(collectServiceEnv({}, ["100.88.1.2"]).TERMPAD_PUBLIC_URL, undefined);
+
+  // URL detectada que não é https://*.ts.net é ignorada.
+  const bogus = collectServiceEnv({}, ["100.88.1.2"], "http://evil.com");
+  assert.equal(bogus.TERMPAD_HOST, "100.88.1.2");
+  assert.equal(bogus.TERMPAD_PUBLIC_URL, undefined);
+});

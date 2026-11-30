@@ -21,6 +21,7 @@ import {
   SERVICE_LABEL,
 } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
+import { detectActiveTailscaleHttpsUrl } from "./tailscale-serve.ts";
 import { localAddresses, printConnectionInfo } from "./qr.ts";
 
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -57,7 +58,13 @@ async function install(): Promise<void> {
     process.exit(1);
   }
   const addresses = localAddresses();
-  const serviceEnv = collectServiceEnv(process.env, addresses);
+  const port = loadConfig({ ...process.env }, { addresses }).port;
+  const explicitBind = Boolean(process.env.TERMPAD_HOST?.trim() || process.env.TERMPAD_PUBLIC_URL?.trim());
+  const activeHttpsUrl = explicitBind ? null : detectActiveTailscaleHttpsUrl(port);
+  const serviceEnv = collectServiceEnv(process.env, addresses, activeHttpsUrl);
+  if (activeHttpsUrl) {
+    console.log(`HTTPS do Tailscale ativo (tailscale serve → 127.0.0.1:${port}); mantendo o serviço atrás dele.`);
+  }
   const config = loadConfig({ ...process.env, ...serviceEnv }, { addresses });
   const token = config.token ?? loadOrCreateToken(config.tokenFile);
 

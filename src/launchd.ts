@@ -30,11 +30,20 @@ const SERVICE_ENV_KEYS = [
 export function collectServiceEnv(
   env: Record<string, string | undefined>,
   addresses: string[],
+  activeHttpsUrl?: string | null,
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const key of SERVICE_ENV_KEYS) {
     const val = env[key]?.trim();
     if (val) out[key] = val;
+  }
+  // `tailscale serve` já ativo para esta porta: mantém o HTTPS (escuta só em 127.0.0.1,
+  // atrás do proxy) em vez de prender no IP do Tailscale e deixar o proxy sem destino.
+  const httpsUrl = activeHttpsUrl?.trim().replace(/\/+$/, "");
+  const validHttps = httpsUrl && /^https:\/\/[a-z0-9.-]+\.ts\.net$/i.test(httpsUrl) ? httpsUrl : null;
+  if (!out.TERMPAD_HOST && (out.TERMPAD_PUBLIC_URL || validHttps)) {
+    out.TERMPAD_HOST = "127.0.0.1";
+    if (!out.TERMPAD_PUBLIC_URL && validHttps) out.TERMPAD_PUBLIC_URL = validHttps;
   }
   if (!out.TERMPAD_HOST) {
     const tailscaleIp = findTailscaleIp(addresses);
