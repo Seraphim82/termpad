@@ -133,6 +133,31 @@ body {
 #tab-tools button:first-child { border-left: 0; }
 #tab-tools button:active { background: #222; color: #fff; }
 #tab-tools button.on { background: #16291e; color: #3ddc84; }
+/* Indicador de conexão com o Mac (ao lado da lupa). */
+#tab-tools #conn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 12px;
+  color: #999;
+  cursor: default;
+}
+#tab-tools #conn.offline { cursor: pointer; color: #f0a0a0; }
+#tab-tools #conn.online { color: #8fd9a8; }
+.conn-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #777;
+  flex: 0 0 auto;
+}
+#conn.online .conn-dot { background: #3ddc84; box-shadow: 0 0 6px #3ddc84; }
+#conn.connecting .conn-dot { background: #f5c242; animation: conn-pulse 1s ease-in-out infinite; }
+#conn.offline .conn-dot { background: #ff5f57; }
+@keyframes conn-pulse { 50% { opacity: 0.35; } }
+@media (max-width: 600px) { #conn-text { display: none; } }
+
 #tab-add {
   min-width: 40px;
   font-size: 20px !important;

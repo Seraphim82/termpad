@@ -19,6 +19,7 @@ import {
 } from "./keys.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
 import { addSnippet, parseSnippets, removeSnippet } from "./snippets.js?v=__VERSION__";
+import { describeConnection } from "./connection.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
 const isNativeApp = Boolean(g.webkit?.messageHandlers) || !/Safari\//.test(navigator.userAgent);
@@ -41,6 +42,8 @@ const termHost = /** @type {HTMLElement} */ (document.getElementById("term"));
 const tabListEl = /** @type {HTMLElement} */ (document.getElementById("tab-list"));
 const tabAddBtn = /** @type {HTMLButtonElement} */ (document.getElementById("tab-add"));
 const searchBtn = /** @type {HTMLButtonElement} */ (document.getElementById("search-btn"));
+const connEl = /** @type {HTMLButtonElement} */ (document.getElementById("conn"));
+const connTextEl = /** @type {HTMLElement} */ (document.getElementById("conn-text"));
 const splitBtn = /** @type {HTMLButtonElement} */ (document.getElementById("split-btn"));
 const fontDecBtn = /** @type {HTMLButtonElement} */ (document.getElementById("font-dec"));
 const fontIncBtn = /** @type {HTMLButtonElement} */ (document.getElementById("font-inc"));
@@ -224,10 +227,23 @@ function syncStatus() {
   else setStatus(activeTab.statusText, true);
 }
 
+/** Atualiza a luz de conexão com o Mac (aba ativa + internet do iPad). Só usa textContent. */
+function syncConnIndicator() {
+  const c = describeConnection({
+    readyState: activeTab?.ws ? activeTab.ws.readyState : null,
+    browserOnline: navigator.onLine !== false,
+  });
+  connEl.className = c.state;
+  connEl.title = c.title;
+  connEl.setAttribute("aria-label", `Conexão com o Mac: ${c.text}`);
+  connTextEl.textContent = c.text;
+}
+
 /** @param {Tab} tab @param {string} text */
 function setTabStatus(tab, text) {
   tab.statusText = text;
   if (tab === activeTab) syncStatus();
+  syncConnIndicator();
 }
 
 /** @param {boolean} on */
@@ -309,6 +325,7 @@ function connectTab(tab) {
 
   const sock = new WebSocket(wsUrl(location, { token, session: tab.sessionId, cols, rows }));
   tab.ws = sock;
+  syncConnIndicator();
   let opened = false;
 
   sock.onopen = () => {
@@ -591,6 +608,7 @@ function activateTab(tab) {
   tab.unread = false;
   tab.idleNotifier.reset();
   tab.pane.classList.add("active");
+  syncConnIndicator();
   syncSplitPanes();
   if (tab.sessionId) store.set(STORE.activeSession, tab.sessionId);
   renderTabs();
@@ -768,6 +786,17 @@ themeBtn.addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
   applyTheme(nextTheme(currentTheme.id), true);
   activeTab?.term.focus();
+});
+
+// Luz de conexão: muda com a internet do iPad; tocar quando offline reconecta na hora.
+window.addEventListener("online", () => {
+  syncConnIndicator();
+  if (activeTab && !activeTab.ws) connectTab(activeTab);
+});
+window.addEventListener("offline", syncConnIndicator);
+connEl.addEventListener("click", () => {
+  if (activeTab && !activeTab.ws && !activeTab.closing) connectTab(activeTab);
+  else activeTab?.term.focus();
 });
 
 searchBtn.addEventListener("pointerdown", (ev) => {
