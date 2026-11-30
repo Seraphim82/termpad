@@ -110,6 +110,60 @@ test("GET /api/download exige token, bloqueia segredos (403) e baixa arquivos v�
   }
 });
 
+test("resolveSafeDownloadPath não revela se um caminho bloqueado existe (403 antes do 404)", () => {
+  const root = mkdtempSync(join(tmpdir(), "termpad-dl-oracle-"));
+  try {
+    mkdirSync(join(root, ".ssh"), { recursive: true });
+    writeFileSync(join(root, ".ssh", "id_rsa"), "SEGREDO");
+    writeFileSync(join(root, "normal.txt"), "ok");
+
+    // Caminhos bloqueados respondem 403 exista o arquivo ou não.
+    const statusOf = (p: string): number | "ok" => {
+      const r = resolveSafeDownloadPath(root, p);
+      return r.ok ? "ok" : r.status;
+    };
+    for (const p of [
+      "~/.ssh/id_rsa", // existe
+      "~/.ssh/id_ed25519", // não existe, pasta existe
+      "~/.aws/credentials", // pasta inexistente
+      "~/.SSH/nao-existe", // variação de caixa
+      "~/.env", // .env inexistente
+      "~/.env.production",
+      "~/.config/gh/hosts.yml",
+      "~/Library/Keychains/nada.keychain-db",
+      "~/.termpad/token",
+      "~/docs/../.ssh/config", // traversal que cai num segmento bloqueado
+    ]) {
+      assert.equal(statusOf(p), 403, p);
+    }
+
+    // Fora da raiz também é 403, exista ou não (não vira oráculo de existência).
+    assert.equal(statusOf("/etc/hosts"), 403);
+    assert.equal(statusOf("/etc/termpad-nao-existe-123"), 403);
+    assert.equal(statusOf("../../nao-existe"), 403);
+
+    // Caminho comum inexistente continua 404; existente continua ok.
+    assert.equal(statusOf("~/nao-existe.txt"), 404);
+    assert.equal(statusOf("~/normal.txt"), "ok");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("resolveSafeDownloadPath ainda bloqueia symlink interno que aponta para pasta sensível", () => {
+  const root = mkdtempSync(join(tmpdir(), "termpad-dl-symsens-"));
+  try {
+    mkdirSync(join(root, ".ssh"), { recursive: true });
+    writeFileSync(join(root, ".ssh", "id_rsa"), "SEGREDO");
+    symlinkSync(join(root, ".ssh", "id_rsa"), join(root, "chave.txt"));
+    const r = resolveSafeDownloadPath(root, "~/chave.txt");
+    assert.equal(r.ok, false);
+    if (!r.ok) assert.equal(r.status, 403);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test("macOS case-insensitive: bloqueia ~/.SSH/id_rsa e ~/library/keychains/login.keychain-db", {
   skip: process.platform !== "darwin",
 }, () => {

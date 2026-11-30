@@ -37,6 +37,15 @@ function realpathNative(p: string): string {
   return typeof realpathSync.native === "function" ? realpathSync.native(p) : realpathSync(p);
 }
 
+/** Caminho relativo à raiz cai em pasta/arquivo sensível? (comparação case-insensitive) */
+function isBlockedRelative(rel: string): boolean {
+  const segmentsLower = rel.split(sep).map((s) => s.toLowerCase());
+  if (segmentsLower.some((seg) => BLOCKED_SEGMENTS.has(seg))) return true;
+  if (BLOCKED_PREFIXES.some((prefix) => prefix.every((part, i) => segmentsLower[i] === part))) return true;
+  const leafLower = segmentsLower[segmentsLower.length - 1] ?? "";
+  return leafLower === ".env" || leafLower.startsWith(".env.");
+}
+
 export type SafeDownloadResult =
   | { ok: true; path: string; filename: string; bytes: number }
   | { ok: false; status: 400 | 403 | 404 | 413; error: string };
@@ -68,6 +77,16 @@ export function resolveSafeDownloadPath(
     candidate = join(realRoot, trimmed);
   }
 
+  // Checagem léxica ANTES de tocar no disco: caminho fora da raiz ou sensível responde 403
+  // exista ou não, para a API não virar oráculo de existência de arquivos secretos.
+  const lexical = resolve(candidate);
+  const lexicalRel = [realRoot, resolve(rootDir)]
+    .map((r) => relative(r, lexical))
+    .find((rel) => rel !== "" && !rel.startsWith("..") && !isAbsolute(rel));
+  if (lexicalRel === undefined || isBlockedRelative(lexicalRel)) {
+    return { ok: false, status: 403, error: "forbidden_path" };
+  }
+
   let realTarget: string;
   try {
     realTarget = realpathNative(candidate);
@@ -84,23 +103,11 @@ export function resolveSafeDownloadPath(
     return { ok: false, status: 403, error: "forbidden_path" };
   }
 
-  const rel = relative(realRoot, realTarget);
-  const segmentsLower = rel.split(sep).map((s) => s.toLowerCase());
-  for (const seg of segmentsLower) {
-    if (BLOCKED_SEGMENTS.has(seg)) {
-      return { ok: false, status: 403, error: "forbidden_path" };
-    }
-  }
-  for (const prefix of BLOCKED_PREFIXES) {
-    if (prefix.every((part, i) => segmentsLower[i] === part)) {
-      return { ok: false, status: 403, error: "forbidden_path" };
-    }
-  }
-  const leaf = basename(realTarget);
-  const leafLower = leaf.toLowerCase();
-  if (leafLower === ".env" || leafLower.startsWith(".env.")) {
+  // Repete a checagem no caminho real: um symlink interno pode apontar para pasta sensível.
+  if (isBlockedRelative(relative(realRoot, realTarget))) {
     return { ok: false, status: 403, error: "forbidden_path" };
   }
+  const leaf = basename(realTarget);
 
   let st;
   try {
