@@ -26,6 +26,7 @@ export interface StaticFile {
 export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/": { path: join(publicDir, "index.html"), type: "text/html; charset=utf-8", template: true },
   "/keys.js": { path: join(publicDir, "keys.js"), type: "text/javascript; charset=utf-8" },
+  "/snippets.js": { path: join(publicDir, "snippets.js"), type: "text/javascript; charset=utf-8" },
   "/themes.js": { path: join(publicDir, "themes.js"), type: "text/javascript; charset=utf-8" },
   "/app.js": { path: join(publicDir, "app.js"), type: "text/javascript; charset=utf-8", template: true },
   "/style.css": { path: join(publicDir, "style.css"), type: "text/css; charset=utf-8" },

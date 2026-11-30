@@ -1,0 +1,79 @@
+// @ts-check
+/**
+ * Comandos rápidos (snippets) personalizáveis para disparar com 1 toque no iPad.
+ * Módulo puro (sem DOM) testado em test/snippets.test.ts.
+ */
+
+export const MAX_SNIPPETS = 20;
+const MAX_LABEL_LEN = 30;
+const MAX_CMD_LEN = 200;
+
+/**
+ * @typedef {{ label: string; cmd: string }} Snippet
+ */
+
+/** @type {readonly Snippet[]} */
+export const DEFAULT_SNIPPETS = Object.freeze([
+  { label: "claude", cmd: "claude\r" },
+  { label: "git status", cmd: "git status\r" },
+  { label: "npm check", cmd: "npm run check\r" },
+  { label: "ls -la", cmd: "ls -la\r" },
+  { label: "clear", cmd: "clear\r" },
+]);
+
+/** Sanitiza um comando de snippet, removendo caracteres de controle e garantindo Enter (\r) no final. @param {string} raw */
+export function normalizeSnippetCmd(raw) {
+  const clean = raw.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g, "").trim().slice(0, MAX_CMD_LEN);
+  return clean ? `${clean}\r` : "";
+}
+
+/** @param {string} raw */
+export function normalizeSnippetLabel(raw) {
+  return raw.replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, MAX_LABEL_LEN);
+}
+
+/**
+ * Lê snippets salvos no localStorage; se vazio ou corrompido, devolve uma cópia de DEFAULT_SNIPPETS.
+ * @param {string | null | undefined} rawJson
+ * @returns {Snippet[]}
+ */
+export function parseSnippets(rawJson) {
+  if (!rawJson) return DEFAULT_SNIPPETS.map((s) => ({ ...s }));
+  try {
+    const arr = JSON.parse(rawJson);
+    if (!Array.isArray(arr)) return DEFAULT_SNIPPETS.map((s) => ({ ...s }));
+    /** @type {Snippet[]} */
+    const valid = [];
+    for (const item of arr) {
+      if (!item || typeof item !== "object") continue;
+      const label = typeof item.label === "string" ? normalizeSnippetLabel(item.label) : "";
+      const cmd = typeof item.cmd === "string" ? normalizeSnippetCmd(item.cmd) : "";
+      if (label && cmd) valid.push({ label, cmd });
+      if (valid.length >= MAX_SNIPPETS) break;
+    }
+    return valid.length > 0 ? valid : DEFAULT_SNIPPETS.map((s) => ({ ...s }));
+  } catch {
+    return DEFAULT_SNIPPETS.map((s) => ({ ...s }));
+  }
+}
+
+/**
+ * Adiciona um novo snippet respeitando limites e sanitização.
+ * @param {Snippet[]} list
+ * @param {string} rawLabel
+ * @param {string} rawCmd
+ * @returns {Snippet[]}
+ */
+export function addSnippet(list, rawLabel, rawCmd) {
+  const cmd = normalizeSnippetCmd(rawCmd);
+  if (!cmd) return list.slice();
+  const label = normalizeSnippetLabel(rawLabel) || normalizeSnippetLabel(rawCmd.trim());
+  if (!label || list.length >= MAX_SNIPPETS) return list.slice();
+  return [...list, { label, cmd }];
+}
+
+/** @param {Snippet[]} list @param {number} index @returns {Snippet[]} */
+export function removeSnippet(list, index) {
+  if (!Number.isInteger(index) || index < 0 || index >= list.length) return list.slice();
+  return list.filter((_, i) => i !== index);
+}

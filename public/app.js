@@ -18,6 +18,7 @@ import {
   wsUrl,
 } from "./keys.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
+import { addSnippet, parseSnippets, removeSnippet } from "./snippets.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
 const isNativeApp = Boolean(g.webkit?.messageHandlers) || !/Safari\//.test(navigator.userAgent);
@@ -26,6 +27,7 @@ const STORE = {
   activeSession: "termpad.session",
   theme: "termpad.theme",
   fontSize: "termpad.fontSize",
+  snippets: "termpad.snippets",
 };
 
 /** localStorage pode falhar (aba privada); nunca deixe isso quebrar o terminal. */
@@ -62,6 +64,12 @@ const renameCancelBtn = /** @type {HTMLButtonElement} */ (document.getElementByI
 const downloadModal = /** @type {HTMLFormElement} */ (document.getElementById("download-modal"));
 const downloadPathInput = /** @type {HTMLInputElement} */ (document.getElementById("download-path"));
 const downloadCancelBtn = /** @type {HTMLButtonElement} */ (document.getElementById("download-cancel"));
+const snippetsPanel = /** @type {HTMLElement} */ (document.getElementById("snippets-panel"));
+const snippetsListEl = /** @type {HTMLElement} */ (document.getElementById("snippets-list"));
+const snippetForm = /** @type {HTMLFormElement} */ (document.getElementById("snippet-form"));
+const snippetLabelInput = /** @type {HTMLInputElement} */ (document.getElementById("snippet-label"));
+const snippetCmdInput = /** @type {HTMLInputElement} */ (document.getElementById("snippet-cmd"));
+const snippetsBtn = /** @type {HTMLElement} */ (document.querySelector('[data-key="snippets"]'));
 const uploadInput = /** @type {HTMLInputElement} */ (document.getElementById("upload-input"));
 
 const hashToken = tokenFromHash(location.hash);
@@ -79,6 +87,44 @@ let ctrlArmed = false;
 let tabSeq = 1;
 let currentTheme = resolveTheme(store.get(STORE.theme));
 let currentFontSize = clampFontSize(store.get(STORE.fontSize));
+let snippets = parseSnippets(store.get(STORE.snippets));
+
+/** Renderiza os chips de comandos rápidos usando apenas DOM seguro (textContent). */
+function renderSnippets() {
+  snippetsListEl.replaceChildren();
+  snippets.forEach((s, index) => {
+    const chip = document.createElement("span");
+    chip.className = "snippet-chip";
+
+    const runBtn = document.createElement("button");
+    runBtn.type = "button";
+    runBtn.textContent = s.label;
+    runBtn.title = s.cmd.trim();
+    runBtn.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      if (!activeTab) return;
+      send(activeTab, { t: "i", d: s.cmd });
+      snippetsPanel.hidden = true;
+      snippetsBtn.classList.remove("on");
+      relayout();
+      activeTab.term.focus();
+    });
+
+    const delBtn = document.createElement("button");
+    delBtn.type = "button";
+    delBtn.className = "snippet-del";
+    delBtn.textContent = "×";
+    delBtn.setAttribute("aria-label", `Remover ${s.label}`);
+    delBtn.addEventListener("click", () => {
+      snippets = removeSnippet(snippets, index);
+      store.set(STORE.snippets, JSON.stringify(snippets));
+      renderSnippets();
+    });
+
+    chip.append(runBtn, delBtn);
+    snippetsListEl.append(chip);
+  });
+}
 
 /** Aplica tema atual na interface e em todas as abas abertas. @param {import("./themes.js").TermTheme} theme @param {boolean} [announce] */
 function applyTheme(theme, announce = false) {
@@ -864,6 +910,18 @@ downloadModal.addEventListener("submit", (ev) => {
   if (path) void downloadFileFromMac(path);
 });
 
+snippetForm.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const next = addSnippet(snippets, snippetLabelInput.value, snippetCmdInput.value);
+  if (next.length !== snippets.length) {
+    snippets = next;
+    store.set(STORE.snippets, JSON.stringify(snippets));
+    snippetLabelInput.value = "";
+    snippetCmdInput.value = "";
+    renderSnippets();
+  }
+});
+
 uploadInput.addEventListener("change", () => {
   const file = uploadInput.files?.[0];
   uploadInput.value = "";
@@ -874,6 +932,15 @@ uploadInput.addEventListener("change", () => {
 for (const btn of document.querySelectorAll("#keys button")) {
   btn.addEventListener("pointerdown", (ev) => {
     const key = /** @type {HTMLElement} */ (btn).dataset.key ?? "";
+    if (key === "snippets") {
+      ev.preventDefault();
+      const willOpen = snippetsPanel.hidden;
+      snippetsPanel.hidden = !willOpen;
+      snippetsBtn.classList.toggle("on", willOpen);
+      if (willOpen) renderSnippets();
+      relayout();
+      return;
+    }
     if (key === "upload") {
       ev.preventDefault();
       uploadInput.click();

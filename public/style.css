@@ -287,6 +287,70 @@ body {
   color: #fff;
 }
 
+#snippets-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  background: var(--chrome-bg);
+  border-top: 1px solid var(--chrome-border);
+}
+#snippets-panel[hidden] { display: none; }
+#snippets-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.snippet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 8px;
+  border-radius: 7px;
+  border: 1px solid #333;
+  background: #1a1a1a;
+  color: #e6e6e6;
+  font: 13px Menlo, monospace;
+}
+.snippet-chip button {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  padding: 0 2px;
+  cursor: pointer;
+}
+.snippet-chip .snippet-del {
+  color: #888;
+  font-size: 14px;
+  margin-left: 2px;
+}
+#snippet-form {
+  display: flex;
+  gap: 6px;
+}
+#snippet-form input {
+  flex: 1;
+  min-width: 0;
+  height: 32px;
+  border-radius: 7px;
+  border: 1px solid #333;
+  background: #141414;
+  color: #fff;
+  font: 16px Menlo, monospace;
+  padding: 0 8px;
+}
+#snippet-form input#snippet-label { flex: 0.6; }
+#snippet-form button {
+  min-width: 34px;
+  height: 32px;
+  border-radius: 7px;
+  border: 1px solid #3ddc84;
+  background: #16291e;
+  color: #3ddc84;
+  font: 16px -apple-system, system-ui, sans-serif;
+}
+
 #search-bar {
   display: flex;
   align-items: center;

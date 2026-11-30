@@ -57,7 +57,16 @@
       <button type="submit">Baixar</button>
     </div>
   </form>
+  <section id="snippets-panel" hidden aria-label="Comandos rápidos">
+    <div id="snippets-list"></div>
+    <form id="snippet-form">
+      <input id="snippet-label" type="text" maxlength="30" placeholder="Rótulo (ex.: build)" autocomplete="off" spellcheck="false">
+      <input id="snippet-cmd" type="text" maxlength="200" placeholder="Comando (ex.: npm run check)" autocomplete="off" autocapitalize="off" spellcheck="false" required>
+      <button type="submit">+</button>
+    </form>
+  </section>
   <nav id="keys" aria-label="Teclas extras">
+    <button data-key="snippets" aria-label="Comandos rápidos" title="Comandos rápidos (snippets)">⚡</button>
     <button data-key="upload" aria-label="Enviar arquivo do iPad" title="Enviar arquivo ou foto do iPad para o Mac">📎</button>
     <button data-key="download" aria-label="Baixar arquivo do Mac" title="Baixar arquivo do Mac para o iPad">📥</button>
     <button data-key="esc">esc</button>
