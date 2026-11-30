@@ -12,6 +12,8 @@ struct ContentView: View {
     @State private var expiryMessage: String?
     /// Resultado depois de tocar em "Reinstalar agora".
     @State private var redeployMessage: String?
+    /// Última falha de reinstalação já avisada; persistida para não repetir o alerta a cada abertura.
+    @AppStorage("termpad.lastWarnedRedeployFailure") private var warnedRedeployFailureKey: String = ""
     /// Evita repetir o aviso para o mesmo servidor e versão enquanto o app estiver aberto.
     @State private var warnedVersionKey: String?
 
@@ -228,17 +230,44 @@ struct ContentView: View {
             guard let body = try? JSONDecoder().decode(ServerVersionResponse.self, from: data) else { return }
             bridge.serverVersion = body.version
             let key = "\(profile.baseURL)|\(body.version)"
-            guard key != warnedVersionKey,
-                  let message = ConnectionConfig.outdatedAppMessage(appVersion: appVersion, serverVersion: body.version)
-            else { return }
-            warnedVersionKey = key
-            outdatedMessage = message
+            if key != warnedVersionKey,
+               let message = ConnectionConfig.outdatedAppMessage(appVersion: appVersion, serverVersion: body.version) {
+                warnedVersionKey = key
+                outdatedMessage = message
+            }
+            await checkLastRedeployStatus(profile: profile)
+        }
+    }
+
+    /// Verifica se a última reinstalação falhou no Mac e avisa o usuário ao reabrir o app.
+    private func checkLastRedeployStatus(profile: ServerProfile) async {
+        guard let url = ConnectionConfig.redeployStatusURL(baseURL: profile.baseURL) else { return }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse,
+              http.statusCode == 200,
+              let st = try? JSONDecoder().decode(RedeployStatusResponse.self, from: data),
+              let msg = ConnectionConfig.redeployFailureMessage(state: st.state, exitCode: st.exitCode, tail: st.tail)
+        else { return }
+        let failKey = ConnectionConfig.redeployFailureKey(baseURL: profile.baseURL, finishedAt: st.finishedAt)
+        guard failKey != warnedRedeployFailureKey else { return }
+        warnedRedeployFailureKey = failKey
+        if redeployMessage == nil {
+            redeployMessage = msg
         }
     }
 }
 
 private struct ServerVersionResponse: Decodable {
     let version: String
+}
+
+private struct RedeployStatusResponse: Decodable {
+    let state: String
+    let finishedAt: String?
+    let exitCode: Int?
+    let tail: String
 }
 
 private struct ServerManagerView: View {

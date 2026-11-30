@@ -112,6 +112,12 @@ struct ConnectionConfig: Codable, Equatable {
         return URL(string: "api/redeploy", relativeTo: base)?.absoluteURL
     }
 
+    /// Rota autenticada que consulta o resultado da última reinstalação (`GET /api/redeploy/status`).
+    static func redeployStatusURL(baseURL: String) -> URL? {
+        guard let base = URL(string: baseURL) else { return nil }
+        return URL(string: "api/redeploy/status", relativeTo: base)?.absoluteURL
+    }
+
     /// Mensagem mostrada depois de tocar em "Reinstalar agora" (nil = sem resposta do Mac).
     static func redeployResultMessage(httpStatus: Int?) -> String {
         switch httpStatus {
@@ -120,11 +126,52 @@ struct ConnectionConfig: Codable, Equatable {
                 + "Deixe o iPad desbloqueado e no mesmo Wi-Fi do Mac."
         case 409:
             return "A reinstalação já está em andamento. Aguarde o app fechar sozinho e abra de novo."
+        case 429:
+            return "Aguarde um pouco antes de pedir outra reinstalação: 10 segundos depois de uma falha ou 1 minuto depois de uma reinstalação concluída."
         case 401:
             return "O Mac recusou o token salvo. Escaneie o QR novo e tente de novo."
         default:
             return "Não consegui pedir a reinstalação ao Mac. Rode `npm run ios:deploy` no Mac com o iPad no mesmo Wi-Fi."
         }
+    }
+
+    /// Mensagem de alerta quando a última reinstalação falhou no Mac (nil se não falhou).
+    static func redeployFailureMessage(state: String, exitCode: Int?, tail: String) -> String? {
+        guard state == "failed" else { return nil }
+        let trimmed = tail.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lines = trimmed.split(separator: "\n").suffix(4).joined(separator: "\n")
+        let codeLabel = exitCode.map { " (código \($0))" } ?? ""
+        if lines.isEmpty {
+            return "A última reinstalação do app falhou no Mac\(codeLabel). Confira ~/.termpad/deploy.log ou rode `npm run ios:deploy`."
+        }
+        return "A última reinstalação falhou no Mac\(codeLabel):\n\n\(lines)"
+    }
+
+    /// URL que força recarregar a página inteira quando só o `#t=` mudou: um parâmetro de
+    /// controle novo faz o WebKit tratar como outra URL (não troca de âncora). O servidor ignora
+    /// a query nas rotas estáticas e o token continua no fragmento.
+    static func forcedReloadURL(_ url: URL, nonce: String) -> URL {
+        guard var c = URLComponents(url: url, resolvingAgainstBaseURL: false) else { return url }
+        var items = (c.queryItems ?? []).filter { $0.name != "termpad_reload" }
+        items.append(URLQueryItem(name: "termpad_reload", value: nonce))
+        c.queryItems = items
+        return c.url ?? url
+    }
+
+    /// Chave que identifica uma falha de reinstalação já avisada (servidor + horário de término).
+    static func redeployFailureKey(baseURL: String, finishedAt: String?) -> String {
+        "\(baseURL)|\(finishedAt ?? "")"
+    }
+
+    /// Indica se apenas o fragmento (`#t=...`) mudou entre duas URLs do mesmo servidor,
+    /// caso em que o WKWebView precisa de reload completo para não ficar preso num cliente web antigo.
+    static func isTokenOnlyChange(from previous: URL?, to next: URL) -> Bool {
+        guard let previous else { return false }
+        return previous.scheme == next.scheme
+            && previous.host?.lowercased() == next.host?.lowercased()
+            && previous.port == next.port
+            && previous.path == next.path
+            && previous.fragment != next.fragment
     }
 
     enum TokenStatus: Equatable { case valid, rejected, unknown }

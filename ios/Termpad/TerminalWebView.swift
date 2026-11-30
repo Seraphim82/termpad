@@ -214,7 +214,12 @@ struct TerminalWebView: UIViewRepresentable {
         webView.bridge = bridge
         bridge.webView = webView
         if context.coordinator.lastLoadedURL != url {
-            context.coordinator.load(url: url, in: webView)
+            // Só o #t= mudou (QR reescaneado): carregar a mesma URL seria troca de âncora, sem
+            // recarregar. Um parâmetro de controle novo força o reload completo da página.
+            let requestURL = ConnectionConfig.isTokenOnlyChange(from: context.coordinator.lastLoadedURL, to: url)
+                ? ConnectionConfig.forcedReloadURL(url, nonce: UUID().uuidString)
+                : url
+            context.coordinator.load(url: url, requestURL: requestURL, in: webView)
         }
     }
 
@@ -369,14 +374,16 @@ struct TerminalWebView: UIViewRepresentable {
             return nil
         }
 
-        func load(url: URL, in webView: WKWebView) {
+        /// `url` é a URL lógica do servidor (comparada em updateUIView); `requestURL` é a que vai
+        /// de fato para o WebKit (igual, ou com `termpad_reload` para forçar recarga).
+        func load(url: URL, requestURL: URL? = nil, in webView: WKWebView) {
             lastLoadedURL = url
             Task { @MainActor in
                 bridge.currentURL = url
                 bridge.loadError = nil
                 bridge.isLoading = true
             }
-            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            var request = URLRequest(url: requestURL ?? url, cachePolicy: .reloadIgnoringLocalCacheData)
             request.timeoutInterval = 10
             webView.load(request)
         }

@@ -50,3 +50,16 @@ test("pop-up de vencimento tem 'Reinstalar agora' e o menu Ajuda tem o mesmo ata
   const help = appSwift.slice(appSwift.indexOf("CommandGroup(after: .help)"));
   assert.match(help, /Reinstalar app agora[^"]*"\) \{ bridge\.onRedeploy\?\(\) \}/);
 });
+
+test("aviso de falha do redeploy é lembrado entre aberturas do app (@AppStorage, não @State)", () => {
+  const content = readFileSync(join(ROOT, "ios", "Termpad", "ContentView.swift"), "utf8");
+  assert.match(content, /@AppStorage\("termpad\.lastWarnedRedeployFailure"\) private var warnedRedeployFailureKey/);
+  assert.doesNotMatch(content, /@State private var warnedRedeployFailureKey/);
+  assert.match(content, /ConnectionConfig\.redeployFailureKey\(/);
+});
+
+test("troca só de token recarrega com URL nova (forcedReloadURL), sem a página em branco intermediária", () => {
+  const web = readFileSync(join(ROOT, "ios", "Termpad", "TerminalWebView.swift"), "utf8");
+  assert.match(web, /ConnectionConfig\.forcedReloadURL\(/);
+  assert.doesNotMatch(web, /loadHTMLString\("", baseURL: nil\)/);
+});

@@ -213,7 +213,39 @@ expect(ConnectionConfig.redeployResultMessage(httpStatus: 202).contains("fecha s
 expect(ConnectionConfig.redeployResultMessage(httpStatus: 409).contains("já está"), "409: já em andamento")
 expect(ConnectionConfig.redeployResultMessage(httpStatus: 503).contains("npm run ios:deploy"), "503: ensina o comando manual")
 expect(ConnectionConfig.redeployResultMessage(httpStatus: 401).contains("token"), "401: token recusado")
+expect(ConnectionConfig.redeployResultMessage(httpStatus: 429).contains("10 segundos") && ConnectionConfig.redeployResultMessage(httpStatus: 429).contains("1 minuto"), "429: explica as duas esperas (falha 10 s, sucesso 1 min)")
+expect(ConnectionConfig.redeployResultMessage(httpStatus: 500).contains("npm run ios:deploy"), "500: processo não iniciou, ensina o comando manual")
 expect(ConnectionConfig.redeployResultMessage(httpStatus: nil).contains("npm run ios:deploy"), "sem rede: ensina o comando manual")
+
+// 13. Status de falha do redeploy e reload quando só o #t= muda
+expect(ConnectionConfig.redeployStatusURL(baseURL: "https://mac.tail1234.ts.net/")?.absoluteString == "https://mac.tail1234.ts.net/api/redeploy/status", "URL do status do redeploy")
+expect(ConnectionConfig.redeployFailureMessage(state: "idle", exitCode: nil, tail: "") == nil, "idle não avisa")
+expect(ConnectionConfig.redeployFailureMessage(state: "succeeded", exitCode: 0, tail: "ok") == nil, "succeeded não avisa")
+let failMsg = ConnectionConfig.redeployFailureMessage(state: "failed", exitCode: 1, tail: "l1\\nl2\\nerro: iPad bloqueado")
+expect(failMsg != nil && failMsg!.contains("iPad bloqueado") && failMsg!.contains("código 1"), "failed mostra código e fim do log")
+
+let uOld = URL(string: "https://mac.tail1234.ts.net/#t=velho")!
+let uNew = URL(string: "https://mac.tail1234.ts.net/#t=novo")!
+let uOther = URL(string: "http://100.64.0.20:7681/#t=novo")!
+expect(ConnectionConfig.isTokenOnlyChange(from: uOld, to: uNew) == true, "mesmo servidor + fragmento diferente = isTokenOnlyChange")
+expect(ConnectionConfig.isTokenOnlyChange(from: uOld, to: uOld) == false, "mesma URL = false")
+expect(ConnectionConfig.isTokenOnlyChange(from: uOld, to: uOther) == false, "outro servidor = false")
+expect(ConnectionConfig.isTokenOnlyChange(from: nil, to: uNew) == false, "primeira carga = false")
+
+// 14. Reload de verdade quando só o #t= muda: URL com parâmetro novo (não é troca de âncora)
+let tokOld = URL(string: "https://mac.tail1234.ts.net/#t=velho")!
+let tokNew = URL(string: "https://mac.tail1234.ts.net/#t=novo")!
+let forced = ConnectionConfig.forcedReloadURL(tokNew, nonce: "abc123")
+expect(forced.absoluteString == "https://mac.tail1234.ts.net/?termpad_reload=abc123#t=novo", "acrescenta o parâmetro e mantém o token no #t=")
+expect(ConnectionConfig.isTokenOnlyChange(from: tokOld, to: tokNew), "mesmo servidor, só o token mudou")
+let again = ConnectionConfig.forcedReloadURL(forced, nonce: "xyz")
+expect(again.absoluteString == "https://mac.tail1234.ts.net/?termpad_reload=xyz#t=novo", "troca o parâmetro anterior em vez de acumular")
+let withPort = ConnectionConfig.forcedReloadURL(URL(string: "http://100.64.0.10:7681/#t=k")!, nonce: "1")
+expect(withPort.host == "100.64.0.10" && withPort.port == 7681 && withPort.fragment == "t=k", "preserva host, porta e token")
+
+// 15. Chave do aviso de falha do redeploy (persistida para não repetir a cada abertura)
+expect(ConnectionConfig.redeployFailureKey(baseURL: "https://mac.tail1234.ts.net/", finishedAt: "2026-11-30T12:01:00.000Z") == "https://mac.tail1234.ts.net/|2026-11-30T12:01:00.000Z", "chave = servidor + fim do deploy")
+expect(ConnectionConfig.redeployFailureKey(baseURL: "https://a/", finishedAt: nil) == "https://a/|", "sem data de fim")
 
 print("SWIFT_TESTS_OK")
 `,
