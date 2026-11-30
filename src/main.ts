@@ -5,7 +5,7 @@
 import { dirname, join } from "node:path";
 import { insecureBindWarning, loadConfig } from "./config.ts";
 import { loadOrCreateToken } from "./auth.ts";
-import { rotateLogIfOversized } from "./launchd.ts";
+import { hardenLogPermissions, rotateLogIfOversized } from "./launchd.ts";
 import { createSpawner } from "./pty.ts";
 import { printConnectionInfo } from "./qr.ts";
 import { createServer } from "./server.ts";
@@ -17,6 +17,7 @@ if (process.env.TERMPAD_DAEMON === "1") {
   const logDir = dirname(config.tokenFile);
   rotateLogIfOversized(join(logDir, "server.log"));
   rotateLogIfOversized(join(logDir, "server.err.log"));
+  hardenLogPermissions(logDir);
 }
 const token = config.token ?? loadOrCreateToken(config.tokenFile);
 const server = createServer({

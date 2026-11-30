@@ -2,7 +2,7 @@
  * Geração do arquivo .plist do launchd (macOS) para o termpad iniciar sozinho com o Mac.
  * Lógica pura, sem efeitos colaterais — testada em test/launchd.test.ts.
  */
-import { copyFileSync, existsSync, statSync, truncateSync } from "node:fs";
+import { chmodSync, copyFileSync, existsSync, statSync, truncateSync } from "node:fs";
 import { join } from "node:path";
 import { findTailscaleIp } from "./net.ts";
 
@@ -57,10 +57,27 @@ export function rotateLogIfOversized(logPath: string, maxBytes = DEFAULT_MAX_LOG
     if (!existsSync(logPath)) return false;
     if (statSync(logPath).size <= maxBytes) return false;
     copyFileSync(logPath, `${logPath}.1`);
+    chmodSync(`${logPath}.1`, 0o600);
     truncateSync(logPath, 0);
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * Garante modo 0600 nos logs do serviço (e nas cópias .1). O launchd cria os arquivos
+ * de StandardOutPath antes do processo rodar; isto corrige instalações antigas que
+ * nasceram 0644. Não cria arquivos e ignora os que não existem.
+ */
+export function hardenLogPermissions(logDir: string): void {
+  for (const name of ["server.log", "server.err.log", "server.log.1", "server.err.log.1"]) {
+    const p = join(logDir, name);
+    try {
+      if (existsSync(p)) chmodSync(p, 0o600);
+    } catch {
+      // melhor esforço: nunca derruba o servidor por causa de permissão de log
+    }
   }
 }
 
@@ -139,6 +156,8 @@ export function buildPlistXml(opts: LaunchdOptions): string {
     "  <true/>",
     "  <key>KeepAlive</key>",
     "  <true/>",
+    "  <key>Umask</key>",
+    "  <integer>63</integer>",
     "  <key>StandardOutPath</key>",
     `  <string>${escapeXml(stdoutPath)}</string>`,
     "  <key>StandardErrorPath</key>",
