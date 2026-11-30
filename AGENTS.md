@@ -11,6 +11,7 @@ Estas regras valem para **qualquer implementação, correção ou refatoração*
   - `node --check public/app.js` (quando mexer no cliente web)
   - `xcodebuild -project ios/Termpad.xcodeproj -target Termpad -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build` (quando mexer em `ios/`)
 - Ou, de uma vez no backend/web: `npm run check`.
+- **Tudo de uma vez (igual à CI), antes de release:** `npm run verify` (check + e2e com zsh real + Swift em 3 fusos + build do iOS).
 
 ## 2. Segurança Inegociável
 - Nunca commitar `DEVELOPMENT_TEAM` pessoal, `PRODUCT_BUNDLE_IDENTIFIER` pessoal, IPs reais do Tailscale, tokens ou dados pessoais em `ios/Termpad.xcodeproj/project.pbxproj` ou nos testes. A assinatura pessoal fica só em `ios/Config/Local.xcconfig` (ignorado pelo Git); `test/ios-signing.test.ts` falha se ela voltar para o pbxproj.

@@ -16,4 +16,6 @@ jobs:
           node-version: "24"
           cache: "npm"
       - run: npm ci
-      - run: npm run check
+      # Tudo o que o dono roda no Mac: tipos, sintaxe, testes, e2e com zsh real,
+      # Swift em 3 fusos horários e build do app iOS (Simulador, sem assinatura).
+      - run: npm run verify

@@ -1,0 +1,148 @@
+/**
+ * Suíte ponta a ponta com shell real (`zsh -l` via `node-pty`) contra um servidor isolado.
+ * Execução: `npm run e2e` (também roda na CI do macOS).
+ */
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { request as httpRequest } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { WebSocket } from "ws";
+import { loadConfig } from "../src/config.ts";
+import { createSpawner } from "../src/pty.ts";
+import { createServer } from "../src/server.ts";
+import { TERMPAD_VERSION } from "../src/version.ts";
+
+test("E2E completo com shell real: auth, PTY, persistência, upload, download, DNS rebinding e rate limit", async () => {
+  const root = mkdtempSync(join(tmpdir(), "termpad-e2e-zsh-"));
+  const uploadDir = join(root, "uploads");
+  const TOKEN = "e2e-real-zsh-token-seguro-123456";
+  writeFileSync(join(root, "teste.txt"), "conteudo-e2e-ok\n");
+  mkdirSync(join(root, ".ssh"), { recursive: true });
+  writeFileSync(join(root, ".ssh", "id_rsa"), "SEGREDO");
+
+  // Como no serviço real (launchd), o token chega pelo AMBIENTE do processo do servidor.
+  // Sem isso o teste "token escondido do shell" passaria mesmo com a proteção quebrada.
+  const previousToken = process.env.TERMPAD_TOKEN;
+  process.env.TERMPAD_TOKEN = TOKEN;
+
+  const cfg = loadConfig({ HOME: root, SHELL: process.env.SHELL ?? "/bin/zsh", TERMPAD_CWD: root }, { addresses: [] });
+  const srv = createServer({
+    token: TOKEN,
+    spawn: createSpawner(cfg),
+    sessionTtlMs: 60_000,
+    scrollbackChars: 50_000,
+    uploadDir,
+    downloadDir: root,
+    maxAuthFailuresPerMin: 5,
+  });
+  await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+  const port = (srv.http.address() as AddressInfo).port;
+  const base = `127.0.0.1:${port}`;
+  const auth = { Authorization: `Bearer ${TOKEN}` };
+
+  const openWs = (query: string) => {
+    const ws = new WebSocket(`ws://${base}/ws?${query}`);
+    let output = "";
+    let sessionId = "";
+    let exited = false;
+    ws.on("message", (d) => {
+      const m = JSON.parse(d.toString()) as { t: string; id?: string; d?: string };
+      if (m.t === "s" && m.id) sessionId = m.id;
+      if (m.t === "o" && m.d) output += m.d;
+      if (m.t === "x") exited = true;
+    });
+    const ready = new Promise<void>((res, rej) => {
+      ws.on("open", () => res());
+      ws.on("error", rej);
+    });
+    const waitFor = async (pred: () => boolean, timeoutMs = 5000) => {
+      const deadline = Date.now() + timeoutMs;
+      while (!pred()) {
+        if (Date.now() > deadline) throw new Error(`timeout aguardando condição; output=${JSON.stringify(output)}`);
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    };
+    return { ws, ready, waitFor, getOutput: () => output, getSessionId: () => sessionId, hasExited: () => exited };
+  };
+
+  try {
+    // 1. Headers de segurança + /auth + /api/version
+    const homeRes = await fetch(`http://${base}/`);
+    assert.equal(homeRes.status, 200);
+    assert.equal(homeRes.headers.get("x-frame-options"), "DENY");
+    assert.equal((await fetch(`http://${base}/auth`, { method: "POST", headers: auth })).status, 204);
+    const verRes = await fetch(`http://${base}/api/version`, { headers: auth });
+    assert.equal(verRes.status, 200);
+    assert.deepEqual(await verRes.json(), { version: TERMPAD_VERSION });
+
+    // 2. Shell real + TERMPAD_TOKEN oculto do ambiente do shell
+    const c1 = openWs(`token=${TOKEN}&cols=100&rows=30`);
+    await c1.ready;
+    await c1.waitFor(() => Boolean(c1.getSessionId()));
+    const sid = c1.getSessionId();
+    assert.equal(process.env.TERMPAD_TOKEN, TOKEN, "o servidor tem o token no ambiente");
+    c1.ws.send(JSON.stringify({ t: "i", d: "echo E2E_OK_${TERMPAD_TOKEN:-HIDDEN}\r" }));
+    await c1.waitFor(() => c1.getOutput().includes("E2E_OK_HIDDEN"));
+    assert.ok(!c1.getOutput().includes(TOKEN), "o token nunca aparece na saída do shell");
+
+    // 3. Persistência e replay de scrollback ao reconectar
+    c1.ws.close();
+    const c2 = openWs(`token=${TOKEN}&session=${sid}&cols=120&rows=40`);
+    await c2.ready;
+    await c2.waitFor(() => c2.getOutput().includes("E2E_OK_HIDDEN"));
+    c2.ws.send(JSON.stringify({ t: "r", cols: 110, rows: 35 }));
+    await new Promise((r) => setTimeout(r, 200));
+    c2.ws.send(JSON.stringify({ t: "i", d: "stty size\r" }));
+    await c2.waitFor(() => c2.getOutput().includes("35 110"));
+    c2.ws.send(JSON.stringify({ t: "i", d: "exit 0\r" }));
+    await c2.waitFor(() => c2.hasExited());
+
+    // 4. Upload com nome malicioso → sanitizado + modo 0600
+    const up = await fetch(`http://${base}/api/upload`, {
+      method: "POST",
+      headers: { ...auth, "X-Filename": encodeURIComponent("../../evil;rm.txt") },
+      body: Buffer.from("upload-e2e"),
+    });
+    assert.equal(up.status, 201);
+    const upJson = (await up.json()) as { path: string };
+    assert.equal(statSync(upJson.path).mode & 0o777, 0o600);
+    assert.equal(readFileSync(upJson.path, "utf8"), "upload-e2e");
+
+    // 5. Download válido + bloqueio 403 de segredo (antes de 404)
+    const dlOk = await fetch(`http://${base}/api/download?path=${encodeURIComponent("~/teste.txt")}`, { headers: auth });
+    assert.equal(dlOk.status, 200);
+    assert.equal(await dlOk.text(), "conteudo-e2e-ok\n");
+    const dlBlocked = await fetch(`http://${base}/api/download?path=${encodeURIComponent("~/.ssh/nao_existe")}`, {
+      headers: auth,
+    });
+    assert.equal(dlBlocked.status, 403);
+
+    // 6. Anti-DNS rebinding (Host desconhecido → 403)
+    const rebindStatus = await new Promise<number>((resolve, reject) => {
+      const req = httpRequest({ host: "127.0.0.1", port, path: "/", headers: { Host: `evil.com:${port}` } }, (res) => {
+        res.resume();
+        resolve(res.statusCode ?? 0);
+      });
+      req.on("error", reject);
+      req.end();
+    });
+    assert.equal(rebindStatus, 403);
+
+    // 7. Rate limit (5 falhas → 429)
+    for (let i = 0; i < 5; i++) {
+      assert.equal(
+        (await fetch(`http://${base}/auth`, { method: "POST", headers: { Authorization: "Bearer errado" } })).status,
+        401,
+      );
+    }
+    assert.equal((await fetch(`http://${base}/auth`, { method: "POST", headers: auth })).status, 429);
+  } finally {
+    await srv.close();
+    rmSync(root, { recursive: true, force: true });
+    if (previousToken === undefined) delete process.env.TERMPAD_TOKEN;
+    else process.env.TERMPAD_TOKEN = previousToken;
+  }
+});
