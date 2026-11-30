@@ -14,6 +14,7 @@ import { loadConfig } from "./config.ts";
 import { detectCloudDrives, linkCloudDrives } from "./drives.ts";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses, pickPrimaryAddress, printConnectionInfo } from "./qr.ts";
+import { enableTailscaleHttps, findTailscaleCli } from "./tailscale-serve.ts";
 
 export type TailscaleState = "connected" | "installed_disconnected" | "not_installed";
 
@@ -141,12 +142,32 @@ async function runWizard(): Promise<void> {
     }
 
     let chosenHost = "127.0.0.1";
+    let httpsDnsName: string | null = null;
     if (tailscaleIp) {
-      const lockTailscale = await askYesNo(
-        `\n2) Restringir o termpad APENAS ao Tailscale (${tailscaleIp})? (Recomendado: fica invisível em Wi-Fi público)`,
-        true,
-      );
-      chosenHost = lockTailscale ? tailscaleIp : "0.0.0.0";
+      if (findTailscaleCli()) {
+        const useHttps = await askYesNo(
+          "\n2) Ativar HTTPS automático com certificado válido via `tailscale serve --https=443`? (Recomendado: TLS ponta a ponta + PWA completo)",
+          true,
+        );
+        if (useHttps) {
+          const port = loadConfig().port;
+          const res = enableTailscaleHttps(port);
+          if (res.ok) {
+            httpsDnsName = res.dnsName;
+            chosenHost = "127.0.0.1";
+            console.log(`   ✅ HTTPS ativo em https://${httpsDnsName} (proxying 127.0.0.1:${port})`);
+          } else {
+            console.log(`   ⚠️ Não foi possível ativar tailscale serve automaticamente: ${res.reason}`);
+          }
+        }
+      }
+      if (!httpsDnsName) {
+        const lockTailscale = await askYesNo(
+          `\n2) Restringir o termpad APENAS ao Tailscale (${tailscaleIp})? (Recomendado: fica invisível em Wi-Fi público)`,
+          true,
+        );
+        chosenHost = lockTailscale ? tailscaleIp : "0.0.0.0";
+      }
     } else {
       const exposeLan = await askYesNo(
         "\n2) Tailscale não detectado. Expor na rede Wi-Fi local (0.0.0.0, sem criptografia HTTP)? (Não = apenas 127.0.0.1)",
@@ -176,18 +197,24 @@ async function runWizard(): Promise<void> {
           stdio: "inherit",
           env: { ...process.env, TERMPAD_HOST: chosenHost },
         });
+        if (httpsDnsName) {
+          const config = loadConfig({ ...process.env, TERMPAD_HOST: chosenHost });
+          const token = config.token ?? loadOrCreateToken(config.tokenFile);
+          console.log("\nQR Code HTTPS (Tailscale Serve):\n");
+          await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName });
+        }
       } else {
         const config = loadConfig({ ...process.env, TERMPAD_HOST: chosenHost });
         const token = config.token ?? loadOrCreateToken(config.tokenFile);
         console.log("\nPara iniciar manualmente quando quiser, rode: `npm start`.\n");
-        await printConnectionInfo({ host: chosenHost, port: config.port, token });
+        await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName });
       }
     } else {
       const config = loadConfig({ ...process.env, TERMPAD_HOST: chosenHost });
       const token = config.token ?? loadOrCreateToken(config.tokenFile);
       const primary = pickPrimaryAddress(addresses);
       console.log(`\nTudo pronto! Rode \`npm start\` para iniciar (host principal: ${primary ?? chosenHost}).\n`);
-      await printConnectionInfo({ host: chosenHost, port: config.port, token });
+      await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName });
     }
 
     console.log("\n=== Próximo passo no iPad ===");

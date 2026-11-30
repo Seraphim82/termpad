@@ -28,12 +28,22 @@ export async function renderTerminalQr(url: string): Promise<string> {
   return QRCode.toString(url, { type: "terminal", small: true });
 }
 
+import { buildHttpsTermpadUrl } from "./tailscale-serve.ts";
+
 /** Imprime os links e o QR Code do endereço principal para abrir no iPad. */
 export async function printConnectionInfo(opts: {
   host: string;
   port: number;
   token: string;
+  httpsDnsName?: string | null;
 }): Promise<void> {
+  if (opts.httpsDnsName) {
+    const httpsUrl = buildHttpsTermpadUrl(opts.httpsDnsName, opts.token);
+    console.log(`  ${httpsUrl}  (HTTPS via Tailscale Serve ✅)`);
+    console.log(`\nAponte a câmera do iPad para este QR Code (HTTPS Tailscale — ${opts.httpsDnsName}):\n`);
+    console.log(await renderTerminalQr(httpsUrl));
+    return;
+  }
   const hosts = opts.host === "0.0.0.0" ? localAddresses() : [opts.host];
   if (hosts.length === 0) {
     console.log(`  http://127.0.0.1:${opts.port}/#t=${opts.token}`);
