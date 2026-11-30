@@ -1,6 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { buildTermpadUrl, pickPrimaryAddress, renderTerminalQr, resolveConnectionUrls } from "../src/qr.ts";
+import {
+  buildTermpadUrl,
+  parseQrCliArgs,
+  pickPrimaryAddress,
+  renderTerminalQr,
+  resolveConnectionUrls,
+  stripTokenFragment,
+} from "../src/qr.ts";
 
 test("pickPrimaryAddress prefere Tailscale (100.x) quando disponível", () => {
   assert.equal(pickPrimaryAddress(["192.168.1.10", "100.88.1.2"]), "100.88.1.2");
@@ -42,4 +49,41 @@ test("resolveConnectionUrls prioriza publicUrl HTTPS e não gera QR para 127.0.0
   assert.deepEqual(loopbackOnly.urls, []);
   assert.equal(loopbackOnly.primaryUrl, null);
   assert.match(loopbackOnly.warning ?? "", /127\.0\.0\.1/);
+});
+
+test("parseQrCliArgs e stripTokenFragment ocultam o token por padrão no npm run qr", () => {
+  assert.deepEqual(parseQrCliArgs([]), { showLink: false });
+  assert.deepEqual(parseQrCliArgs(["--show-link"]), { showLink: true });
+  assert.equal(stripTokenFragment("https://mac.tail1234.ts.net/#t=segredo123"), "https://mac.tail1234.ts.net/");
+});
+
+test("printConnectionInfo esconde o token por padrão em TODOS os comandos (setup, service, rotate, start, update)", async (t) => {
+  const { printConnectionInfo } = await import("../src/qr.ts");
+  const TOKEN = "tok-segredo-qr-1234567890";
+  const capture = async (showLink?: boolean) => {
+    const lines: string[] = [];
+    const log = t.mock.method(console, "log", (...a: unknown[]) => void lines.push(a.join(" ")));
+    const err = t.mock.method(console, "error", (...a: unknown[]) => void lines.push(a.join(" ")));
+    try {
+      await printConnectionInfo({ host: "127.0.0.1", port: 7681, token: TOKEN, publicUrl: "https://mac.tail1234.ts.net", showLink });
+    } finally {
+      log.mock.restore();
+      err.mock.restore();
+    }
+    return lines.join("\n");
+  };
+  const padrao = await capture();
+  assert.doesNotMatch(padrao, /#t=/, "sem --show-link o link com token não aparece");
+  assert.ok(!padrao.includes(TOKEN), "o token não aparece em texto");
+  assert.match(padrao, /https:\/\/mac\.tail1234\.ts\.net\//, "o endereço sem token continua visível");
+  assert.match(await capture(true), new RegExp(`#t=${TOKEN}`), "--show-link mostra o link completo");
+});
+
+test("nenhum comando além do `npm run qr -- --show-link` liga o showLink", async () => {
+  const { readFileSync, readdirSync } = await import("node:fs");
+  const dir = new URL("../src/", import.meta.url);
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(".ts") && n !== "qr.ts")) {
+    const src = readFileSync(new URL(f, dir), "utf8");
+    assert.doesNotMatch(src, /showLink:\s*true/, `${f} não pode forçar o token na tela`);
+  }
 });

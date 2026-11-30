@@ -95,6 +95,16 @@ export function resolveConnectionUrls(opts: {
   return { urls, primaryUrl, primaryLabel, warning: null };
 }
 
+/** Interpreta argumentos de CLI do `npm run qr` (função pura testável). */
+export function parseQrCliArgs(argv: string[]): { showLink: boolean } {
+  return { showLink: argv.includes("--show-link") };
+}
+
+/** Remove o fragmento `#t=...` de uma URL para exibição segura sem expor o token. */
+export function stripTokenFragment(url: string): string {
+  return url.replace(/#t=.*$/, "");
+}
+
 /** Imprime os links e o QR Code do endereço principal para abrir no iPad. */
 export async function printConnectionInfo(opts: {
   host: string;
@@ -102,7 +112,14 @@ export async function printConnectionInfo(opts: {
   token: string;
   publicUrl?: string | null;
   httpsDnsName?: string | null;
+  /**
+   * Mostra o link completo com `#t=TOKEN` em texto. Padrão false em TODOS os comandos
+   * (setup, service:install, token:rotate, npm start, update): o token só aparece dentro do
+   * QR Code, ou com `npm run qr -- --show-link`.
+   */
+  showLink?: boolean;
 }): Promise<void> {
+  const showLink = opts.showLink ?? false;
   const detectedHttps =
     !opts.publicUrl && !opts.httpsDnsName ? detectActiveTailscaleHttpsUrl(opts.port) : null;
   const res = resolveConnectionUrls({
@@ -118,8 +135,11 @@ export async function printConnectionInfo(opts: {
     console.log(`⚠️  ${res.warning}`);
     return;
   }
+  if (!process.stdout.isTTY) {
+    console.error("⚠️  Aviso: a saída não é um terminal interativo; evite colar o QR/token em chats ou logs.");
+  }
   for (const u of res.urls) {
-    console.log(`  ${u}`);
+    console.log(showLink ? `  ${u}` : `  ${stripTokenFragment(u)}  (use --show-link para ver o link com token)`);
   }
   if (res.primaryUrl && res.primaryLabel) {
     console.log(`\nAponte a câmera do iPad para este QR Code (${res.primaryLabel}):\n`);

@@ -1,13 +1,15 @@
 /**
- * Mostra os links e o QR Code para parear o iPad sem iniciar outro servidor.
- * Uso: `npm run qr`
+ * Mostra o QR Code (e opcionalmente o link completo com `--show-link`) para parear o iPad
+ * sem iniciar outro servidor.
+ * Uso: `npm run qr` ou `npm run qr -- --show-link`
  */
 import { loadOrCreateToken } from "./auth.ts";
 import { loadConfig } from "./config.ts";
-import { printConnectionInfo } from "./qr.ts";
+import { parseQrCliArgs, printConnectionInfo } from "./qr.ts";
 
+const { showLink } = parseQrCliArgs(process.argv.slice(2));
 const config = loadConfig();
 const token = config.token ?? loadOrCreateToken(config.tokenFile);
 
-console.log("Abra no Safari do iPad (ou escaneie o QR Code):\n");
-await printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl });
+console.log("Escaneie o QR Code no iPad:\n");
+await printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl, showLink });
