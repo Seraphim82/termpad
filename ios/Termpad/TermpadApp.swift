@@ -81,6 +81,17 @@ struct TermpadApp: App {
 
             // Substitui o item "Ajustes do App" do sistema, que também usa ⌘, — dois itens com
             // o mesmo atalho geram _UIMenuBuilderError e o sistema ficava com o ⌘, sem foco no terminal.
+            // Menu Ajuda: versão do app e do Mac conectado (texto informativo, sem ação).
+            CommandGroup(after: .help) {
+                Button(
+                    ConnectionConfig.versionLabel(
+                        appVersion: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0",
+                        serverVersion: bridge.serverVersion
+                    )
+                ) {}
+                .disabled(true)
+            }
+
             CommandGroup(replacing: .appSettings) {
                 Button("Configurar servidor…") { showSettings = true }
                     .keyboardShortcut(",", modifiers: .command)

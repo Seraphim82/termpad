@@ -30,3 +30,12 @@ test("⌘, substitui o 'Ajustes do App' do sistema em vez de competir com ele", 
   assert.match(block, /keyboardShortcut\(",", modifiers: \.command\)/);
   assert.equal(menuShortcuts(appSwift).filter((s) => s === ".command+,").length, 1);
 });
+
+test("menu Ajuda mostra a versão do app e do Mac", () => {
+  const idx = appSwift.indexOf("CommandGroup(after: .help)");
+  assert.ok(idx >= 0, "precisa de CommandGroup(after: .help)");
+  const block = appSwift.slice(idx, idx + 600);
+  assert.match(block, /ConnectionConfig\.versionLabel\(/);
+  assert.match(block, /bridge\.serverVersion/);
+  assert.match(block, /CFBundleShortVersionString/);
+});

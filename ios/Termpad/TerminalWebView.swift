@@ -10,6 +10,8 @@ final class TerminalBridge: ObservableObject {
     var onOpenSettings: (() -> Void)?
     @Published var isLoading: Bool = false
     @Published var loadError: String? = nil
+    /// Versão informada pelo Mac conectado (GET /api/version); nil até a primeira resposta.
+    @Published var serverVersion: String? = nil
 
     func newTab() { eval("window.termpadBridge?.newTab()") }
     func closeTab() { eval("window.termpadBridge?.closeTab()") }

@@ -6,8 +6,6 @@ struct ContentView: View {
 
     @State private var vault: ServerVault = KeychainStore.loadVault()
     @State private var outdatedMessage: String?
-    /// Versão informada pelo Mac conectado (nil até a primeira resposta).
-    @State private var serverVersion: String?
     /// Servidor cujo token o Mac recusou (401), para oferecer escanear de novo ou remover.
     @State private var rejectedProfile: ServerProfile?
     /// Evita repetir o aviso para o mesmo servidor e versão enquanto o app estiver aberto.
@@ -134,14 +132,14 @@ struct ContentView: View {
     }
 
     private var versionText: String {
-        ConnectionConfig.versionLabel(appVersion: appVersion, serverVersion: serverVersion)
+        ConnectionConfig.versionLabel(appVersion: appVersion, serverVersion: bridge.serverVersion)
     }
 
     /// Pergunta a versão ao Mac (rota autenticada). Também detecta token revogado (401):
     /// nesse caso oferece escanear o QR novo ou remover o servidor — nunca apaga sozinho.
     /// Falhas de rede são ignoradas: a conexão do terminal já mostra os próprios erros.
     private func checkServerVersion() async {
-        serverVersion = nil
+        bridge.serverVersion = nil
         guard let profile = vault.activeProfile,
               let url = ConnectionConfig.versionURL(baseURL: profile.baseURL)
         else { return }
@@ -159,7 +157,7 @@ struct ContentView: View {
             return
         case .valid:
             guard let body = try? JSONDecoder().decode(ServerVersionResponse.self, from: data) else { return }
-            serverVersion = body.version
+            bridge.serverVersion = body.version
             let key = "\(profile.baseURL)|\(body.version)"
             guard key != warnedVersionKey,
                   let message = ConnectionConfig.outdatedAppMessage(appVersion: appVersion, serverVersion: body.version)
