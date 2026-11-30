@@ -19,6 +19,11 @@ test("resolveSafeDownloadPath bloqueia traversal, symlinks externos, segredos e 
     writeFileSync(join(root, ".ssh", "id_rsa"), "SEGREDO");
     mkdirSync(join(root, ".termpad"), { recursive: true });
     writeFileSync(join(root, ".termpad", "token"), "TOKEN");
+    mkdirSync(join(root, ".config", "gh"), { recursive: true });
+    writeFileSync(join(root, ".config", "gh", "hosts.yml"), "oauth_token: xyz");
+    writeFileSync(join(root, ".git-credentials"), "https://user:pass@github.com");
+    writeFileSync(join(root, ".zsh_history"), "export SECRET=1");
+    writeFileSync(join(root, ".npmrc"), "//registry.npmjs.org/:_authToken=123");
     writeFileSync(join(root, ".env.local"), "API_KEY=123");
 
     const outsideFile = join(outside, "segredo.txt");
@@ -39,6 +44,10 @@ test("resolveSafeDownloadPath bloqueia traversal, symlinks externos, segredos e 
     assert.equal(resolveSafeDownloadPath(root, "~/.ssh/id_rsa").ok, false);
     assert.equal(resolveSafeDownloadPath(root, "~/.termpad/token").ok, false);
     assert.equal(resolveSafeDownloadPath(root, "~/.env.local").ok, false);
+    assert.equal(resolveSafeDownloadPath(root, "~/.git-credentials").ok, false);
+    assert.equal(resolveSafeDownloadPath(root, "~/.zsh_history").ok, false);
+    assert.equal(resolveSafeDownloadPath(root, "~/.npmrc").ok, false);
+    assert.equal(resolveSafeDownloadPath(root, "~/.config/gh/hosts.yml").ok, false);
 
     // Diretório → 400
     const dirRes = resolveSafeDownloadPath(root, "~/.ssh");
@@ -97,6 +106,28 @@ test("GET /api/download exige token, bloqueia segredos (403) e baixa arquivos v�
     assert.equal(await ok.text(), "ola do mac\n");
   } finally {
     await srv.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("macOS case-insensitive: bloqueia ~/.SSH/id_rsa e ~/library/keychains/login.keychain-db", {
+  skip: process.platform !== "darwin",
+}, () => {
+  const root = mkdtempSync(join(tmpdir(), "termpad-dl-case-"));
+  try {
+    mkdirSync(join(root, ".ssh"), { recursive: true });
+    writeFileSync(join(root, ".ssh", "id_rsa"), "SEGREDO");
+    mkdirSync(join(root, "Library", "Keychains"), { recursive: true });
+    writeFileSync(join(root, "Library", "Keychains", "login.keychain-db"), "KEYCHAIN");
+
+    const sshUpper = resolveSafeDownloadPath(root, "~/.SSH/id_rsa");
+    assert.equal(sshUpper.ok, false);
+    if (!sshUpper.ok) assert.equal(sshUpper.status, 403);
+
+    const kcLower = resolveSafeDownloadPath(root, "~/library/keychains/login.keychain-db");
+    assert.equal(kcLower.ok, false);
+    if (!kcLower.ok) assert.equal(kcLower.status, 403);
+  } finally {
     rmSync(root, { recursive: true, force: true });
   }
 });

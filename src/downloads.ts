@@ -1,7 +1,8 @@
 /**
  * Download seguro de arquivos do Mac para o iPad (`GET /api/download?path=...`).
- * Restringe o acesso à pasta raiz permitida (padrão $HOME), resolve symlinks via realpath,
- * bloqueia diretórios/arquivos sensíveis (.ssh, .termpad, .aws, .env, Keychains) e limita tamanho.
+ * Restringe o acesso à pasta raiz permitida (padrão $HOME), resolve symlinks via realpath.native,
+ * bloqueia caminhos sensíveis (case-insensitive) e limita tamanho.
+ * Nota: quem possui o token já tem acesso ao shell; esta lista é defesa em profundidade.
  */
 import { realpathSync, statSync } from "node:fs";
 import { basename, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -18,7 +19,23 @@ const BLOCKED_SEGMENTS = new Set([
   ".kube",
   ".netrc",
   ".docker",
+  ".git-credentials",
+  ".npmrc",
+  ".pypirc",
+  ".zsh_history",
+  ".bash_history",
 ]);
+
+const BLOCKED_PREFIXES: ReadonlyArray<readonly string[]> = [
+  [".config", "gh"],
+  ["library", "keychains"],
+  ["library", "cookies"],
+  ["library", "application support"],
+];
+
+function realpathNative(p: string): string {
+  return typeof realpathSync.native === "function" ? realpathSync.native(p) : realpathSync(p);
+}
 
 export type SafeDownloadResult =
   | { ok: true; path: string; filename: string; bytes: number }
@@ -37,7 +54,7 @@ export function resolveSafeDownloadPath(
 
   let realRoot: string;
   try {
-    realRoot = realpathSync(resolve(rootDir));
+    realRoot = realpathNative(resolve(rootDir));
   } catch {
     return { ok: false, status: 404, error: "not_found" };
   }
@@ -53,7 +70,7 @@ export function resolveSafeDownloadPath(
 
   let realTarget: string;
   try {
-    realTarget = realpathSync(candidate);
+    realTarget = realpathNative(candidate);
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") {
@@ -68,17 +85,20 @@ export function resolveSafeDownloadPath(
   }
 
   const rel = relative(realRoot, realTarget);
-  const segments = rel.split(sep);
-  for (const seg of segments) {
+  const segmentsLower = rel.split(sep).map((s) => s.toLowerCase());
+  for (const seg of segmentsLower) {
     if (BLOCKED_SEGMENTS.has(seg)) {
       return { ok: false, status: 403, error: "forbidden_path" };
     }
   }
-  if (segments[0] === "Library" && segments[1] === "Keychains") {
-    return { ok: false, status: 403, error: "forbidden_path" };
+  for (const prefix of BLOCKED_PREFIXES) {
+    if (prefix.every((part, i) => segmentsLower[i] === part)) {
+      return { ok: false, status: 403, error: "forbidden_path" };
+    }
   }
   const leaf = basename(realTarget);
-  if (leaf === ".env" || leaf.startsWith(".env.")) {
+  const leafLower = leaf.toLowerCase();
+  if (leafLower === ".env" || leafLower.startsWith(".env.")) {
     return { ok: false, status: 403, error: "forbidden_path" };
   }
 
