@@ -167,3 +167,57 @@ export function buildPlistXml(opts: LaunchdOptions): string {
     "",
   ].join("\n");
 }
+
+export interface LaunchctlResult {
+  ok: boolean;
+  stderr: string;
+}
+
+export interface ReloadOptions {
+  sleep?: (ms: number) => Promise<void>;
+  /** Tempo máximo esperando o `bootout` descarregar o serviço. */
+  unloadTimeoutMs?: number;
+  pollMs?: number;
+  bootstrapAttempts?: number;
+  retryDelayMs?: number;
+}
+
+/** Erros do `launchctl bootstrap` que somem sozinhos quando o serviço antigo termina de sair. */
+function isTransientBootstrapError(stderr: string): boolean {
+  return /\b5: Input\/output error|\b37: Operation already in progress|service already loaded/i.test(stderr);
+}
+
+/**
+ * Reinicia o serviço com segurança. O `launchctl bootout` é assíncrono: chamar `bootstrap`
+ * logo em seguida falha com "Bootstrap failed: 5: Input/output error" enquanto o serviço
+ * antigo ainda está descarregando. Aqui esperamos o `print` deixar de achar o serviço e,
+ * se mesmo assim o bootstrap der erro transitório, tentamos de novo algumas vezes.
+ */
+export async function reloadLaunchdService(
+  run: (args: string[]) => LaunchctlResult,
+  domain: string,
+  target: string,
+  plistPath: string,
+  opts: ReloadOptions = {},
+): Promise<void> {
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  const pollMs = opts.pollMs ?? 200;
+  const unloadTimeoutMs = opts.unloadTimeoutMs ?? 10_000;
+  const attempts = Math.max(1, opts.bootstrapAttempts ?? 5);
+  const retryDelayMs = opts.retryDelayMs ?? 1_000;
+
+  run(["bootout", target]);
+  for (let waited = 0; waited < unloadTimeoutMs && run(["print", target]).ok; waited += pollMs) {
+    await sleep(pollMs);
+  }
+
+  let lastErr = "";
+  for (let i = 1; i <= attempts; i++) {
+    const res = run(["bootstrap", domain, plistPath]);
+    if (res.ok) return;
+    lastErr = res.stderr.trim() || "launchctl bootstrap falhou";
+    if (!isTransientBootstrapError(lastErr) || i === attempts) break;
+    await sleep(retryDelayMs);
+  }
+  throw new Error(lastErr);
+}

@@ -12,7 +12,14 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadOrCreateToken } from "./auth.ts";
 import { loadConfig } from "./config.ts";
-import { buildPlistXml, collectServiceEnv, plistPathForHome, SERVICE_LABEL } from "./launchd.ts";
+import {
+  buildPlistXml,
+  collectServiceEnv,
+  type LaunchctlResult,
+  plistPathForHome,
+  reloadLaunchdService,
+  SERVICE_LABEL,
+} from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses, printConnectionInfo } from "./qr.ts";
 
@@ -30,6 +37,17 @@ function runLaunchctl(args: string[], ignoreError = false): string {
   } catch (err) {
     if (ignoreError) return "";
     throw err;
+  }
+}
+
+/** Executa o launchctl sem lançar exceção, devolvendo sucesso e stderr (para retry). */
+function tryLaunchctl(args: string[]): LaunchctlResult {
+  try {
+    execFileSync("/bin/launchctl", args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+    return { ok: true, stderr: "" };
+  } catch (err) {
+    const e = err as { stderr?: string | Buffer };
+    return { ok: false, stderr: String(e.stderr ?? "") };
   }
 }
 
@@ -58,9 +76,14 @@ async function install(): Promise<void> {
   });
   writeFileSync(plistPath, xml, { mode: 0o600 });
 
-  // Remove versão anterior se já estiver carregada e inicia a nova.
-  runLaunchctl(["bootout", target], true);
-  runLaunchctl(["bootstrap", domain, plistPath]);
+  // Remove versão anterior se já estiver carregada, espera descarregar e inicia a nova.
+  try {
+    await reloadLaunchdService(tryLaunchctl, domain, target, plistPath);
+  } catch (err) {
+    console.error(`Não foi possível iniciar o serviço: ${(err as Error).message}`);
+    console.error(`Tente de novo em alguns segundos: launchctl bootstrap ${domain} ${plistPath}`);
+    process.exit(1);
+  }
 
   const tailscaleIp = findTailscaleIp(localAddresses());
   console.log(`Serviço ${SERVICE_LABEL} instalado e rodando em segundo plano!`);

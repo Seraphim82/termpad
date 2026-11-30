@@ -8,8 +8,10 @@ import {
   collectServiceEnv,
   escapeXml,
   hardenLogPermissions,
+  type LaunchctlResult,
   plistHasFixedToken,
   plistPathForHome,
+  reloadLaunchdService,
   rotateLogIfOversized,
   SERVICE_LABEL,
 } from "../src/launchd.ts";
@@ -159,4 +161,82 @@ test("rotateLogIfOversized gera a cópia .1 já com modo 0600", () => {
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+/** launchctl falso: guarda as chamadas e responde de acordo com um roteiro. */
+function fakeLaunchctl(script: {
+  loadedPrints?: number;
+  bootstrapFailures?: string[];
+}) {
+  const calls: string[] = [];
+  let printsLeft = script.loadedPrints ?? 0;
+  const failures = [...(script.bootstrapFailures ?? [])];
+  const run = (args: string[]): LaunchctlResult => {
+    calls.push(args[0]);
+    if (args[0] === "print") {
+      if (printsLeft > 0) {
+        printsLeft--;
+        return { ok: true, stderr: "" };
+      }
+      return { ok: false, stderr: "Could not find service" };
+    }
+    if (args[0] === "bootstrap") {
+      const err = failures.shift();
+      return err ? { ok: false, stderr: err } : { ok: true, stderr: "" };
+    }
+    return { ok: true, stderr: "" };
+  };
+  const sleeps: number[] = [];
+  const sleep = async (ms: number) => {
+    sleeps.push(ms);
+  };
+  return { run, calls, sleeps, sleep };
+}
+
+test("reloadLaunchdService espera o bootout terminar antes do bootstrap", async () => {
+  const f = fakeLaunchctl({ loadedPrints: 3 });
+  await reloadLaunchdService(f.run, "gui/501", "gui/501/com.termpad.server", "/p.plist", { sleep: f.sleep });
+  assert.deepEqual(f.calls, ["bootout", "print", "print", "print", "print", "bootstrap"]);
+  assert.equal(f.sleeps.length, 3);
+});
+
+test("reloadLaunchdService tenta de novo quando o bootstrap falha com 'Input/output error' (erro 5)", async () => {
+  const f = fakeLaunchctl({
+    bootstrapFailures: ["Bootstrap failed: 5: Input/output error", "Bootstrap failed: 5: Input/output error"],
+  });
+  await reloadLaunchdService(f.run, "gui/501", "gui/501/com.termpad.server", "/p.plist", { sleep: f.sleep });
+  assert.equal(f.calls.filter((c) => c === "bootstrap").length, 3);
+});
+
+test("reloadLaunchdService desiste após as tentativas e mostra o erro do launchctl", async () => {
+  const f = fakeLaunchctl({ bootstrapFailures: Array(10).fill("Bootstrap failed: 5: Input/output error") });
+  await assert.rejects(
+    reloadLaunchdService(f.run, "gui/501", "gui/501/com.termpad.server", "/p.plist", {
+      sleep: f.sleep,
+      bootstrapAttempts: 4,
+    }),
+    /Input\/output error/,
+  );
+  assert.equal(f.calls.filter((c) => c === "bootstrap").length, 4);
+});
+
+test("reloadLaunchdService não insiste em erro que não é transitório", async () => {
+  const f = fakeLaunchctl({ bootstrapFailures: ["Bootstrap failed: 112: Could not find specified domain"] });
+  await assert.rejects(
+    reloadLaunchdService(f.run, "gui/501", "gui/501/com.termpad.server", "/p.plist", { sleep: f.sleep }),
+    /Could not find specified domain/,
+  );
+  assert.equal(f.calls.filter((c) => c === "bootstrap").length, 1);
+});
+
+test("reloadLaunchdService não espera para sempre se o serviço nunca descarrega", async () => {
+  const f = fakeLaunchctl({ loadedPrints: 1_000 });
+  await reloadLaunchdService(f.run, "gui/501", "gui/501/com.termpad.server", "/p.plist", {
+    sleep: f.sleep,
+    unloadTimeoutMs: 1_000,
+    pollMs: 100,
+  });
+  // Para de consultar após ~timeout/poll e ainda tenta o bootstrap (que tem retry próprio).
+  assert.ok(f.calls.filter((c) => c === "print").length <= 11);
+  assert.equal(f.calls.at(-1), "bootstrap");
 });
