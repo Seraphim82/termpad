@@ -39,6 +39,7 @@ const termHost = /** @type {HTMLElement} */ (document.getElementById("term"));
 const tabListEl = /** @type {HTMLElement} */ (document.getElementById("tab-list"));
 const tabAddBtn = /** @type {HTMLButtonElement} */ (document.getElementById("tab-add"));
 const searchBtn = /** @type {HTMLButtonElement} */ (document.getElementById("search-btn"));
+const splitBtn = /** @type {HTMLButtonElement} */ (document.getElementById("split-btn"));
 const fontDecBtn = /** @type {HTMLButtonElement} */ (document.getElementById("font-dec"));
 const fontIncBtn = /** @type {HTMLButtonElement} */ (document.getElementById("font-inc"));
 const themeBtn = /** @type {HTMLButtonElement} */ (document.getElementById("theme-btn"));
@@ -138,6 +139,8 @@ function applyFontSize(nextSize, announce = false) {
 const tabs = [];
 /** @type {Tab | null} */
 let activeTab = null;
+/** @type {Tab | null} */
+let splitTab = null;
 /** @type {Tab | null} */
 let renamingTab = null;
 /** @type {Tab | null} */
@@ -346,7 +349,42 @@ function runTabShortcut(shortcut) {
     if (target) activateTab(target);
   } else if (shortcut.action === "find") {
     openSearch();
+  } else if (shortcut.action === "split") {
+    toggleSplit();
   }
+}
+
+/** Atualiza classes visuais do modo Split View (2 abas lado a lado). */
+function syncSplitPanes() {
+  if (splitTab && (!tabs.includes(splitTab) || splitTab === activeTab)) {
+    splitTab = null;
+  }
+  for (const t of tabs) {
+    t.pane.classList.toggle("split-secondary", t === splitTab);
+  }
+  const enabled = Boolean(splitTab && activeTab);
+  termHost.classList.toggle("split", enabled);
+  splitBtn.classList.toggle("on", enabled);
+}
+
+/** Liga/desliga Split View com 2 terminais lado a lado. */
+function toggleSplit() {
+  if (splitTab) {
+    splitTab = null;
+    syncSplitPanes();
+    fitActiveTab();
+    activeTab?.term.focus();
+    return;
+  }
+  if (!activeTab) return;
+  let other = tabs.find((t) => t !== activeTab) ?? null;
+  if (!other) {
+    other = createTab(null, null, false);
+  }
+  splitTab = other;
+  syncSplitPanes();
+  fitActiveTab();
+  activeTab.term.focus();
 }
 
 /** Abre a barra de busca no histórico do terminal ativo. */
@@ -431,6 +469,15 @@ function createTab(sessionId = null, name = null, activate = true) {
     holdTimer: undefined,
   };
 
+  pane.addEventListener("pointerdown", () => {
+    if (splitTab && tab === splitTab && activeTab) {
+      const prev = activeTab;
+      splitTab = prev;
+      activateTab(tab);
+      syncSplitPanes();
+    }
+  });
+
   bindDebugEvents(tab);
 
   // Atalhos de abas e Ctrl+letra do teclado físico (Magic Keyboard).
@@ -488,10 +535,12 @@ function activateTab(tab) {
     return;
   }
   if (activeTab) activeTab.pane.classList.remove("active");
+  if (splitTab === tab) splitTab = activeTab;
   activeTab = tab;
   tab.unread = false;
   tab.idleNotifier.reset();
   tab.pane.classList.add("active");
+  syncSplitPanes();
   if (tab.sessionId) store.set(STORE.activeSession, tab.sessionId);
   renderTabs();
   syncStatus();
@@ -528,9 +577,16 @@ async function closeTab(tab) {
 
   if (tabs.length === 0) {
     activeTab = null;
+    splitTab = null;
+    syncSplitPanes();
     store.del(STORE.activeSession);
     createTab(null, null, true);
     return;
+  }
+  if (splitTab === tab) {
+    splitTab = null;
+    syncSplitPanes();
+    fitActiveTab();
   }
   if (activeTab === tab) {
     activeTab = null;
@@ -667,6 +723,11 @@ searchBtn.addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
   if (searchBar.hidden) openSearch();
   else closeSearch();
+});
+
+splitBtn.addEventListener("pointerdown", (ev) => {
+  ev.preventDefault();
+  toggleSplit();
 });
 
 searchBar.addEventListener("submit", (ev) => {
@@ -864,18 +925,21 @@ function followViewport() {
   if (window.scrollY !== 0) window.scrollTo(0, 0);
 }
 
-/** Ajusta linhas/colunas apenas da aba ativa. */
+/** Ajusta linhas/colunas da aba ativa (e da aba secundária quando Split View está ativo). */
 function fitActiveTab() {
-  const tab = activeTab;
-  if (!tab) return;
+  const visible = [activeTab, splitTab].filter((t) => Boolean(t));
+  if (visible.length === 0) return;
   followViewport();
-  const before = `${tab.term.cols}x${tab.term.rows}`;
-  try { tab.fit.fit(); } catch { return; }
-  if (`${tab.term.cols}x${tab.term.rows}` !== before) {
-    debugLog("tamanho", `${before} → ${tab.term.cols}x${tab.term.rows}`);
+  for (const tab of visible) {
+    if (!tab) continue;
+    const before = `${tab.term.cols}x${tab.term.rows}`;
+    try { tab.fit.fit(); } catch { continue; }
+    if (`${tab.term.cols}x${tab.term.rows}` !== before) {
+      debugLog("tamanho", `${before} → ${tab.term.cols}x${tab.term.rows}`);
+    }
+    tab.term.refresh(0, tab.term.rows - 1);
+    tab.term.scrollToBottom();
   }
-  tab.term.refresh(0, tab.term.rows - 1);
-  tab.term.scrollToBottom();
 }
 
 /**
@@ -984,6 +1048,7 @@ g.termpadBridge = Object.freeze({
   zoomReset: () => applyFontSize(DEFAULT_FONT_SIZE, true),
   cycleTheme: () => applyTheme(nextTheme(currentTheme.id), true),
   find: () => openSearch(),
+  toggleSplit: () => toggleSplit(),
   focus: () => activeTab?.term.focus(),
 });
 
