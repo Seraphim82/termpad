@@ -1,6 +1,6 @@
 {
   "name": "termpad",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Terminal web para iPad que roda os agentes de IA (Claude Code, Antigravity) no Mac.",
   "type": "module",
   "private": true,

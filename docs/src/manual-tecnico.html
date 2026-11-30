@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>termpad v1.4.0 — Manual Técnico de Arquitetura &amp; Engenharia</title>
+<title>termpad v1.4.1 — Manual Técnico de Arquitetura &amp; Engenharia</title>
 <link rel="stylesheet" href="pdf.css">
 <style>
   td:first-child { white-space: nowrap; }
@@ -15,7 +15,7 @@
 
 <!-- PÁGINA 1 -->
 <section class="page dense">
-  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v1.4.0</span></div>
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v1.4.1</span></div>
 
   <h1>Arquitetura &amp; Engenharia</h1>
   <p class="lead">Especificação técnica do servidor Node/TypeScript (zero-build), cliente web <code>xterm.js</code>, app nativo SwiftUI para iPadOS, protocolo WebSocket/REST, modelo de ameaças e estratégia de testes.</p>
@@ -52,7 +52,7 @@
     <tr><td><code>ios/Termpad/*</code></td><td>App SwiftUI: <code>TermpadWKWebView</code>, <code>KeychainStore</code>, <code>ServerVault</code>, <code>QRScannerView</code>, <code>NotificationManager</code>.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v1.4.0 · Manual Técnico</span><span>Página 1 de 4</span></div>
+  <div class="footer"><span>termpad v1.4.1 · Manual Técnico</span><span>Página 1 de 4</span></div>
 </section>
 
 <!-- PÁGINA 2 -->
@@ -98,7 +98,7 @@
       <li>Define <code>TERM=xterm-256color</code>, <code>COLORTERM=truecolor</code>, <code>TERMPAD=1</code> e shell de login.</li></ul></div>
   </div>
 
-  <div class="footer"><span>termpad v1.4.0 · Protocolo &amp; API</span><span>Página 2 de 4</span></div>
+  <div class="footer"><span>termpad v1.4.1 · Protocolo &amp; API</span><span>Página 2 de 4</span></div>
 </section>
 
 <!-- PÁGINA 3 -->
@@ -138,7 +138,7 @@
 
   <div class="card mt-s"><h3>Keychain, ATS &amp; Navegação</h3><p><code>KeychainStore</code> usa <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>; o scanner QR exige confirmação com <code>HostClassification</code> (distingue <code>100.64/10</code> de <code>*.ts.net</code>/Funnel); <code>decidePolicyFor</code> restringe o WebView ao host ativo e manda links externos ao Safari; <code>dismantleUIView</code> remove o message handler evitando retain cycle.</p></div>
 
-  <div class="footer"><span>termpad v1.4.0 · Cliente Web &amp; iPadOS</span><span>Página 3 de 4</span></div>
+  <div class="footer"><span>termpad v1.4.1 · Cliente Web &amp; iPadOS</span><span>Página 3 de 4</span></div>
 </section>
 
 <!-- PÁGINA 4 -->
@@ -179,7 +179,7 @@ $ npm run check
   2. node --check public/app.js     <span class="cm"># sintaxe do módulo ESM do cliente</span>
   3. node --test test/*.test.ts     <span class="cm"># 32 suítes · 178 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
 
-  <div class="footer"><span>termpad v1.4.0 · github.com/Seraphim82/termpad · MIT</span><span>Página 4 de 4</span></div>
+  <div class="footer"><span>termpad v1.4.1 · github.com/Seraphim82/termpad · MIT</span><span>Página 4 de 4</span></div>
 </section>
 
 </body>
