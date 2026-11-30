@@ -31,11 +31,12 @@ O iPadOS isola aplicativos em sandbox e não permite rodar Node, Docker, Claude 
 ## Recursos
 
 - **Múltiplas abas/sessões persistentes:** sessões continuam vivas no Mac quando você bloqueia o iPad ou troca de app, com ponto indicador de atividade em segundo plano e renomeação por duplo toque.
-- **App Nativo iPadOS (`ios/`) + PWA:** funciona direto no Safari (*Adicionar à Tela de Início*, sem expirar) ou como app nativo SwiftUI com atalhos reais do Magic Keyboard (`Cmd+T`, `Cmd+W`, `Cmd+1..9`, `Cmd+K`, `Cmd+`/`Cmd-`/`Cmd+0`, `Cmd+,`), scanner nativo de QR Code, múltiplos servidores no Keychain e notificações locais.
+- **App Nativo iPadOS (`ios/`) + PWA:** funciona direto no Safari (*Adicionar à Tela de Início*, sem expirar) ou como app nativo SwiftUI com atalhos reais do Magic Keyboard (`Cmd+T`, `Cmd+W`, `Cmd+1..9`, `Cmd+K`, `Cmd+F` busca, `Cmd+\` Split View, `Cmd+`/`Cmd-`/`Cmd+0`, `Cmd+,`), scanner nativo de QR Code com confirmação de host, múltiplos servidores no Keychain e notificações locais.
+- **Busca, Split View e Snippets (`🔍` / `◫` / `⚡`):** busque no histórico do terminal com `@xterm/addon-search`, divida a tela com 2 abas lado a lado e dispare comandos rápidos personalizáveis com 1 toque.
 - **Temas e zoom:** OLED, Tokyo Night, Catppuccin e Dracula com ajuste de fonte instantâneo.
 - **Links clicáveis inteligentes:** abre URLs no Safari e reescreve `localhost` / `127.0.0.1` automaticamente para o IP do Mac.
-- **Arquivos do iPad no terminal (`📎`) + Drives em nuvem:** envia fotos, prints e arquivos de qualquer provedor (iCloud Drive, Google Drive, OneDrive, Dropbox, USB-C) para `~/termpad-uploads/` colando o caminho escapado no terminal, além de `npm run drives:setup` para mapear drives em `~/termpad-drives/`.
-- **Zero fricção no Mac:** instalador guiado (`npm run setup`), serviço automático `launchd` + `caffeinate -s` com retry no boot, detecção/instalação do Tailscale e QR Code no terminal (`npm run qr`).
+- **Arquivos nos dois sentidos (`📎` / `📥`) + Drives em nuvem:** envie arquivos do iPad para `~/termpad-uploads/` ou baixe arquivos do Mac para o iPad (`GET /api/download`, com validação `realpath` e bloqueio de segredos), além de `npm run drives:setup` para mapear drives em `~/termpad-drives/`.
+- **Zero fricção no Mac + HTTPS automático:** instalador guiado (`npm run setup`) com opção de HTTPS automático via `tailscale serve --https=443`, serviço `launchd` + `caffeinate -s` com retry no boot e QR Code no terminal (`npm run qr`).
 
 ## Início rápido
 
