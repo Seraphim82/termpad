@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>termpad v1.3.0 — Guia Completo &amp; Apresentação</title>
+<title>termpad v1.4.0 — Guia Completo &amp; Apresentação</title>
 <link rel="stylesheet" href="pdf.css">
 <style>
   .hero { text-align: center; padding-top: 10mm; }
@@ -43,9 +43,9 @@
     <div class="pills">
       <span class="pill g">Open Source · MIT</span>
       <span class="pill p">iPadOS Nativo (SwiftUI) + PWA</span>
-      <span class="pill">158 Testes Automatizados</span>
+      <span class="pill">177 Testes Automatizados</span>
       <span class="pill">Zero-Build · Node 23.6+</span>
-      <span class="pill g">v1.3.0</span>
+      <span class="pill g">v1.4.0</span>
     </div>
   </div>
 
@@ -65,18 +65,18 @@
 › Analise o print enviado do iPad: <span class="p">~/termpad-uploads/tela-ipad.png</span>
 <span class="m">✔ Lendo arquivo salvo no Mac (permissão 0600)…</span>
 <span class="m">✔ Servidor dev ativo em</span> <span class="u">http://localhost:3000</span> <span class="m">(toque para abrir no Safari do iPad!)</span>
-<span class="g">✔ 158/158 testes passando · 0 vulnerabilidades</span> · pronto para deploy.</div>
+<span class="g">✔ 177/177 testes passando · 0 vulnerabilidades</span> · pronto para deploy.</div>
       <div class="keys"><span>⚡</span><span>📎</span><span>📥</span><span>esc</span><span>tab</span><span>⇧tab</span><span>^C</span><span>ctrl</span><span>←</span><span>↑</span><span>↓</span><span>→</span></div>
     </div>
   </div>
 
   <div class="grid3 stats">
-    <div class="card stat"><div class="n">158 / 158</div><div class="l">Testes (Node + Swift + Red Team)</div></div>
+    <div class="card stat"><div class="n">177 / 177</div><div class="l">Testes (Node + Swift + Red Team)</div></div>
     <div class="card stat"><div class="n">0</div><div class="l">Vulnerabilidades &amp; Telemetria</div></div>
     <div class="card stat"><div class="n">100%</div><div class="l">Seu Mac · Seu Controle</div></div>
   </div>
 
-  <div class="footer"><span>termpad v1.3.0 · Guia do Produto</span><span>github.com/Seraphim82/termpad</span></div>
+  <div class="footer"><span>termpad v1.4.0 · Guia do Produto</span><span>github.com/Seraphim82/termpad</span></div>
 </section>
 
 <!-- PÁGINA 2 · ARQUITETURA & RECURSOS -->
@@ -94,12 +94,12 @@
     <div class="node"><b>Seu Shell (zsh)</b><span>claude · agy · git · dev</span></div>
   </div>
 
-  <h2 class="mt">Tudo o que vem pronto na v1.3.0</h2>
+  <h2 class="mt">Tudo o que vem pronto na v1.4.0</h2>
   <div class="grid2 tight">
     <div class="card feat"><span class="tag g">Produtividade</span><h3>Múltiplas Abas &amp; Sessões Persistentes</h3><p>Abra quantas abas precisar (<code>claude</code>, <code>server</code>, <code>git</code>). Bloqueou o iPad ou trocou de app? As sessões continuam vivas no Mac com histórico completo, ponto azul de atividade, busca (<code>⌕</code>) e Split View (<code>◫</code>).</p></div>
     <div class="card feat"><span class="tag p">iPadOS Nativo</span><h3>App SwiftUI + Atalhos Reais</h3><p>Use no Safari (PWA, nunca expira) ou instale o app nativo para liberar <code>Cmd+T</code>, <code>Cmd+W</code>, <code>Cmd+1..9</code>, <code>Cmd+F</code>, <code>Cmd+,</code> e zoom no Magic Keyboard — sem conflito com os atalhos do sistema.</p></div>
-    <div class="card feat new"><span class="tag g">Status ao vivo</span><span class="novo">NOVO</span><h3>Luz de Conexão com o Mac</h3><p>Ao lado da lupa: <span class="dot g"></span><b>online</b>, <span class="dot a"></span><b>conectando</b> ou <span class="dot r"></span><b>offline</b> (Mac desligado, dormindo ou iPad sem internet). Tocar quando offline reconecta na hora.</p></div>
-    <div class="card feat new"><span class="tag a">Sempre em dia</span><span class="novo">NOVO</span><h3>Renovação do App em 1 Toque</h3><p>Conta Apple gratuita assina o app por 7 dias. Um dia antes, o app avisa e oferece <b>Reinstalar agora</b>: o Mac roda <code>npm run ios:deploy</code> sozinho pelo Wi-Fi. Também em <b>Ajuda ▸ Reinstalar app</b>.</p></div>
+    <div class="card feat new"><span class="tag g">Status ao vivo</span><h3>Luz de Conexão com o Mac</h3><p>Ao lado da lupa: <span class="dot g"></span><b>online</b>, <span class="dot a"></span><b>conectando</b> ou <span class="dot r"></span><b>offline</b> (Mac desligado, dormindo ou iPad sem internet). Tocar quando offline reconecta na hora.</p></div>
+    <div class="card feat new"><span class="tag a">Sempre em dia</span><h3>Renovação do App em 1 Toque</h3><p>Conta Apple gratuita assina o app por 7 dias. Um dia antes, o app avisa e oferece <b>Reinstalar agora</b>: o Mac roda <code>npm run ios:deploy</code> sozinho pelo Wi-Fi — e se falhar, o app avisa ao reabrir. Também em <b>Ajuda ▸ Reinstalar app</b>.</p></div>
     <div class="card feat"><span class="tag b">Visual &amp; Conforto</span><h3>4 Temas + Zoom + Versão Visível</h3><p>OLED, Tokyo Night, Catppuccin e Dracula com um toque; fonte via <code>A-</code>/<code>A+</code> ou <code>Cmd+</code>/<code>Cmd-</code>. A versão do app e do Mac aparece em <b>Ajuda</b>, com aviso se o app estiver desatualizado.</p></div>
     <div class="card feat"><span class="tag b">Dev Experience</span><h3>Links Clicáveis + Rewrite de localhost</h3><p>Toque em qualquer URL do terminal para abrir no Safari. Links <code>localhost:3000</code> ou <code>127.0.0.1:5173</code> são reescritos para o endereço do Mac — preview instantâneo!</p></div>
     <div class="card feat"><span class="tag p">Arquivos &amp; Nuvem</span><h3>Upload 📎, Download 📥 + Drives</h3><p>Envie fotos e arquivos de qualquer drive do iPad para o Mac e baixe arquivos do Mac direto para o app Arquivos (com bloqueio de segredos). <code>npm run drives:setup</code> mapeia seus drives em <code>~/termpad-drives/</code>.</p></div>
@@ -108,7 +108,7 @@
     <div class="card feat"><span class="tag p">Agentes de IA</span><h3>Notificações Locais no iPad</h3><p>Pediu um build longo ou uma tarefa ao Claude/Antigravity? Quando a aba em segundo plano termina, o app dispara uma notificação local com som no iPad.</p></div>
   </div>
 
-  <div class="footer"><span>termpad v1.3.0 · Arquitetura &amp; Recursos</span><span>Página 2 de 4</span></div>
+  <div class="footer"><span>termpad v1.4.0 · Arquitetura &amp; Recursos</span><span>Página 2 de 4</span></div>
 </section>
 
 <!-- PÁGINA 3 · ATALHOS & COMANDOS -->
@@ -127,8 +127,8 @@
     <tr><td>Zoom da fonte</td><td><code>Cmd + =</code> · <code>Cmd + -</code> · <code>Cmd + 0</code></td><td>Botões <code>A+</code> / <code>A-</code></td></tr>
     <tr><td>Trocar tema</td><td>Menu Arquivo → Trocar tema / <code>◐</code></td><td>Botão <code>◐</code></td></tr>
     <tr><td>Configurar servidores</td><td><code>Cmd + ,</code></td><td>Tela de login / URL <code>#t=TOKEN</code></td></tr>
-    <tr><td>Reconectar ao Mac <span class="novo">NOVO</span></td><td>Toque na luz <code>offline</code></td><td>Toque na luz <code>offline</code></td></tr>
-    <tr><td>Versão · Renovar app <span class="novo">NOVO</span></td><td>Menu <b>Ajuda</b></td><td>—</td></tr>
+    <tr><td>Reconectar ao Mac</td><td>Toque na luz <code>offline</code></td><td>Toque na luz <code>offline</code></td></tr>
+    <tr><td>Versão · Renovar app</td><td>Menu <b>Ajuda</b></td><td>—</td></tr>
     <tr><td>Enviar · Baixar · Snippets</td><td><code>📎</code> · <code>📥</code> · <code>⚡</code> na barra inferior</td><td><code>📎</code> · <code>📥</code> · <code>⚡</code> na barra inferior</td></tr>
   </table>
 
@@ -143,7 +143,9 @@
     <tr><td><code>npm run service:status</code></td><td>Status do serviço, PID e IP Tailscale</td></tr>
     <tr><td><code>npm run service:uninstall</code></td><td>Para e remove o serviço em segundo plano</td></tr>
     <tr><td><code>npm run ios:deploy</code></td><td>Compila e instala/renova o app no iPad (cabo ou mesmo Wi-Fi); avisa antes se o iPad não estiver acessível e mostra até quando o app vale</td></tr>
-    <tr><td><code>npm run check</code></td><td><code>tsc --noEmit</code>, <code>node --check public/app.js</code> e os 158 testes</td></tr>
+    <tr><td><code>npm run update</code> <span class="novo">NOVO</span></td><td>Atualiza tudo: <code>git pull</code>, <code>npm ci</code> e reinício do serviço; avisa se o app do iPad precisa de <code>ios:deploy</code></td></tr>
+    <tr><td><code>npm run verify</code> <span class="novo">NOVO</span></td><td>Verificação completa (igual à CI): testes, e2e com zsh real, Swift em 3 fusos e build do iOS</td></tr>
+    <tr><td><code>npm run check</code></td><td><code>tsc --noEmit</code>, <code>node --check public/app.js</code> e os 177 testes</td></tr>
   </table>
 
   <h2 class="mt">Variáveis de Ambiente (Opcional)</h2>
@@ -158,7 +160,7 @@
     <tr><td><code>TERMPAD_KEEP_AWAKE</code></td><td><code>1</code></td><td>Use <code>0</code> para desativar o <code>caffeinate -s</code> no launchd</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v1.3.0 · Atalhos &amp; Comandos</span><span>Página 3 de 4</span></div>
+  <div class="footer"><span>termpad v1.4.0 · Atalhos &amp; Comandos</span><span>Página 3 de 4</span></div>
 </section>
 
 <!-- PÁGINA 4 · SEGURANÇA & INSTALAÇÃO -->
@@ -170,8 +172,8 @@
   <div class="grid2">
     <div class="card l-green"><h3>Token de 192 bits + Tempo Constante</h3><p>Salvo em <code>~/.termpad/token</code> (<code>0600</code>), validado com SHA-256 + <code>timingSafeEqual</code>. Nunca gravado em logs, nunca exposto ao shell e removido da barra de endereço após o login.</p></div>
     <div class="card l-green"><h3>Anti-CSWSH, DNS Rebinding &amp; Rate Limit</h3><p>Valida <code>Host</code> permitido e <code>Origin</code> (<code>403</code> para sites externos). Bloqueio <code>429</code> após 20 falhas/min, separado por cliente mesmo atrás do <code>tailscale serve</code>.</p></div>
-    <div class="card l-purple"><h3>Downloads sem Oráculo de Segredos <span class="novo">NOVO</span></h3><p>Caminhos sensíveis (<code>.ssh</code>, Keychains, <code>.env</code>, <code>.aws</code>, <code>gh</code>) ou fora da pasta respondem <code>403</code> <b>exista o arquivo ou não</b>, sem diferenciar maiúsculas, inclusive via symlink.</p></div>
-    <div class="card l-purple"><h3>Uploads em Stream &amp; Logs Privados <span class="novo">NOVO</span></h3><p>Uploads gravados direto em disco (<code>O_EXCL</code>, <code>0600</code>, máx. 20 MB) com nomes sanitizados. Logs do serviço nascem com <code>0600</code> (<code>Umask 077</code>).</p></div>
+    <div class="card l-purple"><h3>Downloads sem Oráculo de Segredos</h3><p>Caminhos sensíveis (<code>.ssh</code>, Keychains, <code>.env</code>, <code>.aws</code>, <code>gh</code>) ou fora da pasta respondem <code>403</code> <b>exista o arquivo ou não</b>, sem diferenciar maiúsculas, inclusive via symlink.</p></div>
+    <div class="card l-purple"><h3>Uploads em Stream &amp; Logs Privados</h3><p>Uploads gravados direto em disco (<code>O_EXCL</code>, <code>0600</code>, máx. 20 MB) com nomes sanitizados. Logs do serviço nascem com <code>0600</code> (<code>Umask 077</code>).</p></div>
     <div class="card"><h3>Hardening HTTP &amp; Zero XSS</h3><p><code>Content-Security-Policy</code>, <code>X-Frame-Options: DENY</code>, <code>nosniff</code>, <code>no-referrer</code>, <code>no-store</code> e zero <code>innerHTML</code>/<code>eval</code> com dados dinâmicos.</p></div>
     <div class="card"><h3>Keychain iPadOS + Zero Telemetria</h3><p>Tokens no iPad ficam criptografados no Keychain. Nenhum dado sai da sua rede privada Tailscale — 0 rastreadores, 0 nuvem de terceiros.</p></div>
   </div>
@@ -189,11 +191,11 @@ npm run setup     <span class="cm"># Tailscale + HTTPS + serviço launchd + QR C
   </div>
 
   <div class="card mt-s cta">
-    <div><span class="tag g">Open Source · Gratuito · Licença MIT</span><p>Código limpo, 158 testes verdes no GitHub Actions e pronto para você usar ou contribuir.</p></div>
+    <div><span class="tag g">Open Source · Gratuito · Licença MIT</span><p>Código limpo, 177 testes verdes no GitHub Actions e pronto para você usar ou contribuir.</p></div>
     <b style="font-size:9pt">github.com/Seraphim82/termpad</b>
   </div>
 
-  <div class="footer"><span>termpad v1.3.0 · Licença MIT</span><span>Página 4 de 4</span></div>
+  <div class="footer"><span>termpad v1.4.0 · Licença MIT</span><span>Página 4 de 4</span></div>
 </section>
 
 </body>

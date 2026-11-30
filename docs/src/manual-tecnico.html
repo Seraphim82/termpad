@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>termpad v1.3.0 — Manual Técnico de Arquitetura &amp; Engenharia</title>
+<title>termpad v1.4.0 — Manual Técnico de Arquitetura &amp; Engenharia</title>
 <link rel="stylesheet" href="pdf.css">
 <style>
   td:first-child { white-space: nowrap; }
@@ -15,7 +15,7 @@
 
 <!-- PÁGINA 1 -->
 <section class="page dense">
-  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v1.3.0</span></div>
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v1.4.0</span></div>
 
   <h1>Arquitetura &amp; Engenharia</h1>
   <p class="lead">Especificação técnica do servidor Node/TypeScript (zero-build), cliente web <code>xterm.js</code>, app nativo SwiftUI para iPadOS, protocolo WebSocket/REST, modelo de ameaças e estratégia de testes.</p>
@@ -23,7 +23,7 @@
     <div class="card kv"><div class="k">Runtime</div><div class="v">Node.js ≥ 23.6</div></div>
     <div class="card kv"><div class="k">TypeScript</div><div class="v">Zero-Build ESM</div></div>
     <div class="card kv"><div class="k">iPadOS App</div><div class="v">SwiftUI + WebKit</div></div>
-    <div class="card kv"><div class="k">Verificação</div><div class="v">158 Testes + CI</div></div>
+    <div class="card kv"><div class="k">Verificação</div><div class="v">177 Testes + CI</div></div>
   </div>
 
   <h2 class="mt">1. Princípios de Design</h2>
@@ -45,14 +45,14 @@
     <tr><td><code>src/uploads.ts</code> · <code>downloads.ts</code></td><td><code>streamUpload</code> (<code>O_EXCL</code>, <code>0600</code>, 20 MB); <code>resolveSafeDownloadPath</code> com checagem léxica <b>antes</b> do <code>realpath</code> (403 sem oráculo de existência, 50 MB).</td></tr>
     <tr><td><code>src/launchd.ts</code> · <code>service.ts</code></td><td>Plist (<code>caffeinate -s</code>, <code>Umask 077</code>), <code>collectServiceEnv</code> que preserva o HTTPS do <code>tailscale serve</code> e <code>reloadLaunchdService</code> (espera o <code>bootout</code>, retry nos erros 5/37).</td></tr>
     <tr><td><code>src/net.ts</code> · <code>tailscale-serve.ts</code></td><td><code>isTailscaleIp</code> (<code>100.64.0.0/10</code>), detecção/ativação de <code>tailscale serve --https=443</code> e QR Code.</td></tr>
-    <tr><td><code>src/version.ts</code> · <code>redeploy.ts</code></td><td>Versão do <code>package.json</code> (<code>/api/version</code>) e reinstalação do app pelo iPad: comando fixo, um por vez, log <code>0600</code>.</td></tr>
+    <tr><td><code>src/version.ts</code> · <code>redeploy.ts</code> · <code>update.ts</code></td><td>Versão (<code>/api/version</code>); reinstalação pelo iPad (comando fixo, um por vez, espera de 10 s/60 s, status com dados pessoais mascarados); <code>npm run update</code>.</td></tr>
     <tr><td><code>src/drives.ts</code> · <code>setup.ts</code></td><td>Drives em nuvem + instalador guiado (Tailscale, HTTPS, serviço e QR).</td></tr>
     <tr><td><code>src/ios-deploy.ts</code></td><td><code>xcrun devicectl</code> (iPad acessível por cabo/Wi-Fi), <code>xcodebuild</code>, instalação e validade do <code>embedded.mobileprovision</code>.</td></tr>
     <tr><td><code>public/*</code></td><td>Cliente <code>xterm.js</code> multi-abas; <code>keys.js</code> (teclas PT-BR, atalhos, URLs, troca de token), <code>connection.js</code> (luz de conexão), <code>themes.js</code>, <code>snippets.js</code>.</td></tr>
     <tr><td><code>ios/Termpad/*</code></td><td>App SwiftUI: <code>TermpadWKWebView</code>, <code>KeychainStore</code>, <code>ServerVault</code>, <code>QRScannerView</code>, <code>NotificationManager</code>.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v1.3.0 · Manual Técnico</span><span>Página 1 de 4</span></div>
+  <div class="footer"><span>termpad v1.4.0 · Manual Técnico</span><span>Página 1 de 4</span></div>
 </section>
 
 <!-- PÁGINA 2 -->
@@ -75,13 +75,14 @@
   <table>
     <tr><th>Endpoint</th><th>Entrada</th><th>Sucesso</th><th>Erros</th></tr>
     <tr><td><code>POST /auth</code></td><td>Bearer</td><td><code>204</code></td><td><code>401</code> · <code>429</code></td></tr>
-    <tr><td><code>GET /api/version</code> <span class="novo">NOVO</span></td><td>Bearer</td><td><code>200 { version }</code></td><td><code>401</code> · <code>429</code></td></tr>
+    <tr><td><code>GET /api/version</code></td><td>Bearer</td><td><code>200 { version }</code></td><td><code>401</code> · <code>429</code></td></tr>
     <tr><td><code>GET /api/sessions</code></td><td>Bearer</td><td><code>200 { sessions }</code></td><td><code>401</code> · <code>429</code></td></tr>
     <tr><td><code>PATCH /api/sessions/:id</code></td><td>JSON <code>{ name }</code> (≤4 KB)</td><td><code>200 { session }</code></td><td><code>400</code> · <code>401</code> · <code>404</code> · <code>429</code></td></tr>
     <tr><td><code>DELETE /api/sessions/:id</code></td><td>Bearer</td><td><code>204</code></td><td><code>400</code> · <code>401</code> · <code>404</code> · <code>429</code></td></tr>
     <tr><td><code>POST /api/upload</code></td><td>Binário + <code>X-Filename</code></td><td><code>201 { filename, path, bytes }</code></td><td><code>400</code> · <code>401</code> · <code>413</code> · <code>429</code> · <code>503</code></td></tr>
     <tr><td><code>GET /api/download</code></td><td><code>?path=~/…</code></td><td><code>200</code> (attachment)</td><td><code>400</code> · <code>401</code> · <code>403</code> · <code>404</code> · <code>413</code></td></tr>
-    <tr><td><code>POST /api/redeploy</code> <span class="novo">NOVO</span></td><td>Bearer (sem corpo)</td><td><code>202 { status }</code></td><td><code>401</code> · <code>409</code> (já rodando) · <code>503</code></td></tr>
+    <tr><td><code>GET /api/redeploy/status</code> <span class="novo">NOVO</span></td><td>Bearer</td><td><code>200 { state, exitCode, tail }</code></td><td><code>401</code> · <code>503</code></td></tr>
+    <tr><td><code>POST /api/redeploy</code></td><td>Bearer (sem corpo)</td><td><code>202 { status }</code></td><td><code>401</code> · <code>409</code> · <code>429</code> (espera) · <code>500</code> · <code>503</code></td></tr>
     <tr><td><code>UPGRADE /ws</code></td><td>Query token + Host/Origin</td><td><code>101</code></td><td><code>401</code> · <code>403</code> · <code>404</code> · <code>429</code> · <code>503</code></td></tr>
   </table>
 
@@ -97,7 +98,7 @@
       <li>Define <code>TERM=xterm-256color</code>, <code>COLORTERM=truecolor</code>, <code>TERMPAD=1</code> e shell de login.</li></ul></div>
   </div>
 
-  <div class="footer"><span>termpad v1.3.0 · Protocolo &amp; API</span><span>Página 2 de 4</span></div>
+  <div class="footer"><span>termpad v1.4.0 · Protocolo &amp; API</span><span>Página 2 de 4</span></div>
 </section>
 
 <!-- PÁGINA 3 -->
@@ -110,7 +111,7 @@
       <li>Remove prévias de acento que o iPadOS vaza e converte NBSP em espaço; descarta eco duplicado de composição.</li>
       <li><code>visualViewport</code> fixa a altura com o teclado virtual; <code>fit()</code> com debounce de 150 ms.</li>
       <li><code>resolveClickableUrl</code> aceita só <code>http:</code>/<code>https:</code> e reescreve <code>localhost</code> para o Mac.</li></ul></div>
-    <div class="card new"><h3>Conexão &amp; Token <span class="novo">NOVO</span></h3><ul>
+    <div class="card new"><h3>Conexão &amp; Token</h3><ul>
       <li><code>describeConnection</code> (<code>connection.js</code>) converte o <code>readyState</code> da aba ativa + <code>navigator.onLine</code> em <code>online</code>/<code>connecting</code>/<code>offline</code> (DOM só com <code>textContent</code>).</li>
       <li><code>hashTokenChange</code> + <code>hashchange</code>: QR reescaneado troca só o <code>#t=</code>, sem recarregar; o cliente salva o token novo e recarrega.</li></ul></div>
   </div>
@@ -129,7 +130,7 @@
       <li><code>upsert</code> identifica o servidor por <code>serverKey</code> (esquema + host + porta + caminho): reescanear o QR atualiza o token, sem duplicar.</li>
       <li><code>pruneOthers</code>: depois que o Mac aceita o token (<code>/api/version</code> = 200), apaga as entradas antigas do mesmo Mac.</li>
       <li><code>tokenStatus</code>: só <code>401</code> conta como revogado; <code>429</code>/5xx/rede nunca apagam nada.</li></ul></div>
-    <div class="card l-purple"><h3>Validade &amp; Renovação <span class="novo">NOVO</span></h3><ul>
+    <div class="card l-purple"><h3>Validade &amp; Renovação</h3><ul>
       <li><code>provisionExpiry</code> lê <code>ExpirationDate</code> do <code>embedded.mobileprovision</code>.</li>
       <li>Pop-up 1 dia antes (<code>expiryWarning</code>) e notificação 24h antes; <b>Reinstalar agora</b> chama <code>POST /api/redeploy</code>.</li>
       <li><code>CommandGroup(replacing: .appSettings)</code> elimina o <code>_UIMenuBuilderError</code> de atalhos repetidos.</li></ul></div>
@@ -137,7 +138,7 @@
 
   <div class="card mt-s"><h3>Keychain, ATS &amp; Navegação</h3><p><code>KeychainStore</code> usa <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>; o scanner QR exige confirmação com <code>HostClassification</code> (distingue <code>100.64/10</code> de <code>*.ts.net</code>/Funnel); <code>decidePolicyFor</code> restringe o WebView ao host ativo e manda links externos ao Safari; <code>dismantleUIView</code> remove o message handler evitando retain cycle.</p></div>
 
-  <div class="footer"><span>termpad v1.3.0 · Cliente Web &amp; iPadOS</span><span>Página 3 de 4</span></div>
+  <div class="footer"><span>termpad v1.4.0 · Cliente Web &amp; iPadOS</span><span>Página 3 de 4</span></div>
 </section>
 
 <!-- PÁGINA 4 -->
@@ -152,8 +153,8 @@
     <tr><td>Slowloris / DoS HTTP</td><td><code>headersTimeout=10s</code>, <code>requestTimeout=30s</code>, 64 headers, corpo ≤ 4 KB</td><td><code>security</code></td></tr>
     <tr><td>Exaustão de PTYs / RAM</td><td><code>maxSessions=20</code> (<code>503</code>); uploads em stream com teto de concorrência (<code>429</code>)</td><td><code>security</code> · <code>uploads</code></td></tr>
     <tr><td>Path traversal / symlink</td><td>Rotas fechadas; upload <code>O_EXCL</code> <code>0600</code>; download com <code>realpath</code> + lista de segredos</td><td><code>downloads</code> · <code>exhaustive</code></td></tr>
-    <tr><td>Oráculo de existência <span class="novo">NOVO</span></td><td>Checagem léxica antes do disco: caminho sensível/fora da raiz = <code>403</code> exista ou não</td><td><code>downloads</code></td></tr>
-    <tr><td>Abuso da reinstalação <span class="novo">NOVO</span></td><td><code>checkHttpAuth</code>; comando fixo sem dados da requisição; um por vez (<code>409</code>); log <code>0600</code></td><td><code>redeploy</code></td></tr>
+    <tr><td>Oráculo de existência</td><td>Checagem léxica antes do disco: caminho sensível/fora da raiz = <code>403</code> exista ou não</td><td><code>downloads</code></td></tr>
+    <tr><td>Abuso da reinstalação</td><td><code>checkHttpAuth</code>; comando fixo; um por vez (<code>409</code>); espera de 10 s/60 s (<code>429</code>); log <code>0600</code>; status com e-mail/Team ID mascarados</td><td><code>redeploy</code></td></tr>
     <tr><td>XSS / link &amp; QR spoofing</td><td>CSP + <code>DENY</code> + zero <code>innerHTML</code> + bloqueio <code>javascript:</code> + alerta de QR</td><td><code>keys</code> · <code>connection</code> · <code>swift</code></td></tr>
     <tr><td>Vazamento de token</td><td>Host seguro, <code>HIDDEN_ENV</code>, sem token em logs (<code>0600</code>, <code>Umask 077</code>), troca por <code>token:rotate</code></td><td><code>pty</code> · <code>launchd</code></td></tr>
   </table>
@@ -166,18 +167,19 @@
       <li>Validado com reinício do Mac: o iPad reconecta sozinho.</li></ul></div>
     <div class="card"><h3>Deploy iPadOS &amp; CI</h3><ul>
       <li><code>ios:deploy</code> só compila se o iPad estiver acessível (cabo ou mesmo Wi-Fi) e informa a validade (conta gratuita: 7 dias).</li>
-      <li><code>.github/workflows/ci.yml</code>: <code>npm ci &amp;&amp; npm run check</code> em <code>macos-latest</code> (Node 24) a cada push/PR.</li>
+      <li><code>.github/workflows/ci.yml</code>: <code>npm ci &amp;&amp; npm run verify</code> em <code>macos-latest</code> (Node 24) a cada push/PR — inclui e2e, Swift em 3 fusos e build do iOS.</li>
       <li><code>AGENTS.md</code>: nunca commitar <code>DEVELOPMENT_TEAM</code> ou bundle ID pessoal.</li></ul></div>
   </div>
 
-  <h2 class="mt">10. Disciplina de Testes (158/158 Verdes)</h2>
+  <h2 class="mt">10. Disciplina de Testes (177/177 Verdes)</h2>
   <p class="lead" style="margin-bottom:2.5mm">Regra do <code>AGENTS.md</code>: o código passa no teste — nunca o teste no código. Toda correção vem com teste que falha antes e passa depois.</p>
-<div class="code-block">$ npm run check
+<div class="code-block">$ npm run verify        <span class="cm"># tudo abaixo + e2e com zsh real + Swift em 3 fusos + build do iOS (igual à CI)</span>
+$ npm run check
   1. tsc --noEmit                   <span class="cm"># strict em src/ e test/</span>
   2. node --check public/app.js     <span class="cm"># sintaxe do módulo ESM do cliente</span>
-  3. node --test test/*.test.ts     <span class="cm"># 29 suítes · 158 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
+  3. node --test test/*.test.ts     <span class="cm"># 32 suítes · 177 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
 
-  <div class="footer"><span>termpad v1.3.0 · github.com/Seraphim82/termpad · MIT</span><span>Página 4 de 4</span></div>
+  <div class="footer"><span>termpad v1.4.0 · github.com/Seraphim82/termpad · MIT</span><span>Página 4 de 4</span></div>
 </section>
 
 </body>

@@ -18,7 +18,9 @@ for (const name of ["guia-completo", "manual-tecnico"]) {
     assert.doesNotMatch(html, /<script/i, "documento estático, sem scripts");
   });
 
-  test(`docs/termpad-${name}.pdf foi gerado para a v${version}`, () => {
+  // Durante `sh docs/build-pdfs.sh` os PDFs ainda vão ser gerados: o script roda a suíte só para
+  // contar os testes e marca este caso como pulado (ele continua contando no total).
+  test(`docs/termpad-${name}.pdf foi gerado para a v${version}`, { skip: process.env.TERMPAD_BUILDING_PDFS === "1" }, () => {
     const pdf = readFileSync(new URL(`../docs/termpad-${name}.pdf`, import.meta.url)).toString("latin1");
     // O Chrome grava o <title> como /Title <FEFF…> (UTF-16BE em hexadecimal).
     const hex = /\/Title\s*<FEFF([0-9A-Fa-f]+)>/.exec(pdf)?.[1];
