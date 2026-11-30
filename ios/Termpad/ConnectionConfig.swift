@@ -193,14 +193,40 @@ struct ServerVault: Codable, Equatable {
         return profiles.first
     }
 
+    /// Identidade de um servidor: esquema + host (sem diferenciar maiúsculas) + porta efetiva + caminho.
+    static func serverKey(_ baseURL: String) -> String {
+        guard let c = URLComponents(string: baseURL) else { return baseURL.lowercased() }
+        let scheme = (c.scheme ?? "").lowercased()
+        let host = (c.host ?? "").lowercased()
+        let port = c.port ?? (scheme == "https" ? 443 : 80)
+        let path = c.path.isEmpty ? "/" : c.path
+        return "\(scheme)://\(host):\(port)\(path)"
+    }
+
+    /// Salva um servidor. Se já existe um com o mesmo endereço (ex.: QR reescaneado depois de
+    /// `npm run token:rotate`), atualiza o token no perfil existente em vez de duplicar,
+    /// e remove duplicatas antigas desse mesmo endereço.
     mutating func upsert(_ profile: ServerProfile, activate: Bool = true) {
+        var savedID = profile.id
         if let idx = profiles.firstIndex(where: { $0.id == profile.id }) {
             profiles[idx] = profile
         } else {
-            profiles.append(profile)
+            let key = Self.serverKey(profile.baseURL)
+            if let idx = profiles.firstIndex(where: { Self.serverKey($0.baseURL) == key }) {
+                var existing = profiles[idx]
+                let fallbackName = URLComponents(string: profile.baseURL)?.host ?? "Meu Mac"
+                if profile.name != fallbackName { existing.name = profile.name }
+                existing.baseURL = profile.baseURL
+                existing.token = profile.token
+                profiles[idx] = existing
+                savedID = existing.id
+                profiles.removeAll { $0.id != savedID && Self.serverKey($0.baseURL) == key }
+            } else {
+                profiles.append(profile)
+            }
         }
-        if activate || activeID == nil {
-            activeID = profile.id
+        if activate || activeID == nil || !profiles.contains(where: { $0.id == activeID }) {
+            activeID = savedID
         }
     }
 

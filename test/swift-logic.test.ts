@@ -94,6 +94,43 @@ expect(ConnectionConfig.navigationDecision(for: URL(string: "https://github.com/
 expect(ConnectionConfig.navigationDecision(for: URL(string: "javascript:alert(1)")!, allowedURL: allowed, shouldPerformDownload: false) == .cancel, "javascript: é cancelado")
 expect(ConnectionConfig.navigationDecision(for: URL(string: "file:///etc/passwd")!, allowedURL: allowed, shouldPerformDownload: false) == .cancel, "file: é cancelado")
 
+// 7. Reescanear o QR do mesmo servidor (ex.: após token:rotate) atualiza o token sem duplicar
+var v7 = ServerVault()
+let old = ServerProfile.parse(name: "Mac Casa", rawLink: "https://meu-mac.tail1234.ts.net/#t=tokenVelho")!
+let other = ServerProfile.parse(name: "Trabalho", rawLink: "http://100.64.0.20:7681/#t=t2")!
+v7.upsert(old)
+v7.upsert(other)
+let rescanned = ServerProfile.parse(name: "", rawLink: "https://MEU-MAC.tail1234.ts.net/#t=tokenNovo")!
+expect(rescanned.id != old.id, "parse gera id novo a cada leitura")
+v7.upsert(rescanned)
+expect(v7.profiles.count == 2, "mesmo servidor não duplica (host sem diferenciar maiúsculas)")
+expect(v7.profiles.first(where: { $0.id == old.id })?.token == "tokenNovo", "token antigo substituído pelo novo")
+expect(v7.profiles.first(where: { $0.id == old.id })?.name == "Mac Casa", "nome personalizado mantido")
+expect(v7.activeProfile?.id == old.id, "servidor reescaneado fica ativo")
+expect(v7.activeProfile?.token == "tokenNovo", "ativo usa o token novo")
+
+// Porta ou esquema diferentes são servidores diferentes
+let otherPort = ServerProfile.parse(name: "", rawLink: "https://meu-mac.tail1234.ts.net:8443/#t=x")!
+v7.upsert(otherPort)
+expect(v7.profiles.count == 3, "porta diferente é outro servidor")
+
+// Cofres antigos com duplicatas são limpos ao salvar o mesmo servidor de novo
+var v8 = ServerVault()
+let d1 = ServerProfile.parse(name: "", rawLink: "https://dup.tail1234.ts.net/#t=a")!
+let d2 = ServerProfile.parse(name: "", rawLink: "https://dup.tail1234.ts.net/#t=b")!
+v8.profiles = [d1, d2]
+v8.activeID = d2.id
+let d3 = ServerProfile.parse(name: "", rawLink: "https://dup.tail1234.ts.net/#t=c")!
+v8.upsert(d3)
+expect(v8.profiles.count == 1, "duplicatas antigas do mesmo servidor viram uma só")
+expect(v8.activeProfile?.token == "c", "fica o token mais recente")
+
+// Mesmo id continua funcionando como antes (edição de um perfil existente)
+var edited = old
+edited.name = "Mac Escritório"
+v7.upsert(edited)
+expect(v7.profiles.first(where: { $0.id == old.id })?.name == "Mac Escritório", "upsert por id ainda edita")
+
 print("SWIFT_TESTS_OK")
 `,
   );
