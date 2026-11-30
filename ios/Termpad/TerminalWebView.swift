@@ -218,13 +218,27 @@ struct TerminalWebView: UIViewRepresentable {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadNotify")
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, UIDocumentPickerDelegate {
         let bridge: TerminalBridge
         var lastLoadedURL: URL?
         private var downloadDestinations: [ObjectIdentifier: URL] = [:]
+        private var activeExportDirs: [ObjectIdentifier: URL] = [:]
 
         init(bridge: TerminalBridge) {
             self.bridge = bridge
+            super.init()
+            Self.cleanupStaleDownloads()
+        }
+
+        private static func cleanupStaleDownloads() {
+            let tmp = FileManager.default.temporaryDirectory
+            guard let entries = try? FileManager.default.contentsOfDirectory(
+                at: tmp,
+                includingPropertiesForKeys: nil
+            ) else { return }
+            for entry in entries where entry.lastPathComponent.hasPrefix("termpad-downloads-") {
+                try? FileManager.default.removeItem(at: entry)
+            }
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
@@ -310,6 +324,7 @@ struct TerminalWebView: UIViewRepresentable {
             guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
                   let root = scene.windows.first(where: { $0.isKeyWindow })?.rootViewController
             else {
+                try? FileManager.default.removeItem(at: fileURL.deletingLastPathComponent())
                 return
             }
             var top = root
@@ -317,7 +332,23 @@ struct TerminalWebView: UIViewRepresentable {
                 top = presented
             }
             let picker = UIDocumentPickerViewController(forExporting: [fileURL], asCopy: true)
+            picker.delegate = self
+            activeExportDirs[ObjectIdentifier(picker)] = fileURL.deletingLastPathComponent()
             top.present(picker, animated: true)
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            cleanupExportDir(for: controller)
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            cleanupExportDir(for: controller)
+        }
+
+        private func cleanupExportDir(for controller: UIDocumentPickerViewController) {
+            if let dir = activeExportDirs.removeValue(forKey: ObjectIdentifier(controller)) {
+                try? FileManager.default.removeItem(at: dir)
+            }
         }
 
         func webView(

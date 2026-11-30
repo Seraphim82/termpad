@@ -136,32 +136,33 @@ test("rate limit bloqueia força bruta de token com 429 (HTTP e WebSocket)", asy
   }
 });
 
-test("rate limit atrás de proxy loopback (tailscale serve) separa clientes por X-Forwarded-For/Tailscale-User-Login e ignora header fora de loopback", async () => {
-  // Função pura: confia em headers apenas para loopback
-  assert.equal(resolveClientKey("127.0.0.1", { "x-forwarded-for": "100.64.0.10, 127.0.0.1" }), "xff:100.64.0.10");
+test("rate limit atrás de proxy loopback (tailscale serve) usa o último IP de X-Forwarded-For, impede bypass e ignora header fora de loopback", async () => {
+  // Função pura: confia em headers apenas para loopback e usa o ÚLTIMO IP (adicionado pelo proxy)
+  assert.equal(resolveClientKey("127.0.0.1", { "x-forwarded-for": "10.0.0.1, 100.64.0.10" }), "xff:100.64.0.10");
   assert.equal(resolveClientKey("::1", { "tailscale-user-login": "Alice@Example.com" }), "ts:alice@example.com");
   assert.equal(resolveClientKey("192.168.1.50", { "x-forwarded-for": "100.64.0.10" }), "192.168.1.50");
   assert.equal(resolveClientKey("100.64.0.20", { "tailscale-user-login": "spoof@evil" }), "100.64.0.20");
 
-  // Integração real: 100.64.0.1 bloqueado não bloqueia 100.64.0.2 atrás de 127.0.0.1
-  const { srv, base } = await startTestServer({ maxAuthFailuresPerMin: 2 });
+  // Integração real: variar o primeiro IP forjado com o último fixo (100.64.0.9) ainda bloqueia com 429!
+  const { srv, base } = await startTestServer({ maxAuthFailuresPerMin: 3 });
   try {
-    for (let i = 0; i < 2; i++) {
+    for (let i = 0; i < 3; i++) {
       const r = await fetch(`http://${base}/auth`, {
         method: "POST",
-        headers: { Authorization: "Bearer errado", "X-Forwarded-For": "100.64.0.1" },
+        headers: { Authorization: "Bearer errado", "X-Forwarded-For": `10.0.${i}.1, 100.64.0.9` },
       });
       assert.equal(r.status, 401);
     }
     const blockedA = await fetch(`http://${base}/auth`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${TOKEN}`, "X-Forwarded-For": "100.64.0.1" },
+      headers: { Authorization: `Bearer ${TOKEN}`, "X-Forwarded-For": "10.0.99.1, 100.64.0.9" },
     });
     assert.equal(blockedA.status, 429);
 
+    // Mudar o ÚLTIMO IP (outro aparelho real atrás do proxy) continua separado e permitido
     const allowedB = await fetch(`http://${base}/auth`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${TOKEN}`, "X-Forwarded-For": "100.64.0.2" },
+      headers: { Authorization: `Bearer ${TOKEN}`, "X-Forwarded-For": "10.0.99.1, 100.64.0.2" },
     });
     assert.equal(allowedB.status, 204);
   } finally {

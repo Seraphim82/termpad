@@ -163,8 +163,13 @@ export function resolveClientKey(
   }
   const xff = headers["x-forwarded-for"];
   if (typeof xff === "string" && xff.trim()) {
-    const first = xff.split(",")[0]?.trim();
-    if (first) return `xff:${first}`;
+    // Usa o ÚLTIMO IP da lista (acrescentado pelo proxy local), nunca o primeiro (forjável pelo cliente).
+    const parts = xff
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const last = parts.at(-1);
+    if (last) return `xff:${last}`;
   }
   return remote;
 }
