@@ -324,3 +324,32 @@ export function createIdleNotifier(opts) {
 export function backoff(attempt) {
   return Math.min(10_000, 500 * 2 ** attempt);
 }
+
+/**
+ * Liga um botão a uma ação disparada já no `pointerdown` (com `preventDefault`), como a barra de teclas.
+ * Motivo: no iPad, o clique do trackpad/mouse num botão de formulário se perde. No `pointerdown` o campo
+ * de texto perde o foco, o teclado e a área visível se reajustam, o botão se desloca e o `pointerup` cai
+ * fora dele, então o navegador nunca entrega o `click` (o toque com o dedo é tolerante e funcionava).
+ * O `click` continua valendo para Enter no campo, teclado e acessibilidade (esses chegam com
+ * `detail === 0`). O `click` de ponteiro (`detail > 0`) que segue um `pointerdown` já tratado é ignorado,
+ * para a ação nunca rodar duas vezes.
+ * @param {EventTarget} el
+ * @param {() => void} action
+ */
+export function onPress(el, action) {
+  let pointerHandled = false;
+  el.addEventListener("pointerdown", (ev) => {
+    const button = /** @type {PointerEvent} */ (ev).button;
+    if (typeof button === "number" && button !== 0) return; // só botão principal
+    ev.preventDefault(); // mantém o foco/teclado onde está: nada se mexe sob o ponteiro
+    pointerHandled = true;
+    action();
+  });
+  el.addEventListener("click", (ev) => {
+    ev.preventDefault(); // nunca deixa o formulário enviar sozinho (a ação já cuida disso)
+    const fromPointer = /** @type {MouseEvent} */ (ev).detail > 0;
+    const alreadyHandled = fromPointer && pointerHandled;
+    pointerHandled = false;
+    if (!alreadyHandled) action();
+  });
+}

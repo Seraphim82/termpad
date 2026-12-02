@@ -10,6 +10,7 @@ import {
   backoff,
   createIdleNotifier,
   createInputFilter,
+  onPress,
   ctrlFromKeyEvent,
   resolveClickableUrl,
   hashTokenChange,
@@ -75,6 +76,11 @@ const snippetLabelInput = /** @type {HTMLInputElement} */ (document.getElementBy
 const snippetCmdInput = /** @type {HTMLInputElement} */ (document.getElementById("snippet-cmd"));
 const snippetsBtn = /** @type {HTMLElement} */ (document.querySelector('[data-key="snippets"]'));
 const uploadInput = /** @type {HTMLInputElement} */ (document.getElementById("upload-input"));
+/** Botões de confirmar dos formulários (agem no pointerdown: veja onPress em keys.js). */
+const loginSubmitBtn = /** @type {HTMLButtonElement} */ (document.querySelector('#login button[type="submit"]'));
+const renameSubmitBtn = /** @type {HTMLButtonElement} */ (document.querySelector('#rename button[type="submit"]'));
+const downloadSubmitBtn = /** @type {HTMLButtonElement} */ (document.querySelector('#download-modal button[type="submit"]'));
+const snippetSubmitBtn = /** @type {HTMLButtonElement} */ (document.querySelector('#snippet-form button[type="submit"]'));
 
 const hashToken = tokenFromHash(location.hash);
 let token = hashToken ?? store.get(STORE.token);
@@ -129,7 +135,7 @@ function renderSnippets() {
     delBtn.className = "snippet-del";
     delBtn.textContent = "×";
     delBtn.setAttribute("aria-label", `Remover ${s.label}`);
-    delBtn.addEventListener("click", () => {
+    onPress(delBtn, () => {
       snippets = removeSnippet(snippets, index);
       store.set(STORE.snippets, JSON.stringify(snippets));
       renderSnippets();
@@ -691,15 +697,22 @@ function closeRename() {
   activeTab?.term.focus();
 }
 
-renameCancelBtn.addEventListener("click", closeRename);
+onPress(renameCancelBtn, closeRename);
 renameForm.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") {
     ev.preventDefault();
     closeRename();
   }
 });
-renameForm.addEventListener("submit", async (ev) => {
+renameForm.addEventListener("submit", (ev) => {
   ev.preventDefault();
+  void submitRename();
+});
+onPress(renameSubmitBtn, () => void submitRename());
+
+/** Salva o novo nome da aba (Enter no campo ou toque/clique em Salvar). */
+async function submitRename() {
+  if (renameForm.hidden) return;
   const target = renamingTab;
   const nextName = renameInput.value.trim();
   if (!target || !nextName) return closeRename();
@@ -724,7 +737,7 @@ renameForm.addEventListener("submit", async (ev) => {
       }
     } catch {}
   }
-});
+}
 
 /** Renderiza a barra superior de abas. */
 function renderTabs() {
@@ -838,12 +851,19 @@ searchInput.addEventListener("keydown", (ev) => {
     runSearch("prev");
   }
 });
-searchPrevBtn.addEventListener("click", () => runSearch("prev"));
-searchNextBtn.addEventListener("click", () => runSearch("next"));
-searchCloseBtn.addEventListener("click", () => closeSearch());
+onPress(searchPrevBtn, () => runSearch("prev"));
+onPress(searchNextBtn, () => runSearch("next"));
+onPress(searchCloseBtn, () => closeSearch());
 
 loginForm.addEventListener("submit", (ev) => {
   ev.preventDefault();
+  submitLogin();
+});
+onPress(loginSubmitBtn, submitLogin);
+
+/** Conecta com o token digitado (Enter no campo ou toque/clique em Conectar). */
+function submitLogin() {
+  if (loginForm.hidden) return;
   const entered = tokenInput.value.trim();
   if (!entered) {
     tokenInput.focus();
@@ -854,7 +874,7 @@ loginForm.addEventListener("submit", (ev) => {
   loginForm.hidden = true;
   store.set(STORE.token, token);
   void initSessions();
-});
+}
 
 /** Envia um arquivo selecionado do iPad (Arquivos, iCloud, Google Drive, OneDrive, Fotos) para o Mac. @param {File} file */
 async function uploadFileToMac(file) {
@@ -943,20 +963,33 @@ async function downloadFileFromMac(rawPath) {
   }
 }
 
-downloadCancelBtn.addEventListener("click", () => {
+onPress(downloadCancelBtn, () => {
   downloadModal.hidden = true;
   activeTab?.term.focus();
 });
 
-downloadModal.addEventListener("submit", (ev) => {
-  ev.preventDefault();
+/** Baixa o caminho digitado (Enter no campo ou toque/clique em Baixar). */
+function submitDownload() {
+  if (downloadModal.hidden) return;
   const path = downloadPathInput.value.trim();
   downloadModal.hidden = true;
   if (path) void downloadFileFromMac(path);
+  else activeTab?.term.focus();
+}
+downloadModal.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  submitDownload();
 });
+onPress(downloadSubmitBtn, submitDownload);
 
 snippetForm.addEventListener("submit", (ev) => {
   ev.preventDefault();
+  submitSnippet();
+});
+onPress(snippetSubmitBtn, submitSnippet);
+
+/** Adiciona o snippet digitado (Enter no campo ou toque/clique em +). */
+function submitSnippet() {
   const next = addSnippet(snippets, snippetLabelInput.value, snippetCmdInput.value);
   if (next.length !== snippets.length) {
     snippets = next;
@@ -965,7 +998,7 @@ snippetForm.addEventListener("submit", (ev) => {
     snippetCmdInput.value = "";
     renderSnippets();
   }
-});
+}
 
 uploadInput.addEventListener("change", () => {
   const file = uploadInput.files?.[0];
