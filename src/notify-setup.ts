@@ -45,7 +45,9 @@ function isTermpadItem(item: unknown): boolean {
 }
 
 /** Erro de formato: o settings.json existe mas não tem a forma esperada (não mexemos nele). */
-export class SettingsFormatError extends Error {}
+export class SettingsFormatError extends Error {
+  override name = "SettingsFormatError";
+}
 
 function asSettingsObject(settings: unknown): Record<string, unknown> {
   if (settings === undefined || settings === null) return {};
@@ -127,14 +129,14 @@ export function backupPath(file: string, now = new Date()): string {
   return `${file}.termpad-backup-${stamp}`;
 }
 
-// ---------------------------------------------------------------- CLI
+// ---------------------------------------------------------------- leitura/gravação do settings.json
 
-const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-const home = homedir();
-const settingsFile = join(home, ".claude", "settings.json");
-const topicFile = join(home, ".termpad", "ntfy-topic");
+/** Comando de cada hook para este projeto (Node fixo do Homebrew + caminho absoluto). */
+export function termpadHookCommandFor(projectDir: string, nodePath = process.execPath): (arg: string) => string {
+  return (arg) => hookCommand(stableNodePath(nodePath), join(projectDir, "src", HOOK_MARKER), arg);
+}
 
-function readSettings(): { data: unknown; existed: boolean } {
+export function readClaudeSettings(settingsFile: string): { data: unknown; existed: boolean } {
   if (!existsSync(settingsFile)) return { data: {}, existed: false };
   const raw = readFileSync(settingsFile, "utf8");
   if (!raw.trim()) return { data: {}, existed: true };
@@ -145,11 +147,11 @@ function readSettings(): { data: unknown; existed: boolean } {
   }
 }
 
-function writeSettings(data: unknown, existed: boolean): string | null {
+/** Grava o settings.json com backup ao lado (nunca sobrescreve um backup anterior). */
+export function writeClaudeSettings(settingsFile: string, data: unknown, existed: boolean): string | null {
   let backup: string | null = null;
   let mode = 0o600;
   if (existed) {
-    // Nunca sobrescreve um backup anterior (dois comandos no mesmo segundo).
     const stamp = backupPath(settingsFile);
     backup = stamp;
     for (let i = 2; existsSync(backup); i++) backup = `${stamp}-${i}`;
@@ -162,6 +164,33 @@ function writeSettings(data: unknown, existed: boolean): string | null {
   writeFileSync(settingsFile, JSON.stringify(data, null, 2) + "\n", { mode });
   return backup;
 }
+
+/** Os hooks do termpad já estão no Claude Code (com o caminho atual)? false se o arquivo for estranho. */
+export function termpadHooksInstalled(settingsFile: string, commandFor: (arg: string) => string): boolean {
+  try {
+    return !addTermpadHooks(readClaudeSettings(settingsFile).data, commandFor).changed;
+  } catch {
+    return false;
+  }
+}
+
+/** Instala os hooks (o que o `notify:setup` faz após a confirmação; usado também pelo botão 🔔). */
+export function installTermpadHooks(
+  settingsFile: string,
+  commandFor: (arg: string) => string,
+): { changed: boolean; backup: string | null } {
+  const { data, existed } = readClaudeSettings(settingsFile);
+  const { settings, changed } = addTermpadHooks(data, commandFor);
+  if (!changed) return { changed: false, backup: null };
+  return { changed: true, backup: writeClaudeSettings(settingsFile, settings, existed) };
+}
+
+// ---------------------------------------------------------------- CLI
+
+const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const home = homedir();
+const settingsFile = join(home, ".claude", "settings.json");
+const topicFile = join(home, ".termpad", "ntfy-topic");
 
 async function confirm(question: string): Promise<boolean> {
   if (!process.stdin.isTTY) return false;
@@ -187,9 +216,8 @@ async function sendTest(topic: string): Promise<boolean> {
 }
 
 async function setup(yes: boolean): Promise<void> {
-  const commandFor = (arg: string) =>
-    hookCommand(stableNodePath(process.execPath), join(projectDir, "src", HOOK_MARKER), arg);
-  const { data, existed } = readSettings();
+  const commandFor = termpadHookCommandFor(projectDir);
+  const { data, existed } = readClaudeSettings(settingsFile);
   const { settings, changed } = addTermpadHooks(data, commandFor);
 
   if (changed) {
@@ -201,7 +229,7 @@ async function setup(yes: boolean): Promise<void> {
       console.log("Nada foi alterado.");
       return;
     }
-    const backup = writeSettings(settings, existed);
+    const backup = writeClaudeSettings(settingsFile, settings, existed);
     console.log(`✅ Hooks instalados.${backup ? ` Backup: ${backup}` : ""}`);
   } else {
     console.log("✅ Os hooks do termpad já estavam instalados no Claude Code.");
@@ -226,14 +254,14 @@ async function setup(yes: boolean): Promise<void> {
 }
 
 async function remove(yes: boolean): Promise<void> {
-  const { data, existed } = readSettings();
+  const { data, existed } = readClaudeSettings(settingsFile);
   const { settings, changed } = removeTermpadHooks(data);
   if (changed) {
     if (!yes && !(await confirm(`Tirar os hooks do termpad de ${settingsFile}?`))) {
       console.log("Nada foi alterado.");
       return;
     }
-    const backup = writeSettings(settings, existed);
+    const backup = writeClaudeSettings(settingsFile, settings, existed);
     console.log(`✅ Hooks do termpad removidos.${backup ? ` Backup: ${backup}` : ""}`);
   } else {
     console.log("Os hooks do termpad não estavam instalados.");

@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { insecureBindWarning, loadConfig } from "./config.ts";
 import { loadOrCreateToken } from "./auth.ts";
 import { hardenLogPermissions, rotateLogIfOversized } from "./launchd.ts";
-import { createNtfyNotifier } from "./notify.ts";
+import { homedir } from "node:os";
+import { createPushChannels } from "./push-channels.ts";
 import { createSpawner, notifyUrlFor } from "./pty.ts";
 import { printConnectionInfo } from "./qr.ts";
 import { createRedeployRunner } from "./redeploy.ts";
@@ -39,15 +40,18 @@ const redeploy =
 // ambiente dos shells do termpad (o hook usa). O push pelo ntfy só liga depois do
 // `npm run notify:setup` (que cria ~/.termpad/ntfy-topic).
 const notifyKey = randomBytes(24).toString("base64url");
-const push = createNtfyNotifier({
-  topicFile: join(dirname(config.tokenFile), "ntfy-topic"),
+const channels = createPushChannels({
+  stateDir: dirname(config.tokenFile),
+  projectDir,
+  settingsFile: join(homedir(), ".claude", "settings.json"),
   onError: (msg) => console.error(`[termpad] aviso: ${msg}`),
 });
 const server = createServer({
   redeploy,
   token,
   notifyKey,
-  push,
+  push: (kind) => channels.push(kind),
+  channels,
   spawn: createSpawner(config, { url: notifyUrlFor(config.host, config.port), key: notifyKey }),
   sessionTtlMs: config.sessionTtlMs,
   scrollbackChars: config.scrollbackChars,

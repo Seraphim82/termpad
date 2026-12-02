@@ -27,6 +27,8 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/": { path: join(publicDir, "index.html"), type: "text/html; charset=utf-8", template: true },
   "/boot-check.js": { path: join(publicDir, "boot-check.js"), type: "text/javascript; charset=utf-8" },
   "/connection.js": { path: join(publicDir, "connection.js"), type: "text/javascript; charset=utf-8" },
+  // Service worker do Web Push (precisa estar na raiz para valer para o app inteiro).
+  "/sw.js": { path: join(publicDir, "sw.js"), type: "text/javascript; charset=utf-8" },
   "/keys.js": { path: join(publicDir, "keys.js"), type: "text/javascript; charset=utf-8" },
   "/snippets.js": { path: join(publicDir, "snippets.js"), type: "text/javascript; charset=utf-8" },
   "/themes.js": { path: join(publicDir, "themes.js"), type: "text/javascript; charset=utf-8" },

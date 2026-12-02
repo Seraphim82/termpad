@@ -89,20 +89,24 @@ Escaneie o **QR Code** no iPad e pronto.
 Quando o Claude Code **termina uma tarefa**, **pede aprovação** ou **fica esperando você** numa aba do termpad:
 
 - **com o termpad aberto no iPad**, aparece um aviso no topo com o nome da aba. No pedido de aprovação há os botões **1 · Sim**, **2 · Sempre** e **Esc**, que respondem **na aba que pediu**;
-- **com o iPad bloqueado ou o app fechado**, chega um push pelo app gratuito **ntfy** (App Store).
+- **com o iPad bloqueado ou o app fechado**, chega uma notificação. Para ligar, toque no **🔕** da barra de ferramentas:
 
-Para ligar (uma vez):
+| Como você abre o termpad | O que o 🔕 faz |
+|---|---|
+| **Pelo ícone da Tela de Início** (Safari › Compartilhar › Adicionar à Tela de Início), com HTTPS | **Web Push**: o iPad pede "Permitir notificações?" e pronto. **Nenhum app extra.** O Mac fala direto com o serviço de push da Apple e a mensagem vai cifrada de ponta a ponta |
+| **App nativo** (Xcode / `npm run ios:deploy`) | Mostra o nome de um canal do app gratuito **ntfy** para assinar uma vez (o iOS só entrega push a um app com conta paga da Apple) |
+| **Safari comum** | Explica como adicionar à Tela de Início |
 
-```bash
-npm run notify:setup
-```
+Na primeira vez, o termpad pergunta se pode ligar os avisos no Claude Code deste Mac (dois hooks, `Stop` e `Notification`, em `~/.claude/settings.json`, com backup e sem mexer nos seus outros hooks). Tocar no **🔔** de novo desliga. Depois de ligar, abas abertas antes precisam ser fechadas e abertas de novo.
 
-O comando mostra o que vai acrescentar em `~/.claude/settings.json` (dois hooks: `Stop` e `Notification`), pede confirmação, salva um backup ao lado e não mexe nos seus outros hooks. Depois mostra o nome do canal para assinar no app ntfy e manda um push de teste. Abas abertas antes disso precisam ser fechadas e abertas de novo.
+Pelo Terminal do Mac também dá: `npm run notify:setup` (hooks + ntfy), `npm run notify:test` e `npm run notify:remove`.
 
 Privacidade e segurança:
 
 - o push leva **só textos fixos** ("Claude terminou uma tarefa.", "Claude precisa da sua aprovação.", "Claude está esperando você."). Nada do que o Claude escreveu, nenhum comando, caminho, nome de projeto ou de aba sai do Mac;
+- Web Push: chaves VAPID em `~/.termpad/vapid.json` e inscrições em `~/.termpad/push-subscriptions.json` (`0600`); o Mac só envia para serviços de push conhecidos (Apple, Google, Mozilla, Microsoft) e a mensagem vai cifrada (RFC 8291/8292; a implementação confere byte a byte com o exemplo oficial do RFC);
 - o canal do ntfy é um nome aleatório (`termpad-xxxx-xxxx-xxxx-xxxx`) em `~/.termpad/ntfy-topic` (`0600`), nunca gravado em log;
+- as rotas do 🔔 (`/api/push/*`) exigem o token principal; a chave de avisos dos shells não serve para elas;
 - o hook usa uma chave própria (`TERMPAD_NOTIFY_KEY`, nova a cada início do servidor) que **só** serve para `POST /api/notify`: não abre o terminal nem outras rotas. O token principal continua fora dos shells;
 - o hook só age dentro de um shell do termpad; o Claude no Terminal do Mac não é afetado. Ele nunca trava o Claude (tempo limite de 2 s) e nunca escreve na tela;
 - "terminou" só vira push quando nenhum aparelho está com a aba aberta; aprovação e espera sempre viram push. Há limite anti-spam (o mesmo aviso da mesma aba no máximo a cada 10 s).

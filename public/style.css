@@ -468,3 +468,35 @@ body {
 #notice-actions { display: none; gap: 6px; }
 #notice.permission #notice-actions { display: flex; }
 #notice-actions button[data-answer="yes"] { background: #2f6fed; border-color: #2f6fed; color: #fff; }
+
+/* Painel do botão 🔔 (ligar avisos / canal do ntfy / instruções). */
+#push-panel {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 max(16px, calc(50% - 200px));
+  background: rgba(0, 0, 0, 0.85);
+  color: #eee;
+  font: 15px -apple-system, system-ui, sans-serif;
+  line-height: 1.45;
+  z-index: 26;
+}
+#push-panel[hidden] { display: none; }
+#push-panel p { margin: 0; white-space: pre-line; }
+#push-panel code {
+  display: block;
+  padding: 12px;
+  border-radius: 10px;
+  border: 1px solid #3a3a3a;
+  background: #141414;
+  color: #fff;
+  font: 17px Menlo, monospace;
+  text-align: center;
+  user-select: all;
+  -webkit-user-select: all;
+}
+#push-panel code[hidden] { display: none; }
+#tab-tools #notify-btn.on { background: #16291e; }

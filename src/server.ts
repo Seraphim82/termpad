@@ -17,6 +17,7 @@ import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
+import type { PushChannels } from "./push-channels.ts";
 import { createNotifyThrottle, type NotifyKind, parseNotifyRequest, type PushResult, shouldPush } from "./notify.ts";
 
 export interface ServerOptions {
@@ -53,6 +54,8 @@ export interface ServerOptions {
   notifyKey?: string;
   /** Envia o push (ntfy) de um aviso do Claude. Ausente = só o aviso dentro do app. */
   push?: (kind: NotifyKind) => Promise<PushResult>;
+  /** Controle dos avisos pelo botão 🔔 (Web Push, ntfy, hooks). Ausente = rotas /api/push/* dão 503. */
+  channels?: PushChannels;
 }
 
 export interface TermpadServer {
@@ -333,6 +336,76 @@ export function createServer(opts: ServerOptions): TermpadServer {
           if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
         });
       return;
+    }
+
+    // Botão 🔔: configuração dos avisos. Só o token principal (a chave de avisos não serve aqui).
+    if (pathname.startsWith("/api/push/")) {
+      if (!checkHttpAuth(req, res)) return;
+      const ch = opts.channels;
+      if (!ch) {
+        sendJson(res, 503, { error: "push_unavailable" });
+        return;
+      }
+      const route = `${req.method} ${pathname}`;
+      const withBody = (fn: (body: unknown) => void) =>
+        void readJsonBody(req)
+          .then(fn)
+          .catch(() => {
+            if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+          });
+      try {
+        switch (route) {
+          case "GET /api/push/config":
+            sendJson(res, 200, ch.config());
+            return;
+          case "POST /api/push/subscribe":
+            withBody((body) => {
+              const r = ch.subscribe(body);
+              if (r.ok) sendJson(res, 201, { devices: r.devices });
+              else sendJson(res, 400, { error: "invalid_subscription" });
+            });
+            return;
+          case "POST /api/push/unsubscribe":
+            withBody((body) => {
+              const endpoint = typeof body === "object" && body !== null ? (body as { endpoint?: unknown }).endpoint : null;
+              sendJson(res, 200, { removed: ch.unsubscribe(endpoint) });
+            });
+            return;
+          case "POST /api/push/hooks":
+            req.resume();
+            sendJson(res, 200, ch.installHooks());
+            return;
+          case "POST /api/push/ntfy":
+            req.resume();
+            sendJson(res, 200, ch.enableNtfy());
+            return;
+          case "DELETE /api/push/ntfy":
+            req.resume();
+            sendJson(res, 200, { disabled: ch.disableNtfy() });
+            return;
+          case "POST /api/push/test":
+            req.resume();
+            if (!notifyThrottle.allow("test|-")) {
+              sendJson(res, 429, { error: "too_many_notifications" });
+              return;
+            }
+            void ch
+              .test()
+              .then((r) => sendJson(res, 200, r))
+              .catch(() => {
+                if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+              });
+            return;
+          default:
+            sendJson(res, 404, { error: "not_found" });
+            return;
+        }
+      } catch (err) {
+        // Ex.: settings.json do Claude com formato estranho — nada é alterado.
+        const message = err instanceof Error && err.name === "SettingsFormatError" ? err.message : null;
+        sendJson(res, message ? 409 : 500, message ? { error: "settings_format", message } : { error: "internal_error" });
+        return;
+      }
     }
 
     // Versão do servidor (o app iOS avisa quando está desatualizado em relação ao Mac).
