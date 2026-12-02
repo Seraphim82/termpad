@@ -398,3 +398,13 @@ export function base64UrlToBytes(s) {
   const bin = atob(b64);
   return Uint8Array.from(bin, (c) => c.charCodeAt(0));
 }
+
+/**
+ * Está dentro do app nativo do termpad (WKWebView)? Só ele registra a ponte `termpadNotify`.
+ * Não dá para usar o user agent: o termpad aberto pelo ícone da Tela de Início (PWA) também
+ * se identifica sem "Safari/", igual ao app nativo.
+ * @param {any} globalObj
+ */
+export function hasNativeBridge(globalObj) {
+  return Boolean(globalObj?.webkit?.messageHandlers?.termpadNotify);
+}

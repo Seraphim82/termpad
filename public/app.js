@@ -13,6 +13,7 @@ import {
   base64UrlToBytes,
   claudeNotice,
   createInputFilter,
+  hasNativeBridge,
   onPress,
   pushMode,
   ctrlFromKeyEvent,
@@ -28,7 +29,13 @@ import { addSnippet, parseSnippets, removeSnippet } from "./snippets.js?v=__VERS
 import { describeConnection } from "./connection.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
-const isNativeApp = Boolean(g.webkit?.messageHandlers) || !/Safari\//.test(navigator.userAgent);
+/** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
+const isNativeApp = hasNativeBridge(g);
+/**
+ * Cmd+1..9 trocam de aba no app nativo e no PWA da Tela de Início (que também se identifica sem
+ * "Safari/"); no Safari comum o Cmd+número é do próprio navegador.
+ */
+const allowMetaShortcuts = isNativeApp || !/Safari\//.test(navigator.userAgent);
 const STORE = {
   token: "termpad.token",
   activeSession: "termpad.session",
@@ -634,7 +641,7 @@ function createTab(sessionId = null, name = null, activate = true) {
   // Atalhos de abas e Ctrl+letra do teclado físico (Magic Keyboard).
   term.attachCustomKeyEventHandler((/** @type {KeyboardEvent} */ e) => {
     if (e.type !== "keydown") return true;
-    const tabShortcut = tabShortcutFromKeyEvent(e, isNativeApp);
+    const tabShortcut = tabShortcutFromKeyEvent(e, allowMetaShortcuts);
     if (tabShortcut) {
       e.preventDefault();
       e.stopPropagation();
@@ -1115,7 +1122,7 @@ for (const btn of document.querySelectorAll("#keys button")) {
 // Atalhos globais de teclado físico (quando o foco não estiver em um input de formulário).
 window.addEventListener("keydown", (ev) => {
   if (!loginForm.hidden || !renameForm.hidden || !downloadModal.hidden) return;
-  const tabShortcut = tabShortcutFromKeyEvent(ev, isNativeApp);
+  const tabShortcut = tabShortcutFromKeyEvent(ev, allowMetaShortcuts);
   if (!tabShortcut) return;
   ev.preventDefault();
   runTabShortcut(tabShortcut);
