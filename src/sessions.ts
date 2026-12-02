@@ -7,6 +7,7 @@
  * guarda a saída recente e a reexibe quando o iPad volta.
  */
 import { randomUUID } from "node:crypto";
+import type { NotifyKind } from "./notify.ts";
 
 /** O mínimo que precisamos de um pseudo-terminal (node-pty atende; os testes usam um falso). */
 export interface PtyLike {
@@ -17,12 +18,15 @@ export interface PtyLike {
   kill(): void;
 }
 
-export type SpawnPty = (cols: number, rows: number) => PtyLike;
+/** Cria o pty de uma sessão. `sessionId` vai para o ambiente do shell (TERMPAD_SESSION). */
+export type SpawnPty = (cols: number, rows: number, sessionId: string) => PtyLike;
 
 /** Quem está assistindo uma sessão (um WebSocket, nos casos reais). */
 export interface Viewer {
   output(data: string): void;
   exit(code: number): void;
+  /** Aviso do Claude Code nesta sessão (terminou / pede aprovação / esperando). */
+  notify?(kind: NotifyKind): void;
 }
 
 export interface SessionOptions {
@@ -77,7 +81,7 @@ export class Scrollback {
 }
 
 export class Session {
-  readonly id = randomUUID();
+  readonly id: string;
   readonly createdAt = Date.now();
   private _name: string;
   private _lastActivityAt = this.createdAt;
@@ -89,7 +93,14 @@ export class Session {
   private readonly opts: SessionOptions;
   private readonly onDispose: (s: Session) => void;
 
-  constructor(pty: PtyLike, opts: SessionOptions, onDispose: (s: Session) => void, name = "zsh") {
+  constructor(
+    pty: PtyLike,
+    opts: SessionOptions,
+    onDispose: (s: Session) => void,
+    name = "zsh",
+    id: string = randomUUID(),
+  ) {
+    this.id = id;
     this.pty = pty;
     this.opts = opts;
     this.onDispose = onDispose;
@@ -157,6 +168,18 @@ export class Session {
     if (!this.exited) this.pty.resize(cols, rows);
   }
 
+  /** Entrega um aviso a quem está assistindo esta sessão; devolve quantos receberam. */
+  notify(kind: NotifyKind): number {
+    let delivered = 0;
+    for (const v of this.viewers) {
+      if (v.notify) {
+        v.notify(kind);
+        delivered++;
+      }
+    }
+    return delivered;
+  }
+
   get viewerCount(): number {
     return this.viewers.size;
   }
@@ -204,11 +227,17 @@ export class SessionManager {
       return existing;
     }
     const name = `zsh ${this.nextNumber++}`;
-    const session = new Session(this.spawn(cols, rows), this.opts, (s) =>
-      this.sessions.delete(s.id), name,
+    // O id nasce antes do shell para ir no ambiente dele (o hook do Claude avisa qual aba é).
+    const newId = randomUUID();
+    const session = new Session(this.spawn(cols, rows, newId), this.opts, (s) =>
+      this.sessions.delete(s.id), name, newId,
     );
     this.sessions.set(session.id, session);
     return session;
+  }
+
+  get(id: string): Session | undefined {
+    return this.sessions.get(id);
   }
 
   has(id: string): boolean {

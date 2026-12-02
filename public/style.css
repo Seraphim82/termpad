@@ -423,3 +423,48 @@ body {
   z-index: 30;
   white-space: pre-wrap;
 }
+
+/* Aviso do Claude Code (terminou / aprovação / esperando), logo abaixo das abas. */
+#notice {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: min(640px, calc(100% - 24px));
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  border: 1px solid #3a3a3a;
+  background: rgba(24, 24, 24, 0.96);
+  color: #fff;
+  font: 14px -apple-system, system-ui, sans-serif;
+  z-index: 22;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+#notice[hidden] { display: none; }
+#notice.permission { border-color: #e0a100; }
+#notice button {
+  height: 34px;
+  border-radius: 8px;
+  border: 1px solid #333;
+  background: #1f1f1f;
+  color: #ddd;
+  font: 14px -apple-system, system-ui, sans-serif;
+  padding: 0 10px;
+}
+#notice-text {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  border: none !important;
+  background: transparent !important;
+  color: #fff !important;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#notice-actions { display: none; gap: 6px; }
+#notice.permission #notice-actions { display: flex; }
+#notice-actions button[data-answer="yes"] { background: #2f6fed; border-color: #2f6fed; color: #fff; }

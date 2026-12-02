@@ -353,3 +353,24 @@ export function onPress(el, action) {
     if (!alreadyHandled) action();
   });
 }
+
+/**
+ * Teclas que respondem ao pedido de permissão do Claude Code:
+ * 1 = "Yes", 2 = "Yes, and don't ask again", Esc = cancelar/"No".
+ */
+export const APPROVAL_KEYS = Object.freeze({ yes: "1", always: "2", esc: "\x1b" });
+
+/**
+ * Texto do aviso do Claude Code mostrado dentro do app (o nome da aba só aparece aqui,
+ * no iPad; o push do ntfy usa só textos fixos).
+ * @param {string} kind "stop" | "permission" | "waiting"
+ * @param {string} tabName
+ * @returns {{ text: string, approval: boolean, autoHideMs: number } | null}
+ */
+export function claudeNotice(kind, tabName) {
+  const name = String(tabName || "aba").slice(0, 40);
+  if (kind === "permission") return { text: `Claude precisa da sua aprovação · ${name}`, approval: true, autoHideMs: 0 };
+  if (kind === "waiting") return { text: `Claude está esperando você · ${name}`, approval: false, autoHideMs: 0 };
+  if (kind === "stop") return { text: `Claude terminou · ${name}`, approval: false, autoHideMs: 8000 };
+  return null;
+}

@@ -9,7 +9,10 @@
  *   { t: "s", id: "<uuid>", name: "zsh 1" }  id e nome da sessão (para reconectar e exibir aba)
  *   { t: "o", d: "..." }                     saída do terminal
  *   { t: "x", code: 0 }                      o shell terminou
+ *   { t: "n", kind: "stop" }                 aviso do Claude Code nesta aba (stop | permission | waiting)
  */
+
+import type { NotifyKind } from "./notify.ts";
 
 export type ClientMessage =
   | { t: "i"; d: string }
@@ -18,7 +21,8 @@ export type ClientMessage =
 export type ServerMessage =
   | { t: "s"; id: string; name: string }
   | { t: "o"; d: string }
-  | { t: "x"; code: number };
+  | { t: "x"; code: number }
+  | { t: "n"; kind: NotifyKind };
 
 /** Limites de tamanho de tela aceitos (evita valores absurdos que travem o pty). */
 export const MIN_DIM = 2;

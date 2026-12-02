@@ -36,6 +36,15 @@
   </form>
   <div id="term"></div>
   <div id="status" hidden></div>
+  <div id="notice" hidden role="alert" aria-live="assertive">
+    <button type="button" id="notice-text" title="Ir para a aba"></button>
+    <div id="notice-actions">
+      <button type="button" data-answer="yes" title="Responde 1 (Yes) na aba do aviso">1 · Sim</button>
+      <button type="button" data-answer="always" title="Responde 2 (Yes, and don't ask again) na aba do aviso">2 · Sempre</button>
+      <button type="button" data-answer="esc" title="Responde Esc (não) na aba do aviso">Esc</button>
+    </div>
+    <button type="button" id="notice-close" aria-label="Fechar aviso">×</button>
+  </div>
   <form id="login" hidden>
     <label for="token-input">Cole o token mostrado no Mac (<code>npm start</code>)</label>
     <input id="token-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>

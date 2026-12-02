@@ -17,6 +17,7 @@ import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
+import { createNotifyThrottle, type NotifyKind, parseNotifyRequest, type PushResult, shouldPush } from "./notify.ts";
 
 export interface ServerOptions {
   token: string;
@@ -45,6 +46,13 @@ export interface ServerOptions {
   allowedHosts?: string[];
   /** Confia em Tailscale-User-Login / X-Forwarded-For vindos de loopback (modo tailscale serve). */
   trustLoopbackProxy?: boolean;
+  /**
+   * Chave só para `POST /api/notify` (vai no ambiente dos shells como TERMPAD_NOTIFY_KEY, para o
+   * hook do Claude Code). Não abre nenhuma outra rota nem o WebSocket. Ausente = só o token vale.
+   */
+  notifyKey?: string;
+  /** Envia o push (ntfy) de um aviso do Claude. Ausente = só o aviso dentro do app. */
+  push?: (kind: NotifyKind) => Promise<PushResult>;
 }
 
 export interface TermpadServer {
@@ -181,10 +189,14 @@ export function resolveClientKey(
   return remote;
 }
 
-function isAuthorized(req: IncomingMessage, token: string): boolean {
+function isAuthorized(req: IncomingMessage, token: string, extraSecret?: string): boolean {
   const header = req.headers.authorization ?? "";
   if (!header.startsWith("Bearer ")) return false;
-  return verifyToken(header.slice("Bearer ".length), token);
+  const received = header.slice("Bearer ".length);
+  // Compara com os dois sempre (tempo constante, sem atalho que revele qual segredo bateu).
+  const okToken = verifyToken(received, token);
+  const okExtra = extraSecret ? verifyToken(received, extraSecret) : false;
+  return okToken || okExtra;
 }
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
@@ -229,19 +241,21 @@ export function createServer(opts: ServerOptions): TermpadServer {
   const clientIp = (req: IncomingMessage): string =>
     resolveClientKey(req.socket.remoteAddress, req.headers, trustLoopbackProxy);
   let activeUploads = 0;
+  const notifyThrottle = createNotifyThrottle();
   const authLimiter = new AuthRateLimiter(opts.maxAuthFailuresPerMin ?? DEFAULT_MAX_AUTH_FAILURES);
   const sessions = new SessionManager(opts.spawn, {
     ttlMs: opts.sessionTtlMs,
     scrollbackChars: opts.scrollbackChars,
   });
 
-  function checkHttpAuth(req: IncomingMessage, res: ServerResponse): boolean {
+  /** `extraSecret`: segredo adicional aceito só pela rota que o passar (ex.: chave de avisos). */
+  function checkHttpAuth(req: IncomingMessage, res: ServerResponse, extraSecret?: string): boolean {
     const ip = clientIp(req);
     if (authLimiter.isBlocked(ip)) {
       res.writeHead(429, SECURITY_HEADERS).end();
       return false;
     }
-    if (!isAuthorized(req, opts.token)) {
+    if (!isAuthorized(req, opts.token, extraSecret)) {
       authLimiter.recordFailure(ip);
       res.writeHead(401, SECURITY_HEADERS).end();
       return false;
@@ -292,6 +306,32 @@ export function createServer(opts: ServerOptions): TermpadServer {
         return;
       }
       sendJson(res, 200, opts.redeploy.status());
+      return;
+    }
+
+    // Aviso do Claude Code (hook): entrega à aba aberta e, se ninguém estiver olhando, manda push.
+    if (pathname === "/api/notify" && req.method === "POST") {
+      if (!checkHttpAuth(req, res, opts.notifyKey)) return;
+      void readJsonBody(req)
+        .then((body) => {
+          const parsed = parseNotifyRequest(body);
+          if (!parsed) {
+            sendJson(res, 400, { error: "invalid_notify" });
+            return;
+          }
+          if (!notifyThrottle.allow(`${parsed.kind}|${parsed.session ?? "-"}`)) {
+            sendJson(res, 429, { error: "too_many_notifications" });
+            return;
+          }
+          const session = parsed.session ? sessions.get(parsed.session) : undefined;
+          const delivered = session ? session.notify(parsed.kind) : 0;
+          const willPush = Boolean(opts.push) && shouldPush(parsed.kind, session?.viewerCount ?? 0);
+          if (willPush) void opts.push!(parsed.kind).catch(() => {});
+          sendJson(res, 202, { delivered, push: willPush });
+        })
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
       return;
     }
 
@@ -489,6 +529,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
         send(encode({ t: "x", code }));
         ws.close(1000, "shell exited");
       },
+      notify: (kind) => send(encode({ t: "n", kind })),
     };
 
     send(encode({ t: "s", id: session.id, name: session.name }));

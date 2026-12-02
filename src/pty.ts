@@ -32,9 +32,22 @@ const HIDDEN_ENV = [
   "CLAUDE_CODE_CHILD_NOTES_DIR",
   "CLAUDE_CODE_MESSAGING_SOCKET",
   "CLAUDE_CODE_MESSAGING_TOKEN",
+  // Avisos do Claude: o termpad define os seus por sessão; nunca herda de outro termpad.
+  "TERMPAD_SESSION",
+  "TERMPAD_NOTIFY_URL",
+  "TERMPAD_NOTIFY_KEY",
 ];
 
-export function shellEnv(base: NodeJS.ProcessEnv): Record<string, string> {
+/** Onde o hook do Claude Code (src/claude-hook.ts) entrega os avisos desta instância. */
+export interface NotifyEndpoint {
+  url: string;
+  key: string;
+}
+
+export function shellEnv(
+  base: NodeJS.ProcessEnv,
+  extra?: { sessionId?: string; notify?: NotifyEndpoint },
+): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(base)) {
     if (v !== undefined && !HIDDEN_ENV.includes(k)) env[k] = v;
@@ -43,16 +56,29 @@ export function shellEnv(base: NodeJS.ProcessEnv): Record<string, string> {
   env.COLORTERM = "truecolor";
   env.LANG ??= "pt_BR.UTF-8";
   env.TERMPAD = "1";
+  if (extra?.sessionId) env.TERMPAD_SESSION = extra.sessionId;
+  if (extra?.notify) {
+    // Chave que só serve para POST /api/notify (não abre terminal nem outras rotas).
+    env.TERMPAD_NOTIFY_URL = extra.notify.url;
+    env.TERMPAD_NOTIFY_KEY = extra.notify.key;
+  }
   return env;
 }
 
-export function createSpawner(config: Config): SpawnPty {
-  return (cols, rows) =>
+/** Endereço local da rota de avisos (0.0.0.0/:: escutam em tudo, então usa o loopback). */
+export function notifyUrlFor(host: string, port: number): string {
+  const h = host === "0.0.0.0" || host === "::" || host === "" ? "127.0.0.1" : host;
+  const shown = h.includes(":") && !h.startsWith("[") ? `[${h}]` : h;
+  return `http://${shown}:${port}/api/notify`;
+}
+
+export function createSpawner(config: Config, notify?: NotifyEndpoint): SpawnPty {
+  return (cols, rows, sessionId) =>
     spawn(config.shell, config.shellArgs, {
       name: "xterm-256color",
       cols,
       rows,
       cwd: config.cwd,
-      env: shellEnv(process.env),
+      env: shellEnv(process.env, { sessionId, notify }),
     });
 }
