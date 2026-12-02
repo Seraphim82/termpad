@@ -9,11 +9,15 @@ import {
   escapeXml,
   hardenLogPermissions,
   type LaunchctlResult,
+  missingNodeWarning,
   plistHasFixedToken,
+  plistNodePath,
   plistPathForHome,
   reloadLaunchdService,
   rotateLogIfOversized,
   SERVICE_LABEL,
+  stableNodePath,
+  unescapeXml,
 } from "../src/launchd.ts";
 
 test("escapeXml protege caracteres especiais", () => {
@@ -266,4 +270,90 @@ test("collectServiceEnv mantém o HTTPS do tailscale serve quando ele já está 
   const bogus = collectServiceEnv({}, ["100.88.1.2"], "http://evil.com");
   assert.equal(bogus.TERMPAD_HOST, "100.88.1.2");
   assert.equal(bogus.TERMPAD_PUBLIC_URL, undefined);
+});
+
+// --- Node do serviço sobrevive a `brew upgrade` (o plist apontava para Cellar/node/<versão>) ---
+
+const onlyExists = (...paths: string[]) => (p: string) => paths.includes(p);
+
+test("stableNodePath troca a pasta versionada do Homebrew (Apple Silicon) pelo link fixo opt/node", () => {
+  const cellar = "/opt/homebrew/Cellar/node/26.13.1_4/bin/node";
+  assert.equal(
+    stableNodePath(cellar, onlyExists("/opt/homebrew/opt/node/bin/node", "/opt/homebrew/bin/node")),
+    "/opt/homebrew/opt/node/bin/node",
+  );
+  // Sem opt/, cai para <prefixo>/bin/node (fórmula "node").
+  assert.equal(stableNodePath(cellar, onlyExists("/opt/homebrew/bin/node")), "/opt/homebrew/bin/node");
+  // Sem nenhum link estável, mantém o caminho original (melhor que um caminho que não existe).
+  assert.equal(stableNodePath(cellar, onlyExists()), cellar);
+});
+
+test("stableNodePath funciona no Homebrew de Mac Intel (/usr/local)", () => {
+  assert.equal(
+    stableNodePath("/usr/local/Cellar/node/24.1.0/bin/node", onlyExists("/usr/local/opt/node/bin/node")),
+    "/usr/local/opt/node/bin/node",
+  );
+});
+
+test("stableNodePath com node@NN usa opt/node@NN e nunca o bin/node de outra fórmula", () => {
+  const cellar = "/opt/homebrew/Cellar/node@24/24.5.0/bin/node";
+  assert.equal(
+    stableNodePath(cellar, onlyExists("/opt/homebrew/opt/node@24/bin/node", "/opt/homebrew/bin/node")),
+    "/opt/homebrew/opt/node@24/bin/node",
+  );
+  // bin/node poderia ser o Node mais novo (fórmula "node"): não troca para ele.
+  assert.equal(stableNodePath(cellar, onlyExists("/opt/homebrew/bin/node")), cellar);
+});
+
+test("stableNodePath não mexe em Node fora do Homebrew (nvm, instalador oficial, já estável)", () => {
+  const all = () => true;
+  for (const p of [
+    "/Users/dev/.nvm/versions/node/v24.1.0/bin/node",
+    "/usr/local/bin/node",
+    "/opt/homebrew/bin/node",
+    "/opt/homebrew/opt/node/bin/node",
+    "/opt/homebrew/Cellar/nodenv/1.0/bin/node",
+  ]) {
+    assert.equal(stableNodePath(p, all), p, p);
+  }
+});
+
+test("plistNodePath lê o Node do plist com e sem caffeinate, inclusive com caracteres escapados", () => {
+  const base = {
+    entryPath: "/Users/dev/termpad/src/main.ts",
+    workingDir: "/Users/dev/termpad",
+    homeDir: "/Users/dev",
+    logDir: "/Users/dev/.termpad",
+  };
+  const plain = buildPlistXml({ ...base, nodePath: "/opt/homebrew/opt/node/bin/node" });
+  assert.equal(plistNodePath(plain), "/opt/homebrew/opt/node/bin/node");
+
+  const awake = buildPlistXml({ ...base, nodePath: "/opt/homebrew/opt/node/bin/node", keepAwake: true });
+  assert.equal(plistNodePath(awake), "/opt/homebrew/opt/node/bin/node");
+
+  const odd = buildPlistXml({ ...base, nodePath: "/Users/a&b <c>/node", keepAwake: true });
+  assert.equal(plistNodePath(odd), "/Users/a&b <c>/node");
+
+  assert.equal(plistNodePath("<plist><dict></dict></plist>"), null);
+  assert.equal(unescapeXml(escapeXml(`a&b <c> "d" 'e' &amp;`)), `a&b <c> "d" 'e' &amp;`);
+});
+
+test("missingNodeWarning avisa quando o Node do plist sumiu e fica quieto quando ele existe", () => {
+  const xml = buildPlistXml({
+    nodePath: "/opt/homebrew/Cellar/node/26.13.1_4/bin/node",
+    entryPath: "/Users/dev/termpad/src/main.ts",
+    workingDir: "/Users/dev/termpad",
+    homeDir: "/Users/dev",
+    logDir: "/Users/dev/.termpad",
+    keepAwake: true,
+    env: { TERMPAD_TOKEN: "segredo-nao-pode-aparecer" },
+  });
+  const warning = missingNodeWarning(xml, onlyExists());
+  assert.ok(warning);
+  assert.match(warning, /Cellar\/node\/26\.13\.1_4/);
+  assert.match(warning, /npm run service:install/);
+  assert.doesNotMatch(warning, /segredo-nao-pode-aparecer/, "o aviso nunca expõe o token do plist");
+
+  assert.equal(missingNodeWarning(xml, onlyExists("/opt/homebrew/Cellar/node/26.13.1_4/bin/node")), null);
+  assert.equal(missingNodeWarning("<plist/>", onlyExists()), null);
 });
