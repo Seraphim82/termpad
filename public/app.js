@@ -9,6 +9,8 @@ import {
   applyCtrl,
   backoff,
   createIdleNotifier,
+  APPROVAL_KEYS,
+  claudeNotice,
   createInputFilter,
   onPress,
   ctrlFromKeyEvent,
@@ -199,6 +201,7 @@ function applyFontSize(nextSize, announce = false) {
  * @property {ReturnType<typeof createInputFilter>} inputFilter
  * @property {ReturnType<typeof createIdleNotifier>} idleNotifier
  * @property {number | undefined} holdTimer
+ * @property {boolean} [claudeHooks] já recebeu aviso de verdade do Claude (desliga o "palpite" de fim de tarefa)
  */
 
 /** @type {Tab[]} */
@@ -277,6 +280,7 @@ function send(tab, msg) {
 /** Envia teclas ao Mac, aplicando o Ctrl da barra se estiver armado. @param {Tab} tab @param {string} data */
 function sendInput(tab, data) {
   if (!data) return;
+  if (noticeTab === tab) hideNotice(); // respondeu direto no terminal: o aviso perde o sentido
   if (ctrlArmed) {
     data = applyCtrl(data);
     setCtrl(false);
@@ -313,6 +317,61 @@ async function checkToken(t) {
   } catch {
     return "offline";
   }
+}
+
+// ---- Avisos do Claude Code (hooks → servidor → esta aba) ----
+const noticeEl = /** @type {HTMLElement} */ (document.getElementById("notice"));
+const noticeTextEl = /** @type {HTMLButtonElement} */ (document.getElementById("notice-text"));
+const noticeCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("notice-close"));
+/** @type {Tab | null} */
+let noticeTab = null;
+/** @type {number | undefined} */
+let noticeTimer;
+
+function hideNotice() {
+  clearTimeout(noticeTimer);
+  noticeEl.hidden = true;
+  noticeEl.className = "";
+  noticeTab = null;
+}
+
+/** Mostra o aviso do Claude no topo e, se o app não estiver olhando para essa aba, notificação local. @param {Tab} tab @param {string} kind */
+function showClaudeNotice(tab, kind) {
+  const n = claudeNotice(kind, tab.name);
+  if (!n) return;
+  tab.claudeHooks = true;
+  clearTimeout(noticeTimer);
+  noticeTab = tab;
+  noticeEl.className = kind === "permission" ? "permission" : "";
+  noticeTextEl.textContent = n.text;
+  noticeEl.hidden = false;
+  if (n.autoHideMs > 0) noticeTimer = window.setTimeout(hideNotice, n.autoHideMs);
+  if (tab !== activeTab || document.hidden) {
+    try {
+      g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title: `termpad · ${tab.name}`, body: n.text });
+    } catch {}
+  }
+  if (tab !== activeTab && !tab.unread) {
+    tab.unread = true;
+    renderTabs();
+  }
+}
+
+onPress(noticeTextEl, () => {
+  const tab = noticeTab;
+  if (tab && tabs.includes(tab)) activateTab(tab);
+  if (!noticeEl.classList.contains("permission")) hideNotice();
+});
+onPress(noticeCloseBtn, hideNotice);
+for (const btn of noticeEl.querySelectorAll("[data-answer]")) {
+  onPress(btn, () => {
+    const tab = noticeTab;
+    const answer = /** @type {keyof typeof APPROVAL_KEYS} */ (/** @type {HTMLElement} */ (btn).dataset.answer);
+    hideNotice();
+    if (!tab || !tabs.includes(tab) || tab.closing || !(answer in APPROVAL_KEYS)) return;
+    activateTab(tab); // a resposta vai para a aba que pediu, e você vê o resultado
+    send(tab, { t: "i", d: APPROVAL_KEYS[answer] });
+  });
 }
 
 /** Envia notificação local nativa (iPadOS) quando uma aba termina uma tarefa longa. @param {Tab} tab */
@@ -370,6 +429,8 @@ function connectTab(tab) {
       if (typeof msg.name === "string" && msg.name) tab.name = msg.name;
       if (tab === activeTab) store.set(STORE.activeSession, msg.id);
       renderTabs();
+    } else if (msg.t === "n") {
+      showClaudeNotice(tab, msg.kind);
     } else if (msg.t === "x") {
       tab.exited = true;
       tab.sessionId = null;
@@ -549,7 +610,10 @@ function createTab(sessionId = null, name = null, activate = true) {
     retryTimer: undefined,
     inputFilter: createInputFilter(),
     idleNotifier: createIdleNotifier({
-      onNotify: () => notifyTaskFinished(tab),
+      // Com os hooks do Claude instalados o aviso real chega pelo servidor; o palpite fica quieto.
+      onNotify: () => {
+        if (!tab.claudeHooks) notifyTaskFinished(tab);
+      },
     }),
     holdTimer: undefined,
   };
@@ -642,6 +706,7 @@ function activateTab(tab) {
 async function closeTab(tab) {
   if (tab.closing) return;
   tab.closing = true;
+  if (noticeTab === tab) hideNotice();
   clearTimeout(tab.retryTimer);
   clearTimeout(tab.holdTimer);
   tab.idleNotifier.reset();

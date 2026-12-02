@@ -1,0 +1,274 @@
+/**
+ * Liga/desliga os avisos do Claude Code no iPad.
+ *
+ *   npm run notify:setup    cria o canal do ntfy, instala os hooks no Claude Code e manda um teste
+ *   npm run notify:test     manda um push de teste
+ *   npm run notify:remove   tira os hooks do termpad do Claude Code e apaga o canal
+ *
+ * Os hooks vão em ~/.claude/settings.json. O arquivo é lido como JSON, só as entradas do
+ * termpad são acrescentadas/removidas (os seus outros hooks e configurações ficam como estão),
+ * a mudança é mostrada antes e um backup é salvo ao lado.
+ */
+import { chmodSync, constants as fsConstants, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { dirname, join } from "node:path";
+import { createInterface } from "node:readline/promises";
+import { fileURLToPath } from "node:url";
+import { stableNodePath } from "./launchd.ts";
+import { createNtfyTopic, loadNtfyTopic, NOTIFY_TEST_TEXT, ntfyServer, sendNtfy } from "./notify.ts";
+
+/** Trecho que identifica os hooks do termpad no settings.json do Claude Code. */
+export const HOOK_MARKER = "claude-hook.ts";
+
+/** Eventos do Claude Code que o termpad escuta → argumento passado ao hook. */
+export const HOOK_EVENTS = { Stop: "stop", Notification: "notification" } as const;
+
+function shellQuote(s: string): string {
+  return /^[A-Za-z0-9_./@:+-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
+}
+
+/** Comando que o Claude Code roda (Node fixo do Homebrew + caminho absoluto do hook). */
+export function hookCommand(nodePath: string, hookPath: string, arg: string): string {
+  return `${shellQuote(nodePath)} ${shellQuote(hookPath)} ${arg}`;
+}
+
+type HookItem = { type?: unknown; command?: unknown; timeout?: unknown };
+type HookGroup = { matcher?: unknown; hooks?: unknown };
+
+function isTermpadItem(item: unknown): boolean {
+  return (
+    typeof item === "object" &&
+    item !== null &&
+    typeof (item as HookItem).command === "string" &&
+    ((item as HookItem).command as string).includes(HOOK_MARKER)
+  );
+}
+
+/** Erro de formato: o settings.json existe mas não tem a forma esperada (não mexemos nele). */
+export class SettingsFormatError extends Error {}
+
+function asSettingsObject(settings: unknown): Record<string, unknown> {
+  if (settings === undefined || settings === null) return {};
+  if (typeof settings !== "object" || Array.isArray(settings)) {
+    throw new SettingsFormatError("o settings.json do Claude Code não é um objeto JSON");
+  }
+  return structuredClone(settings as Record<string, unknown>);
+}
+
+/**
+ * Acrescenta (ou atualiza) os hooks do termpad, preservando todo o resto.
+ * Idempotente: rodar de novo com o mesmo comando não muda nada.
+ */
+export function addTermpadHooks(
+  settings: unknown,
+  commandFor: (arg: string) => string,
+): { settings: Record<string, unknown>; changed: boolean } {
+  const out = asSettingsObject(settings);
+  if (out.hooks !== undefined && (typeof out.hooks !== "object" || out.hooks === null || Array.isArray(out.hooks))) {
+    throw new SettingsFormatError('"hooks" no settings.json não tem o formato esperado');
+  }
+  const hooks = (out.hooks ?? {}) as Record<string, unknown>;
+  let changed = false;
+  for (const [event, arg] of Object.entries(HOOK_EVENTS)) {
+    const want = commandFor(arg);
+    const groups = hooks[event] ?? [];
+    if (!Array.isArray(groups)) throw new SettingsFormatError(`"hooks.${event}" não é uma lista`);
+    let found = false;
+    for (const g of groups as HookGroup[]) {
+      if (!g || typeof g !== "object" || !Array.isArray(g.hooks)) continue;
+      for (const item of g.hooks as HookItem[]) {
+        if (!isTermpadItem(item)) continue;
+        found = true;
+        if (item.command !== want) {
+          item.command = want; // ex.: projeto ou Node mudaram de lugar
+          changed = true;
+        }
+      }
+    }
+    if (!found) {
+      groups.push({ hooks: [{ type: "command", command: want, timeout: 5 }] });
+      changed = true;
+    }
+    hooks[event] = groups;
+  }
+  out.hooks = hooks;
+  return { settings: out, changed };
+}
+
+/** Remove só os hooks do termpad (grupos e eventos que ficarem vazios saem também). */
+export function removeTermpadHooks(settings: unknown): { settings: Record<string, unknown>; changed: boolean } {
+  const out = asSettingsObject(settings);
+  const hooks = out.hooks;
+  if (typeof hooks !== "object" || hooks === null || Array.isArray(hooks)) return { settings: out, changed: false };
+  let changed = false;
+  for (const [event, groups] of Object.entries(hooks as Record<string, unknown>)) {
+    if (!Array.isArray(groups)) continue;
+    const kept: unknown[] = [];
+    for (const g of groups as HookGroup[]) {
+      if (!g || typeof g !== "object" || !Array.isArray(g.hooks)) {
+        kept.push(g);
+        continue;
+      }
+      const items = (g.hooks as unknown[]).filter((it) => !isTermpadItem(it));
+      if (items.length !== (g.hooks as unknown[]).length) changed = true;
+      if (items.length > 0) kept.push({ ...g, hooks: items });
+    }
+    if (kept.length > 0) (hooks as Record<string, unknown>)[event] = kept;
+    else delete (hooks as Record<string, unknown>)[event];
+  }
+  if (Object.keys(hooks as object).length === 0) delete out.hooks;
+  return { settings: out, changed };
+}
+
+/** Nome do backup ao lado do arquivo original (ex.: settings.json.termpad-backup-20261202-174501). */
+export function backupPath(file: string, now = new Date()): string {
+  const p = (n: number) => String(n).padStart(2, "0");
+  const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
+  return `${file}.termpad-backup-${stamp}`;
+}
+
+// ---------------------------------------------------------------- CLI
+
+const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const home = homedir();
+const settingsFile = join(home, ".claude", "settings.json");
+const topicFile = join(home, ".termpad", "ntfy-topic");
+
+function readSettings(): { data: unknown; existed: boolean } {
+  if (!existsSync(settingsFile)) return { data: {}, existed: false };
+  const raw = readFileSync(settingsFile, "utf8");
+  if (!raw.trim()) return { data: {}, existed: true };
+  try {
+    return { data: JSON.parse(raw), existed: true };
+  } catch {
+    throw new SettingsFormatError(`${settingsFile} não é um JSON válido (corrija ou apague antes)`);
+  }
+}
+
+function writeSettings(data: unknown, existed: boolean): string | null {
+  let backup: string | null = null;
+  let mode = 0o600;
+  if (existed) {
+    // Nunca sobrescreve um backup anterior (dois comandos no mesmo segundo).
+    const stamp = backupPath(settingsFile);
+    backup = stamp;
+    for (let i = 2; existsSync(backup); i++) backup = `${stamp}-${i}`;
+    copyFileSync(settingsFile, backup, fsConstants.COPYFILE_EXCL);
+    chmodSync(backup, 0o600);
+    mode = statSync(settingsFile).mode & 0o777;
+  } else {
+    mkdirSync(dirname(settingsFile), { recursive: true, mode: 0o700 });
+  }
+  writeFileSync(settingsFile, JSON.stringify(data, null, 2) + "\n", { mode });
+  return backup;
+}
+
+async function confirm(question: string): Promise<boolean> {
+  if (!process.stdin.isTTY) return false;
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const a = (await rl.question(`${question} [s/N]: `)).trim().toLowerCase();
+    return a.startsWith("s") || a.startsWith("y");
+  } finally {
+    rl.close();
+  }
+}
+
+async function sendTest(topic: string): Promise<boolean> {
+  const server = ntfyServer(process.env);
+  if (!server) {
+    console.error("TERMPAD_NTFY_URL inválida (use https://...).");
+    return false;
+  }
+  const r = await sendNtfy({ server, topic, text: NOTIFY_TEST_TEXT });
+  if (r.result === "sent") console.log("📨 Push de teste enviado. Ele deve aparecer no iPad em alguns segundos.");
+  else console.error(`⚠️  O push de teste não foi entregue (${r.reason}). Confira a internet do Mac.`);
+  return r.result === "sent";
+}
+
+async function setup(yes: boolean): Promise<void> {
+  const commandFor = (arg: string) =>
+    hookCommand(stableNodePath(process.execPath), join(projectDir, "src", HOOK_MARKER), arg);
+  const { data, existed } = readSettings();
+  const { settings, changed } = addTermpadHooks(data, commandFor);
+
+  if (changed) {
+    console.log(`\nVou acrescentar 2 hooks em ${settingsFile}:`);
+    console.log(`  Stop          → ${commandFor("stop")}`);
+    console.log(`  Notification  → ${commandFor("notification")}`);
+    console.log("Seus outros hooks e configurações ficam como estão, e um backup é salvo antes.");
+    if (!yes && !(await confirm("Continuar?"))) {
+      console.log("Nada foi alterado.");
+      return;
+    }
+    const backup = writeSettings(settings, existed);
+    console.log(`✅ Hooks instalados.${backup ? ` Backup: ${backup}` : ""}`);
+  } else {
+    console.log("✅ Os hooks do termpad já estavam instalados no Claude Code.");
+  }
+
+  const topic = createNtfyTopic(topicFile);
+  const server = ntfyServer(process.env) ?? "https://ntfy.sh";
+  console.log("\n=== No iPad (uma vez só) ===");
+  console.log("1. Abra o app ntfy e toque em + (Subscribe to topic).");
+  console.log(`2. Em "Topic name", digite exatamente:   ${topic}`);
+  if (server !== "https://ntfy.sh") console.log(`   Ative "Use another server" e coloque: ${server}`);
+  console.log("3. Toque em Subscribe e permita as notificações.");
+  console.log("Guarde esse nome só para você: quem souber o nome recebe os mesmos avisos");
+  console.log("(apenas textos fixos como \"Claude terminou uma tarefa\", nunca o conteúdo).\n");
+  if (process.stdin.isTTY) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    await rl.question("Depois de assinar no iPad, aperte Enter para eu mandar um teste… ");
+    rl.close();
+  }
+  await sendTest(topic);
+  console.log("\nOs avisos valem para abas do termpad abertas a partir de agora (abas antigas: feche e abra de novo).");
+}
+
+async function remove(yes: boolean): Promise<void> {
+  const { data, existed } = readSettings();
+  const { settings, changed } = removeTermpadHooks(data);
+  if (changed) {
+    if (!yes && !(await confirm(`Tirar os hooks do termpad de ${settingsFile}?`))) {
+      console.log("Nada foi alterado.");
+      return;
+    }
+    const backup = writeSettings(settings, existed);
+    console.log(`✅ Hooks do termpad removidos.${backup ? ` Backup: ${backup}` : ""}`);
+  } else {
+    console.log("Os hooks do termpad não estavam instalados.");
+  }
+  if (existsSync(topicFile)) {
+    unlinkSync(topicFile);
+    console.log("✅ Canal do ntfy apagado: o Mac não manda mais push. Pode remover a assinatura no app ntfy.");
+  }
+}
+
+async function test(): Promise<void> {
+  const topic = loadNtfyTopic(topicFile);
+  if (!topic) {
+    console.error("Os avisos ainda não foram configurados. Rode: npm run notify:setup");
+    process.exit(1);
+  }
+  if (!(await sendTest(topic))) process.exit(1);
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const yes = rest.includes("--yes") || rest.includes("-y");
+  try {
+    if (cmd === "setup") await setup(yes);
+    else if (cmd === "remove") await remove(yes);
+    else if (cmd === "test") await test();
+    else {
+      console.error("Uso: node src/notify-setup.ts <setup|test|remove> [--yes]");
+      process.exit(1);
+    }
+  } catch (err) {
+    if (err instanceof SettingsFormatError) {
+      console.error(`❌ ${err.message}. Nada foi alterado.`);
+      process.exit(1);
+    }
+    throw err;
+  }
+}

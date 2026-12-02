@@ -23,7 +23,7 @@ test("shellEnv esconde o token e define TERM", () => {
 
 test("abre um shell real e executa um comando", async () => {
   const config = { ...loadConfig(), shell: "/bin/sh", shellArgs: [] };
-  const pty = createSpawner(config)(80, 24);
+  const pty = createSpawner(config)(80, 24, "00000000-0000-4000-8000-000000000000");
   let out = "";
   pty.onData((d) => (out += d));
   pty.write("echo termpad-$((20+22))\r");

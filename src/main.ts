@@ -2,12 +2,14 @@
  * Ponto de entrada: `npm start`.
  * Sobe o servidor e mostra os endereços para abrir no iPad.
  */
+import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { insecureBindWarning, loadConfig } from "./config.ts";
 import { loadOrCreateToken } from "./auth.ts";
 import { hardenLogPermissions, rotateLogIfOversized } from "./launchd.ts";
-import { createSpawner } from "./pty.ts";
+import { createNtfyNotifier } from "./notify.ts";
+import { createSpawner, notifyUrlFor } from "./pty.ts";
 import { printConnectionInfo } from "./qr.ts";
 import { createRedeployRunner } from "./redeploy.ts";
 import { createServer } from "./server.ts";
@@ -33,10 +35,20 @@ const redeploy =
         logPath: join(dirname(config.tokenFile), "deploy.log"),
       })
     : undefined;
+// Avisos do Claude Code: chave nova a cada início, só vale para POST /api/notify e vai no
+// ambiente dos shells do termpad (o hook usa). O push pelo ntfy só liga depois do
+// `npm run notify:setup` (que cria ~/.termpad/ntfy-topic).
+const notifyKey = randomBytes(24).toString("base64url");
+const push = createNtfyNotifier({
+  topicFile: join(dirname(config.tokenFile), "ntfy-topic"),
+  onError: (msg) => console.error(`[termpad] aviso: ${msg}`),
+});
 const server = createServer({
   redeploy,
   token,
-  spawn: createSpawner(config),
+  notifyKey,
+  push,
+  spawn: createSpawner(config, { url: notifyUrlFor(config.host, config.port), key: notifyKey }),
   sessionTtlMs: config.sessionTtlMs,
   scrollbackChars: config.scrollbackChars,
   uploadDir: config.uploadDir,
