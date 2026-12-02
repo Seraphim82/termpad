@@ -374,3 +374,27 @@ export function claudeNotice(kind, tabName) {
   if (kind === "stop") return { text: `Claude terminou · ${name}`, approval: false, autoHideMs: 8000 };
   return null;
 }
+
+/**
+ * Como o 🔔 liga os avisos com o iPad bloqueado neste aparelho:
+ *  - "webpush": termpad aberto pelo ícone da Tela de Início (PWA) com HTTPS — sem app extra;
+ *  - "ntfy": app nativo (o iOS não entrega Web Push ao WKWebView; usa o app ntfy);
+ *  - "install": Safari comum — precisa adicionar à Tela de Início primeiro;
+ *  - "unsupported": sem HTTPS ou navegador sem Web Push.
+ * @param {{ isNativeApp: boolean, standalone: boolean, secureContext: boolean, hasServiceWorker: boolean, hasPushManager: boolean }} env
+ * @returns {"webpush" | "ntfy" | "install" | "unsupported"}
+ */
+export function pushMode(env) {
+  if (env.isNativeApp) return "ntfy";
+  if (!env.secureContext || !env.hasServiceWorker) return "unsupported";
+  if (env.standalone && env.hasPushManager) return "webpush";
+  if (!env.standalone) return "install";
+  return "unsupported";
+}
+
+/** Chave VAPID (base64url) em bytes, como o pushManager.subscribe espera. @param {string} s */
+export function base64UrlToBytes(s) {
+  const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);
+  const bin = atob(b64);
+  return Uint8Array.from(bin, (c) => c.charCodeAt(0));
+}

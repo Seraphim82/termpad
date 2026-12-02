@@ -10,9 +10,11 @@ import {
   backoff,
   createIdleNotifier,
   APPROVAL_KEYS,
+  base64UrlToBytes,
   claudeNotice,
   createInputFilter,
   onPress,
+  pushMode,
   ctrlFromKeyEvent,
   resolveClickableUrl,
   hashTokenChange,
@@ -938,7 +940,7 @@ function submitLogin() {
   tokenInput.value = "";
   loginForm.hidden = true;
   store.set(STORE.token, token);
-  void initSessions();
+  void initSessions().then(() => refreshPush());
 }
 
 /** Envia um arquivo selecionado do iPad (Arquivos, iCloud, Google Drive, OneDrive, Fotos) para o Mac. @param {File} file */
@@ -1172,6 +1174,7 @@ window.addEventListener("resize", relayout);
 
 // Voltou para o app: reconecta na hora todas as abas desconectadas.
 document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") void refreshPush();
   if (document.visibilityState !== "visible" || !token) return;
   for (const tab of tabs) {
     if (!tab.ws && !tab.exited && !tab.closing) {
@@ -1271,6 +1274,252 @@ g.termpadBridge = Object.freeze({
   focus: () => activeTab?.term.focus(),
 });
 
+// ---- Botão 🔔: avisos do Claude com o iPad bloqueado (Web Push no PWA, ntfy no app nativo) ----
+const notifyBtn = /** @type {HTMLButtonElement} */ (document.getElementById("notify-btn"));
+const pushPanel = /** @type {HTMLElement} */ (document.getElementById("push-panel"));
+const pushPanelText = /** @type {HTMLElement} */ (document.getElementById("push-panel-text"));
+const pushPanelCode = /** @type {HTMLElement} */ (document.getElementById("push-panel-code"));
+const pushPanelActions = /** @type {HTMLElement} */ (document.getElementById("push-panel-actions"));
+const standalone = /** @type {any} */ (navigator).standalone === true || matchMedia("(display-mode: standalone)").matches;
+const mode = pushMode({
+  isNativeApp,
+  standalone,
+  secureContext: window.isSecureContext,
+  hasServiceWorker: "serviceWorker" in navigator,
+  hasPushManager: "PushManager" in window,
+});
+/** @type {{ vapidPublicKey: string, webPushDevices: number, ntfy: { enabled: boolean, topic: string | null, server: string }, hooksInstalled: boolean } | null} */
+let pushConfig = null;
+let pushOn = false;
+let pushBusy = false;
+
+if (mode === "webpush" || mode === "install") {
+  // O service worker só recebe push e mostra a notificação; não mexe em mais nada da página.
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
+function renderNotifyBtn() {
+  notifyBtn.textContent = pushOn ? "🔔" : "🔕";
+  notifyBtn.classList.toggle("on", pushOn);
+  const what = pushOn ? "ligados" : "desligados";
+  notifyBtn.setAttribute("aria-label", `Avisos do Claude no iPad: ${what}`);
+  notifyBtn.title = `Avisos do Claude com o iPad bloqueado: ${what} (toque para ${pushOn ? "desligar" : "ligar"})`;
+}
+
+/**
+ * Painel simples (só textContent). Cada ação: { label, primary?, run }.
+ * @param {string} text @param {string | null} code
+ * `gesture`: a ação precisa contar como toque do usuário (copiar, pedir permissão): roda no click.
+ * @param {Array<{ label: string, primary?: boolean, gesture?: boolean, run: () => void | Promise<void> }>} actions
+ */
+function showPushPanel(text, code, actions) {
+  pushPanelText.textContent = text;
+  pushPanelCode.textContent = code ?? "";
+  pushPanelCode.hidden = !code;
+  pushPanelActions.replaceChildren();
+  for (const a of actions) {
+    const b = document.createElement("button");
+    b.type = a.primary ? "submit" : "button";
+    b.textContent = a.label;
+    if (a.gesture) {
+      b.addEventListener("pointerdown", (ev) => ev.preventDefault()); // nada se mexe sob o trackpad
+      b.addEventListener("click", (ev) => {
+        ev.preventDefault();
+        void a.run();
+      });
+    } else {
+      onPress(b, () => void a.run());
+    }
+    pushPanelActions.append(b);
+  }
+  pushPanel.hidden = false;
+}
+function hidePushPanel() {
+  pushPanel.hidden = true;
+  activeTab?.term.focus();
+}
+
+/** @param {string} text */
+function flashStatus(text, ms = 4000) {
+  setStatus(text, true);
+  setTimeout(syncStatus, ms);
+}
+
+/** @param {string} path @param {string} method @param {unknown} [body] */
+async function pushApi(path, method = "GET", body) {
+  const init = /** @type {RequestInit} */ ({ method });
+  if (body !== undefined) {
+    init.headers = { "Content-Type": "application/json" };
+    init.body = JSON.stringify(body);
+  }
+  const res = await apiFetch(`/api/push/${path}`, init);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.status === 204 ? null : res.json();
+}
+
+/** Lê o estado no Mac e no aparelho (ao abrir e ao voltar para o app). */
+async function refreshPush() {
+  if (!token || mode === "unsupported") {
+    notifyBtn.hidden = mode === "unsupported";
+    return;
+  }
+  try {
+    pushConfig = await pushApi("config");
+  } catch {
+    return; // Mac antigo (sem /api/push) ou fora do ar: o botão fica como está
+  }
+  if (!pushConfig) return;
+  if (mode === "ntfy") {
+    pushOn = pushConfig.ntfy.enabled;
+  } else if (mode === "webpush") {
+    const reg = await navigator.serviceWorker.getRegistration();
+    const sub = await reg?.pushManager.getSubscription();
+    pushOn = Boolean(sub) && Notification.permission === "granted";
+    // Reenvia a inscrição: idempotente, e recupera o Mac que perdeu a lista.
+    if (pushOn && sub) void pushApi("subscribe", "POST", sub.toJSON()).catch(() => {});
+  }
+  renderNotifyBtn();
+}
+
+/** Pergunta antes de mexer no Claude Code deste Mac. Devolve quando a pessoa decide. */
+function askInstallHooks() {
+  return new Promise((resolve) => {
+    if (!pushConfig || pushConfig.hooksInstalled) return resolve(true);
+    showPushPanel(
+      "Ligar os avisos no Claude Code deste Mac?\n\nO termpad acrescenta 2 hooks (Stop e Notification) em ~/.claude/settings.json, com backup, sem mexer nas suas outras configurações. Os avisos valem para abas abertas depois disso.",
+      null,
+      [
+        { label: "Agora não", run: () => { hidePushPanel(); resolve(false); } },
+        {
+          label: "Ligar",
+          primary: true,
+          run: async () => {
+            try {
+              await pushApi("hooks", "POST");
+              if (pushConfig) pushConfig.hooksInstalled = true;
+              hidePushPanel();
+              resolve(true);
+            } catch {
+              showPushPanel("Não consegui alterar as configurações do Claude Code. No Mac, rode: npm run notify:setup", null, [
+                { label: "Fechar", primary: true, run: () => { hidePushPanel(); resolve(false); } },
+              ]);
+            }
+          },
+        },
+      ],
+    );
+  });
+}
+
+async function sendTestPush() {
+  try {
+    await pushApi("test", "POST");
+  } catch {}
+}
+
+async function turnOnWebPush() {
+  // A permissão PRECISA ser pedida direto no toque (antes de qualquer outra espera).
+  const perm = await Notification.requestPermission();
+  if (perm !== "granted") {
+    showPushPanel("As notificações estão bloqueadas para o termpad.\n\nAtive em Ajustes › Notificações › termpad e toque no 🔕 de novo.", null, [
+      { label: "Entendi", primary: true, run: hidePushPanel },
+    ]);
+    return;
+  }
+  if (!pushConfig) pushConfig = await pushApi("config");
+  if (!pushConfig) return;
+  const reg = await navigator.serviceWorker.ready;
+  const sub =
+    (await reg.pushManager.getSubscription()) ||
+    (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: base64UrlToBytes(pushConfig.vapidPublicKey) }));
+  await pushApi("subscribe", "POST", sub.toJSON());
+  pushOn = true;
+  renderNotifyBtn();
+  const hooks = await askInstallHooks();
+  await sendTestPush();
+  flashStatus(hooks ? "avisos ligados: deve chegar uma notificação de teste" : "notificações ligadas (falta ligar no Claude Code)", 5000);
+}
+
+async function turnOffWebPush() {
+  const reg = await navigator.serviceWorker.getRegistration();
+  const sub = await reg?.pushManager.getSubscription();
+  if (sub) {
+    await pushApi("unsubscribe", "POST", { endpoint: sub.endpoint }).catch(() => {});
+    await sub.unsubscribe().catch(() => false);
+  }
+  pushOn = false;
+  renderNotifyBtn();
+  flashStatus("avisos com o iPad bloqueado desligados");
+}
+
+async function turnOnNtfy() {
+  const r = await pushApi("ntfy", "POST");
+  pushOn = true;
+  renderNotifyBtn();
+  await askInstallHooks();
+  showPushPanel(
+    "No app nativo, os avisos com o iPad bloqueado chegam pelo app gratuito ntfy (regra da Apple para contas gratuitas).\n\nNo ntfy: toque em +, cole o nome abaixo em “Topic name” e toque em Subscribe." +
+      (r.server !== "https://ntfy.sh" ? `\nUse o servidor: ${r.server}` : "") +
+      "\n\nDica: o termpad pelo ícone da Tela de Início recebe avisos sem o ntfy.",
+    r.topic,
+    [
+      {
+        label: "Copiar nome",
+        gesture: true,
+        run: async () => {
+          try {
+            await navigator.clipboard.writeText(r.topic);
+            flashStatus("nome do canal copiado");
+          } catch {
+            flashStatus("não consegui copiar: selecione o nome e copie");
+          }
+        },
+      },
+      {
+        label: "Já assinei: testar",
+        primary: true,
+        run: async () => {
+          hidePushPanel();
+          await sendTestPush();
+          flashStatus("teste enviado: deve chegar no ntfy em alguns segundos", 5000);
+        },
+      },
+    ],
+  );
+}
+
+async function turnOffNtfy() {
+  await pushApi("ntfy", "DELETE");
+  pushOn = false;
+  renderNotifyBtn();
+  flashStatus("avisos pelo ntfy desligados (pode remover a assinatura no app ntfy)");
+}
+
+// pointerdown sem ação (só mantém o foco: nada se mexe sob o trackpad); a ação fica no click,
+// que conta como "toque do usuário" para o iPad liberar o pedido de permissão.
+notifyBtn.addEventListener("pointerdown", (ev) => ev.preventDefault());
+notifyBtn.addEventListener("click", async () => {
+  if (pushBusy) return;
+  if (mode === "install") {
+    showPushPanel(
+      "Para receber avisos com o iPad bloqueado, sem baixar nenhum app:\n\n1. Toque em Compartilhar (quadrado com seta).\n2. Adicionar à Tela de Início.\n3. Abra o termpad pelo ícone e toque no 🔕.",
+      null,
+      [{ label: "Entendi", primary: true, run: hidePushPanel }],
+    );
+    return;
+  }
+  pushBusy = true;
+  try {
+    if (mode === "webpush") await (pushOn ? turnOffWebPush() : turnOnWebPush());
+    else if (mode === "ntfy") await (pushOn ? turnOffNtfy() : turnOnNtfy());
+  } catch {
+    flashStatus("não consegui mudar os avisos agora; tente de novo");
+  } finally {
+    pushBusy = false;
+  }
+});
+
 applyTheme(currentTheme, false);
 relayout();
-void initSessions();
+renderNotifyBtn();
+void initSessions().then(() => refreshPush());
