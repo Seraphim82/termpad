@@ -25,7 +25,7 @@ import { createPushChannels } from "../src/push-channels.ts";
 import { createServer } from "../src/server.ts";
 import { FakePty } from "./helpers.ts";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
-import { base64UrlToBytes, pushMode } from "../public/keys.js";
+import { base64UrlToBytes, hasNativeBridge, pushMode } from "../public/keys.js";
 
 const b = (s: string) => Buffer.from(s, "base64url");
 const tmp = () => mkdtempSync(join(tmpdir(), "termpad-webpush-"));
@@ -316,4 +316,19 @@ test("/sw.js é servido da raiz (vale para o app inteiro)", async () => {
   assert.equal(res.status, 200);
   assert.match(res.headers.get("content-type") ?? "", /javascript/);
   assert.match(await res.text(), /showNotification/);
+});
+
+test("app nativo é reconhecido pela ponte termpadNotify, nunca pelo user agent (o PWA também vem sem 'Safari/')", () => {
+  assert.equal(hasNativeBridge({ webkit: { messageHandlers: { termpadNotify: { postMessage() {} } } } }), true);
+  // PWA da Tela de Início e Safari: sem a ponte do app nativo.
+  assert.equal(hasNativeBridge({}), false);
+  assert.equal(hasNativeBridge({ webkit: {} }), false);
+  assert.equal(hasNativeBridge({ webkit: { messageHandlers: {} } }), false);
+  assert.equal(hasNativeBridge(undefined), false);
+
+  // Regressão: o 🔕 do PWA mostrava o caminho do ntfy porque isNativeApp olhava o user agent.
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /const isNativeApp = hasNativeBridge\(g\);/);
+  assert.doesNotMatch(app, /const isNativeApp = [^;]*userAgent/, "isNativeApp não pode depender do user agent");
+  assert.match(app, /pushMode\(\{\s*isNativeApp,/);
 });
