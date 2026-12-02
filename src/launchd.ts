@@ -112,6 +112,58 @@ export function escapeXml(value: string): string {
     .replaceAll("'", "&apos;");
 }
 
+/** Desfaz o `escapeXml` (para ler de volta valores do plist gerado por nós). */
+export function unescapeXml(value: string): string {
+  return value
+    .replaceAll("&lt;", "<")
+    .replaceAll("&gt;", ">")
+    .replaceAll("&quot;", '"')
+    .replaceAll("&apos;", "'")
+    .replaceAll("&amp;", "&");
+}
+
+/**
+ * Caminho do Node que sobrevive a `brew upgrade`.
+ * `process.execPath` aponta para a pasta versionada do Homebrew
+ * (ex.: /opt/homebrew/Cellar/node/26.13.1_4/bin/node), que some quando o Node é atualizado,
+ * deixando o serviço preso em "spawn" com "No such file or directory".
+ * Troca pelo link fixo do Homebrew (`<prefixo>/opt/<fórmula>/bin/node`, ou `<prefixo>/bin/node`
+ * para a fórmula `node`), desde que ele exista. Fora do Homebrew devolve o caminho original.
+ */
+export function stableNodePath(execPath: string, exists: (p: string) => boolean = existsSync): string {
+  const m = /^(.+)\/Cellar\/(node(?:@[^/]+)?)\/[^/]+\/bin\/node$/.exec(execPath);
+  if (!m) return execPath;
+  const [, prefix, formula] = m;
+  const candidates = [`${prefix}/opt/${formula}/bin/node`];
+  // `<prefixo>/bin/node` pode ser de outra fórmula (ex.: node@22 instalado junto com node).
+  if (formula === "node") candidates.push(`${prefix}/bin/node`);
+  return candidates.find((c) => exists(c)) ?? execPath;
+}
+
+/** Lê do plist o executável do Node que o serviço vai rodar (pulando o `caffeinate -s`). */
+export function plistNodePath(plistXml: string): string | null {
+  const block = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(plistXml)?.[1];
+  if (!block) return null;
+  const args = [...block.matchAll(/<string>([^<]*)<\/string>/g)].map((m) => unescapeXml(m[1] ?? ""));
+  if (args[0] === "/usr/bin/caffeinate") {
+    return args.slice(1).find((a) => !a.startsWith("-")) ?? null;
+  }
+  return args[0] ?? null;
+}
+
+/**
+ * Aviso para o `service:status` quando o Node gravado no plist não existe mais
+ * (Node atualizado/removido depois do `service:install`). null = está tudo certo.
+ */
+export function missingNodeWarning(plistXml: string, exists: (p: string) => boolean = existsSync): string | null {
+  const nodePath = plistNodePath(plistXml);
+  if (!nodePath || exists(nodePath)) return null;
+  return (
+    `O Node configurado no serviço não existe mais (${nodePath}).\n` +
+    "  Provavelmente o Node foi atualizado (ex.: brew upgrade). Para corrigir, rode: npm run service:install"
+  );
+}
+
 /** Caminho padrão do LaunchAgent do usuário no macOS. */
 export function plistPathForHome(homeDir: string, label = SERVICE_LABEL): string {
   return join(homeDir, "Library", "LaunchAgents", `${label}.plist`);

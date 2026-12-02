@@ -6,7 +6,7 @@
  *   npm run service:status
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, unlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,9 +16,11 @@ import {
   buildPlistXml,
   collectServiceEnv,
   type LaunchctlResult,
+  missingNodeWarning,
   plistPathForHome,
   reloadLaunchdService,
   SERVICE_LABEL,
+  stableNodePath,
 } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
 import { detectActiveTailscaleHttpsUrl } from "./tailscale-serve.ts";
@@ -73,7 +75,8 @@ async function install(): Promise<void> {
 
   const keepAwake = process.env.TERMPAD_KEEP_AWAKE !== "0";
   const xml = buildPlistXml({
-    nodePath: process.execPath,
+    // Link fixo do Homebrew (não a pasta versionada), para o serviço não quebrar no `brew upgrade`.
+    nodePath: stableNodePath(process.execPath),
     entryPath,
     workingDir: projectDir,
     homeDir: home,
@@ -114,6 +117,18 @@ function uninstall(): void {
   console.log(`Serviço ${SERVICE_LABEL} parado e removido.`);
 }
 
+/** Avisa se o Node gravado no plist sumiu (só lê ProgramArguments; nada do plist é exibido além disso). */
+function warnIfNodeMissing(): void {
+  if (!existsSync(plistPath)) return;
+  let warning: string | null = null;
+  try {
+    warning = missingNodeWarning(readFileSync(plistPath, "utf8"));
+  } catch {
+    return;
+  }
+  if (warning) console.log(`  ⚠️  ${warning}`);
+}
+
 function status(): void {
   if (process.platform !== "darwin") {
     console.error("O serviço launchd só funciona no macOS.");
@@ -123,6 +138,7 @@ function status(): void {
   if (!out) {
     console.log(`Serviço ${SERVICE_LABEL} não está rodando.`);
     console.log(existsSync(plistPath) ? `  plist existe em ${plistPath}` : "  não instalado.");
+    warnIfNodeMissing();
     process.exit(1);
   }
   const pid = out.match(/pid = (\d+)/)?.[1] ?? "desconhecido";
@@ -131,6 +147,7 @@ function status(): void {
   console.log(`Serviço ${SERVICE_LABEL}: ${state} (PID ${pid})`);
   console.log(`  tailscale: ${tailscaleIp ? `conectado (${tailscaleIp})` : "não detectado"}`);
   console.log(`  logs:      ${join(logDir, "server.log")}`);
+  warnIfNodeMissing();
 }
 
 const cmd = process.argv[2];
