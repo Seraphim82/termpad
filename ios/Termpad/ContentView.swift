@@ -284,6 +284,9 @@ private struct ServerManagerView: View {
     @State private var showScanner = false
     @State private var scannedQRProfile: ServerProfile? = nil
     @State private var pendingQRProfile: ServerProfile? = nil
+    /// Código de pareamento do QR novo (#p=, uso único, 3 min); trocado pelo token depois do "Conectar".
+    @State private var scannedPairCode: String? = nil
+    @State private var pendingPairCode: String? = nil
 
     var body: some View {
         NavigationStack {
@@ -396,20 +399,34 @@ private struct ServerManagerView: View {
             .sheet(isPresented: $showScanner, onDismiss: {
                 if let scanned = scannedQRProfile {
                     scannedQRProfile = nil
+                    pendingPairCode = scannedPairCode
+                    scannedPairCode = nil
                     pendingQRProfile = scanned
                 }
             }) {
                 QRScannerSheet { scanned in
-                    guard let parsed = ServerProfile.parse(
-                        name: nameText,
-                        rawLink: scanned,
-                        manualToken: ""
-                    ) else {
-                        errorMessage = "QR Code inválido. Escaneie o QR gerado por `npm run qr`."
+                    // QR antigo, com o token (#t=).
+                    if let parsed = ServerProfile.parse(name: nameText, rawLink: scanned, manualToken: "") {
+                        errorMessage = nil
+                        scannedPairCode = nil
+                        scannedQRProfile = parsed
                         return
                     }
-                    errorMessage = nil
-                    scannedQRProfile = parsed
+                    // QR novo, com o código de uso único (#p=): o token vem do Mac depois do "Conectar".
+                    if let link = ConnectionConfig.parsePairingLink(scanned) {
+                        let cleanName = nameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let fallbackName = URLComponents(string: link.baseURL)?.host ?? "Meu Mac"
+                        errorMessage = nil
+                        scannedPairCode = link.code
+                        scannedQRProfile = ServerProfile(
+                            id: UUID(),
+                            name: cleanName.isEmpty ? fallbackName : String(cleanName.prefix(40)),
+                            baseURL: link.baseURL,
+                            token: ""
+                        )
+                        return
+                    }
+                    errorMessage = "QR Code inválido. Escaneie o QR gerado por `npm run qr`."
                 }
                 .preferredColorScheme(.dark)
             }
@@ -422,11 +439,18 @@ private struct ServerManagerView: View {
                 presenting: pendingQRProfile
             ) { profile in
                 Button("Conectar") {
-                    saveAndActivate(profile)
+                    let code = pendingPairCode
                     pendingQRProfile = nil
+                    pendingPairCode = nil
+                    if let code {
+                        Task { await redeemPairingAndSave(profile, code: code) }
+                    } else {
+                        saveAndActivate(profile)
+                    }
                 }
                 Button("Cancelar", role: .cancel) {
                     pendingQRProfile = nil
+                    pendingPairCode = nil
                 }
             } message: { profile in
                 switch profile.hostClassification {
@@ -453,6 +477,31 @@ private struct ServerManagerView: View {
             return
         }
         saveAndActivate(profile)
+    }
+
+    /// Troca o código de uso único do QR pelo token do Mac e salva o servidor no Keychain.
+    private func redeemPairingAndSave(_ profile: ServerProfile, code: String) async {
+        guard let url = ConnectionConfig.pairURL(baseURL: profile.baseURL) else {
+            errorMessage = ConnectionConfig.pairFailureMessage(httpStatus: nil)
+            return
+        }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try? JSONEncoder().encode(["code": code])
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse
+        else {
+            errorMessage = ConnectionConfig.pairFailureMessage(httpStatus: nil)
+            return
+        }
+        guard http.statusCode == 200, let token = ConnectionConfig.tokenFromPairResponse(data) else {
+            errorMessage = ConnectionConfig.pairFailureMessage(httpStatus: http.statusCode)
+            return
+        }
+        var paired = profile
+        paired.token = token
+        saveAndActivate(paired)
     }
 
     private func saveAndActivate(_ profile: ServerProfile) {

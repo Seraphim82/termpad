@@ -2,6 +2,7 @@
  * Rotaciona o token do termpad (`npm run token:rotate`):
  * gera novo token 0600, reinicia o serviço launchd (se instalado) e exibe o novo QR Code.
  */
+import { pairingFileFor } from "./pairing.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -45,4 +46,4 @@ if (restartedService) {
   console.log("\nSe o servidor estiver rodando manualmente (`npm start`), reinicie-o para o novo token valer.");
   console.log("Depois reescaneie no iPad:\n");
 }
-await printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl });
+await printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl, pairingFile: pairingFileFor(config.tokenFile) });

@@ -247,6 +247,25 @@ expect(withPort.host == "100.64.0.10" && withPort.port == 7681 && withPort.fragm
 expect(ConnectionConfig.redeployFailureKey(baseURL: "https://mac.tail1234.ts.net/", finishedAt: "2026-11-30T12:01:00.000Z") == "https://mac.tail1234.ts.net/|2026-11-30T12:01:00.000Z", "chave = servidor + fim do deploy")
 expect(ConnectionConfig.redeployFailureKey(baseURL: "https://a/", finishedAt: nil) == "https://a/|", "sem data de fim")
 
+// Pareamento de uso único (#p=, 3 minutos)
+let pairCode = "AbCdEfGhIjKlMnOpQrSt_-"
+let pl = ConnectionConfig.parsePairingLink("https://mac.tail1234.ts.net/#p=\\(pairCode)")
+expect(pl == PairingLink(baseURL: "https://mac.tail1234.ts.net/", code: pairCode), "lê endereço e código do QR novo")
+expect(ConnectionConfig.parsePairingLink("http://100.64.0.10:7681/#p=\\(pairCode)")?.baseURL == "http://100.64.0.10:7681/", "aceita IP do Tailscale com porta")
+expect(ConnectionConfig.parsePairingLink("https://mac.tail1234.ts.net/#t=tokenAntigo123") == nil, "QR antigo (#t=) não é link de pareamento")
+expect(ConnectionConfig.parsePairingLink("https://mac.tail1234.ts.net/#p=curto") == nil, "código com tamanho errado")
+expect(ConnectionConfig.parsePairingLink("https://mac.tail1234.ts.net/#p=AbCdEfGhIjKlMnOpQrSt%2F") == nil, "código com caractere estranho")
+expect(ConnectionConfig.parsePairingLink("javascript:alert(1)#p=\\(pairCode)") == nil, "só http/https")
+expect(ConnectionConfig.parsePairingLink("") == nil, "vazio")
+expect(ServerProfile.parse(name: "", rawLink: "https://mac.tail1234.ts.net/#p=\\(pairCode)") == nil, "QR novo não vira servidor sem trocar o código")
+expect(ConnectionConfig.pairURL(baseURL: "https://mac.tail1234.ts.net/")?.absoluteString == "https://mac.tail1234.ts.net/api/pair", "rota de pareamento")
+expect(ConnectionConfig.tokenFromPairResponse(Data(#"{"token":"abc123"}"#.utf8)) == "abc123", "lê o token da resposta")
+expect(ConnectionConfig.tokenFromPairResponse(Data(#"{"token":""}"#.utf8)) == nil, "token vazio é recusado")
+expect(ConnectionConfig.tokenFromPairResponse(Data("não é json".utf8)) == nil, "resposta inválida")
+expect(ConnectionConfig.pairFailureMessage(httpStatus: 401).contains("3 minutos"), "explica que o QR expirou")
+expect(ConnectionConfig.pairFailureMessage(httpStatus: nil).contains("Tailscale"), "sem resposta do Mac")
+expect(ConnectionConfig.pairFailureMessage(httpStatus: 500).contains("500"), "outro erro mostra o código")
+
 print("SWIFT_TESTS_OK")
 `,
   );

@@ -5,6 +5,7 @@ import { networkInterfaces } from "node:os";
 import QRCode from "qrcode";
 import { findTailscaleIp, isTailscaleIp } from "./net.ts";
 import { buildHttpsTermpadUrl, detectActiveTailscaleHttpsUrl } from "./tailscale-serve.ts";
+import { createPairingCode, PAIRING_TTL_MS } from "./pairing.ts";
 
 /** IPs IPv4 desta máquina (Wi-Fi, Tailscale etc.), sem o loopback. */
 export function localAddresses(): string[] {
@@ -102,7 +103,12 @@ export function parseQrCliArgs(argv: string[]): { showLink: boolean } {
 
 /** Remove o fragmento `#t=...` de uma URL para exibição segura sem expor o token. */
 export function stripTokenFragment(url: string): string {
-  return url.replace(/#t=.*$/, "");
+  return url.replace(/#[tp]=.*$/, "");
+}
+
+/** Troca o token permanente (`#t=`) pelo código de pareamento de uso único (`#p=`). */
+export function withPairingCode(url: string, code: string): string {
+  return url.replace(/#t=.*$/, `#p=${code}`);
 }
 
 /** Imprime os links e o QR Code do endereço principal para abrir no iPad. */
@@ -118,6 +124,12 @@ export async function printConnectionInfo(opts: {
    * QR Code, ou com `npm run qr -- --show-link`.
    */
   showLink?: boolean;
+  /**
+   * Arquivo do código de pareamento (~/.termpad/pairing.json). Com ele, o QR leva um código de
+   * uso único que vale 3 minutos (`#p=`) em vez do token permanente: um print do QR depois não
+   * serve para nada. Sem ele, mantém o formato antigo (`#t=`).
+   */
+  pairingFile?: string;
 }): Promise<void> {
   const showLink = opts.showLink ?? false;
   const detectedHttps =
@@ -135,15 +147,25 @@ export async function printConnectionInfo(opts: {
     console.log(`⚠️  ${res.warning}`);
     return;
   }
+  if (opts.pairingFile && res.primaryUrl) {
+    const { code } = createPairingCode(opts.pairingFile);
+    res.urls = res.urls.map((u) => withPairingCode(u, code));
+    res.primaryUrl = withPairingCode(res.primaryUrl, code);
+  }
   if (!process.stdout.isTTY) {
     console.error("⚠️  Aviso: a saída não é um terminal interativo; evite colar o QR/token em chats ou logs.");
   }
   for (const u of res.urls) {
-    console.log(showLink ? `  ${u}` : `  ${stripTokenFragment(u)}  (use --show-link para ver o link com token)`);
+    console.log(showLink ? `  ${u}` : `  ${stripTokenFragment(u)}  (use --show-link para ver o link completo)`);
   }
   if (res.primaryUrl && res.primaryLabel) {
     console.log(`\nAponte a câmera do iPad para este QR Code (${res.primaryLabel}):\n`);
     console.log(await renderTerminalQr(res.primaryUrl));
+    if (opts.pairingFile) {
+      console.log(
+        `⏱️  Este QR vale ${PAIRING_TTL_MS / 60_000} minutos e para UM aparelho. Para outro aparelho (ou se expirar), rode: npm run qr`,
+      );
+    }
   }
   if (!res.primaryUrl?.startsWith("https://")) {
     console.log("(IPs 100.64.0.0/10 são do Tailscale: funcionam fora de casa.)");

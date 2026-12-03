@@ -49,7 +49,7 @@ npm install
 npm run setup
 ```
 
-Escaneie o **QR Code** no iPad e pronto.
+Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de uso único que vale 3 minutos** (não o token): se expirar, ou para parear outro aparelho, rode `npm run qr` de novo.
 
 ## Comandos
 
@@ -57,7 +57,7 @@ Escaneie o **QR Code** no iPad e pronto.
 |---|---|
 | `npm run setup` | Instalador guiado (Node, Tailscale, drives, `launchd` e QR Code) |
 | `npm start` | Inicia o servidor no terminal atual e exibe links + QR Code |
-| `npm run qr` | Exibe os links e o QR Code do token atual |
+| `npm run qr` | Exibe um QR Code de pareamento novo (uso único, vale 3 minutos) |
 | `npm run token:rotate` | Gera um novo token (`0600`), reinicia o serviço e exibe o novo QR Code |
 | `npm run notify:setup` | Liga os avisos do Claude Code no iPad (hooks + push pelo ntfy) e manda um teste |
 | `npm run notify:test` | Manda um push de teste para o iPad |
@@ -112,6 +112,8 @@ Privacidade e segurança:
 - "terminou" só vira push quando nenhum aparelho está com a aba aberta; aprovação e espera sempre viram push. Há limite anti-spam (o mesmo aviso da mesma aba no máximo a cada 10 s).
 
 ## Segurança
+
+- **QR Code sem segredo permanente:** o QR leva um código de pareamento de **uso único que vale 3 minutos** (`#p=`), trocado pelo token em `POST /api/pair`. Um print ou foto do QR depois não serve para nada. Só o hash SHA-256 do código fica em disco (`~/.termpad/pairing.json`, `0600`); gerar outro invalida o anterior; tentativas erradas contam no mesmo limite anti-força-bruta e não apagam o código certo. O app nativo aceita os dois formatos (`#p=` e o antigo `#t=`).
 
 - **Token de 192 bits** salvo em `~/.termpad/token` (`0600`), validado com comparação em tempo constante (`SHA-256` + `timingSafeEqual`), nunca gravado em logs no modo daemon.
 - **Proteção contra força bruta:** rate limit em `/auth`, `/api/*` e `/ws` (`429 Too Many Requests` após 20 falhas `401`/min por IP).
