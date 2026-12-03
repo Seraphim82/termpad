@@ -19,6 +19,8 @@ import {
   formatCountdown,
   isAppleTouchDevice,
   parseAccessInput,
+  scanFrameSize,
+  accessFromQr,
   welcomeStep,
   pushMode,
   ctrlFromKeyEvent,
@@ -967,6 +969,14 @@ function submitLogin() {
     return;
   }
   tokenInput.value = "";
+  connectWith(access);
+}
+
+/**
+ * Entra com o que veio da tela de acesso (colado ou lido no QR).
+ * @param {{ kind: "code", code: string } | { kind: "token", token: string }} access
+ */
+function connectWith(access) {
   loginForm.hidden = true;
   if (access.kind === "token") {
     token = access.token;
@@ -1618,7 +1628,7 @@ const PAIR_EXPIRED_MSG =
 function pairFailureMessage(r) {
   if (r === "offline") return "Não consegui falar com o Mac. Confira o Tailscale e tente de novo.";
   if (r === "blocked") return "Muitas tentativas erradas. Espere 1 minuto e tente de novo.";
-  return "Código recusado: já foi usado ou passou dos 3 minutos. Gere outro no Safari (botão 🔕) ou rode npm run qr no Mac.";
+  return "Código recusado: já foi usado ou passou dos 3 minutos. No Mac, rode npm run qr e toque em “📷 Ler QR Code”.";
 }
 
 /** Abre as abas, lê os avisos e, na primeira vez, mostra as boas-vindas. */
@@ -1656,6 +1666,102 @@ void (async () => {
   }
   await startApp();
 })();
+
+// ---- Ler o QR Code do Mac pela câmera (ícone da Tela de Início e Safari) ----
+// O ícone não enxerga o acesso salvo no Safari: com isso ele mesmo lê o QR do `npm run qr`.
+const qrScanBtn = /** @type {HTMLButtonElement} */ (document.getElementById("qr-scan-btn"));
+const qrScanHint = /** @type {HTMLElement} */ (document.getElementById("qr-scan-hint"));
+const qrScanEl = /** @type {HTMLElement} */ (document.getElementById("qr-scan"));
+const qrVideo = /** @type {HTMLVideoElement} */ (document.getElementById("qr-video"));
+const qrScanText = /** @type {HTMLElement} */ (document.getElementById("qr-scan-text"));
+const qrScanCancel = /** @type {HTMLButtonElement} */ (document.getElementById("qr-scan-cancel"));
+const canScanQr = !isNativeApp && window.isSecureContext && Boolean(navigator.mediaDevices?.getUserMedia);
+qrScanBtn.hidden = !canScanQr;
+qrScanHint.hidden = !canScanQr;
+/** @type {MediaStream | null} */
+let qrStream = null;
+let qrLoop = 0;
+const QR_DEFAULT_TEXT = qrScanText.textContent ?? "";
+
+/** Carrega o leitor (jsQR) só na primeira vez que a câmera abre. @returns {Promise<any>} */
+function loadQrDecoder() {
+  const w = /** @type {any} */ (window);
+  if (w.jsQR) return Promise.resolve(w.jsQR);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = "/vendor/jsqr.js?v=__VERSION__";
+    s.onload = () => (w.jsQR ? resolve(w.jsQR) : reject(new Error("jsQR")));
+    s.onerror = () => reject(new Error("jsQR"));
+    document.head.append(s);
+  });
+}
+
+function stopQrScan() {
+  cancelAnimationFrame(qrLoop);
+  qrLoop = 0;
+  for (const t of qrStream?.getTracks() ?? []) t.stop();
+  qrStream = null;
+  qrVideo.srcObject = null;
+  qrScanEl.hidden = true;
+}
+
+async function startQrScan() {
+  qrScanText.textContent = QR_DEFAULT_TEXT;
+  qrScanEl.hidden = false;
+  let decode;
+  try {
+    [decode, qrStream] = await Promise.all([
+      loadQrDecoder(),
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }),
+    ]);
+  } catch (err) {
+    stopQrScan();
+    const denied = /** @type {any} */ (err)?.name === "NotAllowedError";
+    askToken(
+      true,
+      denied
+        ? "Sem acesso à câmera. Permita em Ajustes › termpad › Câmera (ou Ajustes › Safari › Câmera) e tente de novo, ou cole o código abaixo."
+        : "Não consegui abrir a câmera. Cole o código abaixo.",
+    );
+    return;
+  }
+  if (qrScanEl.hidden) return stopQrScan(); // cancelou enquanto a câmera abria
+  qrVideo.srcObject = qrStream;
+  await qrVideo.play().catch(() => {});
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  const tick = () => {
+    if (!qrStream || !ctx) return;
+    const { w, h } = scanFrameSize(qrVideo.videoWidth, qrVideo.videoHeight);
+    if (w && h) {
+      canvas.width = w;
+      canvas.height = h;
+      ctx.drawImage(qrVideo, 0, 0, w, h);
+      const found = decode(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "attemptBoth" });
+      if (found?.data) {
+        const access = accessFromQr(found.data);
+        if (access) {
+          stopQrScan();
+          connectWith(access);
+          return;
+        }
+        qrScanText.textContent = "Esse QR não é do termpad. Aponte para o QR do npm run qr.";
+      }
+    }
+    qrLoop = requestAnimationFrame(tick);
+  };
+  qrLoop = requestAnimationFrame(tick);
+}
+
+qrScanBtn.addEventListener("click", (ev) => {
+  ev.preventDefault();
+  loginError.hidden = true;
+  void startQrScan();
+});
+qrScanCancel.addEventListener("click", () => {
+  stopQrScan();
+  tokenInput.focus();
+});
 
 // ---- Boas-vindas: Tela de Início (Safari) e avisos (ícone) ----
 
@@ -1753,7 +1859,7 @@ async function prepareHandoff() {
       "2. Na barra do Safari, toque em Compartilhar (o quadrado com a seta ↑).\n" +
       "3. Escolha “Adicionar à Tela de Início” e toque em Adicionar.\n" +
       "4. Abra o termpad pelo ícone novo.\n\n" +
-      "Se o ícone pedir acesso, toque em “Copiar código” aqui e cole lá.";
+      "Se o ícone pedir acesso: toque nele em “📷 Ler QR Code” (com npm run qr no Mac), ou toque em “Copiar código” aqui e cole lá.";
     return true;
   };
   showPushPanel("", null, [

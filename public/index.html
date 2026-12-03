@@ -47,11 +47,18 @@
     <button type="button" id="notice-close" aria-label="Fechar aviso">×</button>
   </div>
   <form id="login" hidden>
+    <button type="button" id="qr-scan-btn" hidden>📷 Ler QR Code do Mac</button>
+    <p id="qr-scan-hint" hidden>No Mac, rode <code>npm run qr</code> e aponte a câmera para o QR. Ou cole abaixo:</p>
     <label for="token-input">Cole o código copiado no Safari ou o token mostrado no Mac (<code>npm start</code>)</label>
     <input id="token-input" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" required>
     <button type="submit">Conectar</button>
     <p id="login-error" hidden>Token recusado.</p>
   </form>
+  <section id="qr-scan" hidden role="dialog" aria-label="Ler QR Code">
+    <video id="qr-video" playsinline muted autoplay></video>
+    <p id="qr-scan-text">Aponte para o QR Code do Mac (<code>npm run qr</code>)</p>
+    <button type="button" id="qr-scan-cancel">Cancelar</button>
+  </section>
   <form id="rename" hidden>
     <label for="rename-input">Nome da aba</label>
     <input id="rename-input" type="text" maxlength="40" autocomplete="off" spellcheck="false" required>

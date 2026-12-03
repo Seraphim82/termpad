@@ -15,6 +15,8 @@ const xtermDir = dirname(dirname(require.resolve("@xterm/xterm")));
 const fitDir = dirname(dirname(require.resolve("@xterm/addon-fit")));
 const webLinksDir = dirname(dirname(require.resolve("@xterm/addon-web-links")));
 const searchDir = dirname(dirname(require.resolve("@xterm/addon-search")));
+// Leitor de QR Code do ícone da Tela de Início (carregado só quando a câmera abre).
+const jsqrDir = dirname(dirname(require.resolve("jsqr")));
 
 export interface StaticFile {
   path: string;
@@ -45,6 +47,7 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/vendor/addon-fit.js": { path: join(fitDir, "lib", "addon-fit.js"), type: "text/javascript" },
   "/vendor/addon-web-links.js": { path: join(webLinksDir, "lib", "addon-web-links.js"), type: "text/javascript" },
   "/vendor/addon-search.js": { path: join(searchDir, "lib", "addon-search.js"), type: "text/javascript" },
+  "/vendor/jsqr.js": { path: join(jsqrDir, "dist", "jsQR.js"), type: "text/javascript" },
 };
 
 /** Encontra o arquivo de uma URL (ignora query string). */
