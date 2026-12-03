@@ -27,6 +27,11 @@ export interface Viewer {
   exit(code: number): void;
   /** Aviso do Claude Code nesta sessão (terminou / pede aprovação / esperando). */
   notify?(kind: NotifyKind): void;
+  /**
+   * O app está na tela? O iPad avisa na hora em que sai (outro app, tela bloqueada), sem esperar
+   * o heartbeat derrubar a conexão (até ~60 s). Ausente = considera que está vendo.
+   */
+  visible?: boolean;
 }
 
 export interface SessionOptions {
@@ -178,6 +183,13 @@ export class Session {
       }
     }
     return delivered;
+  }
+
+  /** Quantos estão com o termpad NA TELA agora (decide se "terminou" vira push). */
+  get visibleViewerCount(): number {
+    let n = 0;
+    for (const v of this.viewers) if (v.visible !== false) n++;
+    return n;
   }
 
   get viewerCount(): number {

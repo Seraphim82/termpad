@@ -419,6 +419,8 @@ function connectTab(tab) {
     tab.attempt = 0;
     setTabStatus(tab, "");
     tab.term.reset(); // o servidor reenvia o histórico; evita duplicar
+    // Conectou em segundo plano (ex.: reconexão)? O Mac precisa saber para mandar o push.
+    if (document.visibilityState !== "visible") send(tab, { t: "v", visible: false });
   };
 
   sock.onmessage = (ev) => {
@@ -1180,7 +1182,22 @@ window.visualViewport?.addEventListener("scroll", () => {
 window.addEventListener("resize", relayout);
 
 // Voltou para o app: reconecta na hora todas as abas desconectadas.
+/**
+ * Avisa o Mac NA HORA em que o termpad sai da tela (outro app, iPad bloqueado) ou volta.
+ * Sem isso o Mac só percebia quando a conexão caía (até ~60 s) e o "Claude terminou" logo
+ * depois de você trocar de app não virava notificação.
+ */
+function reportVisibility() {
+  const visible = document.visibilityState === "visible";
+  for (const tab of tabs) send(tab, { t: "v", visible });
+}
+// pagehide também cobre o caso de o iPad fechar a página sem disparar visibilitychange.
+window.addEventListener("pagehide", () => {
+  for (const tab of tabs) send(tab, { t: "v", visible: false });
+});
+
 document.addEventListener("visibilitychange", () => {
+  reportVisibility();
   if (document.visibilityState === "visible") void refreshPush();
   if (document.visibilityState !== "visible" || !token) return;
   for (const tab of tabs) {

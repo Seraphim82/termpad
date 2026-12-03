@@ -4,6 +4,7 @@
  * Cliente → servidor:
  *   { t: "i", d: "ls\r" }              teclas digitadas
  *   { t: "r", cols: 120, rows: 40 }    tamanho da tela mudou
+ *   { t: "v", visible: false }         o termpad saiu da tela (outro app, iPad bloqueado) ou voltou
  *
  * Servidor → cliente:
  *   { t: "s", id: "<uuid>", name: "zsh 1" }  id e nome da sessão (para reconectar e exibir aba)
@@ -16,7 +17,8 @@ import type { NotifyKind } from "./notify.ts";
 
 export type ClientMessage =
   | { t: "i"; d: string }
-  | { t: "r"; cols: number; rows: number };
+  | { t: "r"; cols: number; rows: number }
+  | { t: "v"; visible: boolean };
 
 export type ServerMessage =
   | { t: "s"; id: string; name: string }
@@ -54,6 +56,9 @@ export function parseClientMessage(raw: string): ClientMessage | null {
   }
   if (m.t === "r" && isDim(m.cols) && isDim(m.rows)) {
     return { t: "r", cols: m.cols, rows: m.rows };
+  }
+  if (m.t === "v" && typeof m.visible === "boolean") {
+    return { t: "v", visible: m.visible };
   }
   return null;
 }
