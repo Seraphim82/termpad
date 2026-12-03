@@ -32,10 +32,11 @@ O instalador guiado (`npm run setup`) faz tudo com você passo a passo:
 1. Verifica a versão do Node.js e se o Tailscale está ativo.
 2. Pergunta se deseja travar o servidor **apenas no IP do Tailscale** (recomendado: invisível em Wi-Fi público).
 3. Detecta seus drives em nuvem (**iCloud Drive, Google Drive, OneDrive, Dropbox**) e cria atalhos em `~/termpad-drives/`.
-4. Instala o serviço automático `launchd` + `caffeinate -s` (o Termpad inicia sozinho com o Mac e não dorme na tomada).
-5. Gera e exibe o **QR Code** pronto para o iPad!
+4. Pergunta se você quer **avisos do Claude Code no iPad** (quando ele terminar uma tarefa ou pedir aprovação) e liga os hooks com backup do seu `~/.claude/settings.json`.
+5. Instala o serviço automático `launchd` + `caffeinate -s` (o Termpad inicia sozinho com o Mac e não dorme na tomada).
+6. Gera e exibe o **QR Code** pronto para o iPad!
 
-> **Dica:** para ver o QR Code de novo em qualquer dia, rode `npm run qr`.
+> **O QR vale 3 minutos e para um aparelho** (é um código de uso único, não a senha). Expirou ou vai parear outro aparelho? Rode `npm run qr`.
 
 ---
 
@@ -45,10 +46,11 @@ O instalador guiado (`npm run setup`) faz tudo com você passo a passo:
 
 Ideal para começar em 30 segundos, sem cabo e sem renovação de certificado:
 
-1. Aponte a câmera do iPad para o **QR Code** exibido no Mac e abra o link no **Safari**.
-2. Toque no botão **Compartilhar** (quadrado com seta para cima no canto superior direito).
-3. Toque em **Adicionar à Tela de Início** → **Adicionar**.
-4. Abra o ícone **termpad** na Tela de Início: ele roda em tela cheia com múltiplas abas, temas, zoom, links clicáveis, upload `📎` e acesso aos seus drives!
+1. Aponte a câmera do iPad para o **QR Code** exibido no Mac e abra o link no **Safari**. Aparece a tela **Bem-vindo ao termpad**.
+2. Toque em **Preparar ícone**.
+3. Toque no botão **Compartilhar** (quadrado com seta para cima) → **Adicionar à Tela de Início** → **Adicionar**.
+4. Abra o ícone **termpad** na Tela de Início em até 3 minutos: ele já entra conectado e pergunta se você quer **Ativar avisos**.
+5. Se o ícone pedir acesso: no Mac rode `npm run qr` e, no ícone, toque em **📷 Ler QR Code do Mac**.
 
 ---
 
