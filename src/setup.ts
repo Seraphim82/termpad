@@ -16,6 +16,7 @@ import { detectCloudDrives, linkCloudDrives } from "./drives.ts";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses, pickPrimaryAddress, printConnectionInfo } from "./qr.ts";
 import { enableTailscaleHttps, findTailscaleCli } from "./tailscale-serve.ts";
+import { installTermpadHooks, SettingsFormatError, termpadHookCommandFor, termpadHooksInstalled } from "./notify-setup.ts";
 
 export type TailscaleState = "connected" | "installed_disconnected" | "not_installed";
 
@@ -59,6 +60,77 @@ export function evaluateSetupEnvironment(opts: {
     hasBrew: Boolean(opts.hasBrew),
     recommendedHost,
   };
+}
+
+export type ClaudeNotifyResult = "installed" | "already" | "declined" | "no_claude" | "error";
+
+/**
+ * Passo dos avisos do Claude Code no instalador: pergunta e instala os 2 hooks (Stop e
+ * Notification) em ~/.claude/settings.json, com backup. Sem o Claude Code neste Mac, só explica.
+ * Nunca derruba o instalador: um settings.json quebrado vira um aviso com o que fazer.
+ */
+export async function setupClaudeNotify(opts: {
+  claudeDir: string;
+  projectDir: string;
+  nodePath?: string;
+  confirm: (question: string) => Promise<boolean>;
+  log: (line: string) => void;
+}): Promise<ClaudeNotifyResult> {
+  const settingsFile = join(opts.claudeDir, "settings.json");
+  const commandFor = termpadHookCommandFor(opts.projectDir, opts.nodePath);
+  if (!existsSync(opts.claudeDir)) {
+    opts.log("   Claude Code não encontrado neste Mac. Depois de instalar e abrir o Claude Code uma vez,");
+    opts.log("   ligue os avisos pelo sino 🔕 no iPad ou rode: npm run notify:setup");
+    return "no_claude";
+  }
+  if (termpadHooksInstalled(settingsFile, commandFor)) {
+    opts.log("   ✅ Os avisos já estavam ligados no Claude Code.");
+    return "already";
+  }
+  opts.log("   O iPad pode avisar quando o Claude terminar uma tarefa ou pedir sua aprovação,");
+  opts.log("   mesmo bloqueado ou em outro app (só textos fixos, nunca o conteúdo da conversa).");
+  opts.log(`   Para isso o termpad acrescenta 2 hooks em ${settingsFile} (com backup; o resto fica igual).`);
+  if (!(await opts.confirm("   Ligar os avisos do Claude Code?"))) {
+    opts.log("   Tudo bem. Dá para ligar depois pelo sino 🔕 no iPad ou com: npm run notify:setup");
+    return "declined";
+  }
+  try {
+    const r = installTermpadHooks(settingsFile, commandFor);
+    opts.log(`   ✅ Avisos ligados no Claude Code.${r.backup ? ` Backup: ${r.backup}` : ""}`);
+    opts.log("   No iPad, toque em “Ativar avisos” quando o termpad perguntar (ou no sino 🔕).");
+    return "installed";
+  } catch (err) {
+    if (err instanceof SettingsFormatError) {
+      opts.log(`   ⚠️ ${err.message}. Nada foi alterado; depois rode: npm run notify:setup`);
+    } else {
+      opts.log(`   ⚠️ Não consegui ligar os avisos (${(err as Error).message}). Depois rode: npm run notify:setup`);
+    }
+    return "error";
+  }
+}
+
+/** Próximos passos no iPad (o QR do fim do instalador vale 3 minutos e um aparelho). */
+export function ipadNextSteps(httpsActive: boolean): string[] {
+  const lines = [
+    "=== Próximo passo no iPad ===",
+    "O QR acima vale 3 minutos e para UM aparelho. Expirou? Rode: npm run qr",
+  ];
+  if (httpsActive) {
+    lines.push(
+      "• Jeito recomendado (avisos com o iPad bloqueado, sem app extra):",
+      "  1. Leia o QR com a Câmera do iPad: o termpad abre no Safari e mostra as boas-vindas.",
+      "  2. Toque em “Preparar ícone” → Compartilhar → Adicionar à Tela de Início.",
+      "  3. Abra o ícone novo e toque em “Ativar avisos”.",
+      "  Se o ícone pedir acesso: rode npm run qr e toque nele em “📷 Ler QR Code”.",
+    );
+  } else {
+    lines.push(
+      "• Leia o QR com a Câmera do iPad (abre no Safari).",
+      "  Os avisos com o iPad bloqueado precisam do HTTPS do Tailscale (rode npm run setup de novo e aceite o passo 2).",
+    );
+  }
+  lines.push("• App nativo (atalhos Cmd+T/1..9): veja INSTALL.md ou rode `npm run ios:deploy`; leia o QR em Cmd+, → Escanear.");
+  return lines;
 }
 
 function findExecutable(candidates: string[]): string | null {
@@ -188,9 +260,17 @@ async function runWizard(): Promise<void> {
     }
 
     const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+    console.log("\n4) Avisos do Claude Code no iPad");
+    await setupClaudeNotify({
+      claudeDir: join(home, ".claude"),
+      projectDir,
+      confirm: (q) => askYesNo(q, true),
+      log: (line) => console.log(line),
+    });
+
     if (check.isMac) {
       const installSvc = await askYesNo(
-        "\n4) Instalar serviço automático (launchd + caffeinate) para o termpad ligar sozinho com o Mac?",
+        "\n5) Instalar serviço automático (launchd + caffeinate) para o termpad ligar sozinho com o Mac?",
         true,
       );
       if (installSvc) {
@@ -215,9 +295,7 @@ async function runWizard(): Promise<void> {
       await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName, pairingFile: pairingFileFor(config.tokenFile) });
     }
 
-    console.log("\n=== Próximo passo no iPad ===");
-    console.log("• Modo PWA (sem Xcode e nunca expira): escaneie o QR Code no Safari → Compartilhar → Adicionar à Tela de Início.");
-    console.log("• Modo App Nativo iPadOS (atalhos Cmd+T/1..9, QR scanner, notificações): veja INSTALL.md ou rode `npm run ios:deploy`.\n");
+    console.log(`\n${ipadNextSteps(Boolean(httpsDnsName)).join("\n")}\n`);
   } finally {
     rl.close();
   }
