@@ -476,3 +476,26 @@ export function formatCountdown(ms) {
   const total = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
 }
+
+/**
+ * Tamanho em que cada quadro da câmera é analisado: no máximo `max` px no lado maior, sem
+ * esticar. Menor = leitura mais rápida e sem esquentar o iPad; o QR do terminal é grande.
+ * @param {number} w @param {number} h @returns {{ w: number, h: number }}
+ */
+export function scanFrameSize(w, h, max = 640) {
+  if (!(w > 0) || !(h > 0)) return { w: 0, h: 0 };
+  const k = Math.min(1, max / Math.max(w, h));
+  return { w: Math.round(w * k), h: Math.round(h * k) };
+}
+
+/**
+ * O que a câmera leu vale como acesso? Só o link do termpad (#p= ou #t=) ou o código sozinho.
+ * Qualquer outro QR (Wi-Fi, site, cardápio) é ignorado: nunca vira "token".
+ * @param {string} text
+ */
+export function accessFromQr(text) {
+  const access = parseAccessInput(text);
+  if (!access) return null;
+  if (access.kind === "code") return access;
+  return /^https?:\/\//i.test(String(text).trim()) ? access : null;
+}
