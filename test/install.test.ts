@@ -59,7 +59,8 @@ true`,
   const r = spawnSync("/bin/bash", [], {
     input,
     encoding: "utf8",
-    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, ...(fake as { env?: object }).env },
+    // Brew só o falso (a máquina de CI tem Homebrew de verdade em /opt/homebrew).
+    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, TERMPAD_BREW_PATHS: join(box, "sem-brew"), ...(fake as { env?: object }).env },
   });
   const calls = existsSync(log) ? readFileSync(log, "utf8") : "";
   rmSync(box, { recursive: true, force: true });

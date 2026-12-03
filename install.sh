@@ -55,7 +55,8 @@ node_ok() {
 
 find_brew() {
   local b
-  for b in /opt/homebrew/bin/brew /usr/local/bin/brew; do
+  # TERMPAD_BREW_PATHS: só para os testes simularem um Mac sem Homebrew.
+  for b in ${TERMPAD_BREW_PATHS:-/opt/homebrew/bin/brew /usr/local/bin/brew}; do
     [ -x "$b" ] && { printf '%s' "$b"; return 0; }
   done
   command -v brew 2>/dev/null || return 1
