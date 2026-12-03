@@ -243,3 +243,65 @@ test("'terminou' sem ninguém olhando vira push; repetir logo em seguida é barr
   assert.deepEqual(pushes, ["stop"]);
   assert.equal((await postNotify({ kind: "stop", session: s.id })).status, 429);
 });
+
+// ---------------------------------------------------------------- visibilidade instantânea
+
+test("protocolo: { t: 'v', visible } só com booleano", async () => {
+  const { parseClientMessage } = await import("../src/protocol.ts");
+  assert.deepEqual(parseClientMessage(JSON.stringify({ t: "v", visible: false })), { t: "v", visible: false });
+  assert.deepEqual(parseClientMessage(JSON.stringify({ t: "v", visible: true })), { t: "v", visible: true });
+  for (const bad of [{ t: "v" }, { t: "v", visible: "false" }, { t: "v", visible: 0 }, { t: "v", visible: null }]) {
+    assert.equal(parseClientMessage(JSON.stringify(bad)), null, JSON.stringify(bad));
+  }
+});
+
+test("'terminou' logo depois de sair da tela vira push NA HORA (sem esperar a conexão cair)", async () => {
+  const s = await openSession();
+  const sess = srv.sessions.get(s.id)!;
+  assert.equal(sess.visibleViewerCount, 1);
+
+  s.ws.send(JSON.stringify({ t: "v", visible: false })); // foi para outro app
+  await until(() => sess.visibleViewerCount === 0);
+  assert.equal(sess.viewerCount, 1, "a conexão continua aberta (ainda não caiu)");
+
+  pushes.length = 0;
+  const res = await postNotify({ kind: "stop", session: s.id });
+  assert.deepEqual(await res.json(), { delivered: 1, push: true }, "aviso na tela E push");
+  await until(() => pushes.length === 1);
+  assert.deepEqual(pushes, ["stop"]);
+  s.ws.close();
+});
+
+test("voltou para a tela: 'terminou' não vira push (o aviso aparece dentro do app)", async () => {
+  const s = await openSession();
+  const sess = srv.sessions.get(s.id)!;
+  s.ws.send(JSON.stringify({ t: "v", visible: false }));
+  await until(() => sess.visibleViewerCount === 0);
+  s.ws.send(JSON.stringify({ t: "v", visible: true }));
+  await until(() => sess.visibleViewerCount === 1);
+  pushes.length = 0;
+  const res = await postNotify({ kind: "stop", session: s.id });
+  assert.deepEqual(await res.json(), { delivered: 1, push: false });
+  s.ws.close();
+});
+
+test("dois aparelhos na mesma aba: um fora da tela e outro olhando → sem push de 'terminou'", async () => {
+  const a = await openSession();
+  const b = new WebSocket(`ws://${base}/ws?token=${TOKEN}&session=${a.id}`);
+  await new Promise((r) => b.on("open", r));
+  const sess = srv.sessions.get(a.id)!;
+  await until(() => sess.viewerCount === 2);
+  a.ws.send(JSON.stringify({ t: "v", visible: false }));
+  await until(() => sess.visibleViewerCount === 1);
+  const res = await postNotify({ kind: "stop", session: a.id });
+  assert.deepEqual(await res.json(), { delivered: 2, push: false }, "alguém ainda está vendo");
+  a.ws.close();
+  b.close();
+});
+
+test("app.js avisa o Mac ao sair/voltar da tela e ao conectar em segundo plano", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /addEventListener\("visibilitychange", \(\) => \{\s*reportVisibility\(\);/);
+  assert.match(app, /addEventListener\("pagehide"/);
+  assert.match(app, /if \(document\.visibilityState !== "visible"\) send\(tab, \{ t: "v", visible: false \}\);/);
+});

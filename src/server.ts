@@ -328,7 +328,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
           }
           const session = parsed.session ? sessions.get(parsed.session) : undefined;
           const delivered = session ? session.notify(parsed.kind) : 0;
-          const willPush = Boolean(opts.push) && shouldPush(parsed.kind, session?.viewerCount ?? 0);
+          const willPush = Boolean(opts.push) && shouldPush(parsed.kind, session?.visibleViewerCount ?? 0);
           if (willPush) void opts.push!(parsed.kind).catch(() => {});
           sendJson(res, 202, { delivered, push: willPush });
         })
@@ -621,6 +621,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       const msg = parseClientMessage(raw.toString());
       if (msg?.t === "i") session.write(msg.d);
       else if (msg?.t === "r") session.resize(msg.cols, msg.rows);
+      else if (msg?.t === "v") viewer.visible = msg.visible;
     });
     ws.on("close", () => {
       clearInterval(heartbeat);
