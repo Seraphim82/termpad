@@ -3,6 +3,7 @@
  * Verifica ambiente, configura serviço launchd + Tailscale + drives em nuvem
  * e exibe o QR Code pronto para parear o iPad.
  */
+import { pairingFileFor } from "./pairing.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
@@ -204,14 +205,14 @@ async function runWizard(): Promise<void> {
         const config = loadConfig({ ...process.env, TERMPAD_HOST: chosenHost });
         const token = config.token ?? loadOrCreateToken(config.tokenFile);
         console.log("\nPara iniciar manualmente quando quiser, rode: `npm start`.\n");
-        await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName });
+        await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName, pairingFile: pairingFileFor(config.tokenFile) });
       }
     } else {
       const config = loadConfig({ ...process.env, TERMPAD_HOST: chosenHost });
       const token = config.token ?? loadOrCreateToken(config.tokenFile);
       const primary = pickPrimaryAddress(addresses);
       console.log(`\nTudo pronto! Rode \`npm start\` para iniciar (host principal: ${primary ?? chosenHost}).\n`);
-      await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName });
+      await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName, pairingFile: pairingFileFor(config.tokenFile) });
     }
 
     console.log("\n=== Próximo passo no iPad ===");

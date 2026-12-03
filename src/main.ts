@@ -2,6 +2,7 @@
  * Ponto de entrada: `npm start`.
  * Sobe o servidor e mostra os endereços para abrir no iPad.
  */
+import { pairingFileFor } from "./pairing.ts";
 import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -50,6 +51,7 @@ const server = createServer({
   redeploy,
   token,
   notifyKey,
+  pairingFile: pairingFileFor(config.tokenFile),
   push: (kind) => channels.push(kind),
   channels,
   spawn: createSpawner(config, { url: notifyUrlFor(config.host, config.port), key: notifyKey }),
@@ -75,7 +77,7 @@ function startListening(): void {
       return;
     }
     console.log("termpad rodando. Abra no Safari do iPad:\n");
-    void printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl }).then(() => {
+    void printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl, pairingFile: pairingFileFor(config.tokenFile) }).then(() => {
       console.log("Ctrl+C para parar.");
     });
   });

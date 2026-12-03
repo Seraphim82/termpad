@@ -408,3 +408,14 @@ export function base64UrlToBytes(s) {
 export function hasNativeBridge(globalObj) {
   return Boolean(globalObj?.webkit?.messageHandlers?.termpadNotify);
 }
+
+/**
+ * Código de pareamento de uso único do QR (#p=..., 3 minutos). Só aceita o formato gerado pelo
+ * Mac (22 caracteres base64url); qualquer outra coisa é ignorada.
+ * @param {string} hash ex.: "#p=abc..."
+ * @returns {string | null}
+ */
+export function pairCodeFromHash(hash) {
+  const p = new URLSearchParams(hash.replace(/^#/, "")).get("p");
+  return p && /^[A-Za-z0-9_-]{22}$/.test(p) ? p : null;
+}

@@ -15,6 +15,7 @@ import {
   createInputFilter,
   hasNativeBridge,
   onPress,
+  pairCodeFromHash,
   pushMode,
   ctrlFromKeyEvent,
   resolveClickableUrl,
@@ -94,12 +95,15 @@ const downloadSubmitBtn = /** @type {HTMLButtonElement} */ (document.querySelect
 const snippetSubmitBtn = /** @type {HTMLButtonElement} */ (document.querySelector('#snippet-form button[type="submit"]'));
 
 const hashToken = tokenFromHash(location.hash);
+/** Código de uso único do QR (#p=, vale 3 min): trocado pelo token em /api/pair ao abrir. */
+const hashPairCode = hashToken ? null : pairCodeFromHash(location.hash);
 let token = hashToken ?? store.get(STORE.token);
 if (token) store.set(STORE.token, token);
-// Remove #t=TOKEN da barra de endereço assim que salvo, evitando vazamento em prints/histórico.
-if (hashToken) {
+// Remove #t= / #p= da barra de endereço na hora, evitando vazamento em prints/histórico.
+if (hashToken || hashPairCode) {
   const params = new URLSearchParams(location.hash.slice(1));
   params.delete("t");
+  params.delete("p");
   const cleanHash = params.toString() ? `#${params.toString()}` : "";
   try { history.replaceState(null, "", location.pathname + location.search + cleanHash); } catch {}
 }
@@ -305,9 +309,10 @@ async function apiFetch(path, init = {}) {
 }
 
 /** Mostra a tela de token (no lugar de prompt(), que trava a página). @param {boolean} rejected */
-function askToken(rejected) {
+function askToken(rejected, message = "Token recusado.") {
   for (const t of tabs) clearTimeout(t.retryTimer);
   setStatus("", false);
+  loginError.textContent = message;
   loginError.hidden = !rejected;
   loginForm.hidden = false;
   tokenInput.focus();
@@ -1546,4 +1551,48 @@ notifyBtn.addEventListener("click", async () => {
 applyTheme(currentTheme, false);
 relayout();
 renderNotifyBtn();
-void initSessions().then(() => refreshPush());
+
+/**
+ * Troca o código do QR (#p=, uso único, 3 min) pelo token do Mac.
+ * @param {string} code @returns {Promise<"ok" | "invalid" | "blocked" | "offline">}
+ */
+async function redeemPairCode(code) {
+  try {
+    const res = await fetch("/api/pair", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (typeof data?.token === "string" && data.token) {
+        token = data.token;
+        store.set(STORE.token, token);
+        return "ok";
+      }
+    }
+    return res.status === 401 ? "invalid" : res.status === 429 ? "blocked" : "offline";
+  } catch {
+    return "offline";
+  }
+}
+
+const PAIR_EXPIRED_MSG =
+  "Este QR Code já foi usado ou expirou (vale 3 minutos e para um aparelho). No Mac, rode npm run qr e escaneie de novo.";
+
+void (async () => {
+  if (hashPairCode) {
+    const r = await redeemPairCode(hashPairCode);
+    if (r !== "ok") {
+      if (!token) {
+        askToken(true, r === "offline" ? "Não consegui falar com o Mac. Confira o Tailscale e escaneie o QR de novo." : PAIR_EXPIRED_MSG);
+        return;
+      }
+      // Já tinha acesso salvo neste aparelho: segue com ele e só avisa.
+      setStatus(PAIR_EXPIRED_MSG, true);
+      setTimeout(syncStatus, 6000);
+    }
+  }
+  await initSessions();
+  await refreshPush();
+})();

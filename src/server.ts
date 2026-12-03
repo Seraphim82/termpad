@@ -18,6 +18,7 @@ import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
+import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
 import { createNotifyThrottle, type NotifyKind, parseNotifyRequest, type PushResult, shouldPush } from "./notify.ts";
 
 export interface ServerOptions {
@@ -56,6 +57,8 @@ export interface ServerOptions {
   push?: (kind: NotifyKind) => Promise<PushResult>;
   /** Controle dos avisos pelo botão 🔔 (Web Push, ntfy, hooks). Ausente = rotas /api/push/* dão 503. */
   channels?: PushChannels;
+  /** Código de pareamento de uso único (~/.termpad/pairing.json). Ausente = /api/pair dá 503. */
+  pairingFile?: string;
 }
 
 export interface TermpadServer {
@@ -335,6 +338,52 @@ export function createServer(opts: ServerOptions): TermpadServer {
         .catch(() => {
           if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
         });
+      return;
+    }
+
+    // Pareamento: troca o código de uso único do QR (3 min) pelo token. É a única rota de API
+    // sem token, de propósito (o aparelho ainda não tem um); usa o mesmo limite de tentativas
+    // (AuthRateLimiter) e o código tem 128 bits, vale uma vez e expira.
+    if (pathname === "/api/pair" && req.method === "POST") {
+      const ip = clientIp(req);
+      if (authLimiter.isBlocked(ip)) {
+        req.resume();
+        res.writeHead(429, SECURITY_HEADERS).end();
+        return;
+      }
+      if (!opts.pairingFile) {
+        req.resume();
+        sendJson(res, 503, { error: "pairing_unavailable" });
+        return;
+      }
+      const pairingFile = opts.pairingFile;
+      void readJsonBody(req)
+        .then((body) => {
+          const code = typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
+          if (!redeemPairingCode(pairingFile, code)) {
+            authLimiter.recordFailure(ip);
+            sendJson(res, 401, { error: "pairing_invalid" });
+            return;
+          }
+          sendJson(res, 200, { token: opts.token });
+        })
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
+      return;
+    }
+
+    // Novo código de pareamento a partir de um aparelho já conectado (ex.: levar o acesso do
+    // Safari para o ícone da Tela de Início, que tem armazenamento separado). Exige o token.
+    if (pathname === "/api/pair/new" && req.method === "POST") {
+      if (!checkHttpAuth(req, res)) return;
+      req.resume();
+      if (!opts.pairingFile) {
+        sendJson(res, 503, { error: "pairing_unavailable" });
+        return;
+      }
+      const { code } = createPairingCode(opts.pairingFile);
+      sendJson(res, 201, { code, expiresInSec: PAIRING_TTL_MS / 1000 });
       return;
     }
 

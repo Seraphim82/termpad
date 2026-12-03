@@ -18,6 +18,12 @@ enum HostClassification: Equatable {
     case publicHost
 }
 
+/// QR de pareamento: endereço do Mac + código de uso único.
+struct PairingLink: Equatable {
+    let baseURL: String
+    let code: String
+}
+
 /// Configuração legada (v1) mantida para migração automática sem perder o servidor salvo.
 struct ConnectionConfig: Codable, Equatable {
     let baseURL: String
@@ -266,6 +272,69 @@ struct ConnectionConfig: Codable, Equatable {
             }
         }
         return .publicHost
+    }
+
+    /// Link de pareamento do QR novo: `https://mac/#p=CÓDIGO` (uso único, vale 3 minutos).
+    /// O código (22 caracteres base64url) é trocado pelo token em `POST /api/pair`.
+    static func parsePairingLink(_ rawLink: String) -> PairingLink? {
+        let trimmed = rawLink.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let withScheme = trimmed.contains("://") ? trimmed : "http://\(trimmed)"
+        guard var components = URLComponents(string: withScheme),
+              let scheme = components.scheme?.lowercased(),
+              (scheme == "http" || scheme == "https"),
+              let host = components.host, !host.isEmpty,
+              let fragment = components.fragment, !fragment.isEmpty
+        else {
+            return nil
+        }
+        var code: String? = nil
+        for pair in fragment.split(separator: "&") {
+            let parts = pair.split(separator: "=", maxSplits: 1)
+            if parts.count == 2, parts[0] == "p" { code = String(parts[1]) }
+        }
+        guard let code, code.count == 22,
+              code.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
+        else {
+            return nil
+        }
+        components.fragment = nil
+        components.query = nil
+        if components.path.isEmpty { components.path = "/" }
+        guard let cleanBase = components.url?.absoluteString else { return nil }
+        return PairingLink(baseURL: cleanBase, code: code)
+    }
+
+    /// Rota que troca o código de pareamento pelo token (`POST /api/pair`).
+    static func pairURL(baseURL: String) -> URL? {
+        guard let base = URL(string: baseURL) else { return nil }
+        return URL(string: "api/pair", relativeTo: base)?.absoluteURL
+    }
+
+    /// Token devolvido por `/api/pair` (nil se a resposta não tiver o formato esperado).
+    static func tokenFromPairResponse(_ data: Data) -> String? {
+        struct PairResponse: Decodable { let token: String }
+        guard let r = try? JSONDecoder().decode(PairResponse.self, from: data),
+              !r.token.isEmpty, r.token.count <= 200
+        else {
+            return nil
+        }
+        return r.token
+    }
+
+    /// Mensagem quando a troca do código falha (nil = status desconhecido, use a genérica).
+    static func pairFailureMessage(httpStatus: Int?) -> String {
+        guard let status = httpStatus else {
+            return "Não consegui falar com o Mac. Confira o Tailscale e escaneie o QR de novo."
+        }
+        switch status {
+        case 401:
+            return "Este QR Code já foi usado ou expirou (vale 3 minutos e para um aparelho). No Mac, rode npm run qr e escaneie de novo."
+        case 429:
+            return "Muitas tentativas. Aguarde um minuto e escaneie um QR novo (npm run qr)."
+        default:
+            return "O Mac recusou o pareamento (HTTP \(status)). Rode npm run qr e tente de novo."
+        }
     }
 
     static func parse(rawLink: String, manualToken: String = "") -> ConnectionConfig? {
