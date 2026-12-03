@@ -3,7 +3,7 @@
  *
  * Remove, depois de confirmar:
  *  - o serviço em segundo plano (launchd);
- *  - o HTTPS do Tailscale que aponta para o termpad (só esse; outros `tailscale serve` ficam);
+ *  - o HTTPS do Tailscale, só se a porta 443 for usada apenas pelo termpad (senão fica ligado);
  *  - os hooks do termpad no Claude Code (com backup do settings.json; o resto fica igual);
  *  - ~/.termpad (token, código de pareamento, chaves de push, inscrições, logs).
  *    Sem o token, nenhum iPad pareado antes consegue entrar de novo.
@@ -20,7 +20,46 @@ import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import { plistPathForHome } from "./launchd.ts";
 import { readClaudeSettings, removeTermpadHooks, SettingsFormatError, writeClaudeSettings } from "./notify-setup.ts";
-import { detectActiveTailscaleHttpsUrl, findTailscaleCli } from "./tailscale-serve.ts";
+import { findTailscaleCli } from "./tailscale-serve.ts";
+
+/**
+ * O HTTPS do Tailscale (porta 443) é SÓ do termpad? `tailscale serve --https=443 off` desliga
+ * a porta inteira, então só pode rodar se todos os caminhos dela apontam para o termpad.
+ * Se houver qualquer outra coisa sua na 443, não mexemos (e explicamos como fazer à mão).
+ * @returns "only" (só termpad) | "shared" (termpad + outras coisas) | "none" (termpad não está lá)
+ */
+export function termpadHttpsOwnership(serveStatusJson: string, port: number): "only" | "shared" | "none" {
+  let web: unknown;
+  try {
+    web = (JSON.parse(serveStatusJson) as { Web?: unknown })?.Web;
+  } catch {
+    return "none";
+  }
+  if (!web || typeof web !== "object") return "none";
+  const ours = `http://127.0.0.1:${port}`;
+  let termpad = 0;
+  let other = 0;
+  for (const [hostPort, entry] of Object.entries(web as Record<string, { Handlers?: Record<string, { Proxy?: unknown }> }>)) {
+    if (!hostPort.endsWith(":443")) continue;
+    for (const h of Object.values(entry?.Handlers ?? {})) {
+      if (typeof h?.Proxy === "string" && h.Proxy.replace(/\/+$/, "") === ours) termpad++;
+      else other++;
+    }
+  }
+  if (termpad === 0) return "none";
+  return other === 0 ? "only" : "shared";
+}
+
+function tailscaleOwnership(port: number): "only" | "shared" | "none" {
+  const cli = findTailscaleCli();
+  if (!cli) return "none";
+  try {
+    const raw = execFileSync(cli, ["serve", "status", "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 3_000 });
+    return termpadHttpsOwnership(raw, port);
+  } catch {
+    return "none";
+  }
+}
 
 export type UninstallStep = "service" | "tailscale" | "hooks" | "state";
 
@@ -42,7 +81,7 @@ export function buildUninstallPlan(s: {
 
 export const STEP_TEXT: Readonly<Record<UninstallStep, string>> = {
   service: "parar e remover o serviço em segundo plano (launchd)",
-  tailscale: "desligar o HTTPS do Tailscale que aponta para o termpad",
+  tailscale: "desligar o HTTPS do Tailscale (porta 443, usada só pelo termpad)",
   hooks: "tirar os avisos do termpad do Claude Code (backup do settings.json antes)",
   state: "apagar ~/.termpad (token, pareamento, chaves de aviso e logs): iPads pareados perdem o acesso",
 };
@@ -82,12 +121,12 @@ async function main(yes: boolean): Promise<void> {
   const plistPath = plistPathForHome(home);
   const isMac = process.platform === "darwin";
   const port = loadConfig({ ...process.env }).port;
-  const tailscaleServeUrl = isMac ? detectActiveTailscaleHttpsUrl(port) : null;
+  const httpsOwnership = isMac ? tailscaleOwnership(port) : "none";
 
   const plan = buildUninstallPlan({
     isMac,
     hasServicePlist: existsSync(plistPath),
-    tailscaleServeUrl,
+    tailscaleServeUrl: httpsOwnership === "only" ? "termpad" : null,
     hooksInstalled: hooksPresent(settingsFile),
     stateDirExists: existsSync(stateDir),
   });
@@ -98,6 +137,10 @@ async function main(yes: boolean): Promise<void> {
   } else {
     console.log("Vou:");
     for (const step of plan) console.log(`  • ${STEP_TEXT[step]}`);
+    if (httpsOwnership === "shared") {
+      console.log("  • (o HTTPS do Tailscale na porta 443 também serve outras coisas suas: fica ligado;");
+      console.log("     para tirar só o termpad, veja: tailscale serve status)");
+    }
     console.log("\nFicam como estão: ~/termpad-uploads (seus arquivos), ~/termpad-drives e esta pasta do projeto.");
     if (!yes && !(await confirm("\nContinuar?"))) {
       console.log("Nada foi alterado.");

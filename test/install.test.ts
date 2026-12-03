@@ -6,11 +6,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildUninstallPlan, removeClaudeHooks, STEP_TEXT } from "../src/uninstall.ts";
+import { buildUninstallPlan, removeClaudeHooks, STEP_TEXT, termpadHttpsOwnership } from "../src/uninstall.ts";
 import { installTermpadHooks, termpadHookCommandFor } from "../src/notify-setup.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -231,5 +231,37 @@ test("desinstalar (CLI): --yes apaga ~/.termpad e os hooks, mas nunca os arquivo
     assert.match(r.stdout, /Remover App/);
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("desinstalar: só desliga o HTTPS do Tailscale se a porta 443 for SÓ do termpad", () => {
+  const status = (handlers: Record<string, string>, host = "mac.tail1234.ts.net:443") =>
+    JSON.stringify({ Web: { [host]: { Handlers: Object.fromEntries(Object.entries(handlers).map(([k, v]) => [k, { Proxy: v }])) } } });
+  assert.equal(termpadHttpsOwnership(status({ "/": "http://127.0.0.1:7681" }), 7681), "only");
+  assert.equal(termpadHttpsOwnership(status({ "/": "http://127.0.0.1:7681/" }), 7681), "only");
+  assert.equal(termpadHttpsOwnership(status({ "/": "http://127.0.0.1:7681", "/grafana": "http://127.0.0.1:3000" }), 7681), "shared", "outro serviço seu na 443: não desliga");
+  assert.equal(termpadHttpsOwnership(status({ "/": "http://127.0.0.1:3000" }), 7681), "none");
+  assert.equal(termpadHttpsOwnership(status({ "/": "http://127.0.0.1:7681" }, "mac.tail1234.ts.net:8443"), 7681), "none", "outra porta não conta");
+  for (const bad of ["", "lixo", "null", "{}", '{"Web":5}']) assert.equal(termpadHttpsOwnership(bad, 7681), "none", bad);
+});
+
+test("desinstalar: ~/.termpad como link simbólico apaga só o link, nunca o destino", () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-link-"));
+  try {
+    const target = join(dir, "importante");
+    mkdirSync(target);
+    writeFileSync(join(target, "nao-apagar.txt"), "x");
+    const home = join(dir, "home");
+    mkdirSync(home);
+    symlinkSync(target, join(home, ".termpad"));
+    const r = spawnSync(process.execPath, [join(root, "src", "uninstall.ts"), "--yes"], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "", HOME: home },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(existsSync(join(home, ".termpad")), false, "link removido");
+    assert.ok(existsSync(join(target, "nao-apagar.txt")), "destino do link intacto");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });
