@@ -42,12 +42,22 @@ O iPadOS isola aplicativos em sandbox e não permite rodar Node, Docker, Claude 
 
 > Guia completo passo a passo (incluindo iPad PWA, App Nativo via Xcode e deploy Wi-Fi): **[INSTALL.md](./INSTALL.md)** · Apresentação em PDF: **[termpad-guia-completo.pdf](./docs/termpad-guia-completo.pdf)** · Manual Técnico: **[termpad-manual-tecnico.pdf](./docs/termpad-manual-tecnico.pdf)**
 
+**Em 1 linha** (cole no Terminal do Mac; não precisa de sudo):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install.sh | bash
+```
+
+Ele confere o Mac, instala o Node.js pelo Homebrew se faltar (pergunta antes), baixa o termpad em `~/termpad` (ou atualiza), roda `npm ci` e abre o instalador guiado. Prefere ler antes de rodar? Abra o [install.sh](./install.sh): são ~140 linhas comentadas, sem sudo. Ou faça na mão:
+
 ```bash
 git clone https://github.com/Seraphim82/termpad.git
 cd termpad
-npm install
+npm ci
 npm run setup
 ```
+
+Vai testar o termpad para alguém? Siga o **[roteiro de teste](./docs/ROTEIRO-DE-TESTE.md)**.
 
 Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de uso único que vale 3 minutos** (não o token): se expirar, ou para parear outro aparelho, rode `npm run qr` de novo.
 
@@ -68,6 +78,7 @@ Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de
 | `npm run service:install` | Instala e inicia o serviço em segundo plano (`launchd` + `caffeinate -s`) |
 | `npm run service:status` | Verifica status do serviço e IP do Tailscale |
 | `npm run service:uninstall` | Para e remove o serviço em segundo plano |
+| `npm run uninstall:all` | Desinstala tudo para recomeçar do zero: serviço, HTTPS do Tailscale do termpad, avisos no Claude Code e `~/.termpad` (seus arquivos em `~/termpad-uploads` ficam) |
 | `npm run ios:deploy` | Compila e instala/renova o app nativo no iPad via Wi-Fi ou cabo |
 | `npm run check` | Roda `tsc --noEmit`, `node --check public/app.js` e toda a suíte de testes |
 

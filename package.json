@@ -22,6 +22,7 @@
     "service:install": "node src/service.ts install",
     "service:uninstall": "node src/service.ts uninstall",
     "service:status": "node src/service.ts status",
+    "uninstall:all": "node src/uninstall.ts",
     "test": "node --test test/*.test.ts",
     "e2e": "node --test test/e2e-zsh.ts",
     "typecheck": "tsc --noEmit",
