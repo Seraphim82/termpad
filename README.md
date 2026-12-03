@@ -51,6 +51,8 @@ npm run setup
 
 Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de uso único que vale 3 minutos** (não o token): se expirar, ou para parear outro aparelho, rode `npm run qr` de novo.
 
+**Primeira vez no iPad:** ao abrir pelo Safari, o termpad mostra uma tela de boas-vindas que ensina a pô-lo na **Tela de Início**. O botão **Preparar ícone** gera um código novo de uso único (3 minutos) e o deixa no endereço, então o ícone já abre **conectado**, sem QR nem token. Se o ícone pedir acesso, toque em **Copiar código** no Safari e cole lá. Na primeira abertura pelo ícone, ele oferece **Ativar avisos** (o iPad pergunta "Permitir notificações?"). Cada tela aparece uma vez só; o guia volta pelo botão 🔕 no Safari.
+
 ## Comandos
 
 | Comando | Descrição |

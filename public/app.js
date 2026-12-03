@@ -16,6 +16,10 @@ import {
   hasNativeBridge,
   onPress,
   pairCodeFromHash,
+  formatCountdown,
+  isAppleTouchDevice,
+  parseAccessInput,
+  welcomeStep,
   pushMode,
   ctrlFromKeyEvent,
   resolveClickableUrl,
@@ -43,13 +47,25 @@ const STORE = {
   theme: "termpad.theme",
   fontSize: "termpad.fontSize",
   snippets: "termpad.snippets",
+  /** Boas-vindas já vistas (uma vez cada): no Safari e no ícone da Tela de Início. */
+  welcomeInstall: "termpad.welcome.install",
+  welcomeNotify: "termpad.welcome.notify",
 };
+/** Código de uso único que este Safari deixou no #p= para o ícone da Tela de Início levar. */
+const HANDOFF_KEY = "termpad.handoff";
 
 /** localStorage pode falhar (aba privada); nunca deixe isso quebrar o terminal. */
 const store = {
   /** @param {string} k */ get: (k) => { try { return localStorage.getItem(k); } catch { return null; } },
   /** @param {string} k @param {string} v */ set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
   /** @param {string} k */ del: (k) => { try { localStorage.removeItem(k); } catch {} },
+};
+
+/** sessionStorage pode falhar (aba privada): nunca deixe isso quebrar o terminal. */
+const sessionStore = {
+  /** @param {string} k */ get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
+  /** @param {string} k @param {string} v */ set: (k, v) => { try { sessionStorage.setItem(k, v); } catch {} },
+  /** @param {string} k */ del: (k) => { try { sessionStorage.removeItem(k); } catch {} },
 };
 
 const termHost = /** @type {HTMLElement} */ (document.getElementById("term"));
@@ -945,16 +961,32 @@ onPress(loginSubmitBtn, submitLogin);
 /** Conecta com o token digitado (Enter no campo ou toque/clique em Conectar). */
 function submitLogin() {
   if (loginForm.hidden) return;
-  const entered = tokenInput.value.trim();
-  if (!entered) {
+  const access = parseAccessInput(tokenInput.value);
+  if (!access) {
     tokenInput.focus();
     return;
   }
-  token = entered;
   tokenInput.value = "";
   loginForm.hidden = true;
-  store.set(STORE.token, token);
-  void initSessions().then(() => refreshPush());
+  if (access.kind === "token") {
+    token = access.token;
+    store.set(STORE.token, token);
+    void startApp();
+    return;
+  }
+  // Código de uso único (copiado no Safari ou link do QR): troca pelo token.
+  void (async () => {
+    setStatus("conectando…", false);
+    const r = await redeemPairCode(access.code);
+    if (r === "ok") return startApp();
+    // Um token personalizado de 22 caracteres parece código: tenta como token antes de recusar.
+    if (r === "invalid" && (await checkToken(access.code)) === "ok") {
+      token = access.code;
+      store.set(STORE.token, token);
+      return startApp();
+    }
+    askToken(true, pairFailureMessage(r));
+  })();
 }
 
 /** Envia um arquivo selecionado do iPad (Arquivos, iCloud, Google Drive, OneDrive, Fotos) para o Mac. @param {File} file */
@@ -1530,13 +1562,15 @@ notifyBtn.addEventListener("pointerdown", (ev) => ev.preventDefault());
 notifyBtn.addEventListener("click", async () => {
   if (pushBusy) return;
   if (mode === "install") {
-    showPushPanel(
-      "Para receber avisos com o iPad bloqueado, sem baixar nenhum app:\n\n1. Toque em Compartilhar (quadrado com seta).\n2. Adicionar à Tela de Início.\n3. Abra o termpad pelo ícone e toque no 🔕.",
-      null,
-      [{ label: "Entendi", primary: true, run: hidePushPanel }],
-    );
+    showInstallGuide(false);
     return;
   }
+  await togglePush();
+});
+
+/** Liga/desliga os avisos (botão 🔔 e boas-vindas). Chamar direto do toque: o iPad exige. */
+async function togglePush() {
+  if (pushBusy) return;
   pushBusy = true;
   try {
     if (mode === "webpush") await (pushOn ? turnOffWebPush() : turnOnWebPush());
@@ -1546,7 +1580,7 @@ notifyBtn.addEventListener("click", async () => {
   } finally {
     pushBusy = false;
   }
-});
+}
 
 applyTheme(currentTheme, false);
 relayout();
@@ -1580,8 +1614,35 @@ async function redeemPairCode(code) {
 const PAIR_EXPIRED_MSG =
   "Este QR Code já foi usado ou expirou (vale 3 minutos e para um aparelho). No Mac, rode npm run qr e escaneie de novo.";
 
+/** @param {"invalid" | "blocked" | "offline"} r */
+function pairFailureMessage(r) {
+  if (r === "offline") return "Não consegui falar com o Mac. Confira o Tailscale e tente de novo.";
+  if (r === "blocked") return "Muitas tentativas erradas. Espere 1 minuto e tente de novo.";
+  return "Código recusado: já foi usado ou passou dos 3 minutos. Gere outro no Safari (botão 🔕) ou rode npm run qr no Mac.";
+}
+
+/** Abre as abas, lê os avisos e, na primeira vez, mostra as boas-vindas. */
+async function startApp() {
+  await initSessions();
+  await refreshPush();
+  maybeWelcome();
+}
+
+/**
+ * O #p= que chegou deve ser trocado pelo token agora?
+ * Não quando já há acesso salvo e o código veio do próprio iPad: no ícone da Tela de Início o
+ * #p= fica gravado no atalho e volta a cada abertura (já usado), e no Safari é o código que
+ * este Safari separou para o ícone (gastá-lo aqui deixaria o ícone sem acesso).
+ */
+function shouldRedeemHashCode() {
+  if (!hashPairCode) return false;
+  if (!token) return true;
+  if (standalone) return false;
+  return sessionStore.get(HANDOFF_KEY) !== hashPairCode;
+}
+
 void (async () => {
-  if (hashPairCode) {
+  if (shouldRedeemHashCode() && hashPairCode) {
     const r = await redeemPairCode(hashPairCode);
     if (r !== "ok") {
       if (!token) {
@@ -1593,6 +1654,148 @@ void (async () => {
       setTimeout(syncStatus, 6000);
     }
   }
-  await initSessions();
-  await refreshPush();
+  await startApp();
 })();
+
+// ---- Boas-vindas: Tela de Início (Safari) e avisos (ícone) ----
+
+const appleTouch = isAppleTouchDevice({ userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints || 0 });
+let welcomeShown = false;
+
+function maybeWelcome() {
+  if (welcomeShown || !pushPanel.hidden) return;
+  const step = welcomeStep({
+    connected: Boolean(token) && loginForm.hidden,
+    isNativeApp,
+    standalone,
+    appleTouch,
+    pushMode: mode,
+    pushOn,
+    seenInstall: store.get(STORE.welcomeInstall) === "1",
+    seenNotify: store.get(STORE.welcomeNotify) === "1",
+  });
+  if (!step) return;
+  welcomeShown = true;
+  if (step === "install") showInstallGuide(true);
+  else showNotifyWelcome();
+}
+
+/** @type {number | undefined} */
+let handoffTimer;
+
+function closeInstallGuide() {
+  clearInterval(handoffTimer);
+  store.set(STORE.welcomeInstall, "1");
+  hidePushPanel();
+}
+
+const INSTALL_STEPS =
+  "1. Toque em “Preparar ícone” aqui embaixo.\n" +
+  "2. Na barra do Safari, toque em Compartilhar (o quadrado com a seta ↑).\n" +
+  "3. Escolha “Adicionar à Tela de Início” e toque em Adicionar.\n" +
+  "4. Abra o termpad pelo ícone novo em até 3 minutos: ele já entra conectado.";
+
+/** Passo a passo da Tela de Início. `first`: boas-vindas da primeira vez. @param {boolean} first */
+function showInstallGuide(first) {
+  clearInterval(handoffTimer);
+  showPushPanel(
+    (first ? "Bem-vindo ao termpad! 👋\n\n" : "") +
+      "Coloque o termpad na Tela de Início: ele abre como app, em tela cheia, e avisa quando o Claude terminar ou pedir aprovação, mesmo com o iPad bloqueado. Sem baixar nenhum app.\n\n" +
+      INSTALL_STEPS,
+    null,
+    [
+      { label: "Agora não", run: closeInstallGuide },
+      { label: "Preparar ícone", primary: true, run: prepareHandoff },
+    ],
+  );
+}
+
+/**
+ * Gera um código de uso único (3 min) e o deixa no #p= desta página: o "Adicionar à Tela de
+ * Início" grava o endereço com ele, e o ícone novo troca o código pelo acesso ao abrir
+ * (o ícone não enxerga o acesso salvo no Safari). O token nunca vai para o endereço.
+ */
+async function prepareHandoff() {
+  let code = "";
+  let expiresAt = 0;
+  try {
+    const res = await apiFetch("/api/pair/new", { method: "POST" });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (typeof data?.code !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(data.code)) throw new Error("resposta inválida");
+    code = data.code;
+    expiresAt = Date.now() + (Number(data.expiresInSec) || 180) * 1000;
+  } catch {
+    showPushPanel("Não consegui preparar o ícone agora. Confira a conexão com o Mac e tente de novo.", null, [
+      { label: "Fechar", run: closeInstallGuide },
+      { label: "Tentar de novo", primary: true, run: prepareHandoff },
+    ]);
+    return;
+  }
+  sessionStore.set(HANDOFF_KEY, code);
+  store.set(STORE.welcomeInstall, "1"); // já começou: recarregar o Safari não repete as boas-vindas
+  try { history.replaceState(null, "", `${location.pathname}${location.search}#p=${code}`); } catch {}
+
+  const render = () => {
+    const left = expiresAt - Date.now();
+    if (left <= 0) {
+      clearInterval(handoffTimer);
+      sessionStore.del(HANDOFF_KEY);
+      try { history.replaceState(null, "", location.pathname + location.search); } catch {}
+      showPushPanel("O tempo acabou antes de o ícone ser aberto. Sem problema: gere outro.", null, [
+        { label: "Fechar", run: closeInstallGuide },
+        { label: "Gerar de novo", primary: true, run: prepareHandoff },
+      ]);
+      return false;
+    }
+    pushPanelText.textContent =
+      `Ícone preparado ✅ Tempo restante: ${formatCountdown(left)}\n\n` +
+      "2. Na barra do Safari, toque em Compartilhar (o quadrado com a seta ↑).\n" +
+      "3. Escolha “Adicionar à Tela de Início” e toque em Adicionar.\n" +
+      "4. Abra o termpad pelo ícone novo.\n\n" +
+      "Se o ícone pedir acesso, toque em “Copiar código” aqui e cole lá.";
+    return true;
+  };
+  showPushPanel("", null, [
+    {
+      label: "Copiar código",
+      gesture: true,
+      run: async () => {
+        try {
+          await navigator.clipboard.writeText(code);
+          flashStatus("código copiado: cole no ícone em até 3 minutos");
+        } catch {
+          flashStatus("não consegui copiar; toque em Gerar de novo e use o passo 2");
+        }
+      },
+    },
+    { label: "Concluído", primary: true, run: closeInstallGuide },
+  ]);
+  if (render()) handoffTimer = window.setInterval(render, 1000);
+}
+
+function showNotifyWelcome() {
+  const done = () => {
+    store.set(STORE.welcomeNotify, "1");
+    hidePushPanel();
+  };
+  showPushPanel(
+    "Tudo pronto! ✅ O termpad está conectado ao seu Mac.\n\n" +
+      "Quer um aviso quando o Claude terminar uma tarefa ou pedir sua aprovação, mesmo com o iPad bloqueado ou em outro app?\n\n" +
+      "Dá para mudar depois no sino (🔔) lá em cima.",
+    null,
+    [
+      { label: "Agora não", run: done },
+      {
+        label: "Ativar avisos",
+        primary: true,
+        gesture: true,
+        run: async () => {
+          store.set(STORE.welcomeNotify, "1");
+          hidePushPanel();
+          await togglePush();
+        },
+      },
+    ],
+  );
+}

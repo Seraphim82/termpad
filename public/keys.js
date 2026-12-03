@@ -419,3 +419,60 @@ export function pairCodeFromHash(hash) {
   const p = new URLSearchParams(hash.replace(/^#/, "")).get("p");
   return p && /^[A-Za-z0-9_-]{22}$/.test(p) ? p : null;
 }
+
+/**
+ * iPad ou iPhone? O iPad se apresenta como "Macintosh" no Safari; o que o separa do Mac de
+ * verdade é a tela de toque.
+ * @param {{ userAgent: string, maxTouchPoints: number }} nav
+ */
+export function isAppleTouchDevice(nav) {
+  if (/iPad|iPhone|iPod/.test(nav.userAgent)) return true;
+  return /Macintosh/.test(nav.userAgent) && nav.maxTouchPoints > 1;
+}
+
+/**
+ * Qual tela de boas-vindas mostrar (no máximo uma, e só uma vez cada):
+ *  - "install": Safari do iPad já conectado → ensina a pôr o termpad na Tela de Início;
+ *  - "notify": aberto pelo ícone da Tela de Início → oferece ligar os avisos;
+ *  - null: nada (app nativo, computador, sem acesso ainda, já visto ou avisos já ligados).
+ * @param {{ connected: boolean, isNativeApp: boolean, standalone: boolean, appleTouch: boolean,
+ *   pushMode: string, pushOn: boolean, seenInstall: boolean, seenNotify: boolean }} s
+ * @returns {"install" | "notify" | null}
+ */
+export function welcomeStep(s) {
+  if (!s.connected || s.isNativeApp) return null;
+  if (s.standalone) return s.pushMode === "webpush" && !s.pushOn && !s.seenNotify ? "notify" : null;
+  if (s.appleTouch && s.pushMode === "install" && !s.seenInstall) return "install";
+  return null;
+}
+
+/**
+ * O que a pessoa colou na tela de acesso: o código de uso único (sozinho ou no link do QR, #p=)
+ * ou o token permanente (sozinho ou no link antigo, #t=). Código e token não se confundem:
+ * o código tem 22 caracteres e o token gerado pelo Mac tem 32.
+ * @param {string} raw
+ * @returns {{ kind: "code", code: string } | { kind: "token", token: string } | null}
+ */
+export function parseAccessInput(raw) {
+  const text = String(raw ?? "").trim();
+  if (!text) return null;
+  if (/^https?:\/\//i.test(text)) {
+    // Link: só vale com #p= ou #t= válidos; um endereço sem código nunca vira "token".
+    const hashAt = text.indexOf("#");
+    if (hashAt < 0) return null;
+    const hash = text.slice(hashAt);
+    const code = pairCodeFromHash(hash);
+    if (code) return { kind: "code", code };
+    const t = tokenFromHash(hash);
+    return t ? { kind: "token", token: t } : null;
+  }
+  if (/^[A-Za-z0-9_-]{22}$/.test(text)) return { kind: "code", code: text };
+  if (/\s/.test(text)) return null;
+  return { kind: "token", token: text };
+}
+
+/** Tempo que falta, como "2:59" (nunca negativo). @param {number} ms */
+export function formatCountdown(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
