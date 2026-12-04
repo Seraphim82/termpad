@@ -19,7 +19,7 @@ import {
   formatCountdown,
   isAppleTouchDevice,
   parseAccessInput,
-  scanFrameSize,
+  scanCrops,
   accessFromQr,
   welcomeStep,
   pushMode,
@@ -1712,7 +1712,11 @@ async function startQrScan() {
   try {
     [decode, qrStream] = await Promise.all([
       loadQrDecoder(),
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }),
+      // Resolução alta: o QR do terminal costuma ocupar só uma parte da imagem.
+      navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 } },
+        audio: false,
+      }),
     ]);
   } catch (err) {
     stopQrScan();
@@ -1730,14 +1734,16 @@ async function startQrScan() {
   await qrVideo.play().catch(() => {});
   const canvas = document.createElement("canvas");
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
+  let turn = 0;
   const tick = () => {
     if (!qrStream || !ctx) return;
-    const { w, h } = scanFrameSize(qrVideo.videoWidth, qrVideo.videoHeight);
-    if (w && h) {
-      canvas.width = w;
-      canvas.height = h;
-      ctx.drawImage(qrVideo, 0, 0, w, h);
-      const found = decode(ctx.getImageData(0, 0, w, h).data, w, h, { inversionAttempts: "attemptBoth" });
+    const crops = scanCrops(qrVideo.videoWidth, qrVideo.videoHeight);
+    if (crops.length) {
+      const c = crops[turn++ % crops.length];
+      canvas.width = c.dw;
+      canvas.height = c.dh;
+      ctx.drawImage(qrVideo, c.sx, c.sy, c.sw, c.sh, 0, 0, c.dw, c.dh);
+      const found = decode(ctx.getImageData(0, 0, c.dw, c.dh).data, c.dw, c.dh, { inversionAttempts: "attemptBoth" });
       if (found?.data) {
         const access = accessFromQr(found.data);
         if (access) {

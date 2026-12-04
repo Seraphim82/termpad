@@ -74,7 +74,7 @@ Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber pr
 | S2 | Gere um QR (`npm run qr`), espere **4 minutos** e escaneie | "já foi usado ou expirou" | |
 | S3 | Num celular **fora** do Tailscale, tente abrir o endereço do termpad | não abre | |
 | S4 | No termpad, baixe `~/.ssh/config` pelo **📥** | "caminho bloqueado por segurança" (aparece por 3 segundos) | |
-| S5 | Na tela de acesso, cole um código inventado umas 25 vezes | depois de algumas tentativas: "Muitas tentativas erradas. Espere 1 minuto" | |
+| S5 | No iPad, abra o Safari numa **aba privada** (botão de abas → **Privada**) e entre no endereço do termpad: como a aba privada não guarda o acesso, aparece a tela de acesso. Cole este código inventado `AAAAAAAAAAAAAAAAAAAAAA` (22 letras A) e toque em **Conectar**; repita até a mensagem mudar (umas 10 vezes). Depois feche a aba privada e **espere 1 minuto** antes de usar o termpad de novo | primeiro "Código recusado: já foi usado ou passou dos 3 minutos"; depois "Muitas tentativas erradas. Espere 1 minuto" | |
 
 ---
 
