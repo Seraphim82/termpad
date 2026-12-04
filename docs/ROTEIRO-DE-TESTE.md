@@ -25,6 +25,7 @@ Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber pr
    - Se ele pedir as Ferramentas da Apple: conclua a janela que abriu e cole o comando de novo.
    - Se faltar o Homebrew: instale pelo site que ele mostra e cole o comando de novo.
    - **Tailscale:** instale, faça login e deixe conectado. No passo do **HTTPS**, responda **Sim**. Se aparecer um link, abra e aprove.
+   - **Importante:** no ícone do Tailscale (barra de cima do Mac) → **Settings** → marque **Launch at login**. Sem isso, depois de reiniciar o Mac o Tailscale fica desligado e o iPad não conecta.
    - **Avisos do Claude Code:** responda **Sim**, se tiver o Claude Code.
    - **Serviço automático:** responda **Sim**.
 4. No fim aparece um **QR Code**. Ele vale **3 minutos** e **um aparelho só**. Se demorar, rode `npm run qr` dentro da pasta `~/termpad` para ganhar um novo.
@@ -35,7 +36,7 @@ Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber pr
 
 ## Parte 2 — Primeiro uso no iPad (⏱️ anote o tempo)
 
-1. Instale o app **Tailscale** no iPad (App Store), entre com a **mesma conta** do Mac e deixe ligado.
+1. Instale o app **Tailscale** no iPad (App Store), entre com a **mesma conta** do Mac e deixe ligado. Dica: no app, ative **On Demand** para ele reconectar sozinho.
 2. Abra a **Câmera** e aponte para o QR do Mac. Toque no link amarelo: abre no **Safari**.
 3. Deve aparecer **"Bem-vindo ao termpad! 👋"**. Toque em **Preparar ícone**.
 4. Toque em **Compartilhar** (quadrado com seta ↑) → **Adicionar à Tela de Início** → **Adicionar**.
@@ -60,7 +61,7 @@ Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber pr
 | 6 | **📥**: baixe um arquivo do Mac (ex.: `~/Desktop/algum-arquivo.pdf`) | |
 | 7 | Feche o ícone, abra de novo: volta conectado, com as mesmas abas | |
 | 8 | Desligue o Wi-Fi do iPad (use 4G/5G, se tiver): continua funcionando | |
-| 9 | Reinicie o Mac, espere 2 minutos: o iPad reconecta sozinho | |
+| 9 | Reinicie o Mac, **entre com a senha** e espere 2 minutos: o iPad reconecta sozinho. Se não reconectar em ~30 s, o termpad mostra o que conferir (quase sempre o Tailscale desligado) | |
 | 10 | (Claude Code) Rode `claude` numa aba, peça algo simples e **bloqueie o iPad**: chega "Claude terminou uma tarefa" | |
 | 11 | (Claude Code) Peça algo que precise de aprovação: chega o aviso e os botões **1 · Sim / 2 · Sempre / Esc** funcionam | |
 

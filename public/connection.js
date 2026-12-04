@@ -26,3 +26,28 @@ export function describeConnection({ readyState, browserOnline }) {
     title: "Mac desligado, dormindo ou sem resposta. Tentando reconectar (toque para tentar já).",
   };
 }
+
+/** Depois de quanto tempo sem falar com o Mac a mensagem passa a explicar o que conferir. */
+export const UNREACHABLE_HINT_MS = 30_000;
+
+/**
+ * Texto da barra de status enquanto tenta reconectar.
+ * Nos primeiros segundos é só "reconectando" (Wi-Fi piscou, Mac reiniciando o serviço).
+ * Passado UNREACHABLE_HINT_MS, explica as causas comuns: Mac dormindo/sem sessão aberta
+ * e, principalmente, o Tailscale desligado no Mac ou no iPad (ele não liga sozinho por padrão).
+ * @param {{ waitMs: number, offlineForMs: number }} input
+ * @returns {string}
+ */
+export function reconnectMessage({ waitMs, offlineForMs }) {
+  const secs = Number.isFinite(waitMs) ? Math.max(1, Math.round(waitMs / 1000)) : 1;
+  if (!(offlineForMs >= UNREACHABLE_HINT_MS)) {
+    return `desconectado, reconectando em ${secs}s… (toque para já)`;
+  }
+  const mins = Math.floor(offlineForMs / 60_000);
+  const since = mins >= 1 ? `há ${mins} min` : "há mais de 30 s";
+  return (
+    `Não consigo falar com o Mac ${since}. Confira: Tailscale ligado no Mac e no iPad, ` +
+    `Mac ligado e com a sessão aberta (depois de reiniciar, entre com a senha). ` +
+    `Tentando de novo em ${secs}s (toque para já).`
+  );
+}
