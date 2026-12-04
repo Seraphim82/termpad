@@ -59,6 +59,9 @@ td { padding: 1.7mm 3mm; border-bottom: 1px solid #1b1b29; vertical-align: top; 
 tr:last-child td { border-bottom: 0; }
 .code-block { font-family: var(--mono); font-size: 7.4pt; line-height: 1.65; background: #07070b; border: 1px solid var(--card-border); border-radius: 2.5mm; padding: 3.5mm 4mm; color: #c8c8d8; white-space: pre; }
 .code-block .cm { color: var(--dim); }
+a { color: var(--green); text-decoration: none; }
+.install-link { font-size: 8pt; line-height: 1.6; color: var(--muted); margin-top: 2.5mm; }
+.install-link a { font-weight: 600; border-bottom: 0.2mm solid rgba(61, 220, 132, 0.5); }
 .code-block .g { color: var(--green); }
 .code-block .p { color: var(--purple); }
 .code-block .b { color: var(--blue); }

@@ -29,3 +29,27 @@ for (const name of ["guia-completo", "manual-tecnico"]) {
     assert.ok(title.includes(`v${version}`), `PDF desatualizado ("${title}"): rode sh docs/build-pdfs.sh`);
   });
 }
+
+// Link clicável para o instalador nos PDFs (clientes e devs): só endereços do próprio projeto no GitHub.
+const INSTALL_LINK = "https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido";
+const readme = read("README.md");
+
+test("README tem a seção Início rápido com o comando de 1 linha (destino do link dos PDFs)", () => {
+  assert.match(readme, /^## Início rápido$/m, "o link dos PDFs aponta para #início-rápido");
+  assert.ok(readme.includes("curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install.sh | bash"));
+});
+
+for (const name of ["guia-completo", "manual-tecnico"]) {
+  test(`docs/src/${name}.html tem link para o instalador e só links https do projeto`, () => {
+    const html = read(`docs/src/${name}.html`);
+    const hrefs = [...html.matchAll(/<a\s[^>]*href="([^"]*)"/g)].map((m) => m[1]);
+    assert.ok(hrefs.includes(INSTALL_LINK), "link para o Início rápido (instalador)");
+    for (const h of hrefs) assert.match(h, /^https:\/\/github\.com\/Seraphim82\/termpad(?:[/#]|$)/, `link fora do projeto: ${h}`);
+  });
+
+  test(`docs/termpad-${name}.pdf tem o link clicável do instalador`, { skip: process.env.TERMPAD_BUILDING_PDFS === "1" }, () => {
+    const pdf = readFileSync(new URL(`../docs/termpad-${name}.pdf`, import.meta.url)).toString("latin1");
+    const uris = [...pdf.matchAll(/\/URI\s*\(([^)]*)\)/g)].map((m) => m[1]);
+    assert.ok(uris.some((u) => u.startsWith("https://github.com/Seraphim82/termpad#in")), `PDF sem link do instalador (${uris.join(", ")})`);
+  });
+}
