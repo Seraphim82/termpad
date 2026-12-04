@@ -27,7 +27,8 @@ export function buildTermpadUrl(host: string, port: number, token: string): stri
 
 /** Gera o QR Code compacto (blocos Unicode) pronto para imprimir no terminal. */
 export async function renderTerminalQr(url: string): Promise<string> {
-  return QRCode.toString(url, { type: "terminal", small: true });
+  // Correção "L": menos módulos no mesmo espaço = quadradinhos maiores, mais fácil para a câmera.
+  return QRCode.toString(url, { type: "terminal", small: true, errorCorrectionLevel: "L" });
 }
 
 export interface ConnectionResolution {

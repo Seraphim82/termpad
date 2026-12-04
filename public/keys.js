@@ -499,3 +499,26 @@ export function accessFromQr(text) {
   if (access.kind === "code") return access;
   return /^https?:\/\//i.test(String(text).trim()) ? access : null;
 }
+
+/**
+ * Recortes de cada quadro da câmera, um por quadro, em rodízio. O meio do quadro (onde a
+ * moldura da tela manda apontar) é analisado com mais resolução do que o quadro inteiro:
+ * um QR pequeno ou de longe passa a ter módulos grandes o bastante para o jsQR.
+ *  - "centro": quadrado central do tamanho do lado menor (o que aparece na moldura);
+ *  - "perto": 60% do centro (QR pequeno / iPad longe da tela);
+ *  - "tudo": o quadro inteiro (QR fora do centro).
+ * Cada recorte sai reduzido para no máximo `max` px no lado maior.
+ * @param {number} w @param {number} h
+ * @returns {Array<{ sx: number, sy: number, sw: number, sh: number, dw: number, dh: number }>}
+ */
+export function scanCrops(w, h, max = 720) {
+  if (!(w > 0) || !(h > 0)) return [];
+  const side = Math.min(w, h);
+  const square = (k) => {
+    const s = Math.round(side * k);
+    const d = Math.min(s, max);
+    return { sx: Math.round((w - s) / 2), sy: Math.round((h - s) / 2), sw: s, sh: s, dw: d, dh: d };
+  };
+  const whole = scanFrameSize(w, h, max);
+  return [square(1), square(0.6), { sx: 0, sy: 0, sw: w, sh: h, dw: whole.w, dh: whole.h }];
+}

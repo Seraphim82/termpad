@@ -6,7 +6,7 @@ import { createRequire } from "node:module";
 import QRCode from "qrcode";
 import { resolveRoute } from "../src/static.ts";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
-import { accessFromQr, parseAccessInput, scanFrameSize } from "../public/keys.js";
+import { accessFromQr, parseAccessInput, scanCrops, scanFrameSize } from "../public/keys.js";
 
 const require = createRequire(import.meta.url);
 const jsQR = require("jsqr") as (d: Uint8ClampedArray, w: number, h: number, o?: object) => { data: string } | null;
@@ -86,4 +86,56 @@ test("câmera: só fora do app nativo (que tem leitor próprio), desliga ao ler 
   assert.match(app, /if \(qrScanEl\.hidden\) return stopQrScan\(\);/, "cancelar durante a abertura também desliga");
   const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
   assert.match(html, /<video id="qr-video" playsinline muted autoplay><\/video>/, "playsinline: no iPhone não abre em tela cheia");
+});
+
+/** Quadro de câmera (RGBA) com o QR pequeno, no meio, sobre fundo cinza. */
+function cameraFrame(text: string, W: number, H: number, scale: number) {
+  const { data: qr, size } = renderQr(text, scale);
+  const frame = new Uint8ClampedArray(W * H * 4).fill(150);
+  const ox = Math.floor((W - size) / 2), oy = Math.floor((H - size) / 2);
+  for (let y = 0; y < size; y++) frame.set(qr.subarray(y * size * 4, (y + 1) * size * 4), ((oy + y) * W + ox) * 4);
+  return frame;
+}
+
+/** Recorta e reduz como o canvas do navegador (vizinho mais próximo basta para o teste). */
+function crop(frame: Uint8ClampedArray, W: number, c: { sx: number; sy: number; sw: number; sh: number; dw: number; dh: number }) {
+  const out = new Uint8ClampedArray(c.dw * c.dh * 4);
+  for (let y = 0; y < c.dh; y++) {
+    for (let x = 0; x < c.dw; x++) {
+      const fx = c.sx + Math.floor((x * c.sw) / c.dw), fy = c.sy + Math.floor((y * c.sh) / c.dh);
+      out.set(frame.subarray((fy * W + fx) * 4, (fy * W + fx) * 4 + 4), (y * c.dw + x) * 4);
+    }
+  }
+  return out;
+}
+
+test("QR pequeno numa câmera 1920x1080: o quadro inteiro reduzido não lê, o recorte do centro lê", () => {
+  const W = 1920, H = 1080;
+  const frame = cameraFrame(LINK, W, H, 2); // QR de ~82 px no meio de 1920 (iPad longe da tela)
+  const whole = scanFrameSize(W, H, 640);
+  const flat = crop(frame, W, { sx: 0, sy: 0, sw: W, sh: H, dw: whole.w, dh: whole.h });
+  assert.equal(jsQR(flat, whole.w, whole.h, { inversionAttempts: "attemptBoth" }), null, "o jeito antigo não enxerga");
+  type Crop = { sx: number; sy: number; sw: number; sh: number; dw: number; dh: number };
+  const read = (scanCrops(W, H) as Crop[]).map((c) => jsQR(crop(frame, W, c), c.dw, c.dh, { inversionAttempts: "attemptBoth" })?.data ?? null);
+  assert.ok(read.includes(LINK), `algum recorte lê: ${JSON.stringify(read)}`);
+});
+
+test("recortes: centro do tamanho da moldura, 60% para longe, quadro inteiro; nunca passam de 720 px", () => {
+  const [center, near, whole] = scanCrops(1920, 1080);
+  assert.deepEqual(center, { sx: 420, sy: 0, sw: 1080, sh: 1080, dw: 720, dh: 720 });
+  assert.deepEqual(near, { sx: 636, sy: 216, sw: 648, sh: 648, dw: 648, dh: 648 }, "sem reduzir: resolução total no meio");
+  assert.deepEqual(whole, { sx: 0, sy: 0, sw: 1920, sh: 1080, dw: 720, dh: 405 });
+  for (const c of scanCrops(1080, 1920) as Array<{ sx: number; sy: number; sw: number; sh: number; dw: number; dh: number }>) {
+    assert.ok(c.sx >= 0 && c.sy >= 0 && c.sx + c.sw <= 1080 && c.sy + c.sh <= 1920, "dentro do quadro (iPad em pé)");
+    assert.ok(Math.max(c.dw, c.dh) <= 720);
+  }
+  assert.deepEqual(scanCrops(0, 0), [], "vídeo ainda sem tamanho");
+  assert.deepEqual(scanCrops(Number.NaN, 5), []);
+});
+
+test("câmera pede resolução alta e alterna os recortes", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /width: \{ ideal: 1920 \}, height: \{ ideal: 1080 \}/);
+  assert.match(app, /const c = crops\[turn\+\+ % crops\.length\];/);
+  assert.match(app, /ctx\.drawImage\(qrVideo, c\.sx, c\.sy, c\.sw, c\.sh, 0, 0, c\.dw, c\.dh\);/);
 });
