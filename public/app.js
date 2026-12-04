@@ -33,7 +33,7 @@ import {
 } from "./keys.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
 import { addSnippet, parseSnippets, removeSnippet } from "./snippets.js?v=__VERSION__";
-import { describeConnection } from "./connection.js?v=__VERSION__";
+import { describeConnection, reconnectMessage } from "./connection.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
 /** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
@@ -228,6 +228,7 @@ function applyFontSize(nextSize, announce = false) {
  * @property {any} search
  * @property {WebSocket | null} ws
  * @property {number} attempt
+ * @property {number} offlineSince quando deixou de falar com o Mac (0 = conectado)
  * @property {number | undefined} retryTimer
  * @property {ReturnType<typeof createInputFilter>} inputFilter
  * @property {ReturnType<typeof createIdleNotifier>} idleNotifier
@@ -440,6 +441,7 @@ function connectTab(tab) {
     if (tab.ws !== sock) return;
     opened = true;
     tab.attempt = 0;
+    tab.offlineSince = 0;
     setTabStatus(tab, "");
     tab.term.reset(); // o servidor reenvia o histórico; evita duplicar
     // Conectou em segundo plano (ex.: reconexão)? O Mac precisa saber para mandar o push.
@@ -486,7 +488,8 @@ function connectTab(tab) {
       return askToken(true);
     }
     const wait = backoff(tab.attempt++);
-    setTabStatus(tab, `desconectado, reconectando em ${Math.round(wait / 1000)}s… (toque para já)`);
+    if (!tab.offlineSince) tab.offlineSince = Date.now();
+    setTabStatus(tab, reconnectMessage({ waitMs: wait, offlineForMs: Date.now() - tab.offlineSince }));
     tab.retryTimer = window.setTimeout(() => connectTab(tab), wait);
   };
 }
@@ -641,6 +644,7 @@ function createTab(sessionId = null, name = null, activate = true) {
     search,
     ws: null,
     attempt: 0,
+    offlineSince: 0,
     retryTimer: undefined,
     inputFilter: createInputFilter(),
     idleNotifier: createIdleNotifier({
