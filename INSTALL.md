@@ -36,7 +36,7 @@ O instalador guiado (`npm run setup`) faz tudo com você passo a passo:
 5. Instala o serviço automático `launchd` + `caffeinate -s` (o Termpad inicia sozinho com o Mac e não dorme na tomada).
 6. Gera e exibe o **QR Code** pronto para o iPad!
 
-> **O QR vale 3 minutos e para um aparelho** (é um código de uso único, não a senha). Expirou ou vai parear outro aparelho? Rode `npm run qr`.
+> **O QR vale 3 minutos e para um aparelho** (é um código de uso único, não a senha). Expirou ou vai parear outro aparelho? Rode `npm run qr`. No Mac, ele também abre o **QR grande numa janela do navegador**, mais fácil de ler; a janela some quando o código vence.
 
 ---
 
@@ -95,7 +95,7 @@ Para atualizar ou renovar em **1 comando pelo Wi-Fi** (sem cabo USB):
 | Comando | O que faz |
 |---|---|
 | `npm run setup` | Instalador guiado completo (rede, drives, serviço e QR Code) |
-| `npm run qr` | Exibe os links e o QR Code para parear o iPad |
+| `npm run qr` | Exibe os links e o QR Code para parear o iPad (também numa janela grande; `-- --no-window` para não abrir) |
 | `npm run service:status` | Verifica se o servidor em segundo plano está rodando |
 | `npm run service:uninstall` | Para e remove o serviço automático do Mac |
 | `npm run drives:setup` | Atualiza os atalhos de drives em `~/termpad-drives/` |

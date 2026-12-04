@@ -59,7 +59,7 @@ npm run setup
 
 Vai testar o termpad para alguém? Siga o **[roteiro de teste](./docs/ROTEIRO-DE-TESTE.md)**.
 
-Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de uso único que vale 3 minutos** (não o token): se expirar, ou para parear outro aparelho, rode `npm run qr` de novo.
+Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de uso único que vale 3 minutos** (não o token): se expirar, ou para parear outro aparelho, rode `npm run qr` de novo. No Mac, o QR também abre **grande e nítido numa janela do navegador** (mais fácil para a câmera que o QR de letras do Terminal); a janela some sozinha quando o código vence. Para não abrir: `npm run qr -- --no-window` ou `TERMPAD_QR_WINDOW=0`.
 
 **Primeira vez no iPad:** ao abrir pelo Safari, o termpad mostra uma tela de boas-vindas que ensina a pô-lo na **Tela de Início**. O botão **Preparar ícone** gera um código novo de uso único (3 minutos) e o deixa no endereço, então o ícone já abre **conectado**, sem QR nem token. Se o ícone pedir acesso, toque nele em **📷 Ler QR Code** e leia o QR do `npm run qr` (a câmera abre dentro do próprio termpad; o leitor jsQR é servido pelo Mac, sem internet), ou toque em **Copiar código** no Safari e cole lá. Na primeira abertura pelo ícone, ele oferece **Ativar avisos** (o iPad pergunta "Permitir notificações?"). Cada tela aparece uma vez só; o guia volta pelo botão 🔕 no Safari.
 
@@ -69,7 +69,7 @@ Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de
 |---|---|
 | `npm run setup` | Instalador guiado (Node, Tailscale, drives, `launchd` e QR Code) |
 | `npm start` | Inicia o servidor no terminal atual e exibe links + QR Code |
-| `npm run qr` | Exibe um QR Code de pareamento novo (uso único, vale 3 minutos) |
+| `npm run qr` | Exibe um QR Code de pareamento novo (uso único, vale 3 minutos) no Terminal e numa janela grande do navegador (`-- --no-window` para não abrir) |
 | `npm run token:rotate` | Gera um novo token (`0600`), reinicia o serviço e exibe o novo QR Code |
 | `npm run notify:setup` | Liga os avisos do Claude Code no iPad (hooks + push pelo ntfy) e manda um teste |
 | `npm run notify:test` | Manda um push de teste para o iPad |
@@ -144,6 +144,7 @@ src/
   launchd.ts      geração de LaunchAgent (.plist) com caffeinate
   main.ts         ponto de entrada com retry de bind no boot
   pair.ts         CLI para exibir links e QR Code (npm run qr)
+  qr-window.ts    QR grande numa janela do navegador (só o código de uso único; apagado ao vencer)
   protocol.ts     validação do protocolo JSON WebSocket
   pty.ts          pseudo-terminal real via node-pty
   qr.ts           endereços de rede e renderização de QR Code no terminal

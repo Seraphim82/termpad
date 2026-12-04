@@ -5,7 +5,9 @@ import { networkInterfaces } from "node:os";
 import QRCode from "qrcode";
 import { findTailscaleIp, isTailscaleIp } from "./net.ts";
 import { buildHttpsTermpadUrl, detectActiveTailscaleHttpsUrl } from "./tailscale-serve.ts";
+import { dirname, join } from "node:path";
 import { createPairingCode, PAIRING_TTL_MS } from "./pairing.ts";
+import { openQrWindow, shouldOpenQrWindow } from "./qr-window.ts";
 
 /** IPs IPv4 desta máquina (Wi-Fi, Tailscale etc.), sem o loopback. */
 export function localAddresses(): string[] {
@@ -98,8 +100,8 @@ export function resolveConnectionUrls(opts: {
 }
 
 /** Interpreta argumentos de CLI do `npm run qr` (função pura testável). */
-export function parseQrCliArgs(argv: string[]): { showLink: boolean } {
-  return { showLink: argv.includes("--show-link") };
+export function parseQrCliArgs(argv: string[]): { showLink: boolean; noWindow: boolean } {
+  return { showLink: argv.includes("--show-link"), noWindow: argv.includes("--no-window") };
 }
 
 /** Remove o fragmento `#t=...` de uma URL para exibição segura sem expor o token. */
@@ -131,6 +133,12 @@ export async function printConnectionInfo(opts: {
    * serve para nada. Sem ele, mantém o formato antigo (`#t=`).
    */
   pairingFile?: string;
+  /**
+   * No Mac, abre também o QR grande e nítido numa janela do navegador (só com o código de
+   * pareamento `#p=`, nunca com o token). Ligado em `npm run qr`, `setup` e `token:rotate`;
+   * desligue com `--no-window` ou TERMPAD_QR_WINDOW=0.
+   */
+  openWindow?: boolean;
 }): Promise<void> {
   const showLink = opts.showLink ?? false;
   const detectedHttps =
@@ -148,8 +156,11 @@ export async function printConnectionInfo(opts: {
     console.log(`⚠️  ${res.warning}`);
     return;
   }
+  let expiresAt = 0;
   if (opts.pairingFile && res.primaryUrl) {
-    const { code } = createPairingCode(opts.pairingFile);
+    const created = createPairingCode(opts.pairingFile);
+    const code = created.code;
+    expiresAt = created.expiresAt;
     res.urls = res.urls.map((u) => withPairingCode(u, code));
     res.primaryUrl = withPairingCode(res.primaryUrl, code);
   }
@@ -166,6 +177,21 @@ export async function printConnectionInfo(opts: {
       console.log(
         `⏱️  Este QR vale ${PAIRING_TTL_MS / 60_000} minutos e para UM aparelho. Para outro aparelho (ou se expirar), rode: npm run qr`,
       );
+    }
+    const wantWindow = shouldOpenQrWindow({
+      platform: process.platform,
+      isTTY: Boolean(process.stdout.isTTY),
+      env: process.env,
+      url: res.primaryUrl,
+      noWindow: !opts.openWindow,
+    });
+    if (wantWindow && opts.pairingFile) {
+      try {
+        await openQrWindow({ url: res.primaryUrl, expiresAt, label: res.primaryLabel, dir: join(dirname(opts.pairingFile), "qr") });
+        console.log("🪟 Abri o QR grande numa janela do navegador (mais fácil para a câmera). Ela some sozinha quando o código vencer.");
+      } catch {
+        console.log("(Não consegui abrir a janela do QR grande; use o QR acima.)");
+      }
     }
   }
   if (!res.primaryUrl?.startsWith("https://")) {
