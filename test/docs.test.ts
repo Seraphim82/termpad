@@ -53,3 +53,15 @@ for (const name of ["guia-completo", "manual-tecnico"]) {
     assert.ok(uris.some((u) => u.startsWith("https://github.com/Seraphim82/termpad#in")), `PDF sem link do instalador (${uris.join(", ")})`);
   });
 }
+
+// O guia de clientes não pode prometer coisa só do app nativo como se valesse para o ícone (PWA).
+test("guia-completo: Keychain, versão em Ajuda e renovação de 7 dias aparecem como recursos do app nativo", () => {
+  const html = read("docs/src/guia-completo.html");
+  const paras = [...html.matchAll(/<div class="card[^"]*">([\s\S]*?)<\/div>/g)].map((m) => m[1]);
+  for (const p of paras) {
+    const nativeOnly = /\bKeychain\b(?!s)|aparece em <b>Ajuda<\/b>|Reinstalar agora/.test(p);
+    if (nativeOnly) assert.match(p, /app nativo|App Nativo/i, `recurso só do app nativo sem dizer isso: ${p.replace(/<[^>]+>/g, "").slice(0, 120)}`);
+  }
+  assert.doesNotMatch(html, /Tokens no iPad ficam criptografados no Keychain/);
+  assert.match(html, /Modo 1 · Recomendado/, "o ícone da Tela de Início é o caminho principal");
+});

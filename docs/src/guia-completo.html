@@ -42,8 +42,8 @@
     <p class="tagline">Transforme seu iPad no terminal completo do seu Mac.<br>Rode <b>Claude Code</b>, <b>Antigravity</b>, <b>Git</b> e servidores dev — de casa ou da rua via Tailscale.</p>
     <div class="pills">
       <span class="pill g">Open Source · MIT</span>
-      <span class="pill p">iPadOS Nativo (SwiftUI) + PWA</span>
-      <span class="pill">290 Testes Automatizados</span>
+      <span class="pill p">Ícone no iPad (PWA) + App Nativo opcional</span>
+      <span class="pill">291 Testes Automatizados</span>
       <span class="pill">Zero-Build · Node 23.6+</span>
       <span class="pill g">v1.5.0</span>
     </div>
@@ -65,13 +65,13 @@
 › Analise o print enviado do iPad: <span class="p">~/termpad-uploads/tela-ipad.png</span>
 <span class="m">✔ Lendo arquivo salvo no Mac (permissão 0600)…</span>
 <span class="m">✔ Servidor dev ativo em</span> <span class="u">http://localhost:3000</span> <span class="m">(toque para abrir no Safari do iPad!)</span>
-<span class="g">✔ 290/290 testes passando · 0 vulnerabilidades</span> · pronto para deploy.</div>
+<span class="g">✔ 291/291 testes passando · 0 vulnerabilidades</span> · pronto para deploy.</div>
       <div class="keys"><span>⚡</span><span>📎</span><span>📥</span><span>esc</span><span>tab</span><span>⇧tab</span><span>^C</span><span>ctrl</span><span>←</span><span>↑</span><span>↓</span><span>→</span></div>
     </div>
   </div>
 
   <div class="grid3 stats">
-    <div class="card stat"><div class="n">290 / 290</div><div class="l">Testes (Node + Swift + Red Team)</div></div>
+    <div class="card stat"><div class="n">291 / 291</div><div class="l">Testes (Node + Swift + Red Team)</div></div>
     <div class="card stat"><div class="n">0</div><div class="l">Vulnerabilidades &amp; Telemetria</div></div>
     <div class="card stat"><div class="n">100%</div><div class="l">Seu Mac · Seu Controle</div></div>
   </div>
@@ -87,7 +87,7 @@
   <p class="lead">O iPadOS isola aplicativos em sandbox e bloqueia Node, Docker, Claude Code e Antigravity. O <b>termpad</b> resolve isso com elegância: o processamento pesado fica no seu Mac, e o iPad ganha uma interface rápida, nativa e segura via túnel criptografado.</p>
 
   <div class="card flow">
-    <div class="node"><b>iPad (Tela + Teclado)</b><span>App Nativo SwiftUI ou PWA</span></div>
+    <div class="node"><b>iPad (Tela + Teclado)</b><span>Ícone da Tela de Início ou App Nativo</span></div>
     <div class="arrow">── WebSocket + Token ──▶<small>(HTTPS · WireGuard / Tailscale)</small></div>
     <div class="node"><b>Mac (termpad)</b><span>launchd + caffeinate -s</span></div>
     <div class="arrow">── PTY Real ──▶</div>
@@ -97,14 +97,14 @@
   <h2 class="mt">Tudo o que vem pronto na v1.5.0</h2>
   <div class="grid2 tight">
     <div class="card feat"><span class="tag g">Produtividade</span><h3>Múltiplas Abas &amp; Sessões Persistentes</h3><p>Abra quantas abas precisar (<code>claude</code>, <code>server</code>, <code>git</code>). Bloqueou o iPad ou trocou de app? As sessões continuam vivas no Mac com histórico completo, ponto azul de atividade, busca (<code>⌕</code>) e Split View (<code>◫</code>).</p></div>
-    <div class="card feat"><span class="tag p">iPadOS Nativo</span><h3>App SwiftUI + Atalhos Reais</h3><p>Use no Safari (PWA, nunca expira) ou instale o app nativo para liberar <code>Cmd+T</code>, <code>Cmd+W</code>, <code>Cmd+1..9</code>, <code>Cmd+F</code>, <code>Cmd+,</code> e zoom no Magic Keyboard — sem conflito com os atalhos do sistema.</p></div>
+    <div class="card feat"><span class="tag p">Dois jeitos de usar</span><h3>Ícone na Tela de Início ou App Nativo</h3><p><b>Recomendado:</b> o ícone pelo Safari (PWA) instala em 1 minuto, nunca expira e recebe avisos. <b>Opcional:</b> o app nativo (Xcode, renova a cada 7 dias) libera <code>Cmd+T</code>, <code>Cmd+W</code>, <code>Cmd+1..9</code> e <code>Cmd+F</code> no Magic Keyboard.</p></div>
     <div class="card feat"><span class="tag g">Status ao vivo</span><h3>Luz de Conexão com o Mac</h3><p>Ao lado da lupa: <span class="dot g"></span><b>online</b>, <span class="dot a"></span><b>conectando</b> ou <span class="dot r"></span><b>offline</b> (Mac desligado, dormindo ou iPad sem internet). Tocar quando offline reconecta na hora; depois de 30 s, explica o que conferir (Tailscale, Mac ligado).</p></div>
-    <div class="card feat"><span class="tag a">Sempre em dia</span><h3>Renovação do App em 1 Toque</h3><p>Conta Apple gratuita assina o app por 7 dias. Um dia antes, o app avisa e oferece <b>Reinstalar agora</b>: o Mac roda <code>npm run ios:deploy</code> sozinho pelo Wi-Fi — e se falhar, o app avisa ao reabrir. Também em <b>Ajuda ▸ Reinstalar app</b>.</p></div>
-    <div class="card feat"><span class="tag b">Visual &amp; Conforto</span><h3>4 Temas + Zoom + Versão Visível</h3><p>OLED, Tokyo Night, Catppuccin e Dracula com um toque; fonte via <code>A-</code>/<code>A+</code> ou <code>Cmd+</code>/<code>Cmd-</code>. A versão do app e do Mac aparece em <b>Ajuda</b>, com aviso se o app estiver desatualizado.</p></div>
+    <div class="card feat"><span class="tag a">App nativo · Sempre em dia</span><h3>Renovação do App em 1 Toque</h3><p>Conta Apple gratuita assina o app por 7 dias. Um dia antes, o app avisa e oferece <b>Reinstalar agora</b>: o Mac roda <code>npm run ios:deploy</code> sozinho pelo Wi-Fi — e se falhar, o app avisa ao reabrir. Também em <b>Ajuda ▸ Reinstalar app</b>.</p></div>
+    <div class="card feat"><span class="tag b">Visual &amp; Conforto</span><h3>4 Temas + Zoom + Versão Visível</h3><p>OLED, Tokyo Night, Catppuccin e Dracula com um toque; fonte via <code>A-</code>/<code>A+</code> ou <code>Cmd+</code>/<code>Cmd-</code>. No app nativo, a versão do app e do Mac aparece em <b>Ajuda</b>, com aviso se estiver desatualizado.</p></div>
     <div class="card feat"><span class="tag b">Dev Experience</span><h3>Links Clicáveis + Rewrite de localhost</h3><p>Toque em qualquer URL do terminal para abrir no Safari. Links <code>localhost:3000</code> ou <code>127.0.0.1:5173</code> são reescritos para o endereço do Mac — preview instantâneo!</p></div>
     <div class="card feat"><span class="tag p">Arquivos &amp; Nuvem</span><h3>Upload 📎, Download 📥 + Drives</h3><p>Envie fotos e arquivos de qualquer drive do iPad para o Mac e baixe arquivos do Mac direto para o app Arquivos (com bloqueio de segredos). <code>npm run drives:setup</code> mapeia seus drives em <code>~/termpad-drives/</code>.</p></div>
     <div class="card feat new"><span class="tag g">Zero Fricção</span><h3>Instalação em 1 Linha + Pareamento Seguro</h3><p>Um comando no Terminal baixa e abre o instalador guiado: Tailscale, HTTPS, serviço <code>launchd</code>, avisos do Claude Code e um QR Code de <b>uso único (3 min)</b>. O ícone da Tela de Início já entra conectado; <code>npm run uninstall:all</code> desfaz tudo.</p></div>
-    <div class="card feat"><span class="tag a">Multi-host</span><h3>Scanner QR &amp; Troca de Token sem Conflito</h3><p>Câmera nativa com confirmação de host e vários servidores no Keychain. Depois de <code>token:rotate</code>, basta reescanear: o token novo substitui o antigo e os demais daquele Mac são apagados ao conectar.</p></div>
+    <div class="card feat"><span class="tag a">Multi-host</span><h3>Leitor de QR &amp; Troca de Token</h3><p>No ícone, <b>📷 Ler QR Code</b> abre a câmera dentro do termpad (leitor servido pelo Mac). No app nativo, câmera com confirmação do host e vários Macs no Keychain. Depois de <code>token:rotate</code>, basta ler o QR de novo.</p></div>
     <div class="card feat new"><span class="tag p">Agentes de IA</span><h3>Avisos do Claude Code no iPad 🔔</h3><p>Terminou, precisa de aprovação ou está esperando: o aviso chega <b>mesmo com o iPad bloqueado</b> (Web Push no ícone da Tela de Início, sem app de terceiros), e <b>1 · Sim / 2 · Sempre / Esc</b> respondem na hora.</p></div>
   </div>
 
@@ -145,7 +145,7 @@
     <tr><td><code>npm run ios:deploy</code></td><td>Compila e instala/renova o app no iPad (cabo ou mesmo Wi-Fi); avisa antes se o iPad não estiver acessível e mostra até quando o app vale</td></tr>
     <tr><td><code>npm run update</code></td><td>Atualiza tudo: <code>git pull</code>, <code>npm ci</code> e reinício do serviço; avisa se o app do iPad precisa de <code>ios:deploy</code></td></tr>
     <tr><td><code>npm run verify</code></td><td>Verificação completa (igual à CI): testes, e2e com zsh real, Swift em 3 fusos e build do iOS</td></tr>
-    <tr><td><code>npm run check</code></td><td><code>tsc --noEmit</code>, <code>node --check public/app.js</code> e os 290 testes</td></tr>
+    <tr><td><code>npm run check</code></td><td><code>tsc --noEmit</code>, <code>node --check public/app.js</code> e os 291 testes</td></tr>
   </table>
 
   <h2 class="mt">Variáveis de Ambiente (Opcional)</h2>
@@ -175,7 +175,7 @@
     <div class="card l-purple"><h3>Downloads sem Oráculo de Segredos</h3><p>Caminhos sensíveis (<code>.ssh</code>, Keychains, <code>.env</code>, <code>.aws</code>, <code>gh</code>) ou fora da pasta respondem <code>403</code> <b>exista o arquivo ou não</b>, sem diferenciar maiúsculas, inclusive via symlink.</p></div>
     <div class="card l-purple"><h3>Uploads em Stream &amp; Logs Privados</h3><p>Uploads gravados direto em disco (<code>O_EXCL</code>, <code>0600</code>, máx. 20 MB) com nomes sanitizados. Logs do serviço nascem com <code>0600</code> (<code>Umask 077</code>).</p></div>
     <div class="card"><h3>Hardening HTTP &amp; Zero XSS</h3><p><code>Content-Security-Policy</code>, <code>X-Frame-Options: DENY</code>, <code>nosniff</code>, <code>no-referrer</code>, <code>no-store</code> e zero <code>innerHTML</code>/<code>eval</code> com dados dinâmicos.</p></div>
-    <div class="card"><h3>Keychain iPadOS + Zero Telemetria</h3><p>Tokens no iPad ficam criptografados no Keychain. Nenhum dado sai da sua rede privada Tailscale — 0 rastreadores, 0 nuvem de terceiros.</p></div>
+    <div class="card"><h3>Acesso Guardado no iPad + Zero Telemetria</h3><p>O QR nunca leva o token. No ícone, o acesso fica no armazenamento isolado do próprio ícone; no app nativo, no Keychain criptografado. Nada sai da sua rede Tailscale — 0 rastreadores.</p></div>
   </div>
 
   <h2 class="mt">Comece em 2 minutos</h2>
@@ -186,12 +186,12 @@ curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install.sh 
   Quer ler o instalador antes de rodar? <a href="https://github.com/Seraphim82/termpad/blob/main/install.sh">install.sh</a> (comentado, sem sudo) · Vai testar? <a href="https://github.com/Seraphim82/termpad/blob/main/docs/ROTEIRO-DE-TESTE.md">Roteiro de teste</a></p>
 
   <div class="grid2 mt-s">
-    <div class="card"><span class="tag g">Modo 1 · Sem Xcode</span><h3>PWA na Tela de Início (Nunca expira)</h3><p>Escaneie o QR com a câmera do iPad → Safari → <b>Preparar ícone</b> → Compartilhar → Adicionar à Tela de Início: o ícone já entra conectado (ou use <b>📷 Ler QR Code</b> nele). Abas, temas, upload, download e avisos.</p></div>
-    <div class="card"><span class="tag p">Modo 2 · App Nativo iPadOS</span><h3>SwiftUI + Magic Keyboard Completo</h3><p>Ligue o iPad no cabo uma vez e rode <code>npm run ios:deploy</code>. Depois tudo é pelo Wi-Fi — e a cada 7 dias (conta gratuita) o próprio app oferece <b>Reinstalar agora</b>. Guia em <code>INSTALL.md</code>.</p></div>
+    <div class="card"><span class="tag g">Modo 1 · Recomendado · Sem Xcode</span><h3>PWA na Tela de Início (Nunca expira)</h3><p>Escaneie o QR com a câmera do iPad → Safari → <b>Preparar ícone</b> → Compartilhar → Adicionar à Tela de Início: o ícone já entra conectado (ou use <b>📷 Ler QR Code</b> nele). Abas, temas, upload, download e avisos.</p></div>
+    <div class="card"><span class="tag p">Modo 2 · Opcional · App Nativo</span><h3>SwiftUI + Magic Keyboard Completo</h3><p>Ligue o iPad no cabo uma vez e rode <code>npm run ios:deploy</code>. Depois tudo é pelo Wi-Fi — e a cada 7 dias (conta gratuita) o próprio app oferece <b>Reinstalar agora</b>. Guia em <code>INSTALL.md</code>.</p></div>
   </div>
 
   <div class="card mt-s cta">
-    <div><span class="tag g">Open Source · Gratuito · Licença MIT</span><p>Código limpo, 290 testes verdes no GitHub Actions e pronto para você usar ou contribuir.</p></div>
+    <div><span class="tag g">Open Source · Gratuito · Licença MIT</span><p>Código limpo, 291 testes verdes no GitHub Actions e pronto para você usar ou contribuir.</p></div>
     <b style="font-size:9pt"><a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a></b>
   </div>
 
