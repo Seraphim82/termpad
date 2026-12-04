@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>termpad v1.4.1 — Manual Técnico de Arquitetura &amp; Engenharia</title>
+<title>termpad v1.5.0 — Manual Técnico de Arquitetura &amp; Engenharia</title>
 <link rel="stylesheet" href="pdf.css">
 <style>
   td:first-child { white-space: nowrap; }
@@ -15,7 +15,7 @@
 
 <!-- PÁGINA 1 -->
 <section class="page dense">
-  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v1.4.1</span></div>
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v1.5.0</span></div>
 
   <h1>Arquitetura &amp; Engenharia</h1>
   <p class="lead">Especificação técnica do servidor Node/TypeScript (zero-build), cliente web <code>xterm.js</code>, app nativo SwiftUI para iPadOS, protocolo WebSocket/REST, modelo de ameaças e estratégia de testes.</p>
@@ -23,7 +23,7 @@
     <div class="card kv"><div class="k">Runtime</div><div class="v">Node.js ≥ 23.6</div></div>
     <div class="card kv"><div class="k">TypeScript</div><div class="v">Zero-Build ESM</div></div>
     <div class="card kv"><div class="k">iPadOS App</div><div class="v">SwiftUI + WebKit</div></div>
-    <div class="card kv"><div class="k">Verificação</div><div class="v">178 Testes + CI</div></div>
+    <div class="card kv"><div class="k">Verificação</div><div class="v">285 Testes + CI</div></div>
   </div>
 
   <h2 class="mt">1. Princípios de Design</h2>
@@ -52,7 +52,7 @@
     <tr><td><code>ios/Termpad/*</code></td><td>App SwiftUI: <code>TermpadWKWebView</code>, <code>KeychainStore</code>, <code>ServerVault</code>, <code>QRScannerView</code>, <code>NotificationManager</code>.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v1.4.1 · Manual Técnico</span><span>Página 1 de 4</span></div>
+  <div class="footer"><span>termpad v1.5.0 · Manual Técnico</span><span>Página 1 de 4</span></div>
 </section>
 
 <!-- PÁGINA 2 -->
@@ -75,13 +75,15 @@
   <table>
     <tr><th>Endpoint</th><th>Entrada</th><th>Sucesso</th><th>Erros</th></tr>
     <tr><td><code>POST /auth</code></td><td>Bearer</td><td><code>204</code></td><td><code>401</code> · <code>429</code></td></tr>
+    <tr><td><code>POST /api/pair</code> <span class="novo">NOVO</span></td><td><code>{ code }</code> sem token · <code>/new</code>: Bearer</td><td><code>200 { token }</code> · <code>201 { code }</code></td><td><code>401</code> · <code>429</code> · <code>503</code></td></tr>
+    <tr><td><code>/api/push/*</code> · <code>/api/notify</code> <span class="novo">NOVO</span></td><td>Bearer · chave de avisos</td><td><code>200</code> · <code>201</code> · <code>202</code></td><td><code>400</code> · <code>401</code> · <code>429</code></td></tr>
     <tr><td><code>GET /api/version</code></td><td>Bearer</td><td><code>200 { version }</code></td><td><code>401</code> · <code>429</code></td></tr>
     <tr><td><code>GET /api/sessions</code></td><td>Bearer</td><td><code>200 { sessions }</code></td><td><code>401</code> · <code>429</code></td></tr>
     <tr><td><code>PATCH /api/sessions/:id</code></td><td>JSON <code>{ name }</code> (≤4 KB)</td><td><code>200 { session }</code></td><td><code>400</code> · <code>401</code> · <code>404</code> · <code>429</code></td></tr>
     <tr><td><code>DELETE /api/sessions/:id</code></td><td>Bearer</td><td><code>204</code></td><td><code>400</code> · <code>401</code> · <code>404</code> · <code>429</code></td></tr>
     <tr><td><code>POST /api/upload</code></td><td>Binário + <code>X-Filename</code></td><td><code>201 { filename, path, bytes }</code></td><td><code>400</code> · <code>401</code> · <code>413</code> · <code>429</code> · <code>503</code></td></tr>
     <tr><td><code>GET /api/download</code></td><td><code>?path=~/…</code></td><td><code>200</code> (attachment)</td><td><code>400</code> · <code>401</code> · <code>403</code> · <code>404</code> · <code>413</code></td></tr>
-    <tr><td><code>GET /api/redeploy/status</code> <span class="novo">NOVO</span></td><td>Bearer</td><td><code>200 { state, exitCode, tail }</code></td><td><code>401</code> · <code>503</code></td></tr>
+    <tr><td><code>GET /api/redeploy/status</code></td><td>Bearer</td><td><code>200 { state, exitCode, tail }</code></td><td><code>401</code> · <code>503</code></td></tr>
     <tr><td><code>POST /api/redeploy</code></td><td>Bearer (sem corpo)</td><td><code>202 { status }</code></td><td><code>401</code> · <code>409</code> · <code>429</code> (espera) · <code>500</code> · <code>503</code></td></tr>
     <tr><td><code>UPGRADE /ws</code></td><td>Query token + Host/Origin</td><td><code>101</code></td><td><code>401</code> · <code>403</code> · <code>404</code> · <code>429</code> · <code>503</code></td></tr>
   </table>
@@ -98,7 +100,7 @@
       <li>Define <code>TERM=xterm-256color</code>, <code>COLORTERM=truecolor</code>, <code>TERMPAD=1</code> e shell de login.</li></ul></div>
   </div>
 
-  <div class="footer"><span>termpad v1.4.1 · Protocolo &amp; API</span><span>Página 2 de 4</span></div>
+  <div class="footer"><span>termpad v1.5.0 · Protocolo &amp; API</span><span>Página 2 de 4</span></div>
 </section>
 
 <!-- PÁGINA 3 -->
@@ -138,7 +140,7 @@
 
   <div class="card mt-s"><h3>Keychain, ATS &amp; Navegação</h3><p><code>KeychainStore</code> usa <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>; o scanner QR exige confirmação com <code>HostClassification</code> (distingue <code>100.64/10</code> de <code>*.ts.net</code>/Funnel); <code>decidePolicyFor</code> restringe o WebView ao host ativo e manda links externos ao Safari; <code>dismantleUIView</code> remove o message handler evitando retain cycle.</p></div>
 
-  <div class="footer"><span>termpad v1.4.1 · Cliente Web &amp; iPadOS</span><span>Página 3 de 4</span></div>
+  <div class="footer"><span>termpad v1.5.0 · Cliente Web &amp; iPadOS</span><span>Página 3 de 4</span></div>
 </section>
 
 <!-- PÁGINA 4 -->
@@ -149,6 +151,7 @@
   <table>
     <tr><th>Ameaça</th><th>Mitigação implementada</th><th>Cobertura</th></tr>
     <tr><td>Força bruta de token</td><td>192 bits CSPRNG + SHA-256 + <code>timingSafeEqual</code> + 20 falhas/min → <code>429</code>, por cliente atrás do proxy</td><td><code>auth</code> · <code>security</code></td></tr>
+    <tr><td>QR vazado / pareamento</td><td>Código de 128 bits, uso único, vale 3 min; só o hash SHA-256 fica no disco (<code>0600</code>); mesmo limite de 20 falhas/min</td><td><code>pairing</code></td></tr>
     <tr><td>CSWSH &amp; DNS rebinding</td><td><code>isAllowedHost</code> + <code>isAllowedOrigin</code> → <code>403</code></td><td><code>security</code></td></tr>
     <tr><td>Slowloris / DoS HTTP</td><td><code>headersTimeout=10s</code>, <code>requestTimeout=30s</code>, 64 headers, corpo ≤ 4 KB</td><td><code>security</code></td></tr>
     <tr><td>Exaustão de PTYs / RAM</td><td><code>maxSessions=20</code> (<code>503</code>); uploads em stream com teto de concorrência (<code>429</code>)</td><td><code>security</code> · <code>uploads</code></td></tr>
@@ -171,15 +174,15 @@
       <li><code>AGENTS.md</code>: nunca commitar <code>DEVELOPMENT_TEAM</code> ou bundle ID pessoal.</li></ul></div>
   </div>
 
-  <h2 class="mt">10. Disciplina de Testes (178/178 Verdes)</h2>
+  <h2 class="mt">10. Disciplina de Testes (285/285 Verdes)</h2>
   <p class="lead" style="margin-bottom:2.5mm">Regra do <code>AGENTS.md</code>: o código passa no teste — nunca o teste no código. Toda correção vem com teste que falha antes e passa depois.</p>
 <div class="code-block">$ npm run verify        <span class="cm"># tudo abaixo + e2e com zsh real + Swift em 3 fusos + build do iOS (igual à CI)</span>
 $ npm run check
   1. tsc --noEmit                   <span class="cm"># strict em src/ e test/</span>
   2. node --check public/app.js     <span class="cm"># sintaxe do módulo ESM do cliente</span>
-  3. node --test test/*.test.ts     <span class="cm"># 32 suítes · 178 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
+  3. node --test test/*.test.ts     <span class="cm"># 41 suítes · 285 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
 
-  <div class="footer"><span>termpad v1.4.1 · github.com/Seraphim82/termpad · MIT</span><span>Página 4 de 4</span></div>
+  <div class="footer"><span>termpad v1.5.0 · github.com/Seraphim82/termpad · MIT</span><span>Página 4 de 4</span></div>
 </section>
 
 </body>
