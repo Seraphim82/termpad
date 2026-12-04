@@ -112,12 +112,12 @@ main() {
       "$TERMPAD_REPO" | "${TERMPAD_REPO%.git}" | "git@github.com:Seraphim82/termpad.git") ;;
       *) fail "$dir já é outro projeto git (origin: ${remote:-nenhum}). Use outra pasta: TERMPAD_DIR=~/termpad2" ;;
     esac
-    say "Atualizando o termpad em $dir…"
+    say "Atualizando o termpad em ${dir}…"
     git -C "$dir" pull --ff-only || fail "Não consegui atualizar $dir (há mudanças locais?). Rode lá: git status"
   elif [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
     fail "$dir já existe e não está vazia. Use outra pasta: TERMPAD_DIR=~/termpad2"
   else
-    say "Baixando o termpad em $dir…"
+    say "Baixando o termpad em ${dir}…"
     git clone --depth 1 "$TERMPAD_REPO" "$dir" || fail "Não consegui baixar do GitHub. Confira a internet e tente de novo."
   fi
 

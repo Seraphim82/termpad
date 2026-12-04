@@ -16,6 +16,7 @@ import { installTermpadHooks, termpadHookCommandFor } from "../src/notify-setup.
 const root = fileURLToPath(new URL("..", import.meta.url));
 const script = readFileSync(join(root, "install.sh"), "utf8");
 const REPO = "https://github.com/Seraphim82/termpad.git";
+const UTF8_LOCALE = process.platform === "darwin" ? "pt_BR.UTF-8" : "C.UTF-8";
 
 interface Fake {
   os?: string;
@@ -60,7 +61,16 @@ true`,
     input,
     encoding: "utf8",
     // Brew só o falso (a máquina de CI tem Homebrew de verdade em /opt/homebrew).
-    env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, TERMPAD_BREW_PATHS: join(box, "sem-brew"), ...(fake as { env?: object }).env },
+    // Idioma em UTF-8 como num Mac em português: o bash 3.2 do macOS (/bin/bash na CI) junta
+    // letras acentuadas/“…” ao nome da variável ($dir… vira "dir?: unbound variable").
+    env: {
+      PATH: `${bin}:/usr/bin:/bin`,
+      HOME: home,
+      LANG: UTF8_LOCALE,
+      LC_ALL: UTF8_LOCALE,
+      TERMPAD_BREW_PATHS: join(box, "sem-brew"),
+      ...(fake as { env?: object }).env,
+    },
   });
   const calls = existsSync(log) ? readFileSync(log, "utf8") : "";
   rmSync(box, { recursive: true, force: true });
@@ -78,6 +88,11 @@ test("instalador: estrutura segura (tudo em main, set -euo pipefail, sem sudo, v
   assert.match(script, /TERMPAD_REPO="https:\/\/github\.com\/Seraphim82\/termpad\.git"/);
   const sh = spawnSync("/bin/bash", ["-n", join(root, "install.sh")]);
   assert.equal(sh.status, 0, "sintaxe do bash");
+});
+
+test("regressão: nenhuma variável colada em acento ou “…” (bash 3.2 do macOS em UTF-8 quebra)", () => {
+  const bad = script.split("\n").map((l, i) => [i + 1, l] as const).filter(([, l]) => /\$[A-Za-z_][A-Za-z0-9_]*[^\x00-\x7F]/.test(l));
+  assert.deepEqual(bad, [], "use ${nome} antes de caractere não ASCII");
 });
 
 test("instalador: download cortado no meio não executa nada", () => {
