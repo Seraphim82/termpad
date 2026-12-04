@@ -28,7 +28,7 @@ Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber pr
    - **Importante:** no ícone do Tailscale (barra de cima do Mac) → **Settings** → marque **Launch at login**. Sem isso, depois de reiniciar o Mac o Tailscale fica desligado e o iPad não conecta.
    - **Avisos do Claude Code:** responda **Sim**, se tiver o Claude Code.
    - **Serviço automático:** responda **Sim**.
-4. No fim aparece um **QR Code**. Ele vale **3 minutos** e **um aparelho só**. Se demorar, rode `npm run qr` dentro da pasta `~/termpad` para ganhar um novo.
+4. No fim aparece um **QR Code** no Terminal e, numa **janela do navegador**, o mesmo QR **grande e nítido** (aponte a câmera para esse, é mais fácil). Ele vale **3 minutos** e **um aparelho só**. Se demorar, rode `npm run qr` dentro da pasta `~/termpad` para ganhar um novo.
 
 ✅ **Deu certo se:** apareceu "Serviço … instalado e rodando" e o QR Code.
 

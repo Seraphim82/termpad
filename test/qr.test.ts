@@ -52,8 +52,9 @@ test("resolveConnectionUrls prioriza publicUrl HTTPS e não gera QR para 127.0.0
 });
 
 test("parseQrCliArgs e stripTokenFragment ocultam o token por padrão no npm run qr", () => {
-  assert.deepEqual(parseQrCliArgs([]), { showLink: false });
-  assert.deepEqual(parseQrCliArgs(["--show-link"]), { showLink: true });
+  assert.deepEqual(parseQrCliArgs([]), { showLink: false, noWindow: false });
+  assert.deepEqual(parseQrCliArgs(["--show-link"]), { showLink: true, noWindow: false });
+  assert.deepEqual(parseQrCliArgs(["--no-window"]), { showLink: false, noWindow: true });
   assert.equal(stripTokenFragment("https://mac.tail1234.ts.net/#t=segredo123"), "https://mac.tail1234.ts.net/");
 });
 

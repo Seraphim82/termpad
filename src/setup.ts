@@ -285,14 +285,14 @@ async function runWizard(): Promise<void> {
         const config = loadConfig({ ...process.env, TERMPAD_HOST: chosenHost });
         const token = config.token ?? loadOrCreateToken(config.tokenFile);
         console.log("\nPara iniciar manualmente quando quiser, rode: `npm start`.\n");
-        await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName, pairingFile: pairingFileFor(config.tokenFile) });
+        await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName, pairingFile: pairingFileFor(config.tokenFile), openWindow: true });
       }
     } else {
       const config = loadConfig({ ...process.env, TERMPAD_HOST: chosenHost });
       const token = config.token ?? loadOrCreateToken(config.tokenFile);
       const primary = pickPrimaryAddress(addresses);
       console.log(`\nTudo pronto! Rode \`npm start\` para iniciar (host principal: ${primary ?? chosenHost}).\n`);
-      await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName, pairingFile: pairingFileFor(config.tokenFile) });
+      await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName, pairingFile: pairingFileFor(config.tokenFile), openWindow: true });
     }
 
     console.log(`\n${ipadNextSteps(Boolean(httpsDnsName)).join("\n")}\n`);
