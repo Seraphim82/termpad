@@ -233,7 +233,6 @@ export class SessionManager {
   private readonly sessions = new Map<string, Session>();
   private readonly spawn: SpawnPty;
   private readonly opts: SessionOptions;
-  private nextNumber = 1;
 
   constructor(spawn: SpawnPty, opts: SessionOptions) {
     this.spawn = spawn;
@@ -247,7 +246,7 @@ export class SessionManager {
       existing.resize(cols, rows);
       return existing;
     }
-    const name = `zsh ${this.nextNumber++}`;
+    const name = `zsh ${this.lowestFreeNumber()}`;
     // O id nasce antes do shell para ir no ambiente dele (o hook do Claude avisa qual aba é).
     const newId = randomUUID();
     const session = new Session(this.spawn(cols, rows, newId), this.opts, (s) =>
@@ -255,6 +254,22 @@ export class SessionManager {
     );
     this.sessions.set(session.id, session);
     return session;
+  }
+
+  /**
+   * Menor número livre entre as abas "zsh N" abertas: fechou a zsh 2 e abriu outra,
+   * ela volta a ser zsh 2 (em vez de contar para sempre: zsh 6, 7, 11…).
+   * Abas renomeadas não ocupam número.
+   */
+  private lowestFreeNumber(): number {
+    const used = new Set<number>();
+    for (const s of this.sessions.values()) {
+      const m = /^zsh ([1-9]\d{0,5})$/.exec(s.name);
+      if (m) used.add(Number(m[1]));
+    }
+    let n = 1;
+    while (used.has(n)) n++;
+    return n;
   }
 
   get(id: string): Session | undefined {

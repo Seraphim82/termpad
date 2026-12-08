@@ -762,8 +762,10 @@ async function closeTab(tab) {
   const idx = tabs.indexOf(tab);
   if (idx !== -1) tabs.splice(idx, 1);
 
+  /** @type {Promise<unknown>} */
+  let deleted = Promise.resolve();
   if (sessionId && token) {
-    apiFetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }).catch(() => {});
+    deleted = apiFetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }).catch(() => {});
   }
 
   if (tabs.length === 0) {
@@ -771,7 +773,10 @@ async function closeTab(tab) {
     splitTab = null;
     syncSplitPanes();
     store.del(STORE.activeSession);
-    createTab(null, null, true);
+    // Espera o Mac encerrar a antiga (no máx. 2 s): assim a substituta reaproveita o número
+    // (fechou a zsh 1 sozinha → abre zsh 1, não zsh 2).
+    await Promise.race([deleted, new Promise((r) => setTimeout(r, 2000))]);
+    if (tabs.length === 0) createTab(null, null, true);
     return;
   }
   if (splitTab === tab) {

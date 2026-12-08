@@ -147,7 +147,7 @@ test("servidor: reconectar na sessão viva não marca perda; sessão que sumiu v
     const lost = await firstS(base, `&session=${id}`);
     assert.equal(lost.msg.lost, true, "o iPad precisa saber que a anterior se perdeu");
     assert.notEqual(lost.msg.id, id);
-    assert.equal(lost.msg.name, "zsh 2");
+    assert.equal(lost.msg.name, "zsh 1", "a zsh 1 sumiu: a nova reaproveita o número");
     lost.ws.close();
 
     const garbage = await firstS(base, `&session=${encodeURIComponent("<script>")}`);
@@ -178,4 +178,59 @@ test("app.js avisa a perda e, sem sessões vivas, pede a última salva para o Ma
   const body = init.slice(0, init.indexOf("\n}\n"));
   assert.doesNotMatch(body, /createTab\(null, null, true\)/, "não pode abrir sessão nova calada se havia uma salva");
   assert.match(body, /createTab\(savedActive, null, true\)/);
+});
+
+test("numeração: nova aba usa o menor número livre (fechou a 2, a próxima é 2 de novo)", () => {
+  const { mgr } = setup(60_000);
+  const names = () => mgr.list().map((x) => x.name).sort();
+  const s1 = mgr.getOrCreate(null, 80, 24);
+  const s2 = mgr.getOrCreate(null, 80, 24);
+  mgr.getOrCreate(null, 80, 24);
+  assert.deepEqual(names(), ["zsh 1", "zsh 2", "zsh 3"]);
+
+  mgr.kill(s2.id);
+  assert.equal(mgr.getOrCreate(null, 80, 24).name, "zsh 2", "fechou a 2: a próxima é 2");
+  mgr.kill(s1.id);
+  assert.equal(mgr.getOrCreate(null, 80, 24).name, "zsh 1", "fechou a 1: a próxima é 1");
+  assert.equal(mgr.getOrCreate(null, 80, 24).name, "zsh 4", "sem buraco: continua depois da maior");
+  mgr.disposeAll();
+
+  // Trabalhando só com a zsh 1 e fechando no ×: a substituta é zsh 1 de novo
+  const only = mgr.getOrCreate(null, 80, 24);
+  assert.equal(only.name, "zsh 1");
+  mgr.kill(only.id);
+  assert.equal(mgr.getOrCreate(null, 80, 24).name, "zsh 1");
+  mgr.disposeAll();
+});
+
+test("numeração: aba renomeada libera o número; nome que imita zsh N ocupa", () => {
+  const { mgr } = setup(60_000);
+  const s1 = mgr.getOrCreate(null, 80, 24);
+  mgr.rename(s1.id, "claude");
+  assert.equal(mgr.getOrCreate(null, 80, 24).name, "zsh 1", "a renomeada não segura o 1");
+  const s3 = mgr.getOrCreate(null, 80, 24);
+  assert.equal(s3.name, "zsh 2");
+  mgr.rename(s3.id, "zsh 5");
+  assert.equal(mgr.getOrCreate(null, 80, 24).name, "zsh 2");
+  assert.equal(mgr.getOrCreate(null, 80, 24).name, "zsh 3");
+  assert.equal(mgr.getOrCreate(null, 80, 24).name, "zsh 4");
+  assert.equal(mgr.getOrCreate(null, 80, 24).name, "zsh 6", "pula o 5 que já está em uso");
+  for (const weird of ["zsh 01", "zsh 0", "zsh 9999999", "zsh 1 2"]) {
+    const s = mgr.getOrCreate(null, 80, 24);
+    mgr.rename(s.id, weird);
+  }
+  assert.equal(mgr.getOrCreate(null, 80, 24).name, "zsh 7", "nomes estranhos não confundem a conta");
+  mgr.disposeAll();
+});
+
+test("app.js: ao fechar a última aba, espera o Mac encerrar antes de abrir a substituta", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const start = app.indexOf("async function closeTab");
+  const body = app.slice(start, app.indexOf("\n}\n", start));
+  const del = body.indexOf('method: "DELETE"');
+  const wait = body.indexOf("await Promise.race([deleted,");
+  const create = body.indexOf("createTab(null, null, true)");
+  assert.ok(del > 0 && wait > del && create > wait, "DELETE → espera (com limite) → nova aba");
+  assert.match(body, /setTimeout\(r, 2000\)/, "a espera tem limite: Mac fora do ar não trava a tela");
+  assert.match(body, /if \(tabs\.length === 0\) createTab\(null, null, true\)/, "não duplica se outra aba surgiu na espera");
 });
