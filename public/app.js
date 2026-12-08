@@ -33,7 +33,7 @@ import {
 } from "./keys.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
 import { addSnippet, parseSnippets, removeSnippet } from "./snippets.js?v=__VERSION__";
-import { describeConnection, reconnectMessage } from "./connection.js?v=__VERSION__";
+import { describeConnection, lostSessionNotice, reconnectMessage } from "./connection.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
 /** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
@@ -463,6 +463,8 @@ function connectTab(tab) {
     } else if (msg.t === "s") {
       tab.sessionId = msg.id;
       if (typeof msg.name === "string" && msg.name) tab.name = msg.name;
+      const lost = lostSessionNotice(msg);
+      if (lost) tab.term.write(lost);
       if (tab === activeTab) store.set(STORE.activeSession, msg.id);
       renderTabs();
     } else if (msg.t === "n") {
@@ -760,8 +762,10 @@ async function closeTab(tab) {
   const idx = tabs.indexOf(tab);
   if (idx !== -1) tabs.splice(idx, 1);
 
+  /** @type {Promise<unknown>} */
+  let deleted = Promise.resolve();
   if (sessionId && token) {
-    apiFetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }).catch(() => {});
+    deleted = apiFetch(`/api/sessions/${encodeURIComponent(sessionId)}`, { method: "DELETE" }).catch(() => {});
   }
 
   if (tabs.length === 0) {
@@ -769,7 +773,10 @@ async function closeTab(tab) {
     splitTab = null;
     syncSplitPanes();
     store.del(STORE.activeSession);
-    createTab(null, null, true);
+    // Espera o Mac encerrar a antiga (no máx. 2 s): assim a substituta reaproveita o número
+    // (fechou a zsh 1 sozinha → abre zsh 1, não zsh 2).
+    await Promise.race([deleted, new Promise((r) => setTimeout(r, 2000))]);
+    if (tabs.length === 0) createTab(null, null, true);
     return;
   }
   if (splitTab === tab) {
@@ -1306,7 +1313,9 @@ async function initSessions() {
         if (!activeTab && tabs[0]) activateTab(tabs[0]);
         return;
       }
-      createTab(null, null, true);
+      // Nenhuma viva no Mac: pede a última salva mesmo assim, para o Mac responder
+      // `lost` e o terminal avisar que ela se perdeu (em vez de trocar calado).
+      createTab(savedActive, null, true);
       return;
     }
   } catch {

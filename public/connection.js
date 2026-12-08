@@ -51,3 +51,18 @@ export function reconnectMessage({ waitMs, offlineForMs }) {
     `Tentando de novo em ${secs}s (toque para já).`
   );
 }
+
+/**
+ * Aviso escrito no terminal quando o iPad pediu uma sessão que o Mac já não tem
+ * (o servidor manda `lost: true`). Antes a troca acontecia calada e parecia que o
+ * trabalho tinha sumido sem explicação.
+ * @param {unknown} msg mensagem { t: "s", ... } recebida do Mac
+ * @returns {string | null} texto com cores ANSI, ou null se não houve perda
+ */
+export function lostSessionNotice(msg) {
+  if (!msg || typeof msg !== "object" || /** @type {{ lost?: unknown }} */ (msg).lost !== true) return null;
+  return (
+    "\x1b[33m[A sessão anterior não existe mais no Mac: ficou parada tempo demais sem o iPad " +
+    "conectado, foi fechada ou o termpad foi reiniciado no Mac. Esta é uma sessão nova.]\x1b[0m\r\n"
+  );
+}

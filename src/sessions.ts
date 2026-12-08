@@ -5,9 +5,15 @@
  * Se o shell morresse junto, você perderia o Claude Code no meio de uma tarefa.
  * Por isso cada sessão continua viva no Mac por `ttlMs` sem ninguém conectado,
  * guarda a saída recente e a reexibe quando o iPad volta.
+ *
+ * O prazo conta a partir da ÚLTIMA atividade: enquanto o Claude estiver trabalhando
+ * (gerando saída) com o iPad dormindo, a sessão nunca é encerrada.
  */
 import { randomUUID } from "node:crypto";
 import type { NotifyKind } from "./notify.ts";
+
+/** Maior atraso que o setTimeout aceita (~24,8 dias); acima disso o Node dispara na hora. */
+export const MAX_TIMER_MS = 2_147_483_647;
 
 /** O mínimo que precisamos de um pseudo-terminal (node-pty atende; os testes usam um falso). */
 export interface PtyLike {
@@ -115,6 +121,8 @@ export class Session {
       this._lastActivityAt = Date.now();
       this.scrollback.push(data);
       for (const v of this.viewers) v.output(data);
+      // Ninguém olhando, mas o shell está trabalhando: o prazo recomeça daqui.
+      if (this.viewers.size === 0 && !this.exited) this.armIdleTimer();
     });
     pty.onExit(({ exitCode }) => {
       this.exited = true;
@@ -210,7 +218,8 @@ export class Session {
 
   private armIdleTimer(): void {
     this.clearIdleTimer();
-    this.idleTimer = setTimeout(() => this.dispose(), this.opts.ttlMs);
+    const ms = Math.min(Math.max(1, this.opts.ttlMs), MAX_TIMER_MS);
+    this.idleTimer = setTimeout(() => this.dispose(), ms);
     this.idleTimer.unref();
   }
 
@@ -224,7 +233,6 @@ export class SessionManager {
   private readonly sessions = new Map<string, Session>();
   private readonly spawn: SpawnPty;
   private readonly opts: SessionOptions;
-  private nextNumber = 1;
 
   constructor(spawn: SpawnPty, opts: SessionOptions) {
     this.spawn = spawn;
@@ -238,7 +246,7 @@ export class SessionManager {
       existing.resize(cols, rows);
       return existing;
     }
-    const name = `zsh ${this.nextNumber++}`;
+    const name = `zsh ${this.lowestFreeNumber()}`;
     // O id nasce antes do shell para ir no ambiente dele (o hook do Claude avisa qual aba é).
     const newId = randomUUID();
     const session = new Session(this.spawn(cols, rows, newId), this.opts, (s) =>
@@ -246,6 +254,22 @@ export class SessionManager {
     );
     this.sessions.set(session.id, session);
     return session;
+  }
+
+  /**
+   * Menor número livre entre as abas "zsh N" abertas: fechou a zsh 2 e abriu outra,
+   * ela volta a ser zsh 2 (em vez de contar para sempre: zsh 6, 7, 11…).
+   * Abas renomeadas não ocupam número.
+   */
+  private lowestFreeNumber(): number {
+    const used = new Set<number>();
+    for (const s of this.sessions.values()) {
+      const m = /^zsh ([1-9]\d{0,5})$/.exec(s.name);
+      if (m) used.add(Number(m[1]));
+    }
+    let n = 1;
+    while (used.has(n)) n++;
+    return n;
   }
 
   get(id: string): Session | undefined {

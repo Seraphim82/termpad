@@ -637,8 +637,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
   });
 
   function onConnection(ws: WebSocket, url: URL): void {
+    const requested = url.searchParams.get("session");
+    // Pediu uma sessão que já não existe (expirou, foi fechada ou o Mac reiniciou o termpad)?
+    const lost = Boolean(requested) && !sessions.has(requested!);
     const session = sessions.getOrCreate(
-      url.searchParams.get("session"),
+      requested,
       clampDim(url.searchParams.get("cols"), 80),
       clampDim(url.searchParams.get("rows"), 24),
     );
@@ -654,7 +657,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       notify: (kind) => send(encode({ t: "n", kind })),
     };
 
-    send(encode({ t: "s", id: session.id, name: session.name }));
+    send(encode(lost ? { t: "s", id: session.id, name: session.name, lost: true } : { t: "s", id: session.id, name: session.name }));
     session.attach(viewer);
 
     let alive = true;
