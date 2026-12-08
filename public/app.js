@@ -32,7 +32,7 @@ import {
   wsUrl,
 } from "./keys.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
-import { addSnippet, parseSnippets, removeSnippet } from "./snippets.js?v=__VERSION__";
+import { addSnippet, mergeMissingSnippets, parseSnippets, removeSnippet, RESUME_SNIPPETS } from "./snippets.js?v=__VERSION__";
 import { describeConnection, lostSessionNotice, reconnectMessage } from "./connection.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
@@ -49,6 +49,8 @@ const STORE = {
   theme: "termpad.theme",
   fontSize: "termpad.fontSize",
   snippets: "termpad.snippets",
+  /** Já ofereceu os snippets de "continuar" das IAs (uma vez; se apagar, não voltam). */
+  snippetsResume: "termpad.snippets.resume",
   /** Boas-vindas já vistas (uma vez cada): no Safari e no ícone da Tela de Início. */
   welcomeInstall: "termpad.welcome.install",
   welcomeNotify: "termpad.welcome.notify",
@@ -141,6 +143,14 @@ let tabSeq = 1;
 let currentTheme = resolveTheme(store.get(STORE.theme));
 let currentFontSize = clampFontSize(store.get(STORE.fontSize));
 let snippets = parseSnippets(store.get(STORE.snippets));
+if (store.get(STORE.snippetsResume) !== "1") {
+  // Quem já tinha a lista salva ganha os "continuar" uma única vez, sem perder nada.
+  if (store.get(STORE.snippets)) {
+    snippets = mergeMissingSnippets(snippets, RESUME_SNIPPETS);
+    store.set(STORE.snippets, JSON.stringify(snippets));
+  }
+  store.set(STORE.snippetsResume, "1");
+}
 
 /** Renderiza os chips de comandos rápidos usando apenas DOM seguro (textContent). */
 function renderSnippets() {
