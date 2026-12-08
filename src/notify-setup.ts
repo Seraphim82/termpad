@@ -23,6 +23,31 @@ export const HOOK_MARKER = "claude-hook.ts";
 /** Eventos do Claude Code que o termpad escuta → argumento passado ao hook. */
 export const HOOK_EVENTS = { Stop: "stop", Notification: "notification" } as const;
 
+/**
+ * Eventos do Codex que o termpad escuta → argumentos do hook. Vão em ~/.codex/hooks.json
+ * (mesmo formato do Claude). PermissionRequest só AVISA: o hook sai com exit 0 e nada na
+ * saída, o que no Codex quer dizer "não decido" — a pergunta normal aparece no terminal.
+ */
+export const CODEX_HOOK_EVENTS = { PermissionRequest: "permission codex", Stop: "stop codex" } as const;
+
+/** Pasta do Codex (CODEX_HOME ou ~/.codex). */
+export function codexHome(env: Record<string, string | undefined>, home: string): string {
+  const custom = env.CODEX_HOME?.trim();
+  return custom ? custom : join(home, ".codex");
+}
+
+/** Arquivo de hooks do Codex do usuário. */
+export function codexHooksFile(env: Record<string, string | undefined>, home: string): string {
+  return join(codexHome(env, home), "hooks.json");
+}
+
+/**
+ * O que a pessoa precisa fazer uma vez no Codex: por segurança, ele não roda hook novo sem
+ * você aprovar ("Hooks need review" ao abrir → "Trust all and continue", ou /hooks).
+ */
+export const CODEX_TRUST_HINT =
+  'No Codex: ao abrir, ele mostra "Hooks need review". Escolha "Trust all and continue" (ou revise em /hooks). Sem isso o Codex não roda os hooks.';
+
 function shellQuote(s: string): string {
   return /^[A-Za-z0-9_./@:+-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 }
@@ -44,7 +69,7 @@ function isTermpadItem(item: unknown): boolean {
   );
 }
 
-/** Erro de formato: o settings.json existe mas não tem a forma esperada (não mexemos nele). */
+/** Erro de formato: o arquivo de configuração existe mas não tem a forma esperada (não mexemos nele). */
 export class SettingsFormatError extends Error {
   override name = "SettingsFormatError";
 }
@@ -52,7 +77,7 @@ export class SettingsFormatError extends Error {
 function asSettingsObject(settings: unknown): Record<string, unknown> {
   if (settings === undefined || settings === null) return {};
   if (typeof settings !== "object" || Array.isArray(settings)) {
-    throw new SettingsFormatError("o settings.json do Claude Code não é um objeto JSON");
+    throw new SettingsFormatError("o arquivo de configuração (settings.json/hooks.json) não é um objeto JSON");
   }
   return structuredClone(settings as Record<string, unknown>);
 }
@@ -64,14 +89,15 @@ function asSettingsObject(settings: unknown): Record<string, unknown> {
 export function addTermpadHooks(
   settings: unknown,
   commandFor: (arg: string) => string,
+  events: Readonly<Record<string, string>> = HOOK_EVENTS,
 ): { settings: Record<string, unknown>; changed: boolean } {
   const out = asSettingsObject(settings);
   if (out.hooks !== undefined && (typeof out.hooks !== "object" || out.hooks === null || Array.isArray(out.hooks))) {
-    throw new SettingsFormatError('"hooks" no settings.json não tem o formato esperado');
+    throw new SettingsFormatError('"hooks" no arquivo de configuração não tem o formato esperado');
   }
   const hooks = (out.hooks ?? {}) as Record<string, unknown>;
   let changed = false;
-  for (const [event, arg] of Object.entries(HOOK_EVENTS)) {
+  for (const [event, arg] of Object.entries(events)) {
     const want = commandFor(arg);
     const groups = hooks[event] ?? [];
     if (!Array.isArray(groups)) throw new SettingsFormatError(`"hooks.${event}" não é uma lista`);
@@ -165,10 +191,14 @@ export function writeClaudeSettings(settingsFile: string, data: unknown, existed
   return backup;
 }
 
-/** Os hooks do termpad já estão no Claude Code (com o caminho atual)? false se o arquivo for estranho. */
-export function termpadHooksInstalled(settingsFile: string, commandFor: (arg: string) => string): boolean {
+/** Os hooks do termpad já estão no arquivo (com o caminho atual)? false se o arquivo for estranho. */
+export function termpadHooksInstalled(
+  settingsFile: string,
+  commandFor: (arg: string) => string,
+  events: Readonly<Record<string, string>> = HOOK_EVENTS,
+): boolean {
   try {
-    return !addTermpadHooks(readClaudeSettings(settingsFile).data, commandFor).changed;
+    return !addTermpadHooks(readClaudeSettings(settingsFile).data, commandFor, events).changed;
   } catch {
     return false;
   }
@@ -178,9 +208,10 @@ export function termpadHooksInstalled(settingsFile: string, commandFor: (arg: st
 export function installTermpadHooks(
   settingsFile: string,
   commandFor: (arg: string) => string,
+  events: Readonly<Record<string, string>> = HOOK_EVENTS,
 ): { changed: boolean; backup: string | null } {
   const { data, existed } = readClaudeSettings(settingsFile);
-  const { settings, changed } = addTermpadHooks(data, commandFor);
+  const { settings, changed } = addTermpadHooks(data, commandFor, events);
   if (!changed) return { changed: false, backup: null };
   return { changed: true, backup: writeClaudeSettings(settingsFile, settings, existed) };
 }
@@ -190,6 +221,7 @@ export function installTermpadHooks(
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const home = homedir();
 const settingsFile = join(home, ".claude", "settings.json");
+const codexFile = codexHooksFile(process.env, home);
 const topicFile = join(home, ".termpad", "ntfy-topic");
 
 async function confirm(question: string): Promise<boolean> {
@@ -235,6 +267,8 @@ async function setup(yes: boolean): Promise<void> {
     console.log("✅ Os hooks do termpad já estavam instalados no Claude Code.");
   }
 
+  await setupCodex(yes, commandFor);
+
   const topic = createNtfyTopic(topicFile);
   const server = ntfyServer(process.env) ?? "https://ntfy.sh";
   console.log("\n=== No iPad (uma vez só) ===");
@@ -253,6 +287,31 @@ async function setup(yes: boolean): Promise<void> {
   console.log("\nOs avisos valem para abas do termpad abertas a partir de agora (abas antigas: feche e abra de novo).");
 }
 
+/** Codex: só se ele estiver neste Mac (pasta ~/.codex). Mesmo cuidado: mostra, pergunta, backup. */
+async function setupCodex(yes: boolean, commandFor: (arg: string) => string): Promise<void> {
+  if (!existsSync(dirname(codexFile))) {
+    console.log("\n(Codex não encontrado neste Mac: só o Claude Code avisa. Instalou depois? Rode de novo.)");
+    return;
+  }
+  const { data, existed } = readClaudeSettings(codexFile);
+  const { settings, changed } = addTermpadHooks(data, commandFor, CODEX_HOOK_EVENTS);
+  if (!changed) {
+    console.log("✅ Os hooks do termpad já estavam instalados no Codex.");
+    return;
+  }
+  console.log(`\nVou acrescentar 2 hooks em ${codexFile}:`);
+  console.log(`  PermissionRequest → ${commandFor(CODEX_HOOK_EVENTS.PermissionRequest)}`);
+  console.log(`  Stop              → ${commandFor(CODEX_HOOK_EVENTS.Stop)}`);
+  console.log("Eles só AVISAM o iPad: nunca aprovam nem negam nada por você. Backup antes.");
+  if (!yes && !(await confirm("Ligar os avisos do Codex?"))) {
+    console.log("Codex: nada foi alterado.");
+    return;
+  }
+  const backup = writeClaudeSettings(codexFile, settings, existed);
+  console.log(`✅ Hooks instalados no Codex.${backup ? ` Backup: ${backup}` : ""}`);
+  console.log(`👉 ${CODEX_TRUST_HINT}`);
+}
+
 async function remove(yes: boolean): Promise<void> {
   const { data, existed } = readClaudeSettings(settingsFile);
   const { settings, changed } = removeTermpadHooks(data);
@@ -264,7 +323,15 @@ async function remove(yes: boolean): Promise<void> {
     const backup = writeClaudeSettings(settingsFile, settings, existed);
     console.log(`✅ Hooks do termpad removidos.${backup ? ` Backup: ${backup}` : ""}`);
   } else {
-    console.log("Os hooks do termpad não estavam instalados.");
+    console.log("Os hooks do termpad não estavam instalados no Claude Code.");
+  }
+  if (existsSync(codexFile)) {
+    const codex = readClaudeSettings(codexFile);
+    const r = removeTermpadHooks(codex.data);
+    if (r.changed && (yes || (await confirm(`Tirar os hooks do termpad de ${codexFile}?`)))) {
+      const backup = writeClaudeSettings(codexFile, r.settings, codex.existed);
+      console.log(`✅ Hooks do termpad removidos do Codex.${backup ? ` Backup: ${backup}` : ""}`);
+    }
   }
   if (existsSync(topicFile)) {
     unlinkSync(topicFile);

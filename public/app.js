@@ -9,7 +9,7 @@ import {
   applyCtrl,
   backoff,
   createIdleNotifier,
-  APPROVAL_KEYS,
+  approvalButtons,
   base64UrlToBytes,
   claudeNotice,
   createInputFilter,
@@ -368,6 +368,8 @@ const noticeTextEl = /** @type {HTMLButtonElement} */ (document.getElementById("
 const noticeCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("notice-close"));
 /** @type {Tab | null} */
 let noticeTab = null;
+/** Qual IA mandou o aviso na tela (decide as teclas dos botões de aprovação). @type {"claude" | "codex"} */
+let noticeAgent = "claude";
 /** @type {number | undefined} */
 let noticeTimer;
 
@@ -378,13 +380,23 @@ function hideNotice() {
   noticeTab = null;
 }
 
-/** Mostra o aviso do Claude no topo e, se o app não estiver olhando para essa aba, notificação local. @param {Tab} tab @param {string} kind */
-function showClaudeNotice(tab, kind) {
-  const n = claudeNotice(kind, tab.name);
+/**
+ * Mostra o aviso da IA (Claude ou Codex) no topo e, se o app não estiver olhando para essa
+ * aba, notificação local. @param {Tab} tab @param {string} kind @param {unknown} [agent]
+ */
+function showClaudeNotice(tab, kind, agent) {
+  const who = agent === "codex" ? "codex" : "claude"; // lista fechada: qualquer outra coisa = Claude
+  const n = claudeNotice(kind, tab.name, who);
   if (!n) return;
   tab.claudeHooks = true;
   clearTimeout(noticeTimer);
   noticeTab = tab;
+  noticeAgent = who;
+  const { labels } = approvalButtons(who);
+  for (const btn of noticeEl.querySelectorAll("[data-answer]")) {
+    const a = /** @type {HTMLElement} */ (btn).dataset.answer;
+    if (a === "yes" || a === "always" || a === "esc") btn.textContent = labels[a];
+  }
   noticeEl.className = kind === "permission" ? "permission" : "";
   noticeTextEl.textContent = n.text;
   noticeEl.hidden = false;
@@ -409,11 +421,12 @@ onPress(noticeCloseBtn, hideNotice);
 for (const btn of noticeEl.querySelectorAll("[data-answer]")) {
   onPress(btn, () => {
     const tab = noticeTab;
-    const answer = /** @type {keyof typeof APPROVAL_KEYS} */ (/** @type {HTMLElement} */ (btn).dataset.answer);
+    const { keys } = approvalButtons(noticeAgent); // teclas da IA que pediu (Claude 1/2, Codex y/a)
+    const answer = /** @type {keyof typeof keys} */ (/** @type {HTMLElement} */ (btn).dataset.answer);
     hideNotice();
-    if (!tab || !tabs.includes(tab) || tab.closing || !(answer in APPROVAL_KEYS)) return;
+    if (!tab || !tabs.includes(tab) || tab.closing || !(answer in keys)) return;
     activateTab(tab); // a resposta vai para a aba que pediu, e você vê o resultado
-    send(tab, { t: "i", d: APPROVAL_KEYS[answer] });
+    send(tab, { t: "i", d: keys[answer] });
   });
 }
 
@@ -478,7 +491,7 @@ function connectTab(tab) {
       if (tab === activeTab) store.set(STORE.activeSession, msg.id);
       renderTabs();
     } else if (msg.t === "n") {
-      showClaudeNotice(tab, msg.kind);
+      showClaudeNotice(tab, msg.kind, msg.agent);
     } else if (msg.t === "x") {
       tab.exited = true;
       tab.sessionId = null;
@@ -1382,7 +1395,7 @@ const mode = pushMode({
   hasServiceWorker: "serviceWorker" in navigator,
   hasPushManager: "PushManager" in window,
 });
-/** @type {{ vapidPublicKey: string, webPushDevices: number, ntfy: { enabled: boolean, topic: string | null, server: string }, hooksInstalled: boolean } | null} */
+/** @type {{ vapidPublicKey: string, webPushDevices: number, ntfy: { enabled: boolean, topic: string | null, server: string }, hooksInstalled: boolean, codexHooksInstalled?: boolean | null } | null} */
 let pushConfig = null;
 let pushOn = false;
 let pushBusy = false;
@@ -1475,12 +1488,16 @@ async function refreshPush() {
   renderNotifyBtn();
 }
 
-/** Pergunta antes de mexer no Claude Code deste Mac. Devolve quando a pessoa decide. */
+/** Pergunta antes de mexer no Claude Code (e no Codex) deste Mac. Devolve quando a pessoa decide. */
 function askInstallHooks() {
   return new Promise((resolve) => {
     if (!pushConfig || pushConfig.hooksInstalled) return resolve(true);
+    const withCodex = pushConfig.codexHooksInstalled === false;
     showPushPanel(
-      "Ligar os avisos no Claude Code deste Mac?\n\nO termpad acrescenta 2 hooks (Stop e Notification) em ~/.claude/settings.json, com backup, sem mexer nas suas outras configurações. Os avisos valem para abas abertas depois disso.",
+      (withCodex ? "Ligar os avisos no Claude Code e no Codex deste Mac?" : "Ligar os avisos no Claude Code deste Mac?") +
+        "\n\nO termpad acrescenta 2 hooks (Stop e Notification) em ~/.claude/settings.json" +
+        (withCodex ? " e 2 (PermissionRequest e Stop) em ~/.codex/hooks.json" : "") +
+        ", com backup, sem mexer nas suas outras configurações. Eles só avisam: nunca aprovam nada por você. Os avisos valem para abas abertas depois disso.",
       null,
       [
         { label: "Agora não", run: () => { hidePushPanel(); resolve(false); } },
@@ -1489,8 +1506,18 @@ function askInstallHooks() {
           primary: true,
           run: async () => {
             try {
-              await pushApi("hooks", "POST");
+              const r = await pushApi("hooks", "POST");
               if (pushConfig) pushConfig.hooksInstalled = true;
+              if (r && r.codex === true) {
+                // O Codex só roda hook novo depois que você confia nele (proteção dele).
+                if (pushConfig) pushConfig.codexHooksInstalled = true;
+                showPushPanel(
+                  "Avisos ligados.\n\nFalta 1 passo no Codex: na próxima vez que ele abrir, aparece \"Hooks need review\". Escolha \"Trust all and continue\" (ou revise em /hooks). Sem isso o Codex não avisa.",
+                  null,
+                  [{ label: "Entendi", primary: true, run: () => { hidePushPanel(); resolve(true); } }],
+                );
+                return;
+              }
               hidePushPanel();
               resolve(true);
             } catch {

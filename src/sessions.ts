@@ -10,7 +10,7 @@
  * (gerando saída) com o iPad dormindo, a sessão nunca é encerrada.
  */
 import { randomUUID } from "node:crypto";
-import type { NotifyKind } from "./notify.ts";
+import type { NotifyAgent, NotifyKind } from "./notify.ts";
 
 /** Maior atraso que o setTimeout aceita (~24,8 dias); acima disso o Node dispara na hora. */
 export const MAX_TIMER_MS = 2_147_483_647;
@@ -31,8 +31,8 @@ export type SpawnPty = (cols: number, rows: number, sessionId: string) => PtyLik
 export interface Viewer {
   output(data: string): void;
   exit(code: number): void;
-  /** Aviso do Claude Code nesta sessão (terminou / pede aprovação / esperando). */
-  notify?(kind: NotifyKind): void;
+  /** Aviso do Claude Code ou do Codex nesta sessão (terminou / pede aprovação / esperando). */
+  notify?(kind: NotifyKind, agent: NotifyAgent): void;
   /**
    * O app está na tela? O iPad avisa na hora em que sai (outro app, tela bloqueada), sem esperar
    * o heartbeat derrubar a conexão (até ~60 s). Ausente = considera que está vendo.
@@ -182,11 +182,11 @@ export class Session {
   }
 
   /** Entrega um aviso a quem está assistindo esta sessão; devolve quantos receberam. */
-  notify(kind: NotifyKind): number {
+  notify(kind: NotifyKind, agent: NotifyAgent = "claude"): number {
     let delivered = 0;
     for (const v of this.viewers) {
       if (v.notify) {
-        v.notify(kind);
+        v.notify(kind, agent);
         delivered++;
       }
     }

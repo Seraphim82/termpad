@@ -11,6 +11,7 @@ import { loadOrCreateToken } from "./auth.ts";
 import { hardenLogPermissions, rotateLogIfOversized } from "./launchd.ts";
 import { homedir } from "node:os";
 import { createPushChannels } from "./push-channels.ts";
+import { codexHooksFile } from "./notify-setup.ts";
 import { createSpawner, notifyUrlFor } from "./pty.ts";
 import { printConnectionInfo } from "./qr.ts";
 import { createRedeployRunner } from "./redeploy.ts";
@@ -45,6 +46,7 @@ const channels = createPushChannels({
   stateDir: dirname(config.tokenFile),
   projectDir,
   settingsFile: join(homedir(), ".claude", "settings.json"),
+  codexHooksFile: codexHooksFile(process.env, homedir()),
   onError: (msg) => console.error(`[termpad] aviso: ${msg}`),
 });
 const server = createServer({
@@ -52,7 +54,7 @@ const server = createServer({
   token,
   notifyKey,
   pairingFile: pairingFileFor(config.tokenFile),
-  push: (kind) => channels.push(kind),
+  push: (kind, agent) => channels.push(kind, agent),
   channels,
   spawn: createSpawner(config, { url: notifyUrlFor(config.host, config.port), key: notifyKey }),
   sessionTtlMs: config.sessionTtlMs,

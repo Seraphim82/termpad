@@ -19,7 +19,7 @@ import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
-import { createNotifyThrottle, type NotifyKind, parseNotifyRequest, type PushResult, shouldPush } from "./notify.ts";
+import { createNotifyThrottle, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush } from "./notify.ts";
 
 export interface ServerOptions {
   token: string;
@@ -53,8 +53,8 @@ export interface ServerOptions {
    * hook do Claude Code). Não abre nenhuma outra rota nem o WebSocket. Ausente = só o token vale.
    */
   notifyKey?: string;
-  /** Envia o push (ntfy) de um aviso do Claude. Ausente = só o aviso dentro do app. */
-  push?: (kind: NotifyKind) => Promise<PushResult>;
+  /** Envia o push (Web Push/ntfy) de um aviso do Claude ou do Codex. Ausente = só o aviso dentro do app. */
+  push?: (kind: NotifyKind, agent: NotifyAgent) => Promise<PushResult>;
   /** Controle dos avisos pelo botão 🔔 (Web Push, ntfy, hooks). Ausente = rotas /api/push/* dão 503. */
   channels?: PushChannels;
   /** Código de pareamento de uso único (~/.termpad/pairing.json). Ausente = /api/pair dá 503. */
@@ -315,7 +315,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
 
-    // Aviso do Claude Code (hook): entrega à aba aberta e, se ninguém estiver olhando, manda push.
+    // Aviso do Claude Code ou do Codex (hook): entrega à aba aberta e, se ninguém estiver olhando, manda push.
     if (pathname === "/api/notify" && req.method === "POST") {
       if (!checkHttpAuth(req, res, opts.notifyKey)) return;
       void readJsonBody(req)
@@ -325,14 +325,16 @@ export function createServer(opts: ServerOptions): TermpadServer {
             sendJson(res, 400, { error: "invalid_notify" });
             return;
           }
-          if (!notifyThrottle.allow(`${parsed.kind}|${parsed.session ?? "-"}`)) {
+          // Aprovações seguidas precisam chegar todas; só a duplicata imediata é segurada.
+          const windowMs = parsed.kind === "permission" ? PERMISSION_REPEAT_MS : undefined;
+          if (!notifyThrottle.allow(`${parsed.agent}|${parsed.kind}|${parsed.session ?? "-"}`, windowMs)) {
             sendJson(res, 429, { error: "too_many_notifications" });
             return;
           }
           const session = parsed.session ? sessions.get(parsed.session) : undefined;
-          const delivered = session ? session.notify(parsed.kind) : 0;
+          const delivered = session ? session.notify(parsed.kind, parsed.agent) : 0;
           const willPush = Boolean(opts.push) && shouldPush(parsed.kind, session?.visibleViewerCount ?? 0);
-          if (willPush) void opts.push!(parsed.kind).catch(() => {});
+          if (willPush) void opts.push!(parsed.kind, parsed.agent).catch(() => {});
           sendJson(res, 202, { delivered, push: willPush });
         })
         .catch(() => {
@@ -654,7 +656,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
         send(encode({ t: "x", code }));
         ws.close(1000, "shell exited");
       },
-      notify: (kind) => send(encode({ t: "n", kind })),
+      // Claude sem `agent` (como sempre foi); Codex leva o nome para o iPad usar as teclas certas.
+      notify: (kind, agent) => send(encode(agent === "claude" ? { t: "n", kind } : { t: "n", kind, agent })),
     };
 
     send(encode(lost ? { t: "s", id: session.id, name: session.name, lost: true } : { t: "s", id: session.id, name: session.name }));

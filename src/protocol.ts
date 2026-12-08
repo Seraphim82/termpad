@@ -12,10 +12,11 @@
  *                                            esta é nova (o app avisa em vez de trocar calado)
  *   { t: "o", d: "..." }                     saída do terminal
  *   { t: "x", code: 0 }                      o shell terminou
- *   { t: "n", kind: "stop" }                 aviso do Claude Code nesta aba (stop | permission | waiting)
+ *   { t: "n", kind: "stop", agent: "codex" } aviso da IA nesta aba (stop | permission | waiting;
+ *                                            agent: claude | codex, ausente = claude)
  */
 
-import type { NotifyKind } from "./notify.ts";
+import type { NotifyAgent, NotifyKind } from "./notify.ts";
 
 export type ClientMessage =
   | { t: "i"; d: string }
@@ -26,7 +27,7 @@ export type ServerMessage =
   | { t: "s"; id: string; name: string; lost?: true }
   | { t: "o"; d: string }
   | { t: "x"; code: number }
-  | { t: "n"; kind: NotifyKind };
+  | { t: "n"; kind: NotifyKind; agent?: NotifyAgent };
 
 /** Limites de tamanho de tela aceitos (evita valores absurdos que travem o pty). */
 export const MIN_DIM = 2;

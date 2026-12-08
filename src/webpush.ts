@@ -9,7 +9,7 @@
  * Validado no iPad real pelo protótipo e, nos testes, byte a byte contra o exemplo do RFC 8291.
  *
  * As inscrições (uma por aparelho) ficam em ~/.termpad/push-subscriptions.json (0600).
- * O texto enviado é sempre um dos textos fixos de NOTIFY_TEXT (nada do Claude sai do Mac).
+ * O texto enviado é sempre um dos textos fixos de notifyText (nada do que a IA escreveu sai do Mac).
  */
 import {
   createCipheriv,
@@ -23,7 +23,7 @@ import {
 } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { NOTIFY_TEXT, type NotifyKind } from "./notify.ts";
+import { type NotifyAgent, type NotifyKind, notifyText } from "./notify.ts";
 
 const b64u = {
   enc: (b: Buffer | Uint8Array) => Buffer.from(b).toString("base64url"),
@@ -220,15 +220,18 @@ export function encryptPayload(
 }
 
 /** Texto do push de teste (ao ligar o 🔔). */
-export const WEBPUSH_TEST_TEXT = "Avisos ligados. Você vai receber quando o Claude terminar ou pedir aprovação.";
+export const WEBPUSH_TEST_TEXT = "Avisos ligados. Você vai receber quando o Claude ou o Codex terminar ou pedir aprovação.";
 
 export function buildPushRequest(
   sub: PushSubscriptionJSON,
   kind: NotifyKind | "test",
   keys: VapidKeys,
+  agent: NotifyAgent = "claude",
 ): { url: string; headers: Record<string, string>; body: Buffer } {
-  const text = kind === "test" ? WEBPUSH_TEST_TEXT : NOTIFY_TEXT[kind].message;
-  const payload = Buffer.from(JSON.stringify({ title: "termpad", body: text, tag: `termpad-${kind}` }));
+  const text = kind === "test" ? WEBPUSH_TEST_TEXT : notifyText(kind, agent).message;
+  // A etiqueta agrupa no iPad: um aviso novo do mesmo tipo e da mesma IA substitui o anterior.
+  const tag = kind === "test" || agent === "claude" ? `termpad-${kind}` : `termpad-${agent}-${kind}`;
+  const payload = Buffer.from(JSON.stringify({ title: "termpad", body: text, tag }));
   return {
     url: sub.endpoint,
     headers: {
@@ -248,6 +251,7 @@ export function buildPushRequest(
  */
 export async function sendWebPush(opts: {
   kind: NotifyKind | "test";
+  agent?: NotifyAgent;
   keysFile: string;
   subscriptionsFile: string;
   fetchImpl?: typeof fetch;
@@ -264,7 +268,7 @@ export async function sendWebPush(opts: {
     subs.map(async (sub) => {
       const host = new URL(sub.endpoint).hostname;
       try {
-        const r = buildPushRequest(sub, opts.kind, keys);
+        const r = buildPushRequest(sub, opts.kind, keys, opts.agent);
         const res = await fetchImpl(r.url, {
           method: "POST",
           headers: r.headers,
