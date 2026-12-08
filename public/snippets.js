@@ -12,9 +12,21 @@ const MAX_CMD_LEN = 200;
  * @typedef {{ label: string; cmd: string }} Snippet
  */
 
+/**
+ * Voltar à última conversa de cada IA de terminal (na pasta atual). Útil quando a conversa
+ * começou no Mac: encerre lá e continue no iPad com 1 toque.
+ * @type {readonly Snippet[]}
+ */
+export const RESUME_SNIPPETS = Object.freeze([
+  { label: "claude continuar", cmd: "claude --continue\r" },
+  { label: "agy continuar", cmd: "agy --continue\r" },
+  { label: "codex continuar", cmd: "codex resume --last\r" },
+]);
+
 /** @type {readonly Snippet[]} */
 export const DEFAULT_SNIPPETS = Object.freeze([
   { label: "claude", cmd: "claude\r" },
+  ...RESUME_SNIPPETS,
   { label: "git status", cmd: "git status\r" },
   { label: "npm check", cmd: "npm run check\r" },
   { label: "ls -la", cmd: "ls -la\r" },
@@ -80,4 +92,23 @@ export function addSnippet(list, rawLabel, rawCmd) {
 export function removeSnippet(list, index) {
   if (!Number.isInteger(index) || index < 0 || index >= list.length) return list.slice();
   return list.filter((_, i) => i !== index);
+}
+
+/**
+ * Acrescenta ao fim os `extras` cujo comando ainda não está na lista (sem duplicar,
+ * sem passar de MAX_SNIPPETS e sem mexer nos que o usuário já tem).
+ * @param {Snippet[]} list
+ * @param {readonly Snippet[]} extras
+ * @returns {Snippet[]}
+ */
+export function mergeMissingSnippets(list, extras) {
+  const out = list.slice();
+  const have = new Set(out.map((s) => s.cmd));
+  for (const e of extras) {
+    if (out.length >= MAX_SNIPPETS) break;
+    if (have.has(e.cmd)) continue;
+    out.push({ label: e.label, cmd: e.cmd });
+    have.add(e.cmd);
+  }
+  return out;
 }
