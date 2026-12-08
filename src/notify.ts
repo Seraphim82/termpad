@@ -1,11 +1,11 @@
 /**
- * Avisos do Claude Code para o iPad ("terminou", "pede aprovação", "esperando você").
+ * Avisos do Claude Code e do Codex para o iPad ("terminou", "pede aprovação", "esperando você").
  *
- * Fluxo: o hook do Claude Code (src/claude-hook.ts) roda dentro de um shell do termpad e chama
+ * Fluxo: o hook (src/claude-hook.ts, o mesmo para os dois) roda dentro de um shell do termpad e chama
  * `POST /api/notify` com o tipo do aviso. O servidor entrega o aviso à aba aberta no iPad e,
  * quando o iPad não está olhando, manda um push pelo ntfy (app gratuito no iPad).
  *
- * Privacidade: o push leva SÓ textos fixos daqui. Nada do que o Claude escreveu, nenhum
+ * Privacidade: o push leva SÓ textos fixos daqui. Nada do que a IA escreveu, nenhum
  * comando, caminho, nome de projeto ou de aba sai do Mac. O canal do ntfy é um nome
  * aleatório guardado em ~/.termpad/ntfy-topic (0600) e nunca vai para logs.
  */
@@ -17,19 +17,47 @@ export type NotifyKind = "stop" | "permission" | "waiting";
 
 export const NOTIFY_KINDS: readonly NotifyKind[] = ["stop", "permission", "waiting"];
 
-/** Textos fixos de cada aviso (os únicos que saem do Mac). */
-export const NOTIFY_TEXT: Readonly<
-  Record<NotifyKind, { title: string; message: string; priority: number; tags: string[] }>
-> = {
-  stop: { title: "termpad", message: "Claude terminou uma tarefa.", priority: 3, tags: ["white_check_mark"] },
-  permission: { title: "termpad", message: "Claude precisa da sua aprovação.", priority: 4, tags: ["warning"] },
-  waiting: { title: "termpad", message: "Claude está esperando você.", priority: 3, tags: ["hourglass"] },
+/** Qual IA mandou o aviso (lista fechada: o nome só sai do Mac como um destes textos fixos). */
+export type NotifyAgent = "claude" | "codex";
+
+export const NOTIFY_AGENTS: readonly NotifyAgent[] = ["claude", "codex"];
+
+/** Nome mostrado nos avisos. */
+export const AGENT_LABEL: Readonly<Record<NotifyAgent, string>> = { claude: "Claude", codex: "Codex" };
+
+type FixedText = { title: string; message: string; priority: number; tags: string[] };
+
+function textsFor(agent: NotifyAgent): Readonly<Record<NotifyKind, FixedText>> {
+  const who = AGENT_LABEL[agent];
+  return {
+    stop: { title: "termpad", message: `${who} terminou uma tarefa.`, priority: 3, tags: ["white_check_mark"] },
+    permission: { title: "termpad", message: `${who} precisa da sua aprovação.`, priority: 4, tags: ["warning"] },
+    waiting: { title: "termpad", message: `${who} está esperando você.`, priority: 3, tags: ["hourglass"] },
+  };
+}
+
+const TEXTS: Readonly<Record<NotifyAgent, Readonly<Record<NotifyKind, FixedText>>>> = {
+  claude: textsFor("claude"),
+  codex: textsFor("codex"),
 };
+
+/** Textos fixos de cada aviso do Claude (os únicos que saem do Mac). */
+export const NOTIFY_TEXT = TEXTS.claude;
+
+/** Texto fixo de um aviso para a IA que o mandou. */
+export function notifyText(kind: NotifyKind, agent: NotifyAgent = "claude"): FixedText {
+  return (TEXTS[agent] ?? TEXTS.claude)[kind];
+}
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Valida o corpo de `POST /api/notify`. null = inválido (400). */
-export function parseNotifyRequest(body: unknown): { kind: NotifyKind; session: string | null } | null {
+/**
+ * Valida o corpo de `POST /api/notify`. null = inválido (400).
+ * `agent` é opcional (hooks antigos do Claude não mandam): ausente = "claude".
+ */
+export function parseNotifyRequest(
+  body: unknown,
+): { kind: NotifyKind; session: string | null; agent: NotifyAgent } | null {
   if (typeof body !== "object" || body === null) return null;
   const b = body as Record<string, unknown>;
   if (typeof b.kind !== "string" || !(NOTIFY_KINDS as readonly string[]).includes(b.kind)) return null;
@@ -38,7 +66,12 @@ export function parseNotifyRequest(body: unknown): { kind: NotifyKind; session: 
     if (typeof b.session !== "string" || !SESSION_ID_RE.test(b.session)) return null;
     session = b.session;
   }
-  return { kind: b.kind as NotifyKind, session };
+  let agent: NotifyAgent = "claude";
+  if (b.agent !== undefined) {
+    if (typeof b.agent !== "string" || !(NOTIFY_AGENTS as readonly string[]).includes(b.agent)) return null;
+    agent = b.agent as NotifyAgent;
+  }
+  return { kind: b.kind as NotifyKind, session, agent };
 }
 
 /**
@@ -51,7 +84,16 @@ export function shouldPush(kind: NotifyKind, viewersOfSession: number): boolean 
   return true;
 }
 
-/** Limite anti-spam: o mesmo aviso da mesma aba no máximo 1x a cada `perKeyMs`, e um teto por minuto. */
+/**
+ * Pedidos de aprovação seguidos são normais (aprovou um comando, vem outro em 3 s): cada um
+ * precisa chegar. Este intervalo só segura a duplicata do MESMO pedido (o hook disparando 2x).
+ */
+export const PERMISSION_REPEAT_MS = 1_500;
+
+/**
+ * Limite anti-spam: o mesmo aviso da mesma aba no máximo 1x a cada `perKeyMs` (ou o intervalo
+ * passado em `allow`), e um teto por minuto.
+ */
 export function createNotifyThrottle(opts: { perKeyMs?: number; maxPerMinute?: number; now?: () => number } = {}) {
   const perKeyMs = opts.perKeyMs ?? 10_000;
   const maxPerMinute = opts.maxPerMinute ?? 20;
@@ -59,11 +101,11 @@ export function createNotifyThrottle(opts: { perKeyMs?: number; maxPerMinute?: n
   const lastByKey = new Map<string, number>();
   let recent: number[] = [];
   return {
-    allow(key: string): boolean {
+    allow(key: string, windowMs: number = perKeyMs): boolean {
       const t = now();
       recent = recent.filter((x) => t - x < 60_000);
       const last = lastByKey.get(key);
-      if (last !== undefined && t - last < perKeyMs) return false;
+      if (last !== undefined && t - last < windowMs) return false;
       if (recent.length >= maxPerMinute) return false;
       lastByKey.set(key, t);
       if (lastByKey.size > 500) lastByKey.delete(lastByKey.keys().next().value as string);
@@ -137,7 +179,7 @@ export function ntfyServer(env: Record<string, string | undefined>): string | nu
 /** Texto do push de teste (`npm run notify:setup` e `npm run notify:test`). */
 export const NOTIFY_TEST_TEXT = {
   title: "termpad",
-  message: "Avisos do termpad ligados. Você vai receber quando o Claude terminar ou pedir aprovação.",
+  message: "Avisos do termpad ligados. Você vai receber quando o Claude ou o Codex terminar ou pedir aprovação.",
   priority: 3,
   tags: ["bell"],
 } as const;
@@ -149,8 +191,9 @@ export function buildNtfyPublish(
   server: string,
   topic: string,
   kindOrText: NotifyKind | NtfyText,
+  agent: NotifyAgent = "claude",
 ): { url: string; body: string } {
-  const t = typeof kindOrText === "string" ? NOTIFY_TEXT[kindOrText] : kindOrText;
+  const t = typeof kindOrText === "string" ? notifyText(kindOrText, agent) : kindOrText;
   return {
     url: `${server}/`,
     body: JSON.stringify({ topic, title: t.title, message: t.message, priority: t.priority, tags: [...t.tags] }),
@@ -162,10 +205,11 @@ export async function sendNtfy(opts: {
   server: string;
   topic: string;
   text: NotifyKind | NtfyText;
+  agent?: NotifyAgent;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<{ result: "sent" | "failed"; reason?: string }> {
-  const { url, body } = buildNtfyPublish(opts.server, opts.topic, opts.text);
+  const { url, body } = buildNtfyPublish(opts.server, opts.topic, opts.text, opts.agent);
   try {
     const res = await (opts.fetchImpl ?? fetch)(url, {
       method: "POST",
@@ -189,8 +233,8 @@ export function createNtfyNotifier(opts: {
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
   onError?: (message: string) => void;
-}): (kind: NotifyKind) => Promise<PushResult> {
-  return async (kind) => {
+}): (kind: NotifyKind, agent?: NotifyAgent) => Promise<PushResult> {
+  return async (kind, agent = "claude") => {
     const topic = loadNtfyTopic(opts.topicFile);
     if (!topic) return "disabled";
     const server = ntfyServer(opts.env ?? process.env);
@@ -198,7 +242,7 @@ export function createNtfyNotifier(opts: {
       opts.onError?.("TERMPAD_NTFY_URL inválida (use https://...); push não enviado.");
       return "failed";
     }
-    const r = await sendNtfy({ server, topic, text: kind, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs });
+    const r = await sendNtfy({ server, topic, text: kind, agent, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs });
     if (r.result === "failed") opts.onError?.(`${r.reason}; push não entregue.`);
     return r.result;
   };

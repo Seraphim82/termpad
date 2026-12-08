@@ -273,14 +273,15 @@ test("🔔 no PWA: config, inscrição, teste, desinscrição", async () => {
 });
 
 test("🔔 liga os hooks do Claude Code preservando o que existia (com backup)", async () => {
-  assert.deepEqual(await (await api("hooks", "POST")).json(), { changed: true });
+  // codex: false — sem pasta do Codex neste "Mac", nada é criado lá.
+  assert.deepEqual(await (await api("hooks", "POST")).json(), { changed: true, codex: false });
   const s = JSON.parse(readFileSync(settingsFile, "utf8"));
   assert.equal(s.model, "opus");
   assert.equal(s.hooks.Stop.length, 2);
   assert.equal(s.hooks.Stop[0].hooks[0].command, "say pronto");
   assert.match(s.hooks.Notification[0].hooks[0].command, /claude-hook\.ts notification$/);
   assert.equal((await (await api("config")).json()).hooksInstalled, true);
-  assert.deepEqual(await (await api("hooks", "POST")).json(), { changed: false }, "não duplica");
+  assert.deepEqual(await (await api("hooks", "POST")).json(), { changed: false, codex: false }, "não duplica");
 
   writeFileSync(settingsFile, "{ isto não é json");
   const bad = await api("hooks", "POST");
