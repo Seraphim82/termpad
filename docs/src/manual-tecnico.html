@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>termpad v1.5.1 — Manual Técnico de Arquitetura &amp; Engenharia</title>
+<title>termpad v1.5.2 — Manual Técnico de Arquitetura &amp; Engenharia</title>
 <link rel="stylesheet" href="pdf.css">
 <style>
   td:first-child { white-space: nowrap; }
@@ -15,7 +15,7 @@
 
 <!-- PÁGINA 1 -->
 <section class="page dense">
-  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v1.5.1</span></div>
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v1.5.2</span></div>
 
   <h1>Arquitetura &amp; Engenharia</h1>
   <p class="lead">Especificação técnica do servidor Node/TypeScript (zero-build), cliente web <code>xterm.js</code>, app nativo SwiftUI para iPadOS, protocolo WebSocket/REST, modelo de ameaças e estratégia de testes.</p>
@@ -23,7 +23,7 @@
     <div class="card kv"><div class="k">Runtime</div><div class="v">Node.js ≥ 23.6</div></div>
     <div class="card kv"><div class="k">TypeScript</div><div class="v">Zero-Build ESM</div></div>
     <div class="card kv"><div class="k">iPadOS App</div><div class="v">SwiftUI + WebKit</div></div>
-    <div class="card kv"><div class="k">Verificação</div><div class="v">298 Testes + CI</div></div>
+    <div class="card kv"><div class="k">Verificação</div><div class="v">332 Testes + CI</div></div>
   </div>
 
   <h2 class="mt">1. Princípios de Design</h2>
@@ -52,7 +52,7 @@
     <tr><td><code>ios/Termpad/*</code></td><td>App SwiftUI: <code>TermpadWKWebView</code>, <code>KeychainStore</code>, <code>ServerVault</code>, <code>QRScannerView</code>, <code>NotificationManager</code>.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v1.5.1 · Manual Técnico · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar em 1 linha</a></span><span>Página 1 de 4</span></div>
+  <div class="footer"><span>termpad v1.5.2 · Manual Técnico · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar em 1 linha</a></span><span>Página 1 de 4</span></div>
 </section>
 
 <!-- PÁGINA 2 -->
@@ -66,7 +66,7 @@
 { <span class="b">"t"</span>: <span class="g">"r"</span>, <span class="b">"cols"</span>: 120, <span class="b">"rows"</span>: 40 }    <span class="cm">// redimensionamento (2 a 1000)</span>
 
 <span class="cm">// Servidor → Cliente</span>
-{ <span class="b">"t"</span>: <span class="g">"s"</span>, <span class="b">"id"</span>: <span class="g">"&lt;uuid&gt;"</span>, <span class="b">"name"</span>: <span class="g">"zsh 1"</span> }   <span class="cm">// sessão ativa</span>
+{ <span class="b">"t"</span>: <span class="g">"s"</span>, <span class="b">"id"</span>: <span class="g">"&lt;uuid&gt;"</span>, <span class="b">"name"</span>: <span class="g">"zsh 1"</span> }   <span class="cm">// sessão ativa (+ "lost": true se a pedida sumiu)</span>
 { <span class="b">"t"</span>: <span class="g">"o"</span>, <span class="b">"d"</span>: <span class="g">"..."</span> }                       <span class="cm">// saída do PTY (inclui replay do scrollback)</span>
 { <span class="b">"t"</span>: <span class="g">"x"</span>, <span class="b">"code"</span>: 0 }                        <span class="cm">// shell encerrado</span></div>
 
@@ -92,7 +92,7 @@
   <div class="grid2">
     <div class="card"><h3>Persistência &amp; Scrollback</h3><ul>
       <li>Cada sessão mantém um conjunto de viewers: vários clientes podem observar o mesmo shell.</li>
-      <li>Ao cair o último viewer, arma-se o <code>idleTimer</code> (60 min): um <code>ios:deploy</code> rodado pelo próprio iPad termina mesmo com o app fechando.</li>
+      <li>Sem viewers, o <code>idleTimer</code> (24 h) conta da última saída: com o Claude trabalhando, não expira. Se sumiu: <code>"lost": true</code>.</li>
       <li>Scrollback de até 200 mil caracteres, reenviado ao reconectar.</li></ul></div>
     <div class="card"><h3>Isolamento de Ambiente (<code>src/pty.ts</code>)</h3><ul>
       <li>Remove <code>TERMPAD_TOKEN</code>: nenhum script do shell lê a credencial.</li>
@@ -100,7 +100,7 @@
       <li>Define <code>TERM=xterm-256color</code>, <code>COLORTERM=truecolor</code>, <code>TERMPAD=1</code> e shell de login.</li></ul></div>
   </div>
 
-  <div class="footer"><span>termpad v1.5.1 · Protocolo &amp; API</span><span>Página 2 de 4</span></div>
+  <div class="footer"><span>termpad v1.5.2 · Protocolo &amp; API</span><span>Página 2 de 4</span></div>
 </section>
 
 <!-- PÁGINA 3 -->
@@ -140,7 +140,7 @@
 
   <div class="card mt-s"><h3>Keychain, ATS &amp; Navegação</h3><p><code>KeychainStore</code> usa <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>; o scanner QR exige confirmação com <code>HostClassification</code> (distingue <code>100.64/10</code> de <code>*.ts.net</code>/Funnel); <code>decidePolicyFor</code> restringe o WebView ao host ativo e manda links externos ao Safari; <code>dismantleUIView</code> remove o message handler evitando retain cycle.</p></div>
 
-  <div class="footer"><span>termpad v1.5.1 · Cliente Web &amp; iPadOS</span><span>Página 3 de 4</span></div>
+  <div class="footer"><span>termpad v1.5.2 · Cliente Web &amp; iPadOS</span><span>Página 3 de 4</span></div>
 </section>
 
 <!-- PÁGINA 4 -->
@@ -174,15 +174,15 @@
       <li><code>AGENTS.md</code>: nunca commitar <code>DEVELOPMENT_TEAM</code> ou bundle ID pessoal.</li></ul></div>
   </div>
 
-  <h2 class="mt">10. Disciplina de Testes (298/298 Verdes)</h2>
+  <h2 class="mt">10. Disciplina de Testes (332/332 Verdes)</h2>
   <p class="lead" style="margin-bottom:2.5mm">Regra do <code>AGENTS.md</code>: o código passa no teste — nunca o teste no código. Toda correção vem com teste que falha antes e passa depois.</p>
 <div class="code-block">$ npm run verify        <span class="cm"># tudo abaixo + e2e com zsh real + Swift em 3 fusos + build do iOS (igual à CI)</span>
 $ npm run check
   1. tsc --noEmit                   <span class="cm"># strict em src/ e test/</span>
   2. node --check public/app.js     <span class="cm"># sintaxe do módulo ESM do cliente</span>
-  3. node --test test/*.test.ts     <span class="cm"># 42 suítes · 298 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
+  3. node --test test/*.test.ts     <span class="cm"># 44 suítes · 332 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
 
-  <div class="footer"><span>termpad v1.5.1 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar</a> · MIT</span><span>Página 4 de 4</span></div>
+  <div class="footer"><span>termpad v1.5.2 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar</a> · MIT</span><span>Página 4 de 4</span></div>
 </section>
 
 </body>
