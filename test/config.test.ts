@@ -10,7 +10,7 @@ test("padrões seguros com ambiente vazio (nunca expõe 0.0.0.0 por padrão)", (
   assert.equal(c.cwd, "/Users/x");
   assert.equal(c.token, undefined);
   assert.equal(c.tokenFile, "/Users/x/.termpad/token");
-  assert.equal(c.sessionTtlMs, 60 * 60_000);
+  assert.equal(c.sessionTtlMs, 24 * 60 * 60_000, "24 h: fechar o iPad à noite não mata o Claude");
 });
 
 test("loadConfig prefere IP do Tailscale quando disponível e emite aviso para 0.0.0.0 explícito", () => {

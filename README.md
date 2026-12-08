@@ -91,7 +91,7 @@ Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de
 | `TERMPAD_ALLOWED_HOSTS` | *(vazio)* | Hostnames extras aceitos no header `Host` separados por vírgula (anti-DNS rebinding) |
 | `TERMPAD_CWD` | `$HOME` | Diretório inicial das sessões |
 | `TERMPAD_SHELL` | `$SHELL` | Shell utilizado |
-| `TERMPAD_SESSION_TTL_MIN` | `60` | Minutos que uma sessão sem cliente conectado sobrevive |
+| `TERMPAD_SESSION_TTL_MIN` | `1440` (24 h) | Minutos que uma sessão sem cliente conectado sobrevive, contados da última atividade (enquanto o Claude trabalha, ela não expira) |
 | `TERMPAD_UPLOAD_DIR` | `~/termpad-uploads` | Destino dos arquivos enviados pelo botão `📎` |
 | `TERMPAD_KEEP_AWAKE` | `1` | `0` desativa `caffeinate -s` no serviço `launchd` |
 | `TERMPAD_TOKEN` | gerado | Token fixo opcional (padrão salvo em `~/.termpad/token` com `0600`) |

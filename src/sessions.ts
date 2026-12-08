@@ -5,9 +5,15 @@
  * Se o shell morresse junto, você perderia o Claude Code no meio de uma tarefa.
  * Por isso cada sessão continua viva no Mac por `ttlMs` sem ninguém conectado,
  * guarda a saída recente e a reexibe quando o iPad volta.
+ *
+ * O prazo conta a partir da ÚLTIMA atividade: enquanto o Claude estiver trabalhando
+ * (gerando saída) com o iPad dormindo, a sessão nunca é encerrada.
  */
 import { randomUUID } from "node:crypto";
 import type { NotifyKind } from "./notify.ts";
+
+/** Maior atraso que o setTimeout aceita (~24,8 dias); acima disso o Node dispara na hora. */
+export const MAX_TIMER_MS = 2_147_483_647;
 
 /** O mínimo que precisamos de um pseudo-terminal (node-pty atende; os testes usam um falso). */
 export interface PtyLike {
@@ -115,6 +121,8 @@ export class Session {
       this._lastActivityAt = Date.now();
       this.scrollback.push(data);
       for (const v of this.viewers) v.output(data);
+      // Ninguém olhando, mas o shell está trabalhando: o prazo recomeça daqui.
+      if (this.viewers.size === 0 && !this.exited) this.armIdleTimer();
     });
     pty.onExit(({ exitCode }) => {
       this.exited = true;
@@ -210,7 +218,8 @@ export class Session {
 
   private armIdleTimer(): void {
     this.clearIdleTimer();
-    this.idleTimer = setTimeout(() => this.dispose(), this.opts.ttlMs);
+    const ms = Math.min(Math.max(1, this.opts.ttlMs), MAX_TIMER_MS);
+    this.idleTimer = setTimeout(() => this.dispose(), ms);
     this.idleTimer.unref();
   }
 

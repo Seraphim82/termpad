@@ -38,6 +38,12 @@ export interface Config {
 
 type Env = Record<string, string | undefined>;
 
+/**
+ * Por quanto tempo (em minutos, contados da última atividade) uma sessão sem o iPad
+ * conectado continua viva. 24 h: dá para fechar o iPad, dormir e continuar no dia seguinte.
+ */
+export const DEFAULT_SESSION_TTL_MIN = 24 * 60;
+
 /** Converte um texto em inteiro positivo; usa o padrão se for inválido. */
 export function parsePositiveInt(value: string | undefined, fallback: number): number {
   if (value === undefined || value.trim() === "") return fallback;
@@ -80,7 +86,7 @@ export function loadConfig(env: Env = process.env, opts?: { addresses?: string[]
     tokenFile: join(home, ".termpad", "token"),
     uploadDir: env.TERMPAD_UPLOAD_DIR ?? join(home, "termpad-uploads"),
     downloadDir: env.TERMPAD_DOWNLOAD_DIR ?? home,
-    sessionTtlMs: parsePositiveInt(env.TERMPAD_SESSION_TTL_MIN, 60) * 60_000,
+    sessionTtlMs: parsePositiveInt(env.TERMPAD_SESSION_TTL_MIN, DEFAULT_SESSION_TTL_MIN) * 60_000,
     scrollbackChars: parsePositiveInt(env.TERMPAD_SCROLLBACK, 200_000),
     allowedHosts,
     publicUrl: env.TERMPAD_PUBLIC_URL?.trim().replace(/\/+$/, "") || undefined,

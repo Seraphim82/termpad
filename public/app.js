@@ -33,7 +33,7 @@ import {
 } from "./keys.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
 import { addSnippet, parseSnippets, removeSnippet } from "./snippets.js?v=__VERSION__";
-import { describeConnection, reconnectMessage } from "./connection.js?v=__VERSION__";
+import { describeConnection, lostSessionNotice, reconnectMessage } from "./connection.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
 /** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
@@ -463,6 +463,8 @@ function connectTab(tab) {
     } else if (msg.t === "s") {
       tab.sessionId = msg.id;
       if (typeof msg.name === "string" && msg.name) tab.name = msg.name;
+      const lost = lostSessionNotice(msg);
+      if (lost) tab.term.write(lost);
       if (tab === activeTab) store.set(STORE.activeSession, msg.id);
       renderTabs();
     } else if (msg.t === "n") {
@@ -1306,7 +1308,9 @@ async function initSessions() {
         if (!activeTab && tabs[0]) activateTab(tabs[0]);
         return;
       }
-      createTab(null, null, true);
+      // Nenhuma viva no Mac: pede a última salva mesmo assim, para o Mac responder
+      // `lost` e o terminal avisar que ela se perdeu (em vez de trocar calado).
+      createTab(savedActive, null, true);
       return;
     }
   } catch {

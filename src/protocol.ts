@@ -8,6 +8,8 @@
  *
  * Servidor → cliente:
  *   { t: "s", id: "<uuid>", name: "zsh 1" }  id e nome da sessão (para reconectar e exibir aba)
+ *   { t: "s", id, name, lost: true }         o iPad pediu uma sessão que não existe mais no Mac;
+ *                                            esta é nova (o app avisa em vez de trocar calado)
  *   { t: "o", d: "..." }                     saída do terminal
  *   { t: "x", code: 0 }                      o shell terminou
  *   { t: "n", kind: "stop" }                 aviso do Claude Code nesta aba (stop | permission | waiting)
@@ -21,7 +23,7 @@ export type ClientMessage =
   | { t: "v"; visible: boolean };
 
 export type ServerMessage =
-  | { t: "s"; id: string; name: string }
+  | { t: "s"; id: string; name: string; lost?: true }
   | { t: "o"; d: string }
   | { t: "x"; code: number }
   | { t: "n"; kind: NotifyKind };
