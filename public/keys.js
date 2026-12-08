@@ -361,17 +361,36 @@ export function onPress(el, action) {
 export const APPROVAL_KEYS = Object.freeze({ yes: "1", always: "2", esc: "\x1b" });
 
 /**
- * Texto do aviso do Claude Code mostrado dentro do app (o nome da aba só aparece aqui,
- * no iPad; o push do ntfy usa só textos fixos).
+ * Teclas padrão do Codex na tela de aprovação (a ordem das opções muda conforme o pedido,
+ * então números não servem; os atalhos são fixos): y = "Yes", a = "Yes, and don't ask
+ * again" (quando o pedido oferece), Esc = "No, and tell Codex what to do differently".
+ */
+export const CODEX_APPROVAL_KEYS = Object.freeze({ yes: "y", always: "a", esc: "\x1b" });
+
+/**
+ * Teclas e rótulos dos botões de aprovação para a IA do aviso (desconhecida = Claude).
+ * @param {unknown} agent
+ * @returns {{ keys: Readonly<{ yes: string, always: string, esc: string }>, labels: { yes: string, always: string, esc: string } }}
+ */
+export function approvalButtons(agent) {
+  if (agent === "codex") return { keys: CODEX_APPROVAL_KEYS, labels: { yes: "y · Sim", always: "a · Sempre", esc: "Esc" } };
+  return { keys: APPROVAL_KEYS, labels: { yes: "1 · Sim", always: "2 · Sempre", esc: "Esc" } };
+}
+
+/**
+ * Texto do aviso da IA mostrado dentro do app (o nome da aba só aparece aqui, no iPad; o
+ * push usa só textos fixos).
  * @param {string} kind "stop" | "permission" | "waiting"
  * @param {string} tabName
+ * @param {unknown} [agent] "claude" (padrão) | "codex"
  * @returns {{ text: string, approval: boolean, autoHideMs: number } | null}
  */
-export function claudeNotice(kind, tabName) {
+export function claudeNotice(kind, tabName, agent) {
   const name = String(tabName || "aba").slice(0, 40);
-  if (kind === "permission") return { text: `Claude precisa da sua aprovação · ${name}`, approval: true, autoHideMs: 0 };
-  if (kind === "waiting") return { text: `Claude está esperando você · ${name}`, approval: false, autoHideMs: 0 };
-  if (kind === "stop") return { text: `Claude terminou · ${name}`, approval: false, autoHideMs: 8000 };
+  const who = agent === "codex" ? "Codex" : "Claude";
+  if (kind === "permission") return { text: `${who} precisa da sua aprovação · ${name}`, approval: true, autoHideMs: 0 };
+  if (kind === "waiting") return { text: `${who} está esperando você · ${name}`, approval: false, autoHideMs: 0 };
+  if (kind === "stop") return { text: `${who} terminou · ${name}`, approval: false, autoHideMs: 8000 };
   return null;
 }
 

@@ -16,7 +16,7 @@ import { detectCloudDrives, linkCloudDrives } from "./drives.ts";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses, pickPrimaryAddress, printConnectionInfo } from "./qr.ts";
 import { enableTailscaleHttps, findTailscaleCli } from "./tailscale-serve.ts";
-import { installTermpadHooks, SettingsFormatError, termpadHookCommandFor, termpadHooksInstalled } from "./notify-setup.ts";
+import { CODEX_HOOK_EVENTS, CODEX_TRUST_HINT, codexHome, installTermpadHooks, SettingsFormatError, termpadHookCommandFor, termpadHooksInstalled } from "./notify-setup.ts";
 
 export type TailscaleState = "connected" | "installed_disconnected" | "not_installed";
 
@@ -104,6 +104,46 @@ export async function setupClaudeNotify(opts: {
       opts.log(`   ⚠️ ${err.message}. Nada foi alterado; depois rode: npm run notify:setup`);
     } else {
       opts.log(`   ⚠️ Não consegui ligar os avisos (${(err as Error).message}). Depois rode: npm run notify:setup`);
+    }
+    return "error";
+  }
+}
+
+/**
+ * Passo dos avisos do Codex no instalador: só se o Codex estiver neste Mac (pasta ~/.codex).
+ * Acrescenta 2 hooks (PermissionRequest e Stop) em hooks.json, com backup. Eles só avisam o
+ * iPad (nunca aprovam nem negam). O Codex pede para você confiar neles uma vez.
+ */
+export async function setupCodexNotify(opts: {
+  codexDir: string;
+  projectDir: string;
+  nodePath?: string;
+  confirm: (question: string) => Promise<boolean>;
+  log: (line: string) => void;
+}): Promise<ClaudeNotifyResult> {
+  const hooksFile = join(opts.codexDir, "hooks.json");
+  const commandFor = termpadHookCommandFor(opts.projectDir, opts.nodePath);
+  if (!existsSync(opts.codexDir)) return "no_claude"; // sem Codex: nada a dizer
+  if (termpadHooksInstalled(hooksFile, commandFor, CODEX_HOOK_EVENTS)) {
+    opts.log("   ✅ Os avisos já estavam ligados no Codex.");
+    return "already";
+  }
+  opts.log("   O Codex também está neste Mac: ele pode avisar o iPad quando pedir aprovação ou terminar.");
+  opts.log(`   O termpad acrescenta 2 hooks em ${hooksFile} (com backup). Eles só avisam: nunca aprovam nada.`);
+  if (!(await opts.confirm("   Ligar os avisos do Codex?"))) {
+    opts.log("   Tudo bem. Dá para ligar depois pelo sino 🔕 no iPad ou com: npm run notify:setup");
+    return "declined";
+  }
+  try {
+    const r = installTermpadHooks(hooksFile, commandFor, CODEX_HOOK_EVENTS);
+    opts.log(`   ✅ Avisos ligados no Codex.${r.backup ? ` Backup: ${r.backup}` : ""}`);
+    opts.log(`   👉 ${CODEX_TRUST_HINT}`);
+    return "installed";
+  } catch (err) {
+    if (err instanceof SettingsFormatError) {
+      opts.log(`   ⚠️ ${err.message}. Nada foi alterado; depois rode: npm run notify:setup`);
+    } else {
+      opts.log(`   ⚠️ Não consegui ligar os avisos do Codex (${(err as Error).message}). Depois rode: npm run notify:setup`);
     }
     return "error";
   }
@@ -260,9 +300,15 @@ async function runWizard(): Promise<void> {
     }
 
     const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-    console.log("\n4) Avisos do Claude Code no iPad");
+    console.log("\n4) Avisos do Claude Code (e do Codex) no iPad");
     await setupClaudeNotify({
       claudeDir: join(home, ".claude"),
+      projectDir,
+      confirm: (q) => askYesNo(q, true),
+      log: (line) => console.log(line),
+    });
+    await setupCodexNotify({
+      codexDir: codexHome(process.env, home),
       projectDir,
       confirm: (q) => askYesNo(q, true),
       log: (line) => console.log(line),

@@ -25,9 +25,10 @@ import { FakePty } from "./helpers.ts";
 const UUID = "1b4e28ba-2fa1-4d3b-9c3a-0123456789ab";
 
 test("parseNotifyRequest aceita só tipos conhecidos e id de sessão no formato UUID", () => {
-  assert.deepEqual(parseNotifyRequest({ kind: "stop" }), { kind: "stop", session: null });
-  assert.deepEqual(parseNotifyRequest({ kind: "permission", session: UUID }), { kind: "permission", session: UUID });
-  assert.deepEqual(parseNotifyRequest({ kind: "waiting", session: "" }), { kind: "waiting", session: null });
+  // Sem `agent` (hooks do Claude, como sempre foi) = "claude".
+  assert.deepEqual(parseNotifyRequest({ kind: "stop" }), { kind: "stop", session: null, agent: "claude" });
+  assert.deepEqual(parseNotifyRequest({ kind: "permission", session: UUID }), { kind: "permission", session: UUID, agent: "claude" });
+  assert.deepEqual(parseNotifyRequest({ kind: "waiting", session: "" }), { kind: "waiting", session: null, agent: "claude" });
   for (const bad of [null, "stop", [], {}, { kind: "rm -rf" }, { kind: "stop", session: "../x" }, { kind: "stop", session: 42 }]) {
     assert.equal(parseNotifyRequest(bad), null, JSON.stringify(bad));
   }

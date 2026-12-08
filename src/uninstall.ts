@@ -4,7 +4,7 @@
  * Remove, depois de confirmar:
  *  - o serviço em segundo plano (launchd);
  *  - o HTTPS do Tailscale, só se a porta 443 for usada apenas pelo termpad (senão fica ligado);
- *  - os hooks do termpad no Claude Code (com backup do settings.json; o resto fica igual);
+ *  - os hooks do termpad no Claude Code e no Codex (com backup; o resto fica igual);
  *  - ~/.termpad (token, código de pareamento, chaves de push, inscrições, logs).
  *    Sem o token, nenhum iPad pareado antes consegue entrar de novo.
  *
@@ -19,7 +19,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { loadConfig } from "./config.ts";
 import { plistPathForHome } from "./launchd.ts";
-import { readClaudeSettings, removeTermpadHooks, SettingsFormatError, writeClaudeSettings } from "./notify-setup.ts";
+import { codexHooksFile, readClaudeSettings, removeTermpadHooks, SettingsFormatError, writeClaudeSettings } from "./notify-setup.ts";
 import { findTailscaleCli } from "./tailscale-serve.ts";
 
 /**
@@ -82,7 +82,7 @@ export function buildUninstallPlan(s: {
 export const STEP_TEXT: Readonly<Record<UninstallStep, string>> = {
   service: "parar e remover o serviço em segundo plano (launchd)",
   tailscale: "desligar o HTTPS do Tailscale (porta 443, usada só pelo termpad)",
-  hooks: "tirar os avisos do termpad do Claude Code (backup do settings.json antes)",
+  hooks: "tirar os avisos do termpad do Claude Code e do Codex (backup de cada arquivo antes)",
   state: "apagar ~/.termpad (token, pareamento, chaves de aviso e logs): iPads pareados perdem o acesso",
 };
 
@@ -118,6 +118,7 @@ async function main(yes: boolean): Promise<void> {
   const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
   const stateDir = join(home, ".termpad");
   const settingsFile = join(home, ".claude", "settings.json");
+  const codexFile = codexHooksFile(process.env, home);
   const plistPath = plistPathForHome(home);
   const isMac = process.platform === "darwin";
   const port = loadConfig({ ...process.env }).port;
@@ -127,7 +128,7 @@ async function main(yes: boolean): Promise<void> {
     isMac,
     hasServicePlist: existsSync(plistPath),
     tailscaleServeUrl: httpsOwnership === "only" ? "termpad" : null,
-    hooksInstalled: hooksPresent(settingsFile),
+    hooksInstalled: hooksPresent(settingsFile) || hooksPresent(codexFile),
     stateDirExists: existsSync(stateDir),
   });
 
@@ -157,8 +158,14 @@ async function main(yes: boolean): Promise<void> {
         if (cli) execFileSync(cli, ["serve", "--https=443", "off"], { stdio: "inherit", timeout: 30_000 });
         console.log("✅ HTTPS do Tailscale para o termpad desligado.");
       } else if (step === "hooks") {
-        const r = removeClaudeHooks(settingsFile);
-        console.log(`✅ Avisos tirados do Claude Code.${r.backup ? ` Backup: ${r.backup}` : ""}`);
+        if (hooksPresent(settingsFile)) {
+          const r = removeClaudeHooks(settingsFile);
+          console.log(`✅ Avisos tirados do Claude Code.${r.backup ? ` Backup: ${r.backup}` : ""}`);
+        }
+        if (hooksPresent(codexFile)) {
+          const r = removeClaudeHooks(codexFile); // mesmo formato: só as entradas do termpad saem
+          console.log(`✅ Avisos tirados do Codex.${r.backup ? ` Backup: ${r.backup}` : ""}`);
+        }
       } else if (step === "state") {
         rmSync(stateDir, { recursive: true, force: true });
         console.log("✅ ~/.termpad apagado.");

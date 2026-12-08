@@ -1,23 +1,35 @@
 /**
- * Hook do Claude Code que avisa o termpad (instalado por `npm run notify:setup`).
+ * Hook do Claude Code e do Codex que avisa o termpad (instalado por `npm run notify:setup`
+ * ou pelo botão 🔔).
  *
- * Uso (o Claude Code chama sozinho): `node src/claude-hook.ts stop|notification`, com o
- * JSON do evento na entrada padrão.
+ * Uso (a IA chama sozinha), com o JSON do evento na entrada padrão:
+ *   Claude Code:  `node src/claude-hook.ts stop|notification`
+ *   Codex:        `node src/claude-hook.ts stop|permission codex`
  *
  * - Só funciona dentro de um shell do termpad (lá existem TERMPAD_NOTIFY_URL/KEY e
- *   TERMPAD_SESSION). Fora dele, sai em silêncio: o Claude no Terminal do Mac não é afetado.
+ *   TERMPAD_SESSION). Fora dele, sai em silêncio: a IA no Terminal do Mac não é afetada.
  * - Do evento, só lê o TIPO (terminou / aprovação / esperando). O texto da mensagem, o
- *   transcript e qualquer outro dado do Claude nunca são enviados.
- * - Nunca trava nem quebra o Claude: tempo curto, sem saída na tela e sempre exit 0.
+ *   comando, o transcript e qualquer outro dado da IA nunca são enviados.
+ * - Nunca trava nem quebra a IA: tempo curto, sem saída na tela e sempre exit 0. No Codex,
+ *   saída vazia + exit 0 no PermissionRequest = "não decido": a pergunta normal aparece;
+ *   este hook NUNCA aprova nem nega nada.
  */
 import { fileURLToPath } from "node:url";
-import type { NotifyKind } from "./notify.ts";
+import { NOTIFY_AGENTS, type NotifyAgent, type NotifyKind } from "./notify.ts";
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Traduz o evento do Claude Code no tipo de aviso do termpad (null = não avisar). */
+/** Qual IA chamou o hook (2º argumento); sem argumento ou desconhecido = Claude (hooks antigos). */
+export function parseHookAgent(arg: string | undefined): NotifyAgent {
+  const a = (arg ?? "").toLowerCase();
+  return (NOTIFY_AGENTS as readonly string[]).includes(a) ? (a as NotifyAgent) : "claude";
+}
+
+/** Traduz o evento da IA no tipo de aviso do termpad (null = não avisar). */
 export function classifyHookEvent(event: string, payload: unknown): NotifyKind | null {
   if (event === "stop") return "stop";
+  // Codex: o evento PermissionRequest já é o pedido de aprovação (sem tipos de notificação).
+  if (event === "permission") return "permission";
   if (event !== "notification") return null;
   const p = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
   const type = typeof p.notification_type === "string" ? p.notification_type : "";
@@ -34,6 +46,7 @@ export function classifyHookEvent(event: string, payload: unknown): NotifyKind |
 export function buildHookRequest(
   env: Record<string, string | undefined>,
   kind: NotifyKind,
+  agent: NotifyAgent = "claude",
 ): { url: string; headers: Record<string, string>; body: string } | null {
   const rawUrl = env.TERMPAD_NOTIFY_URL?.trim();
   const key = env.TERMPAD_NOTIFY_KEY?.trim();
@@ -47,10 +60,13 @@ export function buildHookRequest(
   // Só o próprio termpad: http(s) e a rota de avisos, nada de outro destino.
   if ((u.protocol !== "http:" && u.protocol !== "https:") || u.pathname !== "/api/notify") return null;
   const session = env.TERMPAD_SESSION?.trim();
+  const body: { kind: NotifyKind; session?: string; agent?: NotifyAgent } = { kind };
+  if (session && SESSION_ID_RE.test(session)) body.session = session;
+  if (agent !== "claude") body.agent = agent; // Claude sem `agent`: igual ao que sempre foi
   return {
     url: u.toString(),
     headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify(session && SESSION_ID_RE.test(session) ? { kind, session } : { kind }),
+    body: JSON.stringify(body),
   };
 }
 
@@ -80,6 +96,7 @@ function readStdin(maxBytes = 64 * 1024, timeoutMs = 1_000): Promise<string> {
 
 async function main(): Promise<void> {
   const event = (process.argv[2] ?? "").toLowerCase();
+  const agent = parseHookAgent(process.argv[3]);
   const raw = await readStdin();
   let payload: unknown = {};
   try {
@@ -89,12 +106,12 @@ async function main(): Promise<void> {
   }
   const kind = classifyHookEvent(event, payload);
   if (!kind) return;
-  const req = buildHookRequest(process.env, kind);
+  const req = buildHookRequest(process.env, kind, agent);
   if (!req) return;
   try {
     await fetch(req.url, { method: "POST", headers: req.headers, body: req.body, signal: AbortSignal.timeout(2_000) });
   } catch {
-    // termpad fora do ar ou reiniciado: o aviso se perde, o Claude segue normalmente.
+    // termpad fora do ar ou reiniciado: o aviso se perde, a IA segue normalmente.
   }
 }
 
