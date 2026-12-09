@@ -132,7 +132,7 @@ test("notifyUrlFor usa loopback quando o servidor escuta em tudo", () => {
 
 const cmd = (arg: string) => hookCommand("/opt/homebrew/opt/node/bin/node", `/Users/dev/termpad/src/${HOOK_MARKER}`, arg);
 
-test("addTermpadHooks: acrescenta Stop e Notification preservando tudo o que já existe", () => {
+test("addTermpadHooks: acrescenta Stop, Notification e PermissionRequest preservando tudo o que já existe", () => {
   const original = {
     model: "opus",
     permissions: { allow: ["Bash(git status)"] },
@@ -150,7 +150,9 @@ test("addTermpadHooks: acrescenta Stop e Notification preservando tudo o que já
   assert.equal(hooks.Stop!.length, 2, "o hook seu continua lá");
   assert.equal(hooks.Stop![0]!.hooks[0]!.command, "say pronto");
   assert.equal(hooks.Stop![1]!.hooks[0]!.command, cmd("stop"));
-  assert.equal(hooks.Notification![0]!.hooks[0]!.command, cmd("notification"));
+  assert.equal(hooks.Notification![0]!.hooks[0]!.command, cmd("waiting"));
+  assert.equal(hooks.PermissionRequest!.length, 1);
+  assert.equal(hooks.PermissionRequest![0]!.hooks[0]!.command, cmd("permission"));
   assert.equal(original.hooks.Stop.length, 1, "não altera o objeto original");
 
   const again = addTermpadHooks(settings, cmd);
@@ -202,4 +204,77 @@ test("aviso no iPad: textos e teclas de aprovação do Claude Code", () => {
   assert.equal(claudeNotice("waiting", "x").approval, false);
   assert.equal(claudeNotice("outro", "x"), null);
   assert.equal(claudeNotice("stop", "x".repeat(200)).text.length < 80, true, "nome de aba gigante não estoura o aviso");
+});
+
+// ---------- PermissionRequest do Claude (aviso na hora, junto com NotchNook e afins) ----------
+
+test("classifyHookEvent: PermissionRequest do Claude ('permission') é aprovação, qualquer que seja o JSON", () => {
+  assert.equal(classifyHookEvent("permission", { tool_name: "Bash", tool_input: { command: "rm -rf x" } }), "permission");
+  assert.equal(classifyHookEvent("permission", null), "permission");
+});
+
+test("classifyHookEvent: 'waiting' (Notification com PermissionRequest instalado) não repete a aprovação", () => {
+  assert.equal(classifyHookEvent("waiting", { notification_type: "permission_prompt" }), null);
+  assert.equal(classifyHookEvent("waiting", { message: "Claude needs your permission to use Bash" }), null);
+  assert.equal(classifyHookEvent("waiting", { notification_type: "idle_prompt" }), "waiting");
+  assert.equal(classifyHookEvent("waiting", { notification_type: "elicitation_dialog" }), "waiting");
+  assert.equal(classifyHookEvent("waiting", { notification_type: "auth_success" }), null);
+  assert.equal(classifyHookEvent("waiting", { message: "Claude is waiting for your input" }), "waiting");
+  assert.equal(classifyHookEvent("waiting", null), "waiting");
+});
+
+test("hooks antigos ('notification') continuam avisando a aprovação até o setup ser refeito", () => {
+  assert.equal(classifyHookEvent("notification", { notification_type: "permission_prompt" }), "permission");
+});
+
+test("addTermpadHooks: atualiza instalação antiga (Stop + Notification) sem duplicar e mantendo o NotchNook", () => {
+  const notch = "'/Users/dev/Library/Application Support/NotchNook/bin/agent-hook' claude";
+  const old = {
+    hooks: {
+      Stop: [{ hooks: [{ type: "command", command: cmd("stop"), timeout: 5 }] }],
+      Notification: [{ hooks: [{ type: "command", command: cmd("notification"), timeout: 5 }] }],
+      PermissionRequest: [{ matcher: "*", hooks: [{ type: "command", command: notch }] }],
+    },
+  };
+  const { settings, changed } = addTermpadHooks(old, cmd);
+  assert.equal(changed, true);
+  const hooks = settings.hooks as Record<string, { matcher?: string; hooks: { command: string }[] }[]>;
+  assert.equal(hooks.Stop!.length, 1, "Stop não duplica");
+  assert.equal(hooks.Notification!.length, 1, "Notification não duplica");
+  assert.equal(hooks.Notification![0]!.hooks[0]!.command, cmd("waiting"), "Notification antigo vira 'waiting'");
+  assert.equal(hooks.PermissionRequest!.length, 2, "o do NotchNook fica, o do termpad entra ao lado");
+  assert.deepEqual(hooks.PermissionRequest![0], old.hooks.PermissionRequest[0]);
+  assert.equal(hooks.PermissionRequest![1]!.hooks[0]!.command, cmd("permission"));
+  assert.equal(addTermpadHooks(settings, cmd).changed, false, "rodar de novo não muda nada");
+
+  const removed = removeTermpadHooks(settings);
+  const left = removed.settings.hooks as Record<string, { hooks: { command: string }[] }[]>;
+  assert.deepEqual(Object.keys(left), ["PermissionRequest"], "remover tira só os do termpad");
+  assert.equal(left.PermissionRequest![0]!.hooks[0]!.command, notch);
+});
+
+test("hook real: PermissionRequest do Claude avisa na hora e NUNCA decide (saída vazia + exit 0)", async () => {
+  const secret = "SEGREDO: git push --force origin main";
+  const r = await runHook(
+    "permission",
+    JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: secret } }),
+    { TERMPAD_NOTIFY_URL: "http://127.0.0.1:PORT/api/notify", TERMPAD_NOTIFY_KEY: "chave", TERMPAD_SESSION: SESSION },
+  );
+  assert.equal(r.code, 0);
+  // Qualquer coisa na saída poderia ser lida pelo Claude como "allow"/"deny": tem de ser vazia.
+  assert.equal(r.out, "", "sem decisão: a pergunta normal (e o NotchNook) continuam valendo");
+  assert.equal(r.received.length, 1);
+  assert.deepEqual(JSON.parse(r.received[0]!.body), { kind: "permission", session: SESSION });
+  assert.ok(!r.received[0]!.body.includes("SEGREDO"));
+});
+
+test("hook real: Notification 'waiting' com pedido de permissão não manda aviso repetido", async () => {
+  const r = await runHook(
+    "waiting",
+    JSON.stringify({ hook_event_name: "Notification", notification_type: "permission_prompt", message: "Claude needs your permission" }),
+    { TERMPAD_NOTIFY_URL: "http://127.0.0.1:PORT/api/notify", TERMPAD_NOTIFY_KEY: "chave", TERMPAD_SESSION: SESSION },
+  );
+  assert.equal(r.code, 0);
+  assert.equal(r.out, "");
+  assert.equal(r.received.length, 0);
 });

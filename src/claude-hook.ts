@@ -3,7 +3,7 @@
  * ou pelo botão 🔔).
  *
  * Uso (a IA chama sozinha), com o JSON do evento na entrada padrão:
- *   Claude Code:  `node src/claude-hook.ts stop|notification`
+ *   Claude Code:  `node src/claude-hook.ts stop|permission|waiting` (hooks antigos: `notification`)
  *   Codex:        `node src/claude-hook.ts stop|permission codex`
  *
  * - Só funciona dentro de um shell do termpad (lá existem TERMPAD_NOTIFY_URL/KEY e
@@ -28,8 +28,15 @@ export function parseHookAgent(arg: string | undefined): NotifyAgent {
 /** Traduz o evento da IA no tipo de aviso do termpad (null = não avisar). */
 export function classifyHookEvent(event: string, payload: unknown): NotifyKind | null {
   if (event === "stop") return "stop";
-  // Codex: o evento PermissionRequest já é o pedido de aprovação (sem tipos de notificação).
+  // PermissionRequest (Claude e Codex): já é o pedido de aprovação e chega NA HORA, antes de
+  // outros hooks de PermissionRequest (ex.: NotchNook) decidirem ou esperarem minutos.
   if (event === "permission") return "permission";
+  // "waiting" = Notification do Claude com o PermissionRequest instalado: a aprovação já foi
+  // avisada por ele, então aqui só "esperando por você" (evita aviso duplicado).
+  if (event === "waiting") {
+    const kind = classifyHookEvent("notification", payload);
+    return kind === "permission" ? null : kind;
+  }
   if (event !== "notification") return null;
   const p = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
   const type = typeof p.notification_type === "string" ? p.notification_type : "";

@@ -65,8 +65,8 @@ export function evaluateSetupEnvironment(opts: {
 export type ClaudeNotifyResult = "installed" | "already" | "declined" | "no_claude" | "error";
 
 /**
- * Passo dos avisos do Claude Code no instalador: pergunta e instala os 2 hooks (Stop e
- * Notification) em ~/.claude/settings.json, com backup. Sem o Claude Code neste Mac, só explica.
+ * Passo dos avisos do Claude Code no instalador: pergunta e instala os 3 hooks (Stop,
+ * Notification e PermissionRequest) em ~/.claude/settings.json, com backup. Sem o Claude Code neste Mac, só explica.
  * Nunca derruba o instalador: um settings.json quebrado vira um aviso com o que fazer.
  */
 export async function setupClaudeNotify(opts: {
@@ -89,7 +89,7 @@ export async function setupClaudeNotify(opts: {
   }
   opts.log("   O iPad pode avisar quando o Claude terminar uma tarefa ou pedir sua aprovação,");
   opts.log("   mesmo bloqueado ou em outro app (só textos fixos, nunca o conteúdo da conversa).");
-  opts.log(`   Para isso o termpad acrescenta 2 hooks em ${settingsFile} (com backup; o resto fica igual).`);
+  opts.log(`   Para isso o termpad acrescenta 3 hooks em ${settingsFile} (com backup; o resto fica igual).`);
   if (!(await opts.confirm("   Ligar os avisos do Claude Code?"))) {
     opts.log("   Tudo bem. Dá para ligar depois pelo sino 🔕 no iPad ou com: npm run notify:setup");
     return "declined";

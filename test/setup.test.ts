@@ -89,7 +89,7 @@ test("instalador: sem Claude Code no Mac só explica, sem perguntar nem criar na
   }
 });
 
-test("instalador: pergunta, instala os 2 hooks com backup e preserva o resto", async () => {
+test("instalador: pergunta, instala os 3 hooks com backup e preserva o resto", async () => {
   const s = sandbox();
   try {
     mkdirSync(s.claudeDir);
@@ -101,7 +101,8 @@ test("instalador: pergunta, instala os 2 hooks com backup e preserva o resto", a
     assert.equal(data.model, "opus");
     assert.equal(data.hooks.PreToolUse[0].hooks[0].command, "meu-hook");
     assert.match(JSON.stringify(data.hooks.Stop), /claude-hook\.ts/);
-    assert.match(JSON.stringify(data.hooks.Notification), /claude-hook\.ts/);
+    assert.match(JSON.stringify(data.hooks.Notification), /claude-hook\.ts waiting/);
+    assert.match(JSON.stringify(data.hooks.PermissionRequest), /claude-hook\.ts permission/);
     assert.ok(readdirSync(s.claudeDir).some((f) => f.startsWith("settings.json.") && f !== "settings.json"), "backup ao lado");
 
     // rodar o setup de novo: não pergunta de novo nem duplica
