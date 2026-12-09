@@ -541,3 +541,88 @@ export function scanCrops(w, h, max = 720) {
   const whole = scanFrameSize(w, h, max);
   return [square(1), square(0.6), { sx: 0, sy: 0, sw: w, sh: h, dw: whole.w, dh: whole.h }];
 }
+
+/**
+ * Copiar e colar do terminal no iPad com mouse/trackpad (Safari e ícone da Tela de Início).
+ *
+ * Problemas que isto resolve:
+ *  - O xterm só copia quando o evento `copy` nasce dentro dele; o "Editar › Copiar" da barra de
+ *    menus do iPad nasce no documento e se perdia.
+ *  - O "Editar › Colar" fora do campo escondido do xterm também se perdia.
+ *  - Selecionar e soltar o mouse não copiava nada: agora copia sozinho (como no Terminal do Mac
+ *    com "copiar ao selecionar"), com o aviso "copiado".
+ *
+ * @param {{
+ *   getTerm: () => ({ hasSelection(): boolean, getSelection(): string, paste(text: string): void, element?: { contains(n: unknown): boolean } } | null | undefined),
+ *   writeText: (text: string) => Promise<void>,
+ *   onCopied?: (text: string) => void,
+ * }} opts
+ */
+export function createTerminalClipboard(opts) {
+  /** Seleção nova desde a última cópia automática (evita recopiar a cada clique solto). */
+  let dirty = false;
+
+  /** Campo de texto dos nossos formulários (busca, snippets, renomear…): fica com o padrão do Safari. */
+  const isFormField = (/** @type {any} */ target) => {
+    const tag = typeof target?.tagName === "string" ? target.tagName.toUpperCase() : "";
+    if (tag !== "INPUT" && tag !== "TEXTAREA") return target?.isContentEditable === true;
+    // O campo escondido do xterm é um TEXTAREA, mas é o próprio terminal.
+    return !target?.classList?.contains?.("xterm-helper-textarea");
+  };
+
+  /** Seleção atual do terminal ativo ("" quando não há). */
+  const selection = () => {
+    const term = opts.getTerm();
+    if (!term || !term.hasSelection()) return "";
+    return term.getSelection();
+  };
+
+  return {
+    /** Chamar no `onSelectionChange` do xterm. */
+    selectionChanged() {
+      dirty = true;
+    },
+
+    /** Chamar no `pointerup` do documento: copia a seleção nova ao soltar o botão. */
+    async pointerUp(/** @type {any} */ ev) {
+      if (typeof ev?.button === "number" && ev.button !== 0) return false;
+      if (!dirty) return false;
+      dirty = false;
+      const text = selection();
+      if (!text) return false;
+      try {
+        await opts.writeText(text);
+      } catch {
+        return false; // sem permissão de área de transferência: o "Editar › Copiar" ainda serve
+      }
+      opts.onCopied?.(text);
+      return true;
+    },
+
+    /** Chamar no evento `copy` do documento (Cmd+C e "Editar › Copiar"). */
+    copy(/** @type {any} */ ev) {
+      if (ev?.defaultPrevented) return false; // o xterm já copiou
+      if (isFormField(ev?.target)) return false;
+      const text = selection();
+      if (!text || !ev?.clipboardData) return false;
+      ev.clipboardData.setData("text/plain", text);
+      ev.preventDefault();
+      opts.onCopied?.(text);
+      return true;
+    },
+
+    /** Chamar no evento `paste` do documento (Cmd+V e "Editar › Colar"). */
+    paste(/** @type {any} */ ev) {
+      if (ev?.defaultPrevented) return false; // o xterm já colou
+      if (isFormField(ev?.target)) return false;
+      const term = opts.getTerm();
+      if (!term) return false;
+      if (term.element && ev?.target && term.element.contains(ev.target)) return false; // o xterm cuida
+      const text = ev?.clipboardData?.getData("text/plain") ?? "";
+      if (!text) return false;
+      ev.preventDefault();
+      term.paste(text);
+      return true;
+    },
+  };
+}
