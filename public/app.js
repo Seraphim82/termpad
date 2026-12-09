@@ -13,6 +13,7 @@ import {
   base64UrlToBytes,
   claudeNotice,
   createInputFilter,
+  createTerminalClipboard,
   hasNativeBridge,
   onPress,
   pairCodeFromHash,
@@ -639,6 +640,9 @@ function createTab(sessionId = null, name = null, activate = true) {
     scrollback: 10_000,
     theme: currentTheme.xterm,
     allowProposedApi: false,
+    // O xterm trata o iPad como Mac: com o Claude/Codex "pegando" o mouse, a seleção só é forçada
+    // com Option+arrastar, e isso vinha desligado (não havia jeito de selecionar).
+    macOptionClickForcesSelection: true,
   });
   const fit = new g.FitAddon.FitAddon();
   term.loadAddon(fit);
@@ -725,6 +729,11 @@ function createTab(sessionId = null, name = null, activate = true) {
   });
 
   term.onResize((/** @type {{cols:number, rows:number}} */ { cols, rows }) => send(tab, { t: "r", cols, rows }));
+
+  // Seleção nova: copia sozinha quando o botão do mouse for solto (veja terminalClipboard).
+  term.onSelectionChange(() => {
+    if (tab === activeTab) terminalClipboard.selectionChanged();
+  });
 
   // O iOS anima o teclado: refaz o ajuste quando a animação termina.
   term.textarea?.addEventListener("focus", () => setTimeout(relayout, 350));
@@ -921,6 +930,16 @@ function renderTabs() {
     if (isActive) btn.scrollIntoView({ inline: "nearest", block: "nearest" });
   }
 }
+
+// Copiar/colar com mouse e pela barra de menus do iPad (Editar › Copiar / Colar).
+const terminalClipboard = createTerminalClipboard({
+  getTerm: () => activeTab?.term,
+  writeText: (text) => navigator.clipboard.writeText(text),
+  onCopied: () => flashStatus("copiado", 1500),
+});
+document.addEventListener("pointerup", (ev) => void terminalClipboard.pointerUp(ev));
+document.addEventListener("copy", (ev) => terminalClipboard.copy(ev));
+document.addEventListener("paste", (ev) => terminalClipboard.paste(ev));
 
 tabAddBtn.addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
