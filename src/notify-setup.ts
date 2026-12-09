@@ -20,8 +20,14 @@ import { createNtfyTopic, loadNtfyTopic, NOTIFY_TEST_TEXT, ntfyServer, sendNtfy 
 /** Trecho que identifica os hooks do termpad no settings.json do Claude Code. */
 export const HOOK_MARKER = "claude-hook.ts";
 
-/** Eventos do Claude Code que o termpad escuta → argumento passado ao hook. */
-export const HOOK_EVENTS = { Stop: "stop", Notification: "notification" } as const;
+/**
+ * Eventos do Claude Code que o termpad escuta → argumento passado ao hook.
+ * PermissionRequest avisa da aprovação na hora (o Notification de permissão só chega depois que
+ * TODOS os hooks de PermissionRequest terminam — com NotchNook e afins, minutos depois ou nunca).
+ * Ele só AVISA: sai com exit 0 e nada na saída = "não decido", a pergunta normal aparece.
+ * Notification fica só com "esperando por você" ("waiting"), sem repetir a aprovação.
+ */
+export const HOOK_EVENTS = { Stop: "stop", Notification: "waiting", PermissionRequest: "permission" } as const;
 
 /**
  * Eventos do Codex que o termpad escuta → argumentos do hook. Vão em ~/.codex/hooks.json
@@ -253,9 +259,10 @@ async function setup(yes: boolean): Promise<void> {
   const { settings, changed } = addTermpadHooks(data, commandFor);
 
   if (changed) {
-    console.log(`\nVou acrescentar 2 hooks em ${settingsFile}:`);
-    console.log(`  Stop          → ${commandFor("stop")}`);
-    console.log(`  Notification  → ${commandFor("notification")}`);
+    console.log(`\nVou acrescentar (ou atualizar) 3 hooks em ${settingsFile}:`);
+    console.log(`  Stop              → ${commandFor(HOOK_EVENTS.Stop)}`);
+    console.log(`  Notification      → ${commandFor(HOOK_EVENTS.Notification)}`);
+    console.log(`  PermissionRequest → ${commandFor(HOOK_EVENTS.PermissionRequest)}  (só avisa, nunca aprova nem nega)`);
     console.log("Seus outros hooks e configurações ficam como estão, e um backup é salvo antes.");
     if (!yes && !(await confirm("Continuar?"))) {
       console.log("Nada foi alterado.");

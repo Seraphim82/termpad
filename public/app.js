@@ -1510,7 +1510,7 @@ function askInstallHooks() {
     const withCodex = pushConfig.codexHooksInstalled === false;
     showPushPanel(
       (withCodex ? "Ligar os avisos no Claude Code e no Codex deste Mac?" : "Ligar os avisos no Claude Code deste Mac?") +
-        "\n\nO termpad acrescenta 2 hooks (Stop e Notification) em ~/.claude/settings.json" +
+        "\n\nO termpad acrescenta 3 hooks (Stop, Notification e PermissionRequest) em ~/.claude/settings.json" +
         (withCodex ? " e 2 (PermissionRequest e Stop) em ~/.codex/hooks.json" : "") +
         ", com backup, sem mexer nas suas outras configurações. Eles só avisam: nunca aprovam nada por você. Os avisos valem para abas abertas depois disso.",
       null,
