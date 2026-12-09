@@ -78,39 +78,76 @@ test("o terminal liga macOptionClickForcesSelection (Option+arrastar seleciona c
   assert.match(ctor, /macOptionClickForcesSelection:\s*true/);
 });
 
-test("app.js liga copy, paste e pointerup do documento e avisa a seleção nova", () => {
+test("app.js liga copy, paste, pointerdown (captura) e mouseup da janela", () => {
   const src = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
   assert.match(src, /document\.addEventListener\("copy",[^\n]*terminalClipboard\.copy/);
   assert.match(src, /document\.addEventListener\("paste",[^\n]*terminalClipboard\.paste/);
-  assert.match(src, /document\.addEventListener\("pointerup",[^\n]*terminalClipboard\.pointerUp/);
-  assert.match(src, /onSelectionChange\([\s\S]{0,120}terminalClipboard\.selectionChanged/);
+  assert.match(src, /document\.addEventListener\("pointerdown",[^\n]*terminalClipboard\.pointerDown\(ev\), true\)/);
+  // Na janela (bolha), para rodar depois do mouseup do documento, onde o xterm fecha a seleção.
+  assert.match(src, /window\.addEventListener\("mouseup",[^\n]*terminalClipboard\.mouseUp/);
+  // O aviso atrasado do xterm (onSelectionChange) não pode mais decidir a cópia.
+  assert.doesNotMatch(src, /terminalClipboard\.selectionChanged/);
 });
 
 // ---------- copiar ao soltar o mouse ----------
 
+/** Arrasto com o botão esquerdo que começa dentro do terminal. */
+const downInTerm = { button: 0, target: termEl };
+
 test("selecionar e soltar o botão copia a seleção e avisa 'copiado'", async () => {
-  const term = fakeTerm("npm run check");
+  const term = fakeTerm("");
   const { clip, written, copied } = setup(term);
-  clip.selectionChanged();
-  assert.equal(await clip.pointerUp({ button: 0 }), true);
+  clip.pointerDown(downInTerm);
+  term.sel = "npm run check"; // o xterm fecha a seleção no mouseup do documento
+  assert.equal(await clip.mouseUp({ button: 0 }), true);
   assert.deepEqual(written, ["npm run check"]);
   assert.deepEqual(copied, ["npm run check"]);
 });
 
-test("clique solto sem seleção nova não recopia (nem avisa de novo)", async () => {
+test("regressão: não depende do onSelectionChange atrasado (seleção pronta só no mouseup)", async () => {
+  // Antes: o aviso do xterm chegava um quadro depois do soltar; a cópia ficava para o clique seguinte.
+  const term = fakeTerm("");
+  const { clip, written } = setup(term);
+  clip.pointerDown(downInTerm);
+  term.sel = "ls -la";
+  assert.equal(await clip.mouseUp({ button: 0 }), true);
+  assert.deepEqual(written, ["ls -la"]);
+});
+
+test("regressão: seleção antiga não é copiada num clique depois (nem em outra aba)", async () => {
+  let active = fakeTerm("texto do codex");
+  const written: string[] = [];
+  const clip = createTerminalClipboard({
+    getTerm: () => active,
+    writeText: async (t: string) => {
+      written.push(t);
+    },
+  });
+  clip.pointerDown(downInTerm);
+  await clip.mouseUp({ button: 0 }); // copia o texto do codex
+  // Clique fora do terminal (botão de aba, barra de cima): não arma.
+  active = fakeTerm("texto do codex ainda selecionado");
+  clip.pointerDown({ button: 0, target: { kind: "botão da aba" } });
+  assert.equal(await clip.mouseUp({ button: 0 }), false);
+  // mouseup solto sem pointerdown antes também não copia.
+  assert.equal(await clip.mouseUp({ button: 0 }), false);
+  assert.deepEqual(written, ["texto do codex"]);
+});
+
+test("cada arrasto copia uma vez só", async () => {
   const term = fakeTerm("abc");
   const { clip, written } = setup(term);
-  clip.selectionChanged();
-  await clip.pointerUp({ button: 0 });
-  assert.equal(await clip.pointerUp({ button: 0 }), false);
+  clip.pointerDown(downInTerm);
+  await clip.mouseUp({ button: 0 });
+  assert.equal(await clip.mouseUp({ button: 0 }), false);
   assert.deepEqual(written, ["abc"]);
 });
 
-test("seleção apagada (clique que limpa) não copia texto vazio", async () => {
+test("clique simples que limpa a seleção não copia texto vazio", async () => {
   const term = fakeTerm("");
   const { clip, written, copied } = setup(term);
-  clip.selectionChanged();
-  assert.equal(await clip.pointerUp({ button: 0 }), false);
+  clip.pointerDown(downInTerm);
+  assert.equal(await clip.mouseUp({ button: 0 }), false);
   assert.deepEqual(written, []);
   assert.deepEqual(copied, []);
 });
@@ -118,25 +155,26 @@ test("seleção apagada (clique que limpa) não copia texto vazio", async () => 
 test("botão direito/do meio não copia (deixa o menu de contexto em paz)", async () => {
   const term = fakeTerm("abc");
   const { clip, written } = setup(term);
-  clip.selectionChanged();
-  assert.equal(await clip.pointerUp({ button: 2 }), false);
+  clip.pointerDown({ button: 2, target: termEl });
+  assert.equal(await clip.mouseUp({ button: 2 }), false);
+  assert.equal(await clip.mouseUp({ button: 0 }), false);
+  clip.pointerDown(downInTerm);
+  assert.equal(await clip.mouseUp({ button: 2 }), false);
   assert.deepEqual(written, []);
-  // A seleção continua pendente para o próximo clique esquerdo.
-  assert.equal(await clip.pointerUp({ button: 0 }), true);
 });
 
 test("sem permissão de área de transferência: falha em silêncio, sem aviso falso", async () => {
   const term = fakeTerm("abc");
   const { clip, copied } = setup(term, true);
-  clip.selectionChanged();
-  assert.equal(await clip.pointerUp({ button: 0 }), false);
+  clip.pointerDown(downInTerm);
+  assert.equal(await clip.mouseUp({ button: 0 }), false);
   assert.deepEqual(copied, []);
 });
 
 test("sem aba ativa nada acontece", async () => {
   const { clip } = setup(null);
-  clip.selectionChanged();
-  assert.equal(await clip.pointerUp({ button: 0 }), false);
+  clip.pointerDown(downInTerm);
+  assert.equal(await clip.mouseUp({ button: 0 }), false);
   assert.equal(clip.copy(clipEvent({ tagName: "BODY" })), false);
   assert.equal(clip.paste(clipEvent({ tagName: "BODY" }, "x")), false);
 });

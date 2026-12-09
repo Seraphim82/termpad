@@ -559,8 +559,8 @@ export function scanCrops(w, h, max = 720) {
  * }} opts
  */
 export function createTerminalClipboard(opts) {
-  /** Seleção nova desde a última cópia automática (evita recopiar a cada clique solto). */
-  let dirty = false;
+  /** O botão esquerdo desceu dentro do terminal ativo (um arrasto de seleção pode estar começando). */
+  let armed = false;
 
   /** Campo de texto dos nossos formulários (busca, snippets, renomear…): fica com o padrão do Safari. */
   const isFormField = (/** @type {any} */ target) => {
@@ -578,16 +578,23 @@ export function createTerminalClipboard(opts) {
   };
 
   return {
-    /** Chamar no `onSelectionChange` do xterm. */
-    selectionChanged() {
-      dirty = true;
+    /** Chamar no `pointerdown` do documento (fase de captura). */
+    pointerDown(/** @type {any} */ ev) {
+      const term = opts.getTerm();
+      armed =
+        (typeof ev?.button !== "number" || ev.button === 0) &&
+        Boolean(term?.element && ev?.target && term.element.contains(ev.target));
     },
 
-    /** Chamar no `pointerup` do documento: copia a seleção nova ao soltar o botão. */
-    async pointerUp(/** @type {any} */ ev) {
+    /**
+     * Chamar no `mouseup` da janela (fase de bolha): roda depois do xterm fechar a seleção no
+     * `mouseup` do documento. O `onSelectionChange` do xterm chega só no quadro seguinte, tarde
+     * demais: a cópia ficava para o próximo clique (às vezes em outra aba).
+     */
+    async mouseUp(/** @type {any} */ ev) {
       if (typeof ev?.button === "number" && ev.button !== 0) return false;
-      if (!dirty) return false;
-      dirty = false;
+      if (!armed) return false;
+      armed = false;
       const text = selection();
       if (!text) return false;
       try {
