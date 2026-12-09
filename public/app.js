@@ -729,12 +729,6 @@ function createTab(sessionId = null, name = null, activate = true) {
   });
 
   term.onResize((/** @type {{cols:number, rows:number}} */ { cols, rows }) => send(tab, { t: "r", cols, rows }));
-
-  // Seleção nova: copia sozinha quando o botão do mouse for solto (veja terminalClipboard).
-  term.onSelectionChange(() => {
-    if (tab === activeTab) terminalClipboard.selectionChanged();
-  });
-
   // O iOS anima o teclado: refaz o ajuste quando a animação termina.
   term.textarea?.addEventListener("focus", () => setTimeout(relayout, 350));
   term.textarea?.addEventListener("blur", () => setTimeout(relayout, 350));
@@ -937,7 +931,9 @@ const terminalClipboard = createTerminalClipboard({
   writeText: (text) => navigator.clipboard.writeText(text),
   onCopied: () => flashStatus("copiado", 1500),
 });
-document.addEventListener("pointerup", (ev) => void terminalClipboard.pointerUp(ev));
+document.addEventListener("pointerdown", (ev) => terminalClipboard.pointerDown(ev), true);
+// Na janela (bolha): roda depois do mouseup do documento, onde o xterm fecha a seleção.
+window.addEventListener("mouseup", (ev) => void terminalClipboard.mouseUp(ev));
 document.addEventListener("copy", (ev) => terminalClipboard.copy(ev));
 document.addEventListener("paste", (ev) => terminalClipboard.paste(ev));
 
