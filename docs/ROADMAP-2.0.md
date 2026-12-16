@@ -37,9 +37,14 @@ Dor real (a-Shell): colar script multilinha executava linhas soltas.
 - Em app de tela cheia (vim, agentes) colagem literal, sem transformar o texto.
 - Aceite: script Python de 30 linhas salvo byte a byte; nenhuma linha roda antes de Executar.
 
-### 2. Aprovar ou negar agente pelo iPad — 🟨 fase A ✅ (branch `feat/aprovar-pelo-ipad`, 2026-12-16; teste no iPad físico PENDENTE); fases B e C esperando decisão; D em outra janela
+### 2. Aprovar ou negar agente pelo iPad — 🟨 fase A ✅ (branch `feat/aprovar-pelo-ipad`; testada no iPad físico em 2026-12-16: Claude Code e Codex, pelo ícone da Tela de Início); fases B e C esperando decisão; D em outra janela
 Antes, o aviso chegava na hora (hook `PermissionRequest`, `src/claude-hook.ts`), mas o hook **nunca decidia**.
 Fase A feita: hook `approve` + `POST /api/approval` + painel no iPad, espera de 90 s (escolha do usuário), botão "Sempre" removido.
+Teste no iPad achou e corrigiu: (1) a pergunta também aparece no terminal na hora, e responder lá não encerrava o pedido
+no iPad; agora uma tecla de verdade na aba (ou "terminou"/"esperando") encerra; (2) mexer o mouse escondia o aviso;
+(3) respostas automáticas do terminal às consultas do Claude Code (ESC [ c) contavam como tecla. Codex só chama o hook se ele
+estiver ligado em `/hooks` (o do NotchNook segue desligado). Para testar, o Claude precisa estar fora do modo automático
+(`claude --permission-mode default`) e o Codex sem escrita (`codex -s read-only -a on-request`).
 Fases B e C (documentação conferida em 2026-12-16): agy 1.5.x tem `~/.gemini/config/hooks.json`, mas nenhum evento só para
 "vai pedir aprovação" (só `PreToolUse`, que roda em TODA ferramenta e falha aberto); Gemini CLI foi substituído pelo agy e o
 evento `Notification`/`ToolPermission` só observa, não decide; OpenCode e Cursor CLI não estão neste Mac e a documentação
