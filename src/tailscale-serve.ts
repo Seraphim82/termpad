@@ -12,8 +12,18 @@ const TAILSCALE_BIN_CANDIDATES = [
   "/usr/bin/tailscale",
 ];
 
-/** Localiza o binário CLI do Tailscale se estiver instalado. */
-export function findTailscaleCli(candidates = TAILSCALE_BIN_CANDIDATES): string | null {
+/**
+ * Localiza o binário CLI do Tailscale se estiver instalado.
+ * `TERMPAD_TAILSCALE_CLI` troca a busca por um caminho fixo (e nunca cai nos caminhos reais):
+ * os testes usam isso para nunca mexer no `tailscale serve` de verdade do Mac — antes, o teste
+ * do desinstalador desligava o HTTPS real do termpad (`serve --https=443 off`) a cada npm test.
+ */
+export function findTailscaleCli(
+  candidates = TAILSCALE_BIN_CANDIDATES,
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  const override = env.TERMPAD_TAILSCALE_CLI?.trim();
+  if (override !== undefined && override !== "") return existsSync(override) ? override : null;
   for (const p of candidates) {
     if (existsSync(p)) return p;
   }

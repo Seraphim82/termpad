@@ -40,7 +40,7 @@ import { createPushChannels } from "../src/push-channels.ts";
 import { setupCodexNotify } from "../src/setup.ts";
 import { STEP_TEXT } from "../src/uninstall.ts";
 import { createServer } from "../src/server.ts";
-import { FakePty } from "./helpers.ts";
+import { FakePty, NO_REAL_TAILSCALE } from "./helpers.ts";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
 import { APPROVAL_KEYS, approvalButtons, claudeNotice, CODEX_APPROVAL_KEYS } from "../public/keys.js";
 
@@ -323,7 +323,7 @@ test("desinstalar tira os avisos do Codex e deixa os outros hooks", () => {
     writeFileSync(f, JSON.stringify(addTermpadHooks(structuredClone(mine), cmd, CODEX_HOOK_EVENTS).settings));
     const r = spawnSync(process.execPath, [join(root, "src", "uninstall.ts"), "--yes"], {
       encoding: "utf8",
-      env: { PATH: process.env.PATH ?? "", HOME: home },
+      env: { PATH: process.env.PATH ?? "", HOME: home, ...NO_REAL_TAILSCALE },
     });
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /Avisos tirados do Codex/);

@@ -35,3 +35,10 @@ export const AUTOMATIC = [
 ];
 /** Teclas de verdade. */
 export const KEYS = ["1", "y", "n", "\x1b", "\r", "\x03", "\x1b[A", "\x1bOB", "\x1b[3~", "ls\r", "\x1b[200~colado\nlinha\x1b[201~"];
+
+/**
+ * Ambiente que impede qualquer teste de usar o Tailscale de verdade do Mac. O desinstalador
+ * acha o `tailscale` por caminho fixo e, sem isto, rodava `serve --https=443 off` no Mac real
+ * (o HTTPS do termpad sumia a cada npm test).
+ */
+export const NO_REAL_TAILSCALE = { TERMPAD_TAILSCALE_CLI: "/nonexistent/termpad-test-tailscale" } as const;

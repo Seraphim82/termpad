@@ -12,6 +12,8 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildUninstallPlan, removeClaudeHooks, STEP_TEXT, termpadHttpsOwnership } from "../src/uninstall.ts";
 import { installTermpadHooks, termpadHookCommandFor } from "../src/notify-setup.ts";
+import { findTailscaleCli } from "../src/tailscale-serve.ts";
+import { NO_REAL_TAILSCALE } from "./helpers.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const script = readFileSync(join(root, "install.sh"), "utf8");
@@ -218,7 +220,7 @@ function runUninstall(args: string[]) {
   installTermpadHooks(settings, termpadHookCommandFor(root, process.execPath));
   const r = spawnSync(process.execPath, [join(root, "src", "uninstall.ts"), ...args], {
     encoding: "utf8",
-    env: { PATH: process.env.PATH ?? "", HOME: home },
+    env: { PATH: process.env.PATH ?? "", HOME: home, ...NO_REAL_TAILSCALE },
   });
   return { r, home, settings };
 }
@@ -272,7 +274,7 @@ test("desinstalar: ~/.termpad como link simbólico apaga só o link, nunca o des
     symlinkSync(target, join(home, ".termpad"));
     const r = spawnSync(process.execPath, [join(root, "src", "uninstall.ts"), "--yes"], {
       encoding: "utf8",
-      env: { PATH: process.env.PATH ?? "", HOME: home },
+      env: { PATH: process.env.PATH ?? "", HOME: home, ...NO_REAL_TAILSCALE },
     });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(existsSync(join(home, ".termpad")), false, "link removido");
@@ -280,4 +282,60 @@ test("desinstalar: ~/.termpad como link simbólico apaga só o link, nunca o des
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+// ---------------------------------------------------------------- nunca o Tailscale real nos testes
+
+test("findTailscaleCli: TERMPAD_TAILSCALE_CLI troca a busca e nunca cai no Tailscale real", () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-ts-"));
+  try {
+    const fake = join(dir, "tailscale");
+    writeFileSync(fake, "#!/bin/sh\n");
+    chmodSync(fake, 0o755);
+    assert.equal(findTailscaleCli([], { TERMPAD_TAILSCALE_CLI: fake }), fake);
+    assert.equal(findTailscaleCli([fake], { TERMPAD_TAILSCALE_CLI: join(dir, "nao-existe") }), null, "não volta para os caminhos reais");
+    assert.equal(findTailscaleCli([fake], { TERMPAD_TAILSCALE_CLI: "  " }), fake, "vazio = busca normal");
+    assert.equal(findTailscaleCli([fake], {}), fake);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("desinstalar (CLI): o 'serve --https=443 off' vai para o Tailscale indicado, não para o do Mac", () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-ts-fake-"));
+  try {
+    const log = join(dir, "chamadas.log");
+    const fake = join(dir, "tailscale");
+    const status = JSON.stringify({ Web: { "mac.tail1234.ts.net:443": { Handlers: { "/": { Proxy: "http://127.0.0.1:7681" } } } } });
+    writeFileSync(fake, `#!/bin/sh\necho "$*" >> '${log}'\nif [ "$1 $2" = "serve status" ]; then echo '${status}'; fi\n`);
+    chmodSync(fake, 0o755);
+    const home = join(dir, "home");
+    mkdirSync(join(home, ".termpad"), { recursive: true });
+    const r = spawnSync(process.execPath, [join(root, "src", "uninstall.ts"), "--yes"], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH ?? "", HOME: home, TERMPAD_TAILSCALE_CLI: fake },
+    });
+    assert.equal(r.status, 0, r.stderr);
+    if (process.platform === "darwin") {
+      const calls = readFileSync(log, "utf8").trim().split("\n");
+      assert.deepEqual(calls, ["serve status --json", "serve --https=443 off"]);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("todo teste que roda o desinstalador isola o Tailscale (NO_REAL_TAILSCALE ou um falso)", async () => {
+  const { readdirSync } = await import("node:fs");
+  const dir = join(root, "test");
+  let found = 0;
+  for (const f of readdirSync(dir).filter((n) => n.endsWith(".ts"))) {
+    const src = readFileSync(join(dir, f), "utf8");
+    const re = /spawnSync\(process\.execPath, \[join\(root, "src", "uninstall\.ts"\)[\s\S]{0,200}?env: \{([^}]*)\}/g;
+    for (const m of src.matchAll(re)) {
+      assert.match(m[1]!, /NO_REAL_TAILSCALE|TERMPAD_TAILSCALE_CLI/, `${f}: desinstalador sem isolar o Tailscale`);
+      found++;
+    }
+  }
+  assert.ok(found >= 4, `a varredura precisa achar os testes do desinstalador (achou ${found})`);
 });
