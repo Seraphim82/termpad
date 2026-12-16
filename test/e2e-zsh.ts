@@ -152,7 +152,9 @@ test("E2E colagem segura com zsh real: Inserir não roda nenhuma linha; só Exec
   const { pastePayload } = await import("../public/paste.js");
   const root = mkdtempSync(join(tmpdir(), "termpad-e2e-paste-"));
   const TOKEN = "e2e-colagem-token-seguro-123456";
-  const cfg = loadConfig({ HOME: root, SHELL: process.env.SHELL ?? "/bin/zsh", TERMPAD_CWD: root }, { addresses: [] });
+  // Sempre zsh (o shell do TermPad no Mac). Na CI o SHELL do runner é bash 3.2, que não liga o
+  // bracketed paste: lá o editor só deixaria Executar/Salvar, e este teste não provaria o Inserir.
+  const cfg = loadConfig({ HOME: root, SHELL: "/bin/zsh", TERMPAD_CWD: root }, { addresses: [] });
   const srv = createServer({ token: TOKEN, spawn: createSpawner(cfg), sessionTtlMs: 60_000, scrollbackChars: 50_000 });
   await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
   const port = (srv.http.address() as AddressInfo).port;
