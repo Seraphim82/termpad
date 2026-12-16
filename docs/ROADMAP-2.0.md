@@ -79,7 +79,9 @@ Hoje a saída volta pelo scrollback (`src/sessions.ts`), sem garantia de não pe
 ### 9. Painel dos agentes — ⬜
 - Ver de relance quem está rodando, esperando aprovação ou terminou, por aba/projeto. Usa os avisos dos itens 2 e 3.
 
-### 10. Host Linux (mini PC) — ⬜ (só se houver o mini PC)
+### 10. Host Linux (mini PC) — ⬜
+Confirmado: o mini PC está sendo montado (aguardando o processador, dez/2026). Quando o hardware
+estiver de pé, o item entra na fila normalmente; testes reais no mini PC ficam PENDENTES até lá.
 - Serviço systemd de usuário no lugar do launchd; sem sudo para uso normal; detectar shell e Docker em vez de supor.
 - O código já separa o que é macOS (`process.platform === "darwin"`), então é acrescentar o caminho Linux.
 
