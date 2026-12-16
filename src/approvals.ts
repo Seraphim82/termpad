@@ -105,6 +105,15 @@ export function describeToolInput(input: unknown): string {
   return sanitizeApprovalText(json);
 }
 
+/**
+ * A entrada da aba é só mouse ou foco (não uma tecla)? O Claude Code liga o rastreamento de
+ * mouse; mexer o mouse não é responder à pergunta. Mesma regra de `public/keys.js`.
+ */
+export function isMouseOrFocusReport(data: string): boolean {
+  if (!data) return false;
+  return /^(?:\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3}|\x1b\[\d+;\d+;\d+M|\x1b\[[IO])+$/.test(data);
+}
+
 export interface ApprovalRequestBody {
   session: string;
   agent: NotifyAgent;

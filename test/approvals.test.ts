@@ -14,6 +14,7 @@ import {
   APPROVAL_WAIT_MS,
   ApprovalStore,
   describeToolInput,
+  isMouseOrFocusReport,
   MAX_APPROVAL_DETAIL,
   parseApprovalRequest,
   sanitizeApprovalText,
@@ -482,5 +483,41 @@ test("ponta a ponta: hook de verdade → servidor de verdade → iPad (WebSocket
     assert.equal(await new Promise((r) => child.on("close", r)), 0);
     assert.equal(JSON.parse(out).hookSpecificOutput.decision.behavior, decision);
     tab.ws.close();
+  }
+});
+
+test("respondeu no terminal (tecla na aba): o pedido some do iPad; mexer o mouse não conta", async () => {
+  const tab = await openTab();
+  const pending = postApproval({ session: tab.id, tool: "Bash", detail: "ls" });
+  await tab.waitFor((m) => m.some((x) => x.t === "a"));
+  tab.ws.send(JSON.stringify({ t: "i", d: "\x1b[<35;10;5M\x1b[I" }));
+  await sleep(80);
+  assert.ok(!tab.msgs.some((m) => m.t === "ad"), "mouse/foco não cancela");
+  tab.ws.send(JSON.stringify({ t: "i", d: "1" }));
+  assert.deepEqual(await (await pending).json(), { decision: "none" }, "o hook não decide: vale o terminal");
+  await tab.waitFor((m) => m.some((x) => x.t === "ad" && x.r === "cancelled"));
+  tab.ws.close();
+});
+
+test("'terminou' ou 'esperando você' da mesma aba encerra o pedido aberto", async () => {
+  const tab = await openTab();
+  const pending = postApproval({ session: tab.id, tool: "Bash", detail: "ls" });
+  await tab.waitFor((m) => m.some((x) => x.t === "a"));
+  const r = await fetch(`http://${base}/api/notify`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${NOTIFY_KEY}` },
+    body: JSON.stringify({ kind: "stop", session: tab.id }),
+  });
+  assert.equal(r.status, 202);
+  assert.deepEqual(await (await pending).json(), { decision: "none" });
+  await tab.waitFor((m) => m.some((x) => x.t === "ad" && x.r === "cancelled"));
+  tab.ws.close();
+});
+
+test("isMouseOrFocusReport do servidor = mesma regra do iPad", async () => {
+  // @ts-ignore: módulo JS do navegador.
+  const ui = await import("../public/keys.js");
+  for (const s of ["\x1b[<35;10;5M", "\x1b[M #!", "\x1b[32;10;5M", "\x1b[I", "\x1b[O", "1", "\x1b", "\r", "\x1b[A", "", "\x1b[<35;10;5M1"]) {
+    assert.equal(isMouseOrFocusReport(s), ui.isMouseOrFocusReport(s), JSON.stringify(s));
   }
 });

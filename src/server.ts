@@ -19,7 +19,7 @@ import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
-import { APPROVAL_WAIT_MS, ApprovalStore, parseApprovalRequest } from "./approvals.ts";
+import { APPROVAL_WAIT_MS, ApprovalStore, isMouseOrFocusReport, parseApprovalRequest } from "./approvals.ts";
 import { createNotifyThrottle, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush } from "./notify.ts";
 
 export interface ServerOptions {
@@ -339,6 +339,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
             return;
           }
           const session = parsed.session ? sessions.get(parsed.session) : undefined;
+          // Terminou ou está esperando você: nenhuma pergunta daquela aba continua aberta.
+          if (session && parsed.kind !== "permission") approvals.cancelSession(session.id);
           const delivered = session ? session.notify(parsed.kind, parsed.agent) : 0;
           const willPush = Boolean(opts.push) && shouldPush(parsed.kind, session?.visibleViewerCount ?? 0);
           if (willPush) void opts.push!(parsed.kind, parsed.agent).catch(() => {});
@@ -732,7 +734,12 @@ export function createServer(opts: ServerOptions): TermpadServer {
     ws.on("message", (raw, isBinary) => {
       if (isBinary) return;
       const msg = parseClientMessage(raw.toString());
-      if (msg?.t === "i") session.write(msg.d);
+      if (msg?.t === "i") {
+        // A pergunta também aparece no terminal: tecla digitada na aba = respondeu lá. O pedido
+        // no iPad perde o sentido (o hook sai sem decidir; quem vale é a resposta do terminal).
+        if (!isMouseOrFocusReport(msg.d)) approvals.cancelSession(session.id);
+        session.write(msg.d);
+      }
       else if (msg?.t === "r") session.resize(msg.cols, msg.rows);
       else if (msg?.t === "v") viewer.visible = msg.visible;
       else if (msg?.t === "d" && !approvals.decide(msg.id, session.id, msg.decision)) {
