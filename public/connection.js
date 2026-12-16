@@ -66,3 +66,43 @@ export function lostSessionNotice(msg) {
     "conectado, foi fechada ou o termpad foi reiniciado no Mac. Esta é uma sessão nova.]\x1b[0m\r\n"
   );
 }
+
+/**
+ * Próxima posição de saída que o app guarda (item 3: reconexão sem perda). O Mac manda `n` em
+ * cada `{ t: "o" }`; Mac antigo não manda, e aí não há o que pedir na volta (null).
+ * @param {unknown} msg mensagem { t: "o", ... } recebida do Mac
+ * @returns {number | null}
+ */
+export function outputSeq(msg) {
+  const n = msg && typeof msg === "object" ? /** @type {{ n?: unknown }} */ (msg).n : undefined;
+  return typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null;
+}
+
+/**
+ * O que fazer com a tela ao (re)conectar, conforme o `{ t: "s" }` do Mac.
+ * - r: "resume" para a mesma sessão pedida: o app já tem tudo até `from`; NÃO apaga a tela,
+ *   só continua (sem piscar, sem duplicar).
+ * - qualquer outra coisa (conexão nova, Mac antigo, sessão perdida, buraco): apaga e recebe
+ *   o histórico, como sempre foi.
+ * - r: "gap": além disso, avisa que parte da saída se perdeu, em vez de fingir que está tudo lá.
+ * @param {unknown} msg mensagem { t: "s", ... } recebida do Mac
+ * @param {string | null} requestedId sessão que o app pediu nesta conexão
+ * @returns {{ reset: boolean, notice: string | null }}
+ */
+export function resumeStart(msg, requestedId) {
+  const m = msg && typeof msg === "object" ? /** @type {{ id?: unknown, r?: unknown, gap?: unknown, lost?: unknown }} */ (msg) : {};
+  if (m.r === "resume" && m.lost !== true && typeof m.id === "string" && m.id === requestedId) {
+    return { reset: false, notice: null };
+  }
+  if (m.r === "gap" && m.lost !== true) {
+    const gap = typeof m.gap === "number" && Number.isSafeInteger(m.gap) && m.gap > 0 ? m.gap : 0;
+    const size = gap > 0 ? ` (${gap.toLocaleString("pt-BR")} caracteres)` : "";
+    return {
+      reset: true,
+      notice:
+        `\x1b[33m[Parte da saída se perdeu${size}: o terminal escreveu mais do que o Mac guarda ` +
+        "enquanto o iPad estava desconectado. Abaixo, o que sobrou.]\x1b[0m\r\n",
+    };
+  }
+  return { reset: true, notice: null };
+}

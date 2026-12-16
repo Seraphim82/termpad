@@ -37,7 +37,7 @@ import {
 } from "./keys.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
 import { addSnippet, mergeMissingSnippets, parseSnippets, removeSnippet, RESUME_SNIPPETS } from "./snippets.js?v=__VERSION__";
-import { describeConnection, lostSessionNotice, reconnectMessage } from "./connection.js?v=__VERSION__";
+import { describeConnection, lostSessionNotice, outputSeq, reconnectMessage, resumeStart } from "./connection.js?v=__VERSION__";
 import {
   analyzePaste,
   composerText,
@@ -252,6 +252,7 @@ function applyFontSize(nextSize, announce = false) {
  * @typedef {object} Tab
  * @property {string} localId
  * @property {string | null} sessionId
+ * @property {number | null} outSeq última posição de saída recebida (pede "continue daqui" ao reconectar)
  * @property {string} name
  * @property {boolean} unread
  * @property {boolean} exited
@@ -577,6 +578,16 @@ function notifyTaskFinished(tab) {
   } catch {}
 }
 
+/**
+ * Conexão nova, Mac antigo ou buraco na saída: o histórico vem inteiro, então a tela é apagada
+ * (evita duplicar) e a posição recomeça com o que chegar.
+ * @param {Tab} tab
+ */
+function resetScreen(tab) {
+  tab.term.reset();
+  tab.outSeq = null;
+}
+
 /** @param {Tab} tab */
 function connectTab(tab) {
   clearTimeout(tab.retryTimer);
@@ -592,7 +603,10 @@ function connectTab(tab) {
   tab.exited = false;
   setTabStatus(tab, "conectando…");
 
-  const sock = new WebSocket(wsUrl(location, { token, session: tab.sessionId, cols, rows }));
+  // Pede só o que falta desde a última saída recebida. A posição só vale para a sessão dela.
+  const requestedId = tab.sessionId;
+  const from = requestedId ? tab.outSeq : null;
+  const sock = new WebSocket(wsUrl(location, { token, session: requestedId, cols, rows, from }));
   tab.ws = sock;
   syncConnIndicator();
   let opened = false;
@@ -603,7 +617,7 @@ function connectTab(tab) {
     tab.attempt = 0;
     tab.offlineSince = 0;
     setTabStatus(tab, "");
-    tab.term.reset(); // o servidor reenvia o histórico; evita duplicar
+    // A tela só é apagada (ou não) quando o Mac disser, no { t: "s" }, se dá para continuar.
     // Conectou em segundo plano (ex.: reconexão)? O Mac precisa saber para mandar o push.
     if (document.visibilityState !== "visible") send(tab, { t: "v", visible: false });
   };
@@ -612,6 +626,7 @@ function connectTab(tab) {
     if (tab.ws !== sock) return;
     const msg = JSON.parse(ev.data);
     if (msg.t === "o") {
+      tab.outSeq = outputSeq(msg);
       tab.term.write(msg.d);
       if (tab !== activeTab || document.hidden) {
         tab.idleNotifier.onOutput(msg.d);
@@ -621,10 +636,13 @@ function connectTab(tab) {
         renderTabs();
       }
     } else if (msg.t === "s") {
+      const start = resumeStart(msg, requestedId);
+      if (start.reset) resetScreen(tab);
       tab.sessionId = msg.id;
       if (typeof msg.name === "string" && msg.name) tab.name = msg.name;
       const lost = lostSessionNotice(msg);
       if (lost) tab.term.write(lost);
+      if (start.notice) tab.term.write(start.notice);
       // (Re)conectou: os pedidos ainda abertos no Mac chegam logo em seguida; os velhos saem.
       if (approvals.some((a) => a.tab === tab)) {
         approvals = approvals.filter((a) => a.tab !== tab);
@@ -641,6 +659,7 @@ function connectTab(tab) {
     } else if (msg.t === "x") {
       tab.exited = true;
       tab.sessionId = null;
+      tab.outSeq = null;
       if (tab === activeTab) store.del(STORE.activeSession);
       tab.term.write(`\r\n\x1b[90m[shell encerrado (${msg.code}). Toque para abrir outro.]\x1b[0m\r\n`);
       setTabStatus(tab, "");
@@ -807,6 +826,7 @@ function createTab(sessionId = null, name = null, activate = true) {
   const tab = {
     localId: `tab-${tabSeq++}`,
     sessionId,
+    outSeq: null, // terminal novo, vazio: não tem nada para continuar
     name: name ?? `zsh ${tabs.length + 1}`,
     unread: false,
     exited: false,
