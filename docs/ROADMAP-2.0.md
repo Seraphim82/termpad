@@ -1,0 +1,107 @@
+# TermPad 2.0 — Roteiro de evolução
+
+**Objetivo:** abrir o Mac cada vez menos. Cada item abaixo é feito **numa janela de contexto separada**,
+em ordem, um de cada vez. Este arquivo é a fonte da verdade do plano (substitui o antigo
+"Plano Diretor v1.1", cujas ideias úteis de segurança já estão incorporadas aqui).
+
+## Como cada janela começa
+
+Cole isto na janela nova, trocando o número do item:
+
+```text
+Vamos fazer o item N do docs/ROADMAP-2.0.md do TermPad. Leia AGENTS.md e o roteiro.
+Antes de mexer: confira git status, crie a branch do item, leia o código envolvido e
+me proponha o plano (arquivos, testes, riscos). Só implemente depois que eu aprovar.
+Ao terminar: npm run verify verde, relatório no formato do final do roteiro, e marque
+o item como feito aqui.
+```
+
+## Regras que valem para todos os itens
+
+- `AGENTS.md` manda: testes novos para tudo, **nunca afrouxar teste**, `npm run verify` verde, commit por microetapa.
+- Uma branch por item (`feat/<nome-do-item>`). Push e PR só com autorização.
+- Nada executa sozinho: conteúdo colado, saída do terminal, arquivo do repositório ou mensagem de agente nunca viram comando ou aprovação sem gesto explícito do usuário.
+- Toda rota nova passa por `checkHttpAuth`; nenhum diretório arbitrário servido; `textContent`, nunca `innerHTML` com dado dinâmico.
+- Push notification nunca leva comando, caminho, token ou texto do agente: só o tipo do aviso. Detalhes só dentro do app, por canal autenticado.
+- Falta de resposta = nada aprovado, nada apagado, nada sobrescrito (fail-closed).
+- Dependência nova só com justificativa escrita (o projeto é zero-build e enxuto).
+- Se faltar iPad físico, Xcode ou host para testar: marcar **PENDENTE**, nunca fingir que testou.
+
+## Itens, em ordem
+
+### 1. Colagem segura / Composer — ⬜
+Dor real (a-Shell): colar script multilinha executava linhas soltas.
+- Colagem com várias linhas abre um editor: **Inserir** (sem Enter), **Executar** (após revisão) ou **Salvar como arquivo** no host.
+- Mostra destino (host, aba, pasta) e número de linhas. Preserva bytes: aspas, emoji, CRLF, heredoc, tabs.
+- Avisa (sem bloquear) caracteres de controle/ESC e comandos destrutivos óbvios — aviso, não garantia.
+- Em app de tela cheia (vim, agentes) colagem literal, sem transformar o texto.
+- Aceite: script Python de 30 linhas salvo byte a byte; nenhuma linha roda antes de Executar.
+
+### 2. Aprovar ou negar agente pelo iPad — ⬜
+Hoje o aviso chega na hora (hook `PermissionRequest`, `src/claude-hook.ts`), mas o hook **nunca decide**.
+- Fase A — Claude Code e Codex: o hook espera a decisão do iPad por tempo curto; botões **Permitir uma vez** / **Negar** / **Abrir aba**. Sem resposta = a pergunta normal aparece no terminal.
+- O que está sendo aprovado (comando/arquivo) aparece só no app, nunca no push.
+- Decisão vale uma vez, ligada ao pedido (ID único); repetida ou expirada é rejeitada.
+- Sem botão "permitir tudo".
+- Fase B — Antigravity (agy): hoje **não avisa nada**. Confirmar na documentação se tem hooks; se tiver, igual à fase A.
+- Fase C — Gemini CLI, OpenCode, Cursor CLI e outros com hook de aprovação (confirmar cada um na documentação da versão atual).
+- Fase D — modo genérico para agentes sem hook (ex.: Aider): botão que digita a resposta na aba, mostrando antes o trecho atual da tela para confirmar.
+
+### 3. Reconexão sem perda — ⬜
+Hoje a saída volta pelo scrollback (`src/sessions.ts`), sem garantia de não perder/duplicar.
+- Estender o protocolo atual (chaves curtas `t`, `d`): número de sequência na saída e "continue a partir de N" ao reconectar. Não criar protocolo novo.
+- Se o trecho já saiu da memória, avisar ("parte da saída se perdeu") em vez de fingir.
+- **Nunca reenviar entrada** depois de reconectar.
+- Compatível com app e PWA antigos.
+
+### 4. Arquivos e editor — ⬜
+- Navegar pastas do host, abrir e editar texto, salvar com troca atômica e aviso se o arquivo mudou por fora.
+- Raiz permitida explícita; bloquear `..`, symlink para fora e caminhos estranhos. Arquivo binário não abre como texto.
+- Clicar em `arquivo:linha` na saída abre no editor (só dentro da raiz permitida).
+
+### 5. Git e diff — ⬜
+- Status, diff (staged/unstaged), stage por arquivo, commit. Ler formatos estáveis (`--porcelain=v2 -z`), comandos com argumentos separados (sem `sh -c`).
+- Reset/clean/force push não viram botão rápido. Push só com confirmação.
+- Uso principal: revisar o que o agente mudou antes de aprovar.
+
+### 6. Painel de portas / preview — ⬜
+- Listar portas abertas por processos do usuário no host e abrir no iPad pelo Tailscale com um toque.
+- Nunca expor porta na internet; sem proxy aberto.
+
+### 7. Blocos de comando — ⬜
+- Integração opcional com zsh (marcadores OSC 133): cada comando vira card com saída, código de saída e duração.
+- Marcador vindo da saída nunca dispara ação. Apps de tela cheia continuam no modo clássico. Instalar/remover sem estragar o `.zshrc` do usuário.
+
+### 8. Workspaces e paleta de comandos — ⬜
+- Projeto salvo = abas, pastas e layout. Restaurar **não reexecuta** comandos sozinho.
+- Paleta (atalho a definir sem conflitar com os existentes) para ações, abas, snippets.
+
+### 9. Painel dos agentes — ⬜
+- Ver de relance quem está rodando, esperando aprovação ou terminou, por aba/projeto. Usa os avisos dos itens 2 e 3.
+
+### 10. Host Linux (mini PC) — ⬜ (só se houver o mini PC)
+- Serviço systemd de usuário no lugar do launchd; sem sudo para uso normal; detectar shell e Docker em vez de supor.
+- O código já separa o que é macOS (`process.platform === "darwin"`), então é acrescentar o caminho Linux.
+
+## Fora do plano (e por quê)
+
+| Ideia | Motivo |
+|---|---|
+| Linux/Docker/Node rodando no iPad | iPadOS não deixa app criar processos (`fork`/`exec`) |
+| Python local, modo offline, SSH/SFTP/Mosh direto do iPad | Exigiriam terminal embutido no app (hoje a tela vem do Mac); a-Shell, Blink e Termius já fazem |
+| Trocar xterm.js (Ghostty), emulador iSH | Reescrita sem ganho visível; iSH é lento e GPL |
+| Orquestrador multiagente | Já existe o AlFork |
+| Xcode no iPad | Não existe; `npm run ios:deploy` já dispara build/instalação do iPad pelo Mac |
+
+## Relatório ao fim de cada item
+
+```markdown
+# Entrega — item N
+- Branch e commit de partida:
+- O que mudou e por quê (arquivos):
+- Comportamentos antigos preservados:
+- Testes novos e resultado do npm run verify:
+- Testado no iPad físico? (ou PENDENTE e como testar):
+- Riscos que sobraram:
+- Como desfazer:
+```
