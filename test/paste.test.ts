@@ -223,6 +223,25 @@ test("avisos: caracteres de controle, ESC, C1 e direção de texto invisível", 
   assert.deepEqual(pasteWarnings(analyzePaste("echo oi\nls")), []);
 });
 
+test("avisos: separador de linha do Notas (U+2028/U+2029) é apontado e abre o editor", () => {
+  const notas = "FASE 1:\u2028- Criar pasta\u2028\u2028- Outra\u2029fim";
+  const info = analyzePaste(notas);
+  assert.equal(info.unicodeSeparators, 4);
+  assert.equal(info.controlChars, 0, "não é caractere de controle");
+  assert.equal(info.lines, 1, "o shell não conta como linha");
+  assert.equal(pasteDecision({ text: notas, altBuffer: false }), "composer", "mesmo sem quebra de linha de verdade");
+  assert.equal(pasteDecision({ text: notas, altBuffer: true }), "literal", "tela cheia continua literal");
+  const w = pasteWarnings(info);
+  assert.equal(w.length, 1);
+  assert.match(w[0], /4 separador/);
+  assert.match(w[0], /Notas/);
+  // Bytes preservados: nada é trocado sem o usuário editar.
+  assert.equal(composerText(notas, notas), notas);
+  assert.ok(Buffer.from(pasteFileBytes(notas)).equals(Buffer.from(notas, "utf8")));
+  assert.equal(pastePayload("insert", notas, true), PASTE_START + notas + PASTE_END);
+  assert.equal(analyzePaste("linha normal\nsem separador").unicodeSeparators, 0);
+});
+
 test("avisos: comandos destrutivos óbvios são apontados", () => {
   const hit = (s: string) => analyzePaste(s).destructive.length > 0;
   for (const s of [

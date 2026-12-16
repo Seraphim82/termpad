@@ -29,7 +29,7 @@ o item como feito aqui.
 
 ## Itens, em ordem
 
-### 1. Colagem segura / Composer — ✅ (branch `feat/colagem-segura`; iPad físico: PENDENTE)
+### 1. Colagem segura / Composer — ✅ (branch `feat/colagem-segura`; testado no iPad pelo Safari em 2026-12-16)
 Dor real (a-Shell): colar script multilinha executava linhas soltas.
 - Colagem com várias linhas abre um editor: **Inserir** (sem Enter), **Executar** (após revisão) ou **Salvar como arquivo** no host.
 - Mostra destino (host, aba, pasta) e número de linhas. Preserva bytes: aspas, emoji, CRLF, heredoc, tabs.

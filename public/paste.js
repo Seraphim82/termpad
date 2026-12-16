@@ -27,6 +27,12 @@ const LINE_BREAK = /\r\n|\r|\n/;
  */
 const CONTROL_CHARS = /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u0080-\u009f‪-‮⁦-⁩]/g;
 
+/**
+ * Separador de linha/parágrafo do Unicode (U+2028/U+2029). O Notas do iPad usa no Shift+Enter;
+ * parece quebra de linha, mas o shell não entende como tal (aparece como "<2028>").
+ */
+const UNICODE_SEPARATORS = /[\u2028\u2029]/g;
+
 /** Marcadores de bracketed paste embutidos no texto (fechariam o bloco antes da hora). */
 const EMBEDDED_MARKERS = /\x1b\[20[01]~/g;
 
@@ -60,7 +66,7 @@ function countLines(text) {
 /**
  * Descreve uma colagem: linhas, bytes e avisos.
  * @param {string} text
- * @returns {{ lines: number, bytes: number, hasLineBreak: boolean, controlChars: number, embeddedMarkers: boolean, destructive: string[] }}
+ * @returns {{ lines: number, bytes: number, hasLineBreak: boolean, controlChars: number, unicodeSeparators: number, embeddedMarkers: boolean, destructive: string[] }}
  */
 export function analyzePaste(text) {
   const s = typeof text === "string" ? text : "";
@@ -69,6 +75,7 @@ export function analyzePaste(text) {
     bytes: new TextEncoder().encode(s).length,
     hasLineBreak: LINE_BREAK.test(s),
     controlChars: (s.match(CONTROL_CHARS) ?? []).length,
+    unicodeSeparators: (s.match(UNICODE_SEPARATORS) ?? []).length,
     embeddedMarkers: new RegExp(EMBEDDED_MARKERS.source).test(s),
     destructive: DESTRUCTIVE_PATTERNS.filter((p) => p.re.test(s)).map((p) => p.label),
   };
@@ -85,6 +92,12 @@ export function pasteWarnings(info) {
   if (info.controlChars > 0) {
     out.push(
       `${info.controlChars} caractere(s) de controle invisível(is) (ESC ou similar): podem mexer no terminal.`,
+    );
+  }
+  if (info.unicodeSeparators > 0) {
+    out.push(
+      `${info.unicodeSeparators} separador(es) de linha invisível(is) (comum em texto do Notas, Shift+Enter): ` +
+        "parecem quebra de linha, mas o shell não entende e mostra <2028>. Troque por Enter no editor se for comando.",
     );
   }
   if (info.embeddedMarkers) {
@@ -105,7 +118,7 @@ export function pasteDecision({ text, altBuffer }) {
   if (typeof text !== "string" || text === "") return "ignore";
   if (altBuffer) return "literal";
   const info = analyzePaste(text);
-  if (info.hasLineBreak || info.controlChars > 0) return "composer";
+  if (info.hasLineBreak || info.controlChars > 0 || info.unicodeSeparators > 0) return "composer";
   return "literal";
 }
 
