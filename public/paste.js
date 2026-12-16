@@ -179,3 +179,15 @@ export function suggestPasteFilename(text, now = new Date()) {
 export function pasteFileBytes(text) {
   return new TextEncoder().encode(String(text ?? ""));
 }
+
+/**
+ * Nome curto do Mac para o "Destino" do editor: IP fica inteiro (cortar no ponto mostraria só
+ * "100"); nome (ex.: macbook.tail1234.ts.net) fica só com a primeira parte.
+ * @param {string} hostname  location.hostname
+ */
+export function hostLabel(hostname) {
+  const h = String(hostname ?? "").trim();
+  if (!h) return "Mac";
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.includes(":") || h.startsWith("[")) return h;
+  return h.split(".")[0] || h;
+}

@@ -19,6 +19,7 @@ import {
   PASTE_START,
   analyzePaste,
   composerText,
+  hostLabel,
   pasteDecision,
   pasteFileBytes,
   pastePayload,
@@ -271,6 +272,15 @@ test("suggestPasteFilename: extensão pelo shebang e data local", () => {
   assert.equal(suggestPasteFilename("#!/usr/bin/env node\n", d), "colagem-20260102-0304.js");
   assert.equal(suggestPasteFilename("qualquer coisa", d), "colagem-20260102-0304.txt");
   assert.equal(suggestPasteFilename("", d), "colagem-20260102-0304.txt");
+});
+
+test("hostLabel: IP aparece inteiro no destino (bug do iPad: mostrava só \"100\")", () => {
+  assert.equal(hostLabel("100.64.0.7"), "100.64.0.7");
+  assert.equal(hostLabel("127.0.0.1"), "127.0.0.1");
+  assert.equal(hostLabel("[fd7a:115c::1]"), "[fd7a:115c::1]");
+  assert.equal(hostLabel("macbook.tail1234.ts.net"), "macbook");
+  assert.equal(hostLabel("localhost"), "localhost");
+  assert.equal(hostLabel(""), "Mac");
 });
 
 test("paste.js é servido pela lista fechada de arquivos estáticos", () => {

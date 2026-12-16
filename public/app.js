@@ -38,6 +38,7 @@ import { describeConnection, lostSessionNotice, reconnectMessage } from "./conne
 import {
   analyzePaste,
   composerText,
+  hostLabel,
   pasteDecision,
   pasteFileBytes,
   pastePayload,
@@ -993,7 +994,7 @@ function refreshComposer() {
   const { tab } = composerState;
   const text = currentComposerText();
   const info = analyzePaste(text);
-  const host = location.hostname.split(".")[0] || location.host;
+  const host = hostLabel(location.hostname);
   composerDest.textContent =
     `Destino: ${host} › aba “${tab.name}” · ${info.lines} linha(s), ${info.bytes} bytes. ` +
     "Salvar grava na pasta de envios do Mac (termpad-uploads).";
