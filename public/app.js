@@ -10,6 +10,8 @@ import {
   backoff,
   createIdleNotifier,
   approvalButtons,
+  approvalCard,
+  approvalOutcome,
   base64UrlToBytes,
   claudeNotice,
   createInputFilter,
@@ -417,7 +419,7 @@ function showClaudeNotice(tab, kind, agent) {
   const { labels } = approvalButtons(who);
   for (const btn of noticeEl.querySelectorAll("[data-answer]")) {
     const a = /** @type {HTMLElement} */ (btn).dataset.answer;
-    if (a === "yes" || a === "always" || a === "esc") btn.textContent = labels[a];
+    if (a === "yes" || a === "esc") btn.textContent = labels[a];
   }
   noticeEl.className = kind === "permission" ? "permission" : "";
   noticeTextEl.textContent = n.text;
@@ -451,6 +453,116 @@ for (const btn of noticeEl.querySelectorAll("[data-answer]")) {
     send(tab, { t: "i", d: keys[answer] });
   });
 }
+
+// ---- Aprovar ou negar pelo iPad (item 2): o hook do Claude/Codex espera a decisão ----
+const approvalEl = /** @type {HTMLElement} */ (document.getElementById("approval"));
+const approvalTitleEl = /** @type {HTMLElement} */ (document.getElementById("approval-title"));
+const approvalTimerEl = /** @type {HTMLElement} */ (document.getElementById("approval-timer"));
+const approvalToolEl = /** @type {HTMLElement} */ (document.getElementById("approval-tool"));
+const approvalDetailEl = /** @type {HTMLElement} */ (document.getElementById("approval-detail"));
+const approvalMoreEl = /** @type {HTMLElement} */ (document.getElementById("approval-more"));
+const approvalAllowBtn = /** @type {HTMLButtonElement} */ (document.getElementById("approval-allow"));
+const approvalDenyBtn = /** @type {HTMLButtonElement} */ (document.getElementById("approval-deny"));
+const approvalOpenBtn = /** @type {HTMLButtonElement} */ (document.getElementById("approval-open"));
+/**
+ * Pedidos esperando decisão, do mais antigo para o mais novo. `sent`: já respondeu, esperando
+ * o Mac confirmar (evita toque duplo).
+ * @type {{ tab: Tab, card: NonNullable<ReturnType<typeof approvalCard>>, deadline: number, sent: boolean }[]}
+ */
+let approvals = [];
+/** @type {number | undefined} */
+let approvalTicker;
+
+function renderApproval() {
+  approvals = approvals.filter((a) => tabs.includes(a.tab) && !a.tab.closing);
+  const cur = approvals[0];
+  if (!cur) {
+    approvalEl.hidden = true;
+    clearInterval(approvalTicker);
+    approvalTicker = undefined;
+    return;
+  }
+  approvalTitleEl.textContent = cur.card.title;
+  approvalToolEl.textContent = cur.card.tool;
+  approvalDetailEl.textContent = cur.card.detail;
+  approvalMoreEl.hidden = approvals.length < 2;
+  approvalMoreEl.textContent = approvals.length > 1 ? `+${approvals.length - 1} pedido(s) na fila` : "";
+  approvalAllowBtn.disabled = cur.sent;
+  approvalDenyBtn.disabled = cur.sent;
+  tickApproval();
+  approvalEl.hidden = false;
+  if (approvalTicker === undefined) approvalTicker = window.setInterval(tickApproval, 1000);
+}
+
+function tickApproval() {
+  const cur = approvals[0];
+  if (!cur) return;
+  const left = cur.deadline - Date.now();
+  approvalTimerEl.textContent = formatCountdown(left);
+  // Prazo do Mac é o que vale; aqui só não deixa tocar depois do fim.
+  if (left <= 0) {
+    approvalAllowBtn.disabled = true;
+    approvalDenyBtn.disabled = true;
+  }
+}
+
+/** Pedido `{ t: "a" }` chegou (na hora ou ao reconectar). @param {Tab} tab @param {unknown} msg */
+function showApproval(tab, msg) {
+  const card = approvalCard(msg, tab.name);
+  if (!card) return;
+  tab.claudeHooks = true;
+  const existing = approvals.find((a) => a.card.id === card.id);
+  if (existing) {
+    existing.deadline = Date.now() + card.ms;
+    existing.sent = false;
+  } else {
+    approvals.push({ tab, card, deadline: Date.now() + card.ms, sent: false });
+  }
+  if (noticeTab === tab && noticeEl.classList.contains("permission")) hideNotice();
+  renderApproval();
+  if (tab !== activeTab || document.hidden) {
+    // Notificação local só com o texto fixo: o comando fica dentro do app.
+    const n = claudeNotice("permission", tab.name, card.agent);
+    try {
+      if (n) g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title: `termpad · ${tab.name}`, body: n.text });
+    } catch {}
+  }
+  if (tab !== activeTab && !tab.unread) {
+    tab.unread = true;
+    renderTabs();
+  }
+}
+
+/** O pedido terminou `{ t: "ad" }` (decidido aqui, em outro aparelho, expirou...). @param {Tab} tab @param {unknown} id @param {unknown} r */
+function finishApproval(tab, id, r) {
+  const item = approvals.find((a) => a.card.id === id);
+  approvals = approvals.filter((a) => a.card.id !== id);
+  renderApproval();
+  const out = approvalOutcome(r);
+  if (!out) return;
+  if (out.keys) showClaudeNotice(tab, "permission", item?.card.agent);
+  else if (item || r === "invalid") flashStatus(out.text, 3000);
+}
+
+/** @param {"allow" | "deny"} decision */
+function answerApproval(decision) {
+  const cur = approvals[0];
+  if (!cur || cur.sent || cur.deadline <= Date.now()) return;
+  if (cur.tab.ws?.readyState !== WebSocket.OPEN) {
+    flashStatus("Sem conexão com o Mac: nada foi enviado", 3000);
+    return;
+  }
+  cur.sent = true;
+  send(cur.tab, { t: "d", id: cur.card.id, decision });
+  renderApproval();
+}
+
+onPress(approvalAllowBtn, () => answerApproval("allow"));
+onPress(approvalDenyBtn, () => answerApproval("deny"));
+onPress(approvalOpenBtn, () => {
+  const cur = approvals[0];
+  if (cur && tabs.includes(cur.tab)) activateTab(cur.tab);
+});
 
 /** Envia notificação local nativa (iPadOS) quando uma aba termina uma tarefa longa. @param {Tab} tab */
 function notifyTaskFinished(tab) {
@@ -510,10 +622,19 @@ function connectTab(tab) {
       if (typeof msg.name === "string" && msg.name) tab.name = msg.name;
       const lost = lostSessionNotice(msg);
       if (lost) tab.term.write(lost);
+      // (Re)conectou: os pedidos ainda abertos no Mac chegam logo em seguida; os velhos saem.
+      if (approvals.some((a) => a.tab === tab)) {
+        approvals = approvals.filter((a) => a.tab !== tab);
+        renderApproval();
+      }
       if (tab === activeTab) store.set(STORE.activeSession, msg.id);
       renderTabs();
     } else if (msg.t === "n") {
       showClaudeNotice(tab, msg.kind, msg.agent);
+    } else if (msg.t === "a") {
+      showApproval(tab, msg);
+    } else if (msg.t === "ad") {
+      finishApproval(tab, msg.id, msg.r);
     } else if (msg.t === "x") {
       tab.exited = true;
       tab.sessionId = null;
@@ -794,6 +915,7 @@ async function closeTab(tab) {
   if (tab.closing) return;
   tab.closing = true;
   if (noticeTab === tab) hideNotice();
+  renderApproval();
   clearTimeout(tab.retryTimer);
   clearTimeout(tab.holdTimer);
   tab.idleNotifier.reset();
@@ -1714,7 +1836,7 @@ function askInstallHooks() {
       (withCodex ? "Ligar os avisos no Claude Code e no Codex deste Mac?" : "Ligar os avisos no Claude Code deste Mac?") +
         "\n\nO termpad acrescenta 3 hooks (Stop, Notification e PermissionRequest) em ~/.claude/settings.json" +
         (withCodex ? " e 2 (PermissionRequest e Stop) em ~/.codex/hooks.json" : "") +
-        ", com backup, sem mexer nas suas outras configurações. Eles só avisam: nunca aprovam nada por você. Os avisos valem para abas abertas depois disso.",
+        ", com backup, sem mexer nas suas outras configurações. Pedidos de aprovação mostram o comando só aqui no app, com Permitir uma vez ou Negar: nada é aprovado sem o seu toque, e sem resposta em 90 s a pergunta aparece no terminal. Os avisos valem para abas abertas depois disso.",
       null,
       [
         { label: "Agora não", run: () => { hidePushPanel(); resolve(false); } },

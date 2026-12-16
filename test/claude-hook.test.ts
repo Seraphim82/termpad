@@ -196,7 +196,8 @@ test("hookCommand protege caminhos com espaço e aspas; backupPath fica ao lado 
 });
 
 test("aviso no iPad: textos e teclas de aprovação do Claude Code", () => {
-  assert.deepEqual(APPROVAL_KEYS, { yes: "1", always: "2", esc: "\x1b" });
+  // Sem "2 · Sempre" (item 2: nenhum botão de "permitir tudo").
+  assert.deepEqual(APPROVAL_KEYS, { yes: "1", esc: "\x1b" });
   const perm = claudeNotice("permission", "zsh 2");
   assert.equal(perm.approval, true);
   assert.equal(perm.autoHideMs, 0, "pedido de aprovação não some sozinho");

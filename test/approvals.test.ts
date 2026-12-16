@@ -464,3 +464,23 @@ test("hook real 'approve' fora do termpad (Terminal do Mac): nada, sem esperar",
   assert.equal(out, "");
   assert.ok(Date.now() - started < 3_000);
 });
+
+test("ponta a ponta: hook de verdade → servidor de verdade → iPad (WebSocket) decide", async () => {
+  for (const [agentArgs, decision] of [[[], "allow"], [["codex"], "deny"]] as const) {
+    const tab = await openTab();
+    const child = spawn(process.execPath, [HOOK, "approve", ...agentArgs], {
+      env: { PATH: process.env.PATH ?? "", TERMPAD_NOTIFY_URL: `http://${base}/api/notify`, TERMPAD_NOTIFY_KEY: NOTIFY_KEY, TERMPAD_SESSION: tab.id },
+    });
+    let out = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stdin.end(JSON.stringify({ hook_event_name: "PermissionRequest", tool_name: "Bash", tool_input: { command: "npm publish" } }));
+    await tab.waitFor((m) => m.some((x) => x.t === "a"));
+    const a = tab.msgs.find((m) => m.t === "a")!;
+    assert.equal(a.detail, "npm publish");
+    assert.equal(a.agent, agentArgs.length ? "codex" : "claude");
+    tab.ws.send(JSON.stringify({ t: "d", id: a.id, decision }));
+    assert.equal(await new Promise((r) => child.on("close", r)), 0);
+    assert.equal(JSON.parse(out).hookSpecificOutput.decision.behavior, decision);
+    tab.ws.close();
+  }
+});

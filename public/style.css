@@ -557,6 +557,60 @@ body {
 #notice.permission #notice-actions { display: flex; }
 #notice-actions button[data-answer="yes"] { background: #2f6fed; border-color: #2f6fed; color: #fff; }
 
+/* Pedido de aprovação do Claude/Codex esperando o iPad (item 2). */
+#approval {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 48px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(640px, calc(100% - 24px));
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid #e0a100;
+  background: rgba(24, 24, 24, 0.98);
+  color: #eee;
+  font: 14px -apple-system, system-ui, sans-serif;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  z-index: 40;
+}
+#approval[hidden] { display: none; }
+#approval-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
+#approval-timer { color: #e0a100; font-variant-numeric: tabular-nums; }
+#approval-tool { color: #aaa; font-size: 13px; }
+#approval-detail {
+  margin: 0;
+  max-height: 40vh;
+  overflow: auto;
+  padding: 8px;
+  border-radius: 8px;
+  background: #111;
+  color: #fff;
+  font: 13px ui-monospace, Menlo, monospace;
+  white-space: pre-wrap;
+  word-break: break-all;
+  -webkit-user-select: text;
+  user-select: text;
+}
+#approval-detail:empty { display: none; }
+#approval-more { color: #aaa; font-size: 13px; }
+#approval-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+#approval-actions button {
+  flex: 1;
+  min-width: 120px;
+  height: 44px;
+  border-radius: 8px;
+  border: 1px solid #333;
+  background: #1f1f1f;
+  color: #ddd;
+  font: 15px -apple-system, system-ui, sans-serif;
+}
+#approval-actions button:disabled { opacity: 0.5; }
+#approval-allow { background: #2f6fed !important; border-color: #2f6fed !important; color: #fff !important; }
+#approval-deny { border-color: #b33 !important; color: #f88 !important; }
+
 /* Painel do botão 🔔 (ligar avisos / canal do ntfy / instruções). */
 #push-panel {
   position: fixed;

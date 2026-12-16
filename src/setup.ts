@@ -90,6 +90,8 @@ export async function setupClaudeNotify(opts: {
   opts.log("   O iPad pode avisar quando o Claude terminar uma tarefa ou pedir sua aprovação,");
   opts.log("   mesmo bloqueado ou em outro app (só textos fixos, nunca o conteúdo da conversa).");
   opts.log(`   Para isso o termpad acrescenta 3 hooks em ${settingsFile} (com backup; o resto fica igual).`);
+  opts.log("   Pedido de aprovação: o comando aparece só dentro do app, com Permitir uma vez / Negar.");
+  opts.log("   Só aprova ou nega se você tocar; sem resposta em 90 s, a pergunta aparece no terminal.");
   if (!(await opts.confirm("   Ligar os avisos do Claude Code?"))) {
     opts.log("   Tudo bem. Dá para ligar depois pelo sino 🔕 no iPad ou com: npm run notify:setup");
     return "declined";
@@ -111,8 +113,9 @@ export async function setupClaudeNotify(opts: {
 
 /**
  * Passo dos avisos do Codex no instalador: só se o Codex estiver neste Mac (pasta ~/.codex).
- * Acrescenta 2 hooks (PermissionRequest e Stop) em hooks.json, com backup. Eles só avisam o
- * iPad (nunca aprovam nem negam). O Codex pede para você confiar neles uma vez.
+ * Acrescenta 2 hooks (PermissionRequest e Stop) em hooks.json, com backup. O de aprovação só
+ * aprova ou nega se você tocar no iPad; sem resposta em 90 s, a pergunta aparece no terminal.
+ * O Codex pede para você confiar neles uma vez.
  */
 export async function setupCodexNotify(opts: {
   codexDir: string;
@@ -129,7 +132,8 @@ export async function setupCodexNotify(opts: {
     return "already";
   }
   opts.log("   O Codex também está neste Mac: ele pode avisar o iPad quando pedir aprovação ou terminar.");
-  opts.log(`   O termpad acrescenta 2 hooks em ${hooksFile} (com backup). Eles só avisam: nunca aprovam nada.`);
+  opts.log(`   O termpad acrescenta 2 hooks em ${hooksFile} (com backup). Só aprovam ou negam se você tocar no iPad;`);
+  opts.log("   sem resposta em 90 s, a pergunta aparece no terminal. Nunca \"permitir sempre\".");
   if (!(await opts.confirm("   Ligar os avisos do Codex?"))) {
     opts.log("   Tudo bem. Dá para ligar depois pelo sino 🔕 no iPad ou com: npm run notify:setup");
     return "declined";

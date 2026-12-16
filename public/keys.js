@@ -355,26 +355,65 @@ export function onPress(el, action) {
 }
 
 /**
- * Teclas que respondem ao pedido de permissão do Claude Code:
- * 1 = "Yes", 2 = "Yes, and don't ask again", Esc = cancelar/"No".
+ * Teclas que respondem ao pedido de permissão do Claude Code: 1 = "Yes", Esc = cancelar/"No".
+ * Sem "2 · Sempre" (não perguntar de novo): o roteiro proíbe botão de "permitir tudo"; quem
+ * quiser isso escolhe no próprio terminal.
  */
-export const APPROVAL_KEYS = Object.freeze({ yes: "1", always: "2", esc: "\x1b" });
+export const APPROVAL_KEYS = Object.freeze({ yes: "1", esc: "\x1b" });
 
 /**
  * Teclas padrão do Codex na tela de aprovação (a ordem das opções muda conforme o pedido,
- * então números não servem; os atalhos são fixos): y = "Yes", a = "Yes, and don't ask
- * again" (quando o pedido oferece), Esc = "No, and tell Codex what to do differently".
+ * então números não servem; os atalhos são fixos): y = "Yes", Esc = "No, and tell Codex what
+ * to do differently". Sem "a" (não perguntar de novo), pelo mesmo motivo do Claude.
  */
-export const CODEX_APPROVAL_KEYS = Object.freeze({ yes: "y", always: "a", esc: "\x1b" });
+export const CODEX_APPROVAL_KEYS = Object.freeze({ yes: "y", esc: "\x1b" });
 
 /**
  * Teclas e rótulos dos botões de aprovação para a IA do aviso (desconhecida = Claude).
  * @param {unknown} agent
- * @returns {{ keys: Readonly<{ yes: string, always: string, esc: string }>, labels: { yes: string, always: string, esc: string } }}
+ * @returns {{ keys: Readonly<{ yes: string, esc: string }>, labels: { yes: string, esc: string } }}
  */
 export function approvalButtons(agent) {
-  if (agent === "codex") return { keys: CODEX_APPROVAL_KEYS, labels: { yes: "y · Sim", always: "a · Sempre", esc: "Esc" } };
-  return { keys: APPROVAL_KEYS, labels: { yes: "1 · Sim", always: "2 · Sempre", esc: "Esc" } };
+  if (agent === "codex") return { keys: CODEX_APPROVAL_KEYS, labels: { yes: "y · Sim", esc: "Esc" } };
+  return { keys: APPROVAL_KEYS, labels: { yes: "1 · Sim", esc: "Esc" } };
+}
+
+/** Tamanho máximo do trecho do pedido mostrado no iPad (igual ao do servidor). */
+export const MAX_APPROVAL_DETAIL = 2000;
+
+/**
+ * Cartão de um pedido de aprovação `{ t: "a" }` vindo do Mac: só campos conhecidos, com
+ * limites. null = mensagem inválida (ignorada). O texto vai para a tela por textContent.
+ * @param {unknown} msg
+ * @param {string} tabName
+ * @returns {{ id: string, agent: "claude" | "codex", title: string, tool: string, detail: string, ms: number } | null}
+ */
+export function approvalCard(msg, tabName) {
+  if (typeof msg !== "object" || msg === null) return null;
+  const m = /** @type {Record<string, unknown>} */ (msg);
+  if (typeof m.id !== "string" || !/^[0-9a-f]{32}$/.test(m.id)) return null;
+  const agent = m.agent === "codex" ? "codex" : "claude";
+  const who = agent === "codex" ? "Codex" : "Claude";
+  const name = String(tabName || "aba").slice(0, 40);
+  const tool = typeof m.tool === "string" && /^[A-Za-z0-9_.:-]{1,80}$/.test(m.tool) ? m.tool : "ferramenta";
+  const detail = typeof m.detail === "string" ? m.detail.slice(0, MAX_APPROVAL_DETAIL) : "";
+  const ms = typeof m.ms === "number" && Number.isFinite(m.ms) ? Math.min(Math.max(0, m.ms), 10 * 60_000) : 0;
+  return { id: m.id, agent, title: `${who} pede aprovação · ${name}`, tool, detail, ms };
+}
+
+/**
+ * O que mostrar quando um pedido termina `{ t: "ad", r }`. null = nada (cancelado: a IA
+ * desistiu ou você respondeu no terminal). `keys`: mostrar o aviso antigo com as teclas,
+ * porque a pergunta foi para o terminal.
+ * @param {unknown} r
+ * @returns {{ text: string, keys: boolean } | null}
+ */
+export function approvalOutcome(r) {
+  if (r === "allow") return { text: "Permitido uma vez", keys: false };
+  if (r === "deny") return { text: "Negado", keys: false };
+  if (r === "expired") return { text: "Tempo esgotado: a pergunta foi para o terminal", keys: true };
+  if (r === "invalid") return { text: "Esse pedido já tinha terminado: nada foi aprovado", keys: false };
+  return null;
 }
 
 /**

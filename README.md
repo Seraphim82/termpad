@@ -102,7 +102,8 @@ Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de
 
 Quando o Claude Code ou o Codex **termina uma tarefa**, **pede aprovação** ou **fica esperando você** numa aba do termpad:
 
-- **com o termpad aberto no iPad**, aparece um aviso no topo com o nome da aba. No pedido de aprovação há botões que respondem **na aba que pediu**: **1 · Sim**, **2 · Sempre** e **Esc** no Claude; **y · Sim**, **a · Sempre** e **Esc** no Codex (as teclas de atalho dele, porque a ordem das opções muda);
+- **com o termpad aberto no iPad**, aparece um aviso no topo com o nome da aba;
+- **pedido de aprovação**: o iPad mostra o que está sendo aprovado (a ferramenta e o comando ou o arquivo) com **Permitir uma vez**, **Negar** e **Abrir aba**. O Claude Code ou o Codex espera sua resposta por até **90 s**. Sem resposta, nada é aprovado: a pergunta normal aparece no terminal e o aviso antigo volta com as teclas **1 · Sim / Esc** (Claude) ou **y · Sim / Esc** (Codex). Cada decisão vale uma vez, só para aquele pedido. Não existe botão de "permitir sempre": isso você escolhe no próprio terminal;
 - **com o iPad bloqueado ou o app fechado**, chega uma notificação. Para ligar, toque no **🔕** da barra de ferramentas:
 
 | Como você abre o termpad | O que o 🔕 faz |
@@ -111,7 +112,7 @@ Quando o Claude Code ou o Codex **termina uma tarefa**, **pede aprovação** ou 
 | **App nativo** (Xcode / `npm run ios:deploy`) | Mostra o nome de um canal do app gratuito **ntfy** para assinar uma vez (o iOS só entrega push a um app com conta paga da Apple) |
 | **Safari comum** | Explica como adicionar à Tela de Início |
 
-Na primeira vez, o termpad pergunta se pode ligar os avisos no Claude Code deste Mac (três hooks, `Stop`, `Notification` e `PermissionRequest`, em `~/.claude/settings.json`, com backup e sem mexer nos seus outros hooks; o `PermissionRequest` só avisa na hora, nunca aprova nem nega, e funciona junto com apps como o NotchNook). Se o Codex estiver neste Mac (`~/.codex` ou `CODEX_HOME`), liga também dois hooks nele (`PermissionRequest` e `Stop`, em `~/.codex/hooks.json`, com backup). **No Codex há um passo a mais, só uma vez:** por segurança ele não roda hook novo sem você aprovar. Ao abrir, ele mostra *"Hooks need review"*: escolha **Trust all and continue** (ou revise em `/hooks`). O termpad nunca aprova isso por você. Tocar no **🔔** de novo desliga. Depois de ligar, abas abertas antes precisam ser fechadas e abertas de novo.
+Na primeira vez, o termpad pergunta se pode ligar os avisos no Claude Code deste Mac (três hooks, `Stop`, `Notification` e `PermissionRequest`, em `~/.claude/settings.json`, com backup e sem mexer nos seus outros hooks; o `PermissionRequest` mostra o pedido no iPad e só aprova ou nega se você tocar, com limite de 100 s; funciona junto com apps como o NotchNook). Se o Codex estiver neste Mac (`~/.codex` ou `CODEX_HOME`), liga também dois hooks nele (`PermissionRequest` e `Stop`, em `~/.codex/hooks.json`, com backup). **No Codex há um passo a mais, só uma vez:** por segurança ele não roda hook novo sem você aprovar. Ao abrir, ele mostra *"Hooks need review"*: escolha **Trust all and continue** (ou revise em `/hooks`). O termpad nunca aprova isso por você. Tocar no **🔔** de novo desliga. Depois de ligar, abas abertas antes precisam ser fechadas e abertas de novo.
 
 Pelo Terminal do Mac também dá: `npm run notify:setup` (hooks do Claude e do Codex + ntfy), `npm run notify:test` e `npm run notify:remove`.
 
@@ -121,8 +122,9 @@ Privacidade e segurança:
 - Web Push: chaves VAPID em `~/.termpad/vapid.json` e inscrições em `~/.termpad/push-subscriptions.json` (`0600`); o Mac só envia para serviços de push conhecidos (Apple, Google, Mozilla, Microsoft) e a mensagem vai cifrada (RFC 8291/8292; a implementação confere byte a byte com o exemplo oficial do RFC);
 - o canal do ntfy é um nome aleatório (`termpad-xxxx-xxxx-xxxx-xxxx`) em `~/.termpad/ntfy-topic` (`0600`), nunca gravado em log;
 - as rotas do 🔔 (`/api/push/*`) exigem o token principal; a chave de avisos dos shells não serve para elas;
-- o hook usa uma chave própria (`TERMPAD_NOTIFY_KEY`, nova a cada início do servidor) que **só** serve para `POST /api/notify`: não abre o terminal nem outras rotas. O token principal continua fora dos shells;
-- o hook só age dentro de um shell do termpad; o Claude no Terminal do Mac não é afetado. Ele nunca trava a IA (tempo limite de 2 s) e nunca escreve na tela. No Codex, o hook de aprovação **só avisa**: não escreve nada na saída, o que para o Codex quer dizer "não decido", e a pergunta normal aparece no terminal;
+- o comando ou arquivo de um pedido de aprovação vai **só para o app**, pelo canal autenticado: nunca para push nem para log. Caracteres de controle e invisíveis (ESC, bidi, largura zero) aparecem como símbolos, para não esconder parte do comando;
+- o hook usa uma chave própria (`TERMPAD_NOTIFY_KEY`, nova a cada início do servidor) que **só** serve para `POST /api/notify` e `POST /api/approval`: não abre o terminal nem outras rotas, e não decide nada (a decisão só vem do iPad, pelo WebSocket com o token principal). O token principal continua fora dos shells;
+- o hook só age dentro de um shell do termpad; o Claude no Terminal do Mac não é afetado. Os avisos nunca travam a IA (tempo limite de 2 s). O hook de aprovação espera até 90 s **só** quando há um iPad com a aba aberta ou push ligado; sem ninguém para ver, responde na hora. Ele só escreve a decisão; sem decisão não escreve nada, o que para o Claude e o Codex quer dizer "não decido", e a pergunta normal aparece no terminal;
 - "terminou" só vira push quando nenhum aparelho está com a aba aberta; aprovação e espera sempre viram push. Há limite anti-spam: o mesmo aviso da mesma aba no máximo a cada 10 s, exceto pedidos de aprovação, que só têm 1,5 s (aprovou um comando, vem outro logo: os dois chegam).
 - o agy (Antigravity) ainda não tem avisos: não há documentação de hooks dele.
 
