@@ -57,14 +57,15 @@ deles não foi confirmada.
 - Fase C — Gemini CLI, OpenCode, Cursor CLI e outros com hook de aprovação (confirmar cada um na documentação da versão atual).
 - Fase D — modo genérico para agentes sem hook (ex.: Aider): botão que digita a resposta na aba, mostrando antes o trecho atual da tela para confirmar.
 
-### 3. Reconexão sem perda — ✅ código (branch `feat/reconexao-sem-perda`, 2026-12-16); teste no iPad físico **PENDENTE**
+### 3. Reconexão sem perda — ✅ (branch `feat/reconexao-sem-perda`; testado no iPad físico pelo Safari em 2026-12-16)
 Antes, a saída voltava pelo scrollback (`src/sessions.ts`) inteira a cada reconexão: a tela era apagada e redesenhada,
 sem garantia de não perder/duplicar.
 Feito: cada `{ t: "o" }` leva `n` (posição no fluxo); o app reconecta com `&from=n` e o `{ t: "s" }` responde
 `r: "resume"` (só o que falta, sem apagar a tela) ou `r: "gap", gap: N` (redesenha o que sobrou e avisa a perda).
 Sem `from`, ou com `from` inválido, fica como antes. Entrada nunca é reenviada (sem fila; testado).
-Para testar no iPad: servidor de teste na porta 7682, rodar algo com saída longa (`for i in {1..3000}; do echo $i; sleep 0.01; done`),
-bloquear o iPad no meio, voltar: a contagem continua sem pular nem repetir e a tela não pisca.
+Teste no iPad (servidor de teste na porta 7682 com `TERMPAD_SCROLLBACK=20000`), os 3 passaram: (1) contagem longa com o
+iPad bloqueado no meio continua sem pular, repetir nem piscar; (2) saída demais com o iPad fora mostra o aviso amarelo de
+perda e o que sobrou; (3) `date >> arquivo` seguido de várias reconexões grava uma linha só (entrada não é reenviada).
 - Estender o protocolo atual (chaves curtas `t`, `d`): número de sequência na saída e "continue a partir de N" ao reconectar. Não criar protocolo novo.
 - Se o trecho já saiu da memória, avisar ("parte da saída se perdeu") em vez de fingir.
 - **Nunca reenviar entrada** depois de reconectar.
