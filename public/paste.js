@@ -115,10 +115,10 @@ function trimTrailingBreaks(text) {
 }
 
 /**
- * Bytes enviados à aba por "Inserir" (sem Enter) ou "Executar" (com Enter).
+ * Bytes enviados à aba por "Inserir" (sem Enter), "Executar" (com Enter) ou "Colar direto".
  * Mesma conversão do xterm (quebra de linha → \r); aspas, tabs, emoji e heredoc intactos.
  * "Inserir" exige bracketed paste: sem ele, cada quebra de linha rodaria (retorna `null`).
- * @param {"insert" | "run"} mode
+ * @param {"insert" | "run" | "literal"} mode
  * @param {string} text
  * @param {boolean} bracketed  o programa da aba ligou o bracketed paste (zsh liga por padrão)
  * @returns {string | null}
@@ -128,6 +128,12 @@ export function pastePayload(mode, text, bracketed) {
   if (mode === "insert") {
     if (!bracketed) return null;
     return body ? PASTE_START + body + PASTE_END : "";
+  }
+  if (mode === "literal") {
+    // "Colar direto": como o xterm sempre colou (sem tirar o Enter do fim), mas sem marcador embutido.
+    const raw = String(text ?? "").replace(EMBEDDED_MARKERS, "").replace(/\r?\n/g, "\r");
+    if (!raw) return "";
+    return bracketed ? PASTE_START + raw + PASTE_END : raw;
   }
   if (mode === "run") {
     if (!body) return "";

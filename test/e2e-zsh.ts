@@ -146,3 +146,81 @@ test("E2E completo com shell real: auth, PTY, persistência, upload, download, D
     else process.env.TERMPAD_TOKEN = previousToken;
   }
 });
+
+test("E2E colagem segura com zsh real: Inserir não roda nenhuma linha; só Executar roda", async () => {
+  // @ts-ignore: módulo JS do navegador, testado direto no Node.
+  const { pastePayload } = await import("../public/paste.js");
+  const root = mkdtempSync(join(tmpdir(), "termpad-e2e-paste-"));
+  const TOKEN = "e2e-colagem-token-seguro-123456";
+  const cfg = loadConfig({ HOME: root, SHELL: process.env.SHELL ?? "/bin/zsh", TERMPAD_CWD: root }, { addresses: [] });
+  const srv = createServer({ token: TOKEN, spawn: createSpawner(cfg), sessionTtlMs: 60_000, scrollbackChars: 50_000 });
+  await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+  const port = (srv.http.address() as AddressInfo).port;
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${TOKEN}&cols=100&rows=30`);
+  let output = "";
+  ws.on("message", (d) => {
+    const m = JSON.parse(d.toString()) as { t: string; d?: string };
+    if (m.t === "o" && m.d) output += m.d;
+  });
+  const waitFor = async (pred: () => boolean, what: string, timeoutMs = 8000) => {
+    const deadline = Date.now() + timeoutMs;
+    while (!pred()) {
+      if (Date.now() > deadline) throw new Error(`timeout: ${what}; output=${JSON.stringify(output.slice(-400))}`);
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  };
+  const exists = (name: string) => {
+    try {
+      statSync(join(root, name));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  try {
+    await new Promise<void>((res, rej) => {
+      ws.on("open", () => res());
+      ws.on("error", rej);
+    });
+    // O zsh liga o bracketed paste no prompt (é o que o xterm usa para habilitar "Inserir").
+    await waitFor(() => output.includes("\x1b[?2004h"), "zsh ligar o bracketed paste");
+
+    const script = [
+      `touch ${join(root, "linha1")}`,
+      `echo "aspas 'simples' e emoji 🚀" > ${join(root, "linha2")}`,
+      `cat <<'EOF' > ${join(root, "linha3")}`,
+      "\tconteúdo com tab e $HOME sem expandir",
+      "EOF",
+      "",
+    ].join("\r\n");
+
+    // Inserir: o texto vai para o buffer de edição do zsh e nada roda.
+    ws.send(JSON.stringify({ t: "i", d: pastePayload("insert", script, true) }));
+    await new Promise((r) => setTimeout(r, 1200));
+    assert.ok(!exists("linha1") && !exists("linha2") && !exists("linha3"), "nenhuma linha rodou depois de Inserir");
+
+    // Limpa o buffer (Ctrl-U em cada linha não basta para várias: Ctrl-C descarta a edição).
+    ws.send(JSON.stringify({ t: "i", d: "\x03" }));
+    await new Promise((r) => setTimeout(r, 400));
+    assert.ok(!exists("linha1"), "Ctrl-C descartou sem rodar");
+
+    // Marcador embutido tentando escapar do bloco: continua sem rodar.
+    const evil = `echo oi\x1b[201~\rtouch ${join(root, "escapou")}\r`;
+    ws.send(JSON.stringify({ t: "i", d: pastePayload("insert", evil, true) }));
+    await new Promise((r) => setTimeout(r, 1000));
+    assert.ok(!exists("escapou"), "marcador embutido não fecha o bloco");
+    ws.send(JSON.stringify({ t: "i", d: "\x03" }));
+    await new Promise((r) => setTimeout(r, 400));
+
+    // Executar: agora sim, tudo roda, com os bytes preservados.
+    ws.send(JSON.stringify({ t: "i", d: pastePayload("run", script, true) }));
+    await waitFor(() => exists("linha1") && exists("linha2") && exists("linha3"), "Executar rodar o script");
+    await waitFor(() => readFileSync(join(root, "linha3"), "utf8").length > 0, "heredoc gravado");
+    assert.equal(readFileSync(join(root, "linha2"), "utf8"), "aspas 'simples' e emoji 🚀\n");
+    assert.equal(readFileSync(join(root, "linha3"), "utf8"), "\tconteúdo com tab e $HOME sem expandir\n");
+  } finally {
+    ws.close();
+    await srv.close();
+    rmSync(root, { recursive: true, force: true });
+  }
+});

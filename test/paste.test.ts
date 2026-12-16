@@ -179,6 +179,13 @@ test("pastePayload: marcador de colagem embutido é removido (não fecha o bloco
   assert.equal(pastePayload("run", "x\x1b[200~y", true), `${PASTE_START}xy${PASTE_END}\r`);
 });
 
+test("pastePayload Colar direto: igual ao xterm (Enter do fim incluído), sem marcador embutido", () => {
+  assert.equal(pastePayload("literal", "a\nb\n", true), `${PASTE_START}a\rb\r${PASTE_END}`);
+  assert.equal(pastePayload("literal", "a\r\nb\n", false), "a\rb\r");
+  assert.equal(pastePayload("literal", "x\x1b[201~y", true), `${PASTE_START}xy${PASTE_END}`);
+  assert.equal(pastePayload("literal", "", true), "");
+});
+
 test("pastePayload: modo desconhecido não envia nada", () => {
   assert.equal(pastePayload("whatever" as "run", "ls", true), null);
 });
