@@ -19,7 +19,7 @@ import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
-import { APPROVAL_WAIT_MS, ApprovalStore, isMouseOrFocusReport, parseApprovalRequest } from "./approvals.ts";
+import { APPROVAL_WAIT_MS, ApprovalStore, isUserKeystroke, parseApprovalRequest } from "./approvals.ts";
 import { createNotifyThrottle, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush } from "./notify.ts";
 
 export interface ServerOptions {
@@ -737,7 +737,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       if (msg?.t === "i") {
         // A pergunta também aparece no terminal: tecla digitada na aba = respondeu lá. O pedido
         // no iPad perde o sentido (o hook sai sem decidir; quem vale é a resposta do terminal).
-        if (!isMouseOrFocusReport(msg.d)) approvals.cancelSession(session.id);
+        if (isUserKeystroke(msg.d)) approvals.cancelSession(session.id);
         session.write(msg.d);
       }
       else if (msg?.t === "r") session.resize(msg.cols, msg.rows);

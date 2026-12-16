@@ -14,7 +14,7 @@ import {
   APPROVAL_WAIT_MS,
   ApprovalStore,
   describeToolInput,
-  isMouseOrFocusReport,
+  isUserKeystroke,
   MAX_APPROVAL_DETAIL,
   parseApprovalRequest,
   sanitizeApprovalText,
@@ -25,7 +25,7 @@ import { approvalHookOutput, buildApprovalRequest, classifyHookEvent } from "../
 import { addTermpadHooks, CODEX_HOOK_EVENTS, HOOK_EVENTS, HOOK_TIMEOUTS } from "../src/notify-setup.ts";
 import { parseClientMessage } from "../src/protocol.ts";
 import { createServer } from "../src/server.ts";
-import { FakePty } from "./helpers.ts";
+import { AUTOMATIC, FakePty, KEYS } from "./helpers.ts";
 
 const SESSION = "1b4e28ba-2fa1-4d3b-9c3a-0123456789ab";
 const OTHER = "2c5f39cb-3ab2-4e4c-8d4b-123456789abc";
@@ -490,9 +490,12 @@ test("respondeu no terminal (tecla na aba): o pedido some do iPad; mexer o mouse
   const tab = await openTab();
   const pending = postApproval({ session: tab.id, tool: "Bash", detail: "ls" });
   await tab.waitFor((m) => m.some((x) => x.t === "a"));
-  tab.ws.send(JSON.stringify({ t: "i", d: "\x1b[<35;10;5M\x1b[I" }));
+  // O que o terminal do iPad responde sozinho às consultas do Claude Code (achado no iPad físico):
+  for (const d of ["\x1b[<35;10;5M\x1b[I", "\x1b[?1;2c", "\x1b]7501;x\x07", "\x1b[12;5R"]) {
+    tab.ws.send(JSON.stringify({ t: "i", d }));
+  }
   await sleep(80);
-  assert.ok(!tab.msgs.some((m) => m.t === "ad"), "mouse/foco não cancela");
+  assert.ok(!tab.msgs.some((m) => m.t === "ad"), "mouse, foco e respostas automáticas não cancelam");
   tab.ws.send(JSON.stringify({ t: "i", d: "1" }));
   assert.deepEqual(await (await pending).json(), { decision: "none" }, "o hook não decide: vale o terminal");
   await tab.waitFor((m) => m.some((x) => x.t === "ad" && x.r === "cancelled"));
@@ -514,10 +517,8 @@ test("'terminou' ou 'esperando você' da mesma aba encerra o pedido aberto", asy
   tab.ws.close();
 });
 
-test("isMouseOrFocusReport do servidor = mesma regra do iPad", async () => {
+test("isUserKeystroke do servidor = mesma regra do iPad", async () => {
   // @ts-ignore: módulo JS do navegador.
   const ui = await import("../public/keys.js");
-  for (const s of ["\x1b[<35;10;5M", "\x1b[M #!", "\x1b[32;10;5M", "\x1b[I", "\x1b[O", "1", "\x1b", "\r", "\x1b[A", "", "\x1b[<35;10;5M1"]) {
-    assert.equal(isMouseOrFocusReport(s), ui.isMouseOrFocusReport(s), JSON.stringify(s));
-  }
+  for (const s of [...AUTOMATIC, ...KEYS]) assert.equal(isUserKeystroke(s), ui.isUserKeystroke(s), JSON.stringify(s));
 });

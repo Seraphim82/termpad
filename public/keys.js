@@ -379,15 +379,16 @@ export function approvalButtons(agent) {
 }
 
 /**
- * A "entrada" é só mouse ou foco, e não uma tecla? Apps como o Claude Code ligam o rastreamento
- * de mouse: mexer o mouse (ou o trackpad do iPad) manda códigos ao terminal sem você responder
- * nada. Reconhece SGR (ESC [ < b ; x ; y M/m), X10 (ESC [ M + 3 bytes), urxvt (ESC [ b ; x ; y M)
- * e foco (ESC [ I / ESC [ O), um ou vários seguidos.
+ * A entrada é uma tecla que VOCÊ apertou (letra, número, Enter, Esc, Ctrl+C, setas, colagem)?
+ * Apps como o Claude Code consultam o terminal (ex.: ESC [ c) e ligam mouse e foco; o xterm
+ * responde sozinho e isso chega aqui como "entrada" sem você ter respondido nada. Lista
+ * positiva: qualquer outra sequência de escape não conta. Mesma regra de `src/approvals.ts`.
  * @param {string} data
  */
-export function isMouseOrFocusReport(data) {
+export function isUserKeystroke(data) {
   if (!data) return false;
-  return /^(?:\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3}|\x1b\[\d+;\d+;\d+M|\x1b\[[IO])+$/.test(data);
+  if (data === "\x1b") return true; // Esc sozinho
+  return /^(?:[^\x1b]|\x1b\[[ABCD]|\x1bO[ABCD]|\x1b\[[1-6]~|\x1b\[200~[\s\S]*?\x1b\[201~)+$/.test(data);
 }
 
 /** Tamanho máximo do trecho do pedido mostrado no iPad (igual ao do servidor). */

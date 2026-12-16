@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
 import { approvalCard, approvalOutcome, MAX_APPROVAL_DETAIL } from "../public/keys.js";
 import { MAX_APPROVAL_DETAIL as SERVER_MAX } from "../src/approvals.ts";
+import { AUTOMATIC, KEYS } from "./helpers.ts";
 
 const ID = "0123456789abcdef0123456789abcdef";
 const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
@@ -66,14 +67,10 @@ test("app.js: pedido na tela só por textContent; decisão { t: 'd' } uma vez; n
   assert.doesNotMatch(app, /keys\.always|labels\.always|"always"/, "teclas de 'sempre' não existem mais");
 });
 
-test("mexer o mouse (ou foco) não esconde o aviso; tecla de verdade esconde", async () => {
+test("só tecla de verdade esconde o aviso; mouse, foco e respostas automáticas do terminal não", async () => {
   // @ts-ignore: módulo JS do navegador.
-  const { isMouseOrFocusReport } = await import("../public/keys.js");
-  for (const m of ["\x1b[<35;10;5M", "\x1b[<0;1;1m", "\x1b[<35;10;5M\x1b[<35;11;5M", "\x1b[M #!", "\x1b[32;10;5M", "\x1b[I", "\x1b[O", "\x1b[<35;10;5M\x1b[I"]) {
-    assert.equal(isMouseOrFocusReport(m), true, JSON.stringify(m));
-  }
-  for (const k of ["1", "y", "\x1b", "\r", "\x1b[A", "\x1b[<35;10;5M1", "ls\r", "", "\x1b[1;5C", "\x1b[200~x\x1b[201~"]) {
-    assert.equal(isMouseOrFocusReport(k), false, JSON.stringify(k));
-  }
-  assert.match(app, /if \(noticeTab === tab && !isMouseOrFocusReport\(data\)\) hideNotice\(\);/);
+  const { isUserKeystroke } = await import("../public/keys.js");
+  for (const a of AUTOMATIC) assert.equal(isUserKeystroke(a), false, JSON.stringify(a));
+  for (const k of KEYS) assert.equal(isUserKeystroke(k), true, JSON.stringify(k));
+  assert.match(app, /if \(noticeTab === tab && isUserKeystroke\(data\)\) hideNotice\(\);/);
 });

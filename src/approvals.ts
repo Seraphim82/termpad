@@ -106,12 +106,16 @@ export function describeToolInput(input: unknown): string {
 }
 
 /**
- * A entrada da aba é só mouse ou foco (não uma tecla)? O Claude Code liga o rastreamento de
- * mouse; mexer o mouse não é responder à pergunta. Mesma regra de `public/keys.js`.
+ * A entrada da aba é uma tecla que VOCÊ apertou (letra, número, Enter, Esc, Ctrl+C, setas,
+ * colagem)? O Claude Code faz consultas ao terminal (ex.: ESC [ c) e liga mouse e foco: o
+ * terminal do iPad responde sozinho, e essas respostas chegam como "entrada" sem você ter
+ * respondido nada. Lista positiva: qualquer outra sequência de escape não conta. Mesma regra
+ * de `public/keys.js`.
  */
-export function isMouseOrFocusReport(data: string): boolean {
+export function isUserKeystroke(data: string): boolean {
   if (!data) return false;
-  return /^(?:\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3}|\x1b\[\d+;\d+;\d+M|\x1b\[[IO])+$/.test(data);
+  if (data === "\x1b") return true; // Esc sozinho
+  return /^(?:[^\x1b]|\x1b\[[ABCD]|\x1bO[ABCD]|\x1b\[[1-6]~|\x1b\[200~[\s\S]*?\x1b\[201~)+$/.test(data);
 }
 
 export interface ApprovalRequestBody {
