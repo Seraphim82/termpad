@@ -65,3 +65,15 @@ test("app.js: pedido na tela só por textContent; decisão { t: 'd' } uma vez; n
   assert.match(app, /msg\.t === "ad"\) \{\s*finishApproval\(tab, msg\.id, msg\.r\);/);
   assert.doesNotMatch(app, /keys\.always|labels\.always|"always"/, "teclas de 'sempre' não existem mais");
 });
+
+test("mexer o mouse (ou foco) não esconde o aviso; tecla de verdade esconde", async () => {
+  // @ts-ignore: módulo JS do navegador.
+  const { isMouseOrFocusReport } = await import("../public/keys.js");
+  for (const m of ["\x1b[<35;10;5M", "\x1b[<0;1;1m", "\x1b[<35;10;5M\x1b[<35;11;5M", "\x1b[M #!", "\x1b[32;10;5M", "\x1b[I", "\x1b[O", "\x1b[<35;10;5M\x1b[I"]) {
+    assert.equal(isMouseOrFocusReport(m), true, JSON.stringify(m));
+  }
+  for (const k of ["1", "y", "\x1b", "\r", "\x1b[A", "\x1b[<35;10;5M1", "ls\r", "", "\x1b[1;5C", "\x1b[200~x\x1b[201~"]) {
+    assert.equal(isMouseOrFocusReport(k), false, JSON.stringify(k));
+  }
+  assert.match(app, /if \(noticeTab === tab && !isMouseOrFocusReport\(data\)\) hideNotice\(\);/);
+});

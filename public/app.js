@@ -12,6 +12,7 @@ import {
   approvalButtons,
   approvalCard,
   approvalOutcome,
+  isMouseOrFocusReport,
   base64UrlToBytes,
   claudeNotice,
   createInputFilter,
@@ -346,7 +347,8 @@ function send(tab, msg) {
 /** Envia teclas ao Mac, aplicando o Ctrl da barra se estiver armado. @param {Tab} tab @param {string} data */
 function sendInput(tab, data) {
   if (!data) return;
-  if (noticeTab === tab) hideNotice(); // respondeu direto no terminal: o aviso perde o sentido
+  // Respondeu direto no terminal: o aviso perde o sentido. Mexer o mouse não é responder.
+  if (noticeTab === tab && !isMouseOrFocusReport(data)) hideNotice();
   if (ctrlArmed) {
     data = applyCtrl(data);
     setCtrl(false);

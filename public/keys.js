@@ -378,6 +378,18 @@ export function approvalButtons(agent) {
   return { keys: APPROVAL_KEYS, labels: { yes: "1 · Sim", esc: "Esc" } };
 }
 
+/**
+ * A "entrada" é só mouse ou foco, e não uma tecla? Apps como o Claude Code ligam o rastreamento
+ * de mouse: mexer o mouse (ou o trackpad do iPad) manda códigos ao terminal sem você responder
+ * nada. Reconhece SGR (ESC [ < b ; x ; y M/m), X10 (ESC [ M + 3 bytes), urxvt (ESC [ b ; x ; y M)
+ * e foco (ESC [ I / ESC [ O), um ou vários seguidos.
+ * @param {string} data
+ */
+export function isMouseOrFocusReport(data) {
+  if (!data) return false;
+  return /^(?:\x1b\[<\d+;\d+;\d+[Mm]|\x1b\[M[\s\S]{3}|\x1b\[\d+;\d+;\d+M|\x1b\[[IO])+$/.test(data);
+}
+
 /** Tamanho máximo do trecho do pedido mostrado no iPad (igual ao do servidor). */
 export const MAX_APPROVAL_DETAIL = 2000;
 
