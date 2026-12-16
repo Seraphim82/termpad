@@ -37,8 +37,13 @@ Dor real (a-Shell): colar script multilinha executava linhas soltas.
 - Em app de tela cheia (vim, agentes) colagem literal, sem transformar o texto.
 - Aceite: script Python de 30 linhas salvo byte a byte; nenhuma linha roda antes de Executar.
 
-### 2. Aprovar ou negar agente pelo iPad — ⬜
-Hoje o aviso chega na hora (hook `PermissionRequest`, `src/claude-hook.ts`), mas o hook **nunca decide**.
+### 2. Aprovar ou negar agente pelo iPad — 🟨 fase A ✅ (branch `feat/aprovar-pelo-ipad`, 2026-12-16; teste no iPad físico PENDENTE); fases B e C esperando decisão; D em outra janela
+Antes, o aviso chegava na hora (hook `PermissionRequest`, `src/claude-hook.ts`), mas o hook **nunca decidia**.
+Fase A feita: hook `approve` + `POST /api/approval` + painel no iPad, espera de 90 s (escolha do usuário), botão "Sempre" removido.
+Fases B e C (documentação conferida em 2026-12-16): agy 1.5.x tem `~/.gemini/config/hooks.json`, mas nenhum evento só para
+"vai pedir aprovação" (só `PreToolUse`, que roda em TODA ferramenta e falha aberto); Gemini CLI foi substituído pelo agy e o
+evento `Notification`/`ToolPermission` só observa, não decide; OpenCode e Cursor CLI não estão neste Mac e a documentação
+deles não foi confirmada.
 - Fase A — Claude Code e Codex: o hook espera a decisão do iPad por tempo curto; botões **Permitir uma vez** / **Negar** / **Abrir aba**. Sem resposta = a pergunta normal aparece no terminal.
 - O que está sendo aprovado (comando/arquivo) aparece só no app, nunca no push.
 - Decisão vale uma vez, ligada ao pedido (ID único); repetida ou expirada é rejeitada.
