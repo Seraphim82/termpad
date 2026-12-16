@@ -9,7 +9,7 @@ import { createReadStream, readFileSync } from "node:fs";
 import type { Duplex } from "node:stream";
 import { WebSocketServer, WebSocket } from "ws";
 import { verifyToken } from "./auth.ts";
-import { clampDim, encode, parseClientMessage, MAX_INPUT_CHARS } from "./protocol.ts";
+import { clampDim, encode, parseClientMessage, parseResumeFrom, MAX_INPUT_CHARS } from "./protocol.ts";
 import { localAddresses } from "./qr.ts";
 import { SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from "./sessions.ts";
 import { applyVersion, assetVersion, resolveRoute } from "./static.ts";
@@ -707,7 +707,15 @@ export function createServer(opts: ServerOptions): TermpadServer {
       if (ws.readyState === WebSocket.OPEN) ws.send(data);
     };
     const viewer: Viewer = {
-      output: (d) => send(encode({ t: "o", d })),
+      output: (d, n) => send(encode(n === undefined ? { t: "o", d } : { t: "o", d, n })),
+      // Sai antes do histórico: o app sabe se apaga a tela (conexão nova) ou só continua.
+      resumed: (plan) => {
+        const head = { t: "s" as const, id: session.id, name: session.name };
+        if (lost) send(encode({ ...head, lost: true }));
+        else if (plan.mode === "resume") send(encode({ ...head, r: "resume" }));
+        else if (plan.mode === "gap") send(encode({ ...head, r: "gap", gap: plan.lost }));
+        else send(encode(head));
+      },
       exit: (code) => {
         send(encode({ t: "x", code }));
         ws.close(1000, "shell exited");
@@ -718,8 +726,10 @@ export function createServer(opts: ServerOptions): TermpadServer {
       approvalDone: (id, r) => send(encode({ t: "ad", id, r })),
     };
 
-    send(encode(lost ? { t: "s", id: session.id, name: session.name, lost: true } : { t: "s", id: session.id, name: session.name }));
-    session.attach(viewer);
+    // Só se retoma a sessão que o app pediu e ainda existe: sessão nova ou perdida não tem o que
+    // continuar (a posição seria de outra sessão) e recebe o histórico inteiro.
+    const resumable = Boolean(requested) && !lost;
+    session.attach(viewer, resumable ? parseResumeFrom(url.searchParams.get("from")) : null);
     // Pedidos que chegaram com o iPad longe (tocou no push, desbloqueou): aparecem ao conectar.
     for (const a of approvals.pendingFor(session.id)) viewer.approval!(a);
 

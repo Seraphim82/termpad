@@ -8,11 +8,19 @@
  *   { t: "d", id: "<32 hex>", decision: "allow" | "deny" }
  *                                      resposta do iPad a um pedido de aprovação (vale uma vez)
  *
+ * URL do WebSocket: /ws?token=…&session=<uuid>&cols=…&rows=…&from=<n>
+ *   `from` (opcional) = último `n` de saída que o app recebeu desta sessão: "continue a partir daqui".
+ *
  * Servidor → cliente:
- *   { t: "s", id: "<uuid>", name: "zsh 1" }  id e nome da sessão (para reconectar e exibir aba)
+ *   { t: "s", id: "<uuid>", name: "zsh 1" }  id e nome da sessão (para reconectar e exibir aba);
+ *                                            sem `r`, o app apaga a tela e recebe o histórico inteiro
  *   { t: "s", id, name, lost: true }         o iPad pediu uma sessão que não existe mais no Mac;
  *                                            esta é nova (o app avisa em vez de trocar calado)
- *   { t: "o", d: "..." }                     saída do terminal
+ *   { t: "s", id, name, r: "resume" }        o `from` vale: vem só o que falta, NÃO apague a tela
+ *   { t: "s", id, name, r: "gap", gap: 123 } o trecho depois do `from` já saiu da memória do Mac:
+ *                                            vem o histórico que sobrou; avise que `gap` se perdeu
+ *   { t: "o", d: "...", n: 4567 }            saída do terminal; `n` = posição no fluxo da sessão
+ *                                            logo depois deste trecho (app antigo ignora)
  *   { t: "x", code: 0 }                      o shell terminou
  *   { t: "n", kind: "stop", agent: "codex" } aviso da IA nesta aba (stop | permission | waiting;
  *                                            agent: claude | codex, ausente = claude)
@@ -32,8 +40,8 @@ export type ClientMessage =
   | { t: "d"; id: string; decision: ApprovalDecision };
 
 export type ServerMessage =
-  | { t: "s"; id: string; name: string; lost?: true }
-  | { t: "o"; d: string }
+  | { t: "s"; id: string; name: string; lost?: true; r?: "resume" | "gap"; gap?: number }
+  | { t: "o"; d: string; n?: number }
   | { t: "x"; code: number }
   | { t: "n"; kind: NotifyKind; agent?: NotifyAgent }
   | { t: "a"; id: string; agent: NotifyAgent; tool: string; detail: string; ms: number }
@@ -77,6 +85,16 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     return { t: "d", id: m.id, decision: m.decision };
   }
   return null;
+}
+
+/**
+ * Lê o `from` da URL (posição de saída que o app já tem). Só inteiro decimal sem sinal e
+ * seguro; qualquer outra coisa = ausente (o app recebe o histórico inteiro, como antes).
+ */
+export function parseResumeFrom(value: string | null): number | null {
+  if (value === null || !/^\d{1,16}$/.test(value)) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) ? n : null;
 }
 
 /** Converte números vindos da URL em dimensão válida, ou usa o padrão. */
