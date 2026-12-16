@@ -19,6 +19,7 @@ import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
+import { APPROVAL_WAIT_MS, ApprovalStore, parseApprovalRequest } from "./approvals.ts";
 import { createNotifyThrottle, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush } from "./notify.ts";
 
 export interface ServerOptions {
@@ -49,10 +50,12 @@ export interface ServerOptions {
   /** Confia em Tailscale-User-Login / X-Forwarded-For vindos de loopback (modo tailscale serve). */
   trustLoopbackProxy?: boolean;
   /**
-   * Chave só para `POST /api/notify` (vai no ambiente dos shells como TERMPAD_NOTIFY_KEY, para o
+   * Chave só para `POST /api/notify` e `POST /api/approval` (vai no ambiente dos shells como TERMPAD_NOTIFY_KEY, para o
    * hook do Claude Code). Não abre nenhuma outra rota nem o WebSocket. Ausente = só o token vale.
    */
   notifyKey?: string;
+  /** Quanto um pedido de aprovação espera o iPad antes de desistir (padrão 90 s). */
+  approvalWaitMs?: number;
   /** Envia o push (Web Push/ntfy) de um aviso do Claude ou do Codex. Ausente = só o aviso dentro do app. */
   push?: (kind: NotifyKind, agent: NotifyAgent) => Promise<PushResult>;
   /** Controle dos avisos pelo botão 🔔 (Web Push, ntfy, hooks). Ausente = rotas /api/push/* dão 503. */
@@ -77,6 +80,8 @@ const SECURITY_HEADERS = {
 };
 
 const MAX_API_BODY_BYTES = 4096;
+/** O pedido de aprovação leva o comando (até 2.000 caracteres, já escapados pelo JSON). */
+const MAX_APPROVAL_BODY_BYTES = 16 * 1024;
 const DEFAULT_MAX_SESSIONS = 20;
 const DEFAULT_MAX_CONCURRENT_UPLOADS = 5;
 const DEFAULT_MAX_AUTH_FAILURES = 20;
@@ -211,14 +216,14 @@ function sendJson(res: ServerResponse, status: number, body: unknown): void {
     .end(JSON.stringify(body));
 }
 
-function readJsonBody(req: IncomingMessage): Promise<unknown> {
+function readJsonBody(req: IncomingMessage, maxBytes = MAX_API_BODY_BYTES): Promise<unknown> {
   return new Promise((resolve) => {
     let total = 0;
     const chunks: Buffer[] = [];
     let aborted = false;
     req.on("data", (chunk: Buffer) => {
       total += chunk.length;
-      if (total > MAX_API_BODY_BYTES) {
+      if (total > maxBytes) {
         aborted = true;
         resolve(null);
         req.destroy();
@@ -248,6 +253,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
     resolveClientKey(req.socket.remoteAddress, req.headers, trustLoopbackProxy);
   let activeUploads = 0;
   const notifyThrottle = createNotifyThrottle();
+  const approvals = new ApprovalStore();
+  const approvalWaitMs = opts.approvalWaitMs ?? APPROVAL_WAIT_MS;
   const authLimiter = new AuthRateLimiter(opts.maxAuthFailuresPerMin ?? DEFAULT_MAX_AUTH_FAILURES);
   const sessions = new SessionManager(opts.spawn, {
     ttlMs: opts.sessionTtlMs,
@@ -336,6 +343,53 @@ export function createServer(opts: ServerOptions): TermpadServer {
           const willPush = Boolean(opts.push) && shouldPush(parsed.kind, session?.visibleViewerCount ?? 0);
           if (willPush) void opts.push!(parsed.kind, parsed.agent).catch(() => {});
           sendJson(res, 202, { delivered, push: willPush });
+        })
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
+      return;
+    }
+
+    // Pedido de aprovação do Claude Code ou do Codex (hook `approve`): mostra no iPad e ESPERA a
+    // decisão. Responde { decision: "allow" | "deny" | "none" }; "none" = a IA pergunta no terminal.
+    if (pathname === "/api/approval" && req.method === "POST") {
+      if (!checkHttpAuth(req, res, opts.notifyKey)) return;
+      void readJsonBody(req, MAX_APPROVAL_BODY_BYTES)
+        .then(async (body) => {
+          const parsed = parseApprovalRequest(body);
+          if (!parsed) {
+            sendJson(res, 400, { error: "invalid_approval" });
+            return;
+          }
+          const session = sessions.get(parsed.session);
+          if (!session) {
+            sendJson(res, 200, { decision: "none" });
+            return;
+          }
+          let finished = false;
+          const view = approvals.create(session.id, parsed, approvalWaitMs, (outcome) => {
+            finished = true;
+            sessions.get(session.id)?.approvalDone(view!.id, outcome);
+            if (!res.headersSent && !res.destroyed) {
+              sendJson(res, 200, { decision: outcome === "allow" || outcome === "deny" ? outcome : "none" });
+            }
+          });
+          if (!view) {
+            sendJson(res, 429, { error: "too_many_approvals" });
+            return;
+          }
+          // O hook desistiu (a IA o matou, a pessoa respondeu no terminal): o iPad esconde o pedido.
+          res.on("close", () => {
+            if (!finished) approvals.cancel(view.id);
+          });
+          session.requestApproval(view);
+          // Push só com o texto fixo de sempre ("precisa da sua aprovação"); nunca o comando.
+          let push: PushResult = "disabled";
+          if (opts.push && notifyThrottle.allow(`${parsed.agent}|permission|${session.id}`, PERMISSION_REPEAT_MS)) {
+            push = await opts.push("permission", parsed.agent).catch((): PushResult => "failed");
+          }
+          // Ninguém vai ver o pedido (sem aba aberta e sem push): não faz a IA esperar à toa.
+          if (!finished && push !== "sent" && session.viewerCount === 0) approvals.cancel(view.id);
         })
         .catch(() => {
           if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
@@ -658,10 +712,14 @@ export function createServer(opts: ServerOptions): TermpadServer {
       },
       // Claude sem `agent` (como sempre foi); Codex leva o nome para o iPad usar as teclas certas.
       notify: (kind, agent) => send(encode(agent === "claude" ? { t: "n", kind } : { t: "n", kind, agent })),
+      approval: (a) => send(encode({ t: "a", id: a.id, agent: a.agent, tool: a.tool, detail: a.detail, ms: a.ms })),
+      approvalDone: (id, r) => send(encode({ t: "ad", id, r })),
     };
 
     send(encode(lost ? { t: "s", id: session.id, name: session.name, lost: true } : { t: "s", id: session.id, name: session.name }));
     session.attach(viewer);
+    // Pedidos que chegaram com o iPad longe (tocou no push, desbloqueou): aparecem ao conectar.
+    for (const a of approvals.pendingFor(session.id)) viewer.approval!(a);
 
     let alive = true;
     ws.on("pong", () => (alive = true));
@@ -677,6 +735,10 @@ export function createServer(opts: ServerOptions): TermpadServer {
       if (msg?.t === "i") session.write(msg.d);
       else if (msg?.t === "r") session.resize(msg.cols, msg.rows);
       else if (msg?.t === "v") viewer.visible = msg.visible;
+      else if (msg?.t === "d" && !approvals.decide(msg.id, session.id, msg.decision)) {
+        // Repetida, expirada, de outra aba ou desconhecida: nada é aprovado; o app esconde o pedido.
+        send(encode({ t: "ad", id: msg.id, r: "invalid" }));
+      }
     });
     ws.on("close", () => {
       clearInterval(heartbeat);
@@ -689,6 +751,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
     sessions,
     close: () =>
       new Promise<void>((resolve) => {
+        approvals.cancelAll();
         for (const client of wss.clients) client.terminate();
         sessions.disposeAll();
         wss.close();

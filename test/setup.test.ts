@@ -102,7 +102,7 @@ test("instalador: pergunta, instala os 3 hooks com backup e preserva o resto", a
     assert.equal(data.hooks.PreToolUse[0].hooks[0].command, "meu-hook");
     assert.match(JSON.stringify(data.hooks.Stop), /claude-hook\.ts/);
     assert.match(JSON.stringify(data.hooks.Notification), /claude-hook\.ts waiting/);
-    assert.match(JSON.stringify(data.hooks.PermissionRequest), /claude-hook\.ts permission/);
+    assert.match(JSON.stringify(data.hooks.PermissionRequest), /claude-hook\.ts approve","timeout":100/);
     assert.ok(readdirSync(s.claudeDir).some((f) => f.startsWith("settings.json.") && f !== "settings.json"), "backup ao lado");
 
     // rodar o setup de novo: não pergunta de novo nem duplica

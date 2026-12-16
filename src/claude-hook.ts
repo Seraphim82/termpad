@@ -3,18 +3,24 @@
  * ou pelo botão 🔔).
  *
  * Uso (a IA chama sozinha), com o JSON do evento na entrada padrão:
- *   Claude Code:  `node src/claude-hook.ts stop|permission|waiting` (hooks antigos: `notification`)
- *   Codex:        `node src/claude-hook.ts stop|permission codex`
+ *   Claude Code:  `node src/claude-hook.ts stop|approve|waiting` (hooks antigos: `permission`, `notification`)
+ *   Codex:        `node src/claude-hook.ts stop|approve codex` (antigo: `permission codex`)
  *
  * - Só funciona dentro de um shell do termpad (lá existem TERMPAD_NOTIFY_URL/KEY e
  *   TERMPAD_SESSION). Fora dele, sai em silêncio: a IA no Terminal do Mac não é afetada.
  * - Do evento, só lê o TIPO (terminou / aprovação / esperando). O texto da mensagem, o
  *   comando, o transcript e qualquer outro dado da IA nunca são enviados.
- * - Nunca trava nem quebra a IA: tempo curto, sem saída na tela e sempre exit 0. No Codex,
- *   saída vazia + exit 0 no PermissionRequest = "não decido": a pergunta normal aparece;
- *   este hook NUNCA aprova nem nega nada.
+ * - Nunca quebra a IA: sempre exit 0 e nada na tela além da decisão.
+ *
+ * `permission` (hooks instalados antes do item 2): só avisa, nunca decide.
+ * `approve` (PermissionRequest): mostra o pedido no iPad e espera até 90 s. Se você tocar em
+ * "Permitir uma vez" ou "Negar", devolve a decisão no formato do Claude Code/Codex. Sem
+ * resposta, termpad fora do ar ou qualquer erro = saída vazia = "não decido": a pergunta normal
+ * aparece no terminal. Aqui o comando/arquivo do pedido vai para o termpad (só o app mostra;
+ * nunca vai para push nem log); o transcript e o resto do evento continuam sem sair.
  */
 import { fileURLToPath } from "node:url";
+import { APPROVAL_WAIT_MS, describeToolInput, sanitizeToolName } from "./approvals.ts";
 import { NOTIFY_AGENTS, type NotifyAgent, type NotifyKind } from "./notify.ts";
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -30,7 +36,7 @@ export function classifyHookEvent(event: string, payload: unknown): NotifyKind |
   if (event === "stop") return "stop";
   // PermissionRequest (Claude e Codex): já é o pedido de aprovação e chega NA HORA, antes de
   // outros hooks de PermissionRequest (ex.: NotchNook) decidirem ou esperarem minutos.
-  if (event === "permission") return "permission";
+  if (event === "permission" || event === "approve") return "permission";
   // "waiting" = Notification do Claude com o PermissionRequest instalado: a aprovação já foi
   // avisada por ele, então aqui só "esperando por você" (evita aviso duplicado).
   if (event === "waiting") {
@@ -77,6 +83,64 @@ export function buildHookRequest(
   };
 }
 
+/**
+ * Monta o pedido de aprovação (`POST /api/approval`) a partir do ambiente e do evento.
+ * null = fora do termpad ou sem a aba (então só avisa, como antes).
+ */
+export function buildApprovalRequest(
+  env: Record<string, string | undefined>,
+  payload: unknown,
+  agent: NotifyAgent = "claude",
+): { url: string; headers: Record<string, string>; body: string } | null {
+  const notify = buildHookRequest(env, "permission", agent);
+  if (!notify) return null;
+  const session = env.TERMPAD_SESSION?.trim();
+  if (!session || !SESSION_ID_RE.test(session)) return null;
+  const p = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
+  const u = new URL(notify.url);
+  u.pathname = "/api/approval";
+  const body: Record<string, string> = { session, tool: sanitizeToolName(p.tool_name), detail: describeToolInput(p.tool_input) };
+  if (agent !== "claude") body.agent = agent;
+  return { url: u.toString(), headers: notify.headers, body: JSON.stringify(body) };
+}
+
+/**
+ * O que o hook imprime para a IA. Claude Code e Codex usam o mesmo formato. "none" = nada
+ * (a pergunta normal aparece). Nunca devolve updatedInput/updatedPermissions ("permitir sempre").
+ */
+export function approvalHookOutput(decision: unknown): string {
+  if (decision === "allow") {
+    return JSON.stringify({ hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } });
+  }
+  if (decision === "deny") {
+    return JSON.stringify({
+      hookSpecificOutput: {
+        hookEventName: "PermissionRequest",
+        decision: { behavior: "deny", message: "Negado pelo usuário no iPad (termpad)." },
+      },
+    });
+  }
+  return "";
+}
+
+/** Pede a decisão ao termpad. Devolve a saída do hook, ou null se o termpad não tem a rota (antigo). */
+async function askApproval(req: { url: string; headers: Record<string, string>; body: string }): Promise<string | null> {
+  try {
+    const res = await fetch(req.url, {
+      method: "POST",
+      headers: req.headers,
+      body: req.body,
+      signal: AbortSignal.timeout(APPROVAL_WAIT_MS + 5_000),
+    });
+    if (res.status === 404) return null;
+    if (res.status !== 200) return "";
+    const data = (await res.json()) as { decision?: unknown };
+    return approvalHookOutput(data?.decision);
+  } catch {
+    return ""; // termpad fora do ar, tempo esgotado: a pergunta normal aparece
+  }
+}
+
 /** Lê a entrada padrão com limite de tamanho e de tempo (o Claude manda um JSON pequeno). */
 function readStdin(maxBytes = 64 * 1024, timeoutMs = 1_000): Promise<string> {
   return new Promise((resolve) => {
@@ -110,6 +174,16 @@ async function main(): Promise<void> {
     payload = raw ? JSON.parse(raw) : {};
   } catch {
     payload = {};
+  }
+  if (event === "approve") {
+    const approval = buildApprovalRequest(process.env, payload, agent);
+    if (approval) {
+      const out = await askApproval(approval);
+      // No macOS a escrita num pipe é assíncrona: espera sair antes do process.exit.
+      if (out) await new Promise<void>((resolve) => process.stdout.write(out + "\n", () => resolve()));
+      if (out !== null) return;
+      // termpad antigo (sem /api/approval): só avisa, como antes.
+    }
   }
   const kind = classifyHookEvent(event, payload);
   if (!kind) return;

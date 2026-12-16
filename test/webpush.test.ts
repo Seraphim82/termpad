@@ -280,7 +280,7 @@ test("🔔 liga os hooks do Claude Code preservando o que existia (com backup)",
   assert.equal(s.hooks.Stop.length, 2);
   assert.equal(s.hooks.Stop[0].hooks[0].command, "say pronto");
   assert.match(s.hooks.Notification[0].hooks[0].command, /claude-hook\.ts waiting$/);
-  assert.match(s.hooks.PermissionRequest[0].hooks[0].command, /claude-hook\.ts permission$/);
+  assert.match(s.hooks.PermissionRequest[0].hooks[0].command, /claude-hook\.ts approve$/);
   assert.equal((await (await api("config")).json()).hooksInstalled, true);
   assert.deepEqual(await (await api("hooks", "POST")).json(), { changed: false, codex: false }, "não duplica");
 

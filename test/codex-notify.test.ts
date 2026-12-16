@@ -220,7 +220,7 @@ test("hooks do Codex: PermissionRequest e Stop, preservando o resto; idempotente
   assert.equal(h.Stop.length, 2);
   assert.equal(h.Stop[0].hooks[0].command, "say pronto");
   assert.deepEqual(h.Stop[1], { hooks: [{ type: "command", command: cmd("stop codex"), timeout: 5 }] });
-  assert.deepEqual(h.PermissionRequest, [{ hooks: [{ type: "command", command: cmd("permission codex"), timeout: 5 }] }]);
+  assert.deepEqual(h.PermissionRequest, [{ hooks: [{ type: "command", command: cmd("approve codex"), timeout: 100 }] }]);
   assert.deepEqual(h.PreToolUse, before.hooks.PreToolUse);
   assert.equal(h.Notification, undefined, "evento do Claude não vai para o Codex");
 
@@ -266,7 +266,7 @@ test("🔔 (installHooks): liga o Codex só se a pasta dele existir; config most
     assert.equal(ch().config().hooksInstalled, false, "Codex presente sem avisos: o 🔔 oferece ligar");
     assert.deepEqual(ch().installHooks(), { changed: true, codex: true });
     const j = JSON.parse(readFileSync(join(codexDir, "hooks.json"), "utf8"));
-    assert.match(j.hooks.PermissionRequest[0].hooks[0].command, /claude-hook\.ts permission codex$/);
+    assert.match(j.hooks.PermissionRequest[0].hooks[0].command, /claude-hook\.ts approve codex$/);
     assert.match(j.hooks.Stop[0].hooks[0].command, /claude-hook\.ts stop codex$/);
     assert.equal(ch().config().codexHooksInstalled, true);
     assert.equal(ch().config().hooksInstalled, true);
