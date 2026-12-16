@@ -1838,7 +1838,7 @@ function askInstallHooks() {
       (withCodex ? "Ligar os avisos no Claude Code e no Codex deste Mac?" : "Ligar os avisos no Claude Code deste Mac?") +
         "\n\nO termpad acrescenta 3 hooks (Stop, Notification e PermissionRequest) em ~/.claude/settings.json" +
         (withCodex ? " e 2 (PermissionRequest e Stop) em ~/.codex/hooks.json" : "") +
-        ", com backup, sem mexer nas suas outras configurações. Pedidos de aprovação mostram o comando só aqui no app, com Permitir uma vez ou Negar: nada é aprovado sem o seu toque, e sem resposta em 90 s a pergunta aparece no terminal. Os avisos valem para abas abertas depois disso.",
+        ", com backup, sem mexer nas suas outras configurações. Pedidos de aprovação mostram o comando só aqui no app, com Permitir uma vez ou Negar: nada é aprovado sem o seu toque. A pergunta também fica no terminal, e responder lá fecha o pedido no iPad. Os avisos valem para abas abertas depois disso.",
       null,
       [
         { label: "Agora não", run: () => { hidePushPanel(); resolve(false); } },

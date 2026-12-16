@@ -103,7 +103,7 @@ Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de
 Quando o Claude Code ou o Codex **termina uma tarefa**, **pede aprovação** ou **fica esperando você** numa aba do termpad:
 
 - **com o termpad aberto no iPad**, aparece um aviso no topo com o nome da aba;
-- **pedido de aprovação**: o iPad mostra o que está sendo aprovado (a ferramenta e o comando ou o arquivo) com **Permitir uma vez**, **Negar** e **Abrir aba**. O Claude Code ou o Codex espera sua resposta por até **90 s**. Sem resposta, nada é aprovado: a pergunta normal aparece no terminal e o aviso antigo volta com as teclas **1 · Sim / Esc** (Claude) ou **y · Sim / Esc** (Codex). Cada decisão vale uma vez, só para aquele pedido. Não existe botão de "permitir sempre": isso você escolhe no próprio terminal;
+- **pedido de aprovação**: o iPad mostra o que está sendo aprovado (a ferramenta e o comando ou o arquivo) com **Permitir uma vez**, **Negar** e **Abrir aba**. A pergunta também aparece no terminal ao mesmo tempo: responda onde for mais fácil (responder no terminal fecha o pedido no iPad). O iPad aceita a resposta por até **90 s**; depois disso nada é aprovado, o painel some e volta o aviso com as teclas **1 · Sim / Esc** (Claude) ou **y · Sim / Esc** (Codex), que respondem no terminal. Cada decisão vale uma vez, só para aquele pedido. Não existe botão de "permitir sempre": isso você escolhe no próprio terminal;
 - **com o iPad bloqueado ou o app fechado**, chega uma notificação. Para ligar, toque no **🔕** da barra de ferramentas:
 
 | Como você abre o termpad | O que o 🔕 faz |

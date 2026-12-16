@@ -295,7 +295,7 @@ test("instalador: pergunta pelo Codex só se ele existir; recusar não mexe em n
     assert.ok(log.some((l) => l.includes(CODEX_TRUST_HINT)), "explica o passo de confiar nos hooks");
     // Item 2: o hook decide, mas só com o seu toque no iPad (antes: "nunca aprovam").
     assert.ok(log.some((l) => /Só aprovam ou negam se você tocar no iPad/.test(l)));
-    assert.ok(log.some((l) => /sem resposta em 90 s, a pergunta aparece no terminal/.test(l)));
+    assert.ok(log.some((l) => /a pergunta também fica no terminal; sem resposta em 90 s, nada é aprovado/.test(l)));
     assert.equal(await setupCodexNotify({ ...base, confirm: async () => true }), "already");
 
     writeFileSync(join(codexDir, "hooks.json"), '{"hooks": 5}');

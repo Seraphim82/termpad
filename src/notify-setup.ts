@@ -272,7 +272,7 @@ async function setup(yes: boolean): Promise<void> {
     console.log(`\nVou acrescentar (ou atualizar) 3 hooks em ${settingsFile}:`);
     console.log(`  Stop              → ${commandFor(HOOK_EVENTS.Stop)}`);
     console.log(`  Notification      → ${commandFor(HOOK_EVENTS.Notification)}`);
-    console.log(`  PermissionRequest → ${commandFor(HOOK_EVENTS.PermissionRequest)}  (mostra no iPad e espera até 90 s; sem resposta, pergunta no terminal)`);
+    console.log(`  PermissionRequest → ${commandFor(HOOK_EVENTS.PermissionRequest)}  (mostra no iPad por até 90 s; a pergunta também fica no terminal)`);
     console.log("Seus outros hooks e configurações ficam como estão, e um backup é salvo antes.");
     if (!yes && !(await confirm("Continuar?"))) {
       console.log("Nada foi alterado.");
@@ -320,7 +320,7 @@ async function setupCodex(yes: boolean, commandFor: (arg: string) => string): Pr
   console.log(`  PermissionRequest → ${commandFor(CODEX_HOOK_EVENTS.PermissionRequest)}`);
   console.log(`  Stop              → ${commandFor(CODEX_HOOK_EVENTS.Stop)}`);
   console.log("O de aprovação mostra o pedido no iPad e espera até 90 s: só aprova ou nega se você tocar.");
-  console.log("Sem resposta, a pergunta normal aparece no terminal. Backup antes.");
+  console.log("A pergunta também fica no terminal; sem resposta, nada é aprovado. Backup antes.");
   if (!yes && !(await confirm("Ligar os avisos do Codex?"))) {
     console.log("Codex: nada foi alterado.");
     return;
