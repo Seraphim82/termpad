@@ -119,13 +119,19 @@ export function hashTokenChange(hash, current) {
 /**
  * Monta a URL do WebSocket.
  * @param {{protocol: string, host: string}} loc
- * @param {{token: string, session: string | null, cols: number, rows: number}} p
+ * `from` = última posição de saída recebida desta sessão (reconexão sem perda); só vai junto
+ * com a sessão e se for um inteiro válido.
+ * @param {{protocol: string, host: string}} loc
+ * @param {{token: string, session: string | null, cols: number, rows: number, from?: number | null}} p
  * @returns {string}
  */
 export function wsUrl(loc, p) {
   const scheme = loc.protocol === "https:" ? "wss:" : "ws:";
   const q = new URLSearchParams({ token: p.token, cols: String(p.cols), rows: String(p.rows) });
-  if (p.session) q.set("session", p.session);
+  if (p.session) {
+    q.set("session", p.session);
+    if (typeof p.from === "number" && Number.isSafeInteger(p.from) && p.from >= 0) q.set("from", String(p.from));
+  }
   return `${scheme}//${loc.host}/ws?${q}`;
 }
 

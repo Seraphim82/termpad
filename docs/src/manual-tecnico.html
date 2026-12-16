@@ -60,14 +60,14 @@
   <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">Protocolo WebSocket, API REST &amp; PTY</span></div>
 
   <h2>3. Protocolo WebSocket (<code>/ws</code>)</h2>
-  <p class="lead">Conexão via <code>wss://&lt;host&gt;/ws?token=&lt;T&gt;&amp;session=&lt;UUID&gt;&amp;cols=100&amp;rows=35</code>. O servidor faz ping/pong a cada 30s e encerra conexões zumbis.</p>
+  <p class="lead">Conexão via <code>wss://&lt;host&gt;/ws?token=&lt;T&gt;&amp;session=&lt;UUID&gt;&amp;cols=100&amp;rows=35&amp;from=&lt;n&gt;</code> (<code>from</code> opcional: última posição de saída recebida, para continuar sem perder nem duplicar). O servidor faz ping/pong a cada 30s e encerra conexões zumbis.</p>
 <div class="code-block"><span class="cm">// Cliente → Servidor (JSON texto; binário e JSON inválido são descartados)</span>
 { <span class="b">"t"</span>: <span class="g">"i"</span>, <span class="b">"d"</span>: <span class="g">"ls -la\r"</span> }              <span class="cm">// entrada de teclado</span>
 { <span class="b">"t"</span>: <span class="g">"r"</span>, <span class="b">"cols"</span>: 120, <span class="b">"rows"</span>: 40 }    <span class="cm">// redimensionamento (2 a 1000)</span>
 
 <span class="cm">// Servidor → Cliente</span>
-{ <span class="b">"t"</span>: <span class="g">"s"</span>, <span class="b">"id"</span>: <span class="g">"&lt;uuid&gt;"</span>, <span class="b">"name"</span>: <span class="g">"zsh 1"</span> }   <span class="cm">// sessão ativa (+ "lost": true se a pedida sumiu)</span>
-{ <span class="b">"t"</span>: <span class="g">"o"</span>, <span class="b">"d"</span>: <span class="g">"..."</span> }                       <span class="cm">// saída do PTY (inclui replay do scrollback)</span>
+{ <span class="b">"t"</span>: <span class="g">"s"</span>, <span class="b">"id"</span>: <span class="g">"&lt;uuid&gt;"</span>, <span class="b">"name"</span>: <span class="g">"zsh 1"</span> }   <span class="cm">// sessão ativa (+ "lost": true se a pedida sumiu; "r": "resume" = só o que falta, não apague; "r": "gap", "gap": N = N caracteres se perderam)</span>
+{ <span class="b">"t"</span>: <span class="g">"o"</span>, <span class="b">"d"</span>: <span class="g">"..."</span>, <span class="b">"n"</span>: 4567 }            <span class="cm">// saída do PTY; n = posição no fluxo da sessão (inclui replay)</span>
 { <span class="b">"t"</span>: <span class="g">"x"</span>, <span class="b">"code"</span>: 0 }                        <span class="cm">// shell encerrado</span></div>
 
   <h2 class="mt">4. Contrato da API REST</h2>
@@ -93,7 +93,7 @@
     <div class="card"><h3>Persistência &amp; Scrollback</h3><ul>
       <li>Cada sessão mantém um conjunto de viewers: vários clientes podem observar o mesmo shell.</li>
       <li>Sem viewers, o <code>idleTimer</code> (24 h) conta da última saída: com o Claude trabalhando, não expira. Se sumiu: <code>"lost": true</code>.</li>
-      <li>Scrollback de até 200 mil caracteres, reenviado ao reconectar.</li></ul></div>
+      <li>Scrollback de até 200 mil caracteres. Ao reconectar com <code>from</code>, vai só o que falta; se o trecho já saiu da memória, vai o que sobrou com aviso de perda. Entrada nunca é reenviada.</li></ul></div>
     <div class="card"><h3>Isolamento de Ambiente (<code>src/pty.ts</code>)</h3><ul>
       <li>Remove <code>TERMPAD_TOKEN</code>: nenhum script do shell lê a credencial.</li>
       <li>Remove <code>TERM_PROGRAM</code>, <code>TERM_SESSION_ID</code> e <code>CLAUDE_*</code> herdados.</li>

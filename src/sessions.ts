@@ -30,7 +30,13 @@ export type SpawnPty = (cols: number, rows: number, sessionId: string) => PtyLik
 
 /** Quem está assistindo uma sessão (um WebSocket, nos casos reais). */
 export interface Viewer {
-  output(data: string): void;
+  /**
+   * Saída do terminal. `n` = posição no fluxo da sessão logo depois deste trecho (conta em
+   * caracteres desde que a sessão nasceu); o app guarda e pede "continue a partir de n" ao voltar.
+   */
+  output(data: string, n?: number): void;
+  /** Antes do histórico: como esta conexão retoma a saída (ver `ResumePlan`). */
+  resumed?(plan: ResumePlan): void;
   exit(code: number): void;
   /** Aviso do Claude Code ou do Codex nesta sessão (terminou / pede aprovação / esperando). */
   notify?(kind: NotifyKind, agent: NotifyAgent): void;
@@ -44,6 +50,18 @@ export interface Viewer {
    */
   visible?: boolean;
 }
+
+/**
+ * Como uma conexão retoma a saída:
+ * - "resume": o app já tem tudo até `from`; vai só o que falta, sem apagar a tela.
+ * - "gap": o trecho depois de `from` já saiu da memória; vai o histórico que sobrou e
+ *   `lost` diz quantos caracteres se perderam (o app avisa em vez de fingir).
+ * - "full": conexão nova ou sem posição válida; vai o histórico inteiro (como sempre foi).
+ */
+export type ResumePlan =
+  | { mode: "resume" }
+  | { mode: "gap"; lost: number }
+  | { mode: "full" };
 
 export interface SessionOptions {
   ttlMs: number;
@@ -71,10 +89,14 @@ export function sanitizeSessionName(raw: string): string | null {
   return clean.length > 0 ? clean : null;
 }
 
-/** Guarda só o final da saída, até `max` caracteres. */
+/**
+ * Guarda só o final da saída, até `max` caracteres, sabendo a posição de cada trecho no
+ * fluxo completo (`start` = posição do primeiro caractere guardado; `end` = total já emitido).
+ */
 export class Scrollback {
   private text = "";
   private readonly max: number;
+  private _start = 0;
 
   constructor(max: number) {
     this.max = max;
@@ -88,11 +110,34 @@ export class Scrollback {
       const nl = this.text.indexOf("\n", cut);
       if (nl !== -1 && nl - cut < 4096) cut = nl + 1;
       this.text = this.text.slice(cut);
+      this._start += cut;
     }
   }
 
   get value(): string {
     return this.text;
+  }
+
+  get start(): number {
+    return this._start;
+  }
+
+  get end(): number {
+    return this._start + this.text.length;
+  }
+
+  /**
+   * O que o app precisa receber para continuar de `from`. Posição ausente ou maior que o
+   * total (de outra sessão, inventada) = histórico inteiro, como uma conexão nova.
+   */
+  since(from: number | null | undefined): { plan: ResumePlan; data: string } {
+    if (from == null || !Number.isSafeInteger(from) || from < 0 || from > this.end) {
+      return { plan: { mode: "full" }, data: this.text };
+    }
+    if (from < this._start) {
+      return { plan: { mode: "gap", lost: this._start - from }, data: this.text };
+    }
+    return { plan: { mode: "resume" }, data: this.text.slice(from - this._start) };
   }
 }
 
@@ -125,7 +170,8 @@ export class Session {
     pty.onData((data) => {
       this._lastActivityAt = Date.now();
       this.scrollback.push(data);
-      for (const v of this.viewers) v.output(data);
+      const n = this.scrollback.end;
+      for (const v of this.viewers) v.output(data, n);
       // Ninguém olhando, mas o shell está trabalhando: o prazo recomeça daqui.
       if (this.viewers.size === 0 && !this.exited) this.armIdleTimer();
     });
@@ -162,12 +208,18 @@ export class Session {
     };
   }
 
-  /** Conecta um visualizador; ele recebe primeiro o histórico recente. */
-  attach(viewer: Viewer): void {
+  /**
+   * Conecta um visualizador. Ele recebe primeiro o plano de retomada e depois o histórico:
+   * só o que falta desde `from` (reconexão) ou o histórico recente inteiro (conexão nova).
+   * Só saída é reenviada; entrada nunca é repetida.
+   */
+  attach(viewer: Viewer, from?: number | null): ResumePlan {
     this.clearIdleTimer();
     this.viewers.add(viewer);
-    const history = this.scrollback.value;
-    if (history) viewer.output(history);
+    const { plan, data } = this.scrollback.since(from);
+    viewer.resumed?.(plan);
+    if (data) viewer.output(data, this.scrollback.end);
+    return plan;
   }
 
   detach(viewer: Viewer): void {
