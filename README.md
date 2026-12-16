@@ -33,6 +33,7 @@ O iPadOS isola aplicativos em sandbox e não permite rodar Node, Docker, Claude 
 - **Múltiplas abas/sessões persistentes:** sessões continuam vivas no Mac quando você bloqueia o iPad ou troca de app, com ponto indicador de atividade em segundo plano e renomeação por duplo toque.
 - **App Nativo iPadOS (`ios/`) + PWA:** funciona direto no Safari (*Adicionar à Tela de Início*, sem expirar) ou como app nativo SwiftUI com atalhos reais do Magic Keyboard (`Cmd+T`, `Cmd+W`, `Cmd+1..9`, `Cmd+K`, `Cmd+F` busca, `Cmd+\` Split View, `Cmd+`/`Cmd-`/`Cmd+0`, `Cmd+,`), scanner nativo de QR Code com confirmação de host, múltiplos servidores no Keychain e notificações locais.
 - **Busca, Split View e Snippets (`🔍` / `◫` / `⚡`):** busque no histórico do terminal com `@xterm/addon-search`, divida a tela com 2 abas lado a lado e dispare comandos rápidos personalizáveis com 1 toque.
+- **Colagem segura:** colar texto com várias linhas (ou com caracteres de controle) abre um editor antes de qualquer coisa chegar ao shell: **Inserir** (vai para a linha de comando, sem Enter), **Executar** (depois de revisar), **Salvar como arquivo** no Mac (bytes idênticos, em `~/termpad-uploads/`) ou **Colar direto**. Mostra o destino (host e aba), linhas e bytes, e avisa (sem bloquear) sobre ESC/controle, separadores de linha invisíveis do Notas (`<2028>`) e comandos destrutivos óbvios. Em apps de tela cheia (vim, less, agentes em tela alternativa) a colagem continua literal.
 - **Temas e zoom:** OLED, Tokyo Night, Catppuccin e Dracula com ajuste de fonte instantâneo.
 - **Links clicáveis inteligentes:** abre URLs no Safari e reescreve `localhost` / `127.0.0.1` automaticamente para o IP do Mac.
 - **Arquivos nos dois sentidos (`📎` / `📥`) + Drives em nuvem:** envie arquivos do iPad para `~/termpad-uploads/` ou baixe arquivos do Mac para o iPad (`GET /api/download`, com validação `realpath` e bloqueio de segredos), além de `npm run drives:setup` para mapear drives em `~/termpad-drives/`.
@@ -132,6 +133,7 @@ Privacidade e segurança:
 - **Token de 192 bits** salvo em `~/.termpad/token` (`0600`), validado com comparação em tempo constante (`SHA-256` + `timingSafeEqual`), nunca gravado em logs no modo daemon.
 - **Proteção contra força bruta:** rate limit em `/auth`, `/api/*` e `/ws` (`429 Too Many Requests` após 20 falhas `401`/min por IP).
 - **Hardening HTTP e uploads:** lista fechada de arquivos estáticos (zero path traversal), `CSP`, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, `no-store`, limite de sessões simultâneas (`503`), uploads atômicos (`flag: "wx"`, `0600`, máx. 20 MB).
+- **Colagem nunca executa sozinha:** texto colado com quebra de linha só chega ao shell por um botão do editor; marcadores de *bracketed paste* embutidos no texto (`ESC[201~`, truque para escapar do bloco e rodar comandos) são removidos; aba desconectada não recebe nada pela metade.
 - **Rede e HTTPS:** por padrão, o servidor escuta apenas no IP do **Tailscale** (criptografia WireGuard) ou em `127.0.0.1` — nunca em `0.0.0.0` sem opção explícita (`TERMPAD_HOST=0.0.0.0`). Para HTTPS/WSS com certificado válido na sua tailnet, use `tailscale serve --https=443 http://127.0.0.1:7681`. Se suspeitar de vazamento de token, rode `npm run token:rotate`.
 
 ## Estrutura do projeto
@@ -155,7 +157,7 @@ src/
   setup.ts        instalador guiado interativo (npm run setup)
   static.ts       allowlist fechada de arquivos servidos
   uploads.ts      sanitização e gravação atômica de uploads do iPad
-public/           cliente web (xterm.js, abas, temas, teclas PT-BR, upload)
+public/           cliente web (xterm.js, abas, temas, teclas PT-BR, upload, colagem segura em paste.js)
 ios/              app nativo iPadOS em SwiftUI + WKWebView + Keychain + QR Scanner
 test/             suíte automatizada (unitários, segurança, E2E e lógica Swift)
 ```

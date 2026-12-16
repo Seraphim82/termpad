@@ -75,6 +75,25 @@
       <button type="submit">Baixar</button>
     </div>
   </form>
+  <section id="composer" hidden tabindex="-1" role="dialog" aria-labelledby="composer-title">
+    <h2 id="composer-title">Colagem com várias linhas</h2>
+    <p id="composer-dest"></p>
+    <ul id="composer-warnings" hidden></ul>
+    <textarea id="composer-text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" wrap="off" aria-label="Texto colado (pode editar antes de enviar)"></textarea>
+    <p id="composer-note"></p>
+    <div class="composer-actions">
+      <button type="button" id="composer-insert">Inserir</button>
+      <button type="button" id="composer-run">Executar</button>
+    </div>
+    <div class="composer-save-row">
+      <input id="composer-filename" type="text" maxlength="80" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="Nome do arquivo">
+      <button type="button" id="composer-save">Salvar como arquivo</button>
+    </div>
+    <div class="composer-actions">
+      <button type="button" id="composer-literal">Colar direto</button>
+      <button type="button" id="composer-cancel">Cancelar</button>
+    </div>
+  </section>
   <section id="push-panel" hidden role="dialog" aria-labelledby="push-panel-text">
     <p id="push-panel-text"></p>
     <code id="push-panel-code" hidden></code>

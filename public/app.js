@@ -35,6 +35,16 @@ import {
 import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
 import { addSnippet, mergeMissingSnippets, parseSnippets, removeSnippet, RESUME_SNIPPETS } from "./snippets.js?v=__VERSION__";
 import { describeConnection, lostSessionNotice, reconnectMessage } from "./connection.js?v=__VERSION__";
+import {
+  analyzePaste,
+  composerText,
+  hostLabel,
+  pasteDecision,
+  pasteFileBytes,
+  pastePayload,
+  pasteWarnings,
+  suggestPasteFilename,
+} from "./paste.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
 /** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
@@ -113,6 +123,17 @@ const uploadInput = /** @type {HTMLInputElement} */ (document.getElementById("up
 const loginSubmitBtn = /** @type {HTMLButtonElement} */ (document.querySelector('#login button[type="submit"]'));
 const renameSubmitBtn = /** @type {HTMLButtonElement} */ (document.querySelector('#rename button[type="submit"]'));
 const downloadSubmitBtn = /** @type {HTMLButtonElement} */ (document.querySelector('#download-modal button[type="submit"]'));
+const composerEl = /** @type {HTMLElement} */ (document.getElementById("composer"));
+const composerDest = /** @type {HTMLElement} */ (document.getElementById("composer-dest"));
+const composerWarnings = /** @type {HTMLUListElement} */ (document.getElementById("composer-warnings"));
+const composerTextEl = /** @type {HTMLTextAreaElement} */ (document.getElementById("composer-text"));
+const composerNote = /** @type {HTMLElement} */ (document.getElementById("composer-note"));
+const composerInsertBtn = /** @type {HTMLButtonElement} */ (document.getElementById("composer-insert"));
+const composerRunBtn = /** @type {HTMLButtonElement} */ (document.getElementById("composer-run"));
+const composerFilename = /** @type {HTMLInputElement} */ (document.getElementById("composer-filename"));
+const composerSaveBtn = /** @type {HTMLButtonElement} */ (document.getElementById("composer-save"));
+const composerLiteralBtn = /** @type {HTMLButtonElement} */ (document.getElementById("composer-literal"));
+const composerCancelBtn = /** @type {HTMLButtonElement} */ (document.getElementById("composer-cancel"));
 const snippetSubmitBtn = /** @type {HTMLButtonElement} */ (document.querySelector('#snippet-form button[type="submit"]'));
 
 const hashToken = tokenFromHash(location.hash);
@@ -937,6 +958,187 @@ window.addEventListener("mouseup", (ev) => void terminalClipboard.mouseUp(ev));
 document.addEventListener("copy", (ev) => terminalClipboard.copy(ev));
 document.addEventListener("paste", (ev) => terminalClipboard.paste(ev));
 
+// === Colagem segura (TermPad 2.0, item 1) ===
+// Colar texto com quebra de linha (ou caractere de controle) abre um editor: nada vai para o
+// shell antes de um botão. Tela cheia (vim, agentes em tela alternativa) segue colando literal.
+
+/** @type {{ tab: Tab, original: string } | null} */
+let composerState = null;
+
+/** Campo de texto dos nossos formulários (a colagem neles é a normal do Safari). @param {any} target */
+function isOwnFormField(target) {
+  const tag = typeof target?.tagName === "string" ? target.tagName.toUpperCase() : "";
+  if (tag === "INPUT") return true;
+  if (tag === "TEXTAREA") return !target.classList?.contains?.("xterm-helper-textarea");
+  return target?.isContentEditable === true;
+}
+
+/** Aba onde a colagem nasceu (Split View tem duas). @param {any} target */
+function pasteTargetTab(target) {
+  return tabs.find((t) => target instanceof Node && t.pane.contains(target)) ?? activeTab;
+}
+
+/** @param {Tab} tab */
+function bracketedOn(tab) {
+  return tab.term?.modes?.bracketedPasteMode === true;
+}
+
+/** Texto a enviar/salvar: o original byte a byte, ou o que o usuário editou no campo. */
+function currentComposerText() {
+  return composerState ? composerText(composerState.original, composerTextEl.value) : "";
+}
+
+/** Atualiza destino, linhas e avisos conforme o texto (inclusive depois de editar). */
+function refreshComposer() {
+  if (!composerState) return;
+  const { tab } = composerState;
+  const text = currentComposerText();
+  const info = analyzePaste(text);
+  const host = hostLabel(location.hostname);
+  composerDest.textContent =
+    `Destino: ${host} › aba “${tab.name}” · ${info.lines} linha(s), ${info.bytes} bytes. ` +
+    "Salvar grava na pasta de envios do Mac (termpad-uploads).";
+
+  composerWarnings.replaceChildren();
+  const warnings = pasteWarnings(info);
+  for (const w of warnings) {
+    const li = document.createElement("li");
+    li.textContent = w;
+    composerWarnings.append(li);
+  }
+  if (warnings.length) {
+    const li = document.createElement("li");
+    li.textContent = "Avisos automáticos: ajudam, mas não garantem nada. Revise o texto.";
+    composerWarnings.append(li);
+  }
+  composerWarnings.hidden = warnings.length === 0;
+
+  const bracketed = bracketedOn(tab);
+  composerInsertBtn.disabled = !bracketed;
+  composerNote.textContent = bracketed
+    ? ""
+    : "Inserir indisponível: o programa desta aba não aceita colagem em bloco, então cada linha rodaria. Use Executar, Salvar ou Colar direto.";
+}
+
+/** @param {Tab} tab @param {string} text */
+function openComposer(tab, text) {
+  composerState = { tab, original: text };
+  composerTextEl.value = text;
+  composerFilename.value = suggestPasteFilename(text);
+  composerEl.hidden = false;
+  tab.term.blur();
+  refreshComposer();
+  composerEl.focus();
+  debugLog("colagem segura: editor aberto", [text.length]);
+}
+
+/** Fecha sem enviar nada (Cancelar, Esc ou depois de um botão). */
+function closeComposer() {
+  const tab = composerState?.tab;
+  composerState = null;
+  composerEl.hidden = true;
+  composerTextEl.value = "";
+  composerNote.textContent = "";
+  if (tab && tabs.includes(tab)) tab.term.focus();
+  else activeTab?.term.focus();
+}
+
+/**
+ * Único caminho de bytes do editor para a aba. Aba fechada ou desconectada: nada é enviado e o
+ * editor continua aberto (falta de conexão nunca vira envio pela metade).
+ * @param {Tab} tab @param {string} data
+ */
+function sendPasteBytes(tab, data) {
+  if (!tabs.includes(tab) || tab.exited || tab.ws?.readyState !== WebSocket.OPEN) {
+    composerNote.textContent = "Aba desconectada: nada foi enviado. Tente de novo quando reconectar, ou salve como arquivo.";
+    return false;
+  }
+  if (!data) return true;
+  if (noticeTab === tab) hideNotice();
+  clearTimeout(tab.holdTimer);
+  const pending = tab.inputFilter.flush();
+  if (pending) send(tab, { t: "i", d: pending });
+  if (ctrlArmed) setCtrl(false); // o Ctrl da barra não se aplica a uma colagem
+  send(tab, { t: "i", d: data });
+  return true;
+}
+
+/** @param {"insert" | "run" | "literal"} mode */
+function composerSend(mode) {
+  if (!composerState) return;
+  const { tab } = composerState;
+  const payload = pastePayload(mode, currentComposerText(), bracketedOn(tab));
+  if (payload === null) {
+    refreshComposer();
+    return;
+  }
+  if (sendPasteBytes(tab, payload)) closeComposer();
+}
+
+async function composerSave() {
+  if (!composerState || !token) return;
+  const { tab } = composerState;
+  const text = currentComposerText();
+  if (!text) return;
+  const name = composerFilename.value.trim() || suggestPasteFilename(text);
+  composerSaveBtn.disabled = true;
+  composerNote.textContent = "Salvando no Mac…";
+  try {
+    const res = await apiFetch("/api/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/octet-stream", "X-Filename": encodeURIComponent(name) },
+      body: pasteFileBytes(text),
+    });
+    if (!res.ok) {
+      composerNote.textContent =
+        res.status === 413 ? "Texto grande demais para salvar (máximo 20 MB)." : `Falha ao salvar (${res.status}). Nada foi enviado à aba.`;
+      return;
+    }
+    const data = await res.json();
+    if (!composerState || composerState.tab !== tab) return;
+    closeComposer();
+    if (typeof data?.path === "string") {
+      // Só insere o caminho (sem Enter), como o envio de arquivos já faz.
+      sendPasteBytes(tab, `${shellQuotePath(data.path)} `);
+      flashStatus(`salvo: ${data.filename} (${data.bytes} bytes)`, 3000);
+    }
+  } catch {
+    composerNote.textContent = "Erro de rede ao salvar. Nada foi enviado à aba.";
+  } finally {
+    composerSaveBtn.disabled = false;
+  }
+}
+
+/** Decide se a colagem abre o editor; senão deixa seguir o caminho de sempre. @param {ClipboardEvent} ev */
+function interceptPaste(ev) {
+  if (!composerEl.hidden) return; // colando dentro do próprio editor: normal
+  if (isOwnFormField(ev.target)) return;
+  const tab = pasteTargetTab(ev.target);
+  if (!tab) return;
+  const text = ev.clipboardData?.getData("text/plain") ?? "";
+  const altBuffer = tab.term?.buffer?.active?.type === "alternate";
+  if (pasteDecision({ text, altBuffer }) !== "composer") return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  openComposer(tab, text);
+}
+// Fase de captura na janela: roda antes do campo escondido do xterm, que colaria sozinho.
+window.addEventListener("paste", interceptPaste, true);
+
+composerTextEl.addEventListener("input", refreshComposer);
+composerEl.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closeComposer();
+  }
+});
+onPress(composerInsertBtn, () => composerSend("insert"));
+onPress(composerRunBtn, () => composerSend("run"));
+onPress(composerLiteralBtn, () => composerSend("literal"));
+onPress(composerSaveBtn, () => void composerSave());
+onPress(composerCancelBtn, closeComposer);
+// === fim da colagem segura ===
+
 tabAddBtn.addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
   createTab(null, null, true);
@@ -1219,7 +1421,7 @@ for (const btn of document.querySelectorAll("#keys button")) {
 
 // Atalhos globais de teclado físico (quando o foco não estiver em um input de formulário).
 window.addEventListener("keydown", (ev) => {
-  if (!loginForm.hidden || !renameForm.hidden || !downloadModal.hidden) return;
+  if (!loginForm.hidden || !renameForm.hidden || !downloadModal.hidden || !composerEl.hidden) return;
   const tabShortcut = tabShortcutFromKeyEvent(ev, allowMetaShortcuts);
   if (!tabShortcut) return;
   ev.preventDefault();

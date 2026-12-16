@@ -318,6 +318,88 @@ body {
   color: #fff;
 }
 
+/* Colagem segura: editor que abre ao colar várias linhas (nada roda antes de um botão). */
+#composer {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, calc(50% - 360px)) max(16px, env(safe-area-inset-bottom));
+  background: rgba(0, 0, 0, 0.92);
+  color: #ddd;
+  font: 15px -apple-system, system-ui, sans-serif;
+  z-index: 26;
+}
+#composer[hidden] { display: none; }
+#composer h2 {
+  margin: 0;
+  font-size: 17px;
+  color: #fff;
+}
+#composer-dest,
+#composer-note {
+  margin: 0;
+  color: #aaa;
+  font-size: 13px;
+}
+#composer-note:empty { display: none; }
+#composer-warnings {
+  margin: 0;
+  padding: 8px 12px 8px 28px;
+  border-radius: 10px;
+  border: 1px solid #8a6d1a;
+  background: #2a2208;
+  color: #f3d27a;
+  font-size: 13px;
+}
+#composer-warnings[hidden] { display: none; }
+#composer-text {
+  flex: 1;
+  min-height: 120px;
+  resize: none;
+  border-radius: 10px;
+  border: 1px solid #3a3a3a;
+  background: #141414;
+  color: #fff;
+  font: 14px ui-monospace, Menlo, monospace;
+  padding: 10px 12px;
+  tab-size: 4;
+  white-space: pre;
+}
+.composer-actions,
+.composer-save-row {
+  display: flex;
+  gap: 8px;
+}
+.composer-actions button,
+.composer-save-row button {
+  flex: 1;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid #333;
+  background: #1a1a1a;
+  color: #ddd;
+  font: 15px -apple-system, system-ui, sans-serif;
+}
+.composer-actions button:disabled { opacity: 0.4; }
+#composer-run {
+  background: #2f6fed;
+  border-color: #2f6fed;
+  color: #fff;
+}
+#composer-filename {
+  flex: 2;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid #3a3a3a;
+  background: #141414;
+  color: #fff;
+  font: 16px -apple-system, system-ui, sans-serif;
+  padding: 0 12px;
+  min-width: 0;
+}
+
 #snippets-panel {
   display: flex;
   flex-direction: column;
