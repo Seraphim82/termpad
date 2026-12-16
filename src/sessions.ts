@@ -10,6 +10,7 @@
  * (gerando saída) com o iPad dormindo, a sessão nunca é encerrada.
  */
 import { randomUUID } from "node:crypto";
+import type { ApprovalOutcome, ApprovalView } from "./approvals.ts";
 import type { NotifyAgent, NotifyKind } from "./notify.ts";
 
 /** Maior atraso que o setTimeout aceita (~24,8 dias); acima disso o Node dispara na hora. */
@@ -33,6 +34,10 @@ export interface Viewer {
   exit(code: number): void;
   /** Aviso do Claude Code ou do Codex nesta sessão (terminou / pede aprovação / esperando). */
   notify?(kind: NotifyKind, agent: NotifyAgent): void;
+  /** Pedido de aprovação desta sessão esperando a decisão do iPad. */
+  approval?(req: ApprovalView): void;
+  /** O pedido terminou (decidido, expirou, cancelado): o app esconde os botões. */
+  approvalDone?(id: string, outcome: ApprovalOutcome): void;
   /**
    * O app está na tela? O iPad avisa na hora em que sai (outro app, tela bloqueada), sem esperar
    * o heartbeat derrubar a conexão (até ~60 s). Ausente = considera que está vendo.
@@ -191,6 +196,23 @@ export class Session {
       }
     }
     return delivered;
+  }
+
+  /** Mostra um pedido de aprovação a quem está assistindo; devolve quantos receberam. */
+  requestApproval(req: ApprovalView): number {
+    let delivered = 0;
+    for (const v of this.viewers) {
+      if (v.approval) {
+        v.approval(req);
+        delivered++;
+      }
+    }
+    return delivered;
+  }
+
+  /** Avisa todos os aparelhos que o pedido terminou (quem não decidiu também esconde). */
+  approvalDone(id: string, outcome: ApprovalOutcome): void {
+    for (const v of this.viewers) v.approvalDone?.(id, outcome);
   }
 
   /** Quantos estão com o termpad NA TELA agora (decide se "terminou" vira push). */

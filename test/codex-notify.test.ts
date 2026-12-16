@@ -220,7 +220,7 @@ test("hooks do Codex: PermissionRequest e Stop, preservando o resto; idempotente
   assert.equal(h.Stop.length, 2);
   assert.equal(h.Stop[0].hooks[0].command, "say pronto");
   assert.deepEqual(h.Stop[1], { hooks: [{ type: "command", command: cmd("stop codex"), timeout: 5 }] });
-  assert.deepEqual(h.PermissionRequest, [{ hooks: [{ type: "command", command: cmd("permission codex"), timeout: 5 }] }]);
+  assert.deepEqual(h.PermissionRequest, [{ hooks: [{ type: "command", command: cmd("approve codex"), timeout: 100 }] }]);
   assert.deepEqual(h.PreToolUse, before.hooks.PreToolUse);
   assert.equal(h.Notification, undefined, "evento do Claude não vai para o Codex");
 
@@ -266,7 +266,7 @@ test("🔔 (installHooks): liga o Codex só se a pasta dele existir; config most
     assert.equal(ch().config().hooksInstalled, false, "Codex presente sem avisos: o 🔔 oferece ligar");
     assert.deepEqual(ch().installHooks(), { changed: true, codex: true });
     const j = JSON.parse(readFileSync(join(codexDir, "hooks.json"), "utf8"));
-    assert.match(j.hooks.PermissionRequest[0].hooks[0].command, /claude-hook\.ts permission codex$/);
+    assert.match(j.hooks.PermissionRequest[0].hooks[0].command, /claude-hook\.ts approve codex$/);
     assert.match(j.hooks.Stop[0].hooks[0].command, /claude-hook\.ts stop codex$/);
     assert.equal(ch().config().codexHooksInstalled, true);
     assert.equal(ch().config().hooksInstalled, true);
@@ -293,7 +293,9 @@ test("instalador: pergunta pelo Codex só se ele existir; recusar não mexe em n
     log.length = 0;
     assert.equal(await setupCodexNotify({ ...base, confirm: async () => true }), "installed");
     assert.ok(log.some((l) => l.includes(CODEX_TRUST_HINT)), "explica o passo de confiar nos hooks");
-    assert.ok(log.some((l) => /nunca aprovam/.test(l)));
+    // Item 2: o hook decide, mas só com o seu toque no iPad (antes: "nunca aprovam").
+    assert.ok(log.some((l) => /Só aprovam ou negam se você tocar no iPad/.test(l)));
+    assert.ok(log.some((l) => /a pergunta também fica no terminal; sem resposta em 90 s, nada é aprovado/.test(l)));
     assert.equal(await setupCodexNotify({ ...base, confirm: async () => true }), "already");
 
     writeFileSync(join(codexDir, "hooks.json"), '{"hooks": 5}');
@@ -333,11 +335,12 @@ test("desinstalar tira os avisos do Codex e deixa os outros hooks", () => {
 
 // ---------------------------------------------------------------- iPad (botões e texto)
 
-test("botões de aprovação: Codex usa y/a/Esc; Claude continua 1/2/Esc", () => {
-  assert.deepEqual({ ...CODEX_APPROVAL_KEYS }, { yes: "y", always: "a", esc: "\x1b" });
-  assert.deepEqual({ ...APPROVAL_KEYS }, { yes: "1", always: "2", esc: "\x1b" });
+test("botões de aprovação: Codex usa y/Esc; Claude 1/Esc; nenhum 'Sempre' (item 2)", () => {
+  assert.deepEqual({ ...CODEX_APPROVAL_KEYS }, { yes: "y", esc: "\x1b" });
+  assert.deepEqual({ ...APPROVAL_KEYS }, { yes: "1", esc: "\x1b" });
   assert.equal(approvalButtons("codex").keys, CODEX_APPROVAL_KEYS);
-  assert.deepEqual(approvalButtons("codex").labels, { yes: "y · Sim", always: "a · Sempre", esc: "Esc" });
+  assert.deepEqual(approvalButtons("codex").labels, { yes: "y · Sim", esc: "Esc" });
+  assert.deepEqual(approvalButtons("claude").labels, { yes: "1 · Sim", esc: "Esc" });
   for (const a of ["claude", undefined, null, "outro", 1]) {
     assert.equal(approvalButtons(a).keys, APPROVAL_KEYS, String(a));
   }

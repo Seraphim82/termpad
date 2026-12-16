@@ -152,7 +152,9 @@ test("addTermpadHooks: acrescenta Stop, Notification e PermissionRequest preserv
   assert.equal(hooks.Stop![1]!.hooks[0]!.command, cmd("stop"));
   assert.equal(hooks.Notification![0]!.hooks[0]!.command, cmd("waiting"));
   assert.equal(hooks.PermissionRequest!.length, 1);
-  assert.equal(hooks.PermissionRequest![0]!.hooks[0]!.command, cmd("permission"));
+  assert.equal(hooks.PermissionRequest![0]!.hooks[0]!.command, cmd("approve"), "aprovação pelo iPad (item 2)");
+  assert.equal((hooks.PermissionRequest![0]!.hooks[0] as { timeout?: number }).timeout, 100, "dura a espera de 90 s do iPad");
+  assert.equal((hooks.Stop![1]!.hooks[0] as { timeout?: number }).timeout, 5, "os outros continuam curtos");
   assert.equal(original.hooks.Stop.length, 1, "não altera o objeto original");
 
   const again = addTermpadHooks(settings, cmd);
@@ -194,7 +196,8 @@ test("hookCommand protege caminhos com espaço e aspas; backupPath fica ao lado 
 });
 
 test("aviso no iPad: textos e teclas de aprovação do Claude Code", () => {
-  assert.deepEqual(APPROVAL_KEYS, { yes: "1", always: "2", esc: "\x1b" });
+  // Sem "2 · Sempre" (item 2: nenhum botão de "permitir tudo").
+  assert.deepEqual(APPROVAL_KEYS, { yes: "1", esc: "\x1b" });
   const perm = claudeNotice("permission", "zsh 2");
   assert.equal(perm.approval, true);
   assert.equal(perm.autoHideMs, 0, "pedido de aprovação não some sozinho");
@@ -244,7 +247,7 @@ test("addTermpadHooks: atualiza instalação antiga (Stop + Notification) sem du
   assert.equal(hooks.Notification![0]!.hooks[0]!.command, cmd("waiting"), "Notification antigo vira 'waiting'");
   assert.equal(hooks.PermissionRequest!.length, 2, "o do NotchNook fica, o do termpad entra ao lado");
   assert.deepEqual(hooks.PermissionRequest![0], old.hooks.PermissionRequest[0]);
-  assert.equal(hooks.PermissionRequest![1]!.hooks[0]!.command, cmd("permission"));
+  assert.equal(hooks.PermissionRequest![1]!.hooks[0]!.command, cmd("approve"));
   assert.equal(addTermpadHooks(settings, cmd).changed, false, "rodar de novo não muda nada");
 
   const removed = removeTermpadHooks(settings);

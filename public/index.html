@@ -41,10 +41,23 @@
     <button type="button" id="notice-text" title="Ir para a aba"></button>
     <div id="notice-actions">
       <button type="button" data-answer="yes" title="Responde Sim (Claude: 1 · Codex: y) na aba do aviso">1 · Sim</button>
-      <button type="button" data-answer="always" title="Responde Sim e não perguntar de novo (Claude: 2 · Codex: a) na aba do aviso">2 · Sempre</button>
       <button type="button" data-answer="esc" title="Responde Esc (não) na aba do aviso">Esc</button>
     </div>
     <button type="button" id="notice-close" aria-label="Fechar aviso">×</button>
+  </div>
+  <div id="approval" hidden role="alertdialog" aria-labelledby="approval-title" aria-describedby="approval-detail">
+    <div id="approval-head">
+      <span id="approval-title"></span>
+      <span id="approval-timer" aria-label="Tempo para responder"></span>
+    </div>
+    <div id="approval-tool"></div>
+    <pre id="approval-detail"></pre>
+    <div id="approval-more" hidden></div>
+    <div id="approval-actions">
+      <button type="button" id="approval-allow" title="Permite só este pedido">Permitir uma vez</button>
+      <button type="button" id="approval-deny" title="Nega este pedido">Negar</button>
+      <button type="button" id="approval-open" title="Mostra a aba que pediu (o pedido continua aqui)">Abrir aba</button>
+    </div>
   </div>
   <form id="login" hidden>
     <button type="button" id="qr-scan-btn" hidden>📷 Ler QR Code do Mac</button>

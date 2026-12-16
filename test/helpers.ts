@@ -23,3 +23,15 @@ export class FakePty implements PtyLike {
   emit(d: string) { for (const l of this.dataListeners) l(d); }
   exit(code: number) { for (const l of this.exitListeners) l({ exitCode: code }); }
 }
+
+/** O que o terminal do iPad manda sozinho (nunca é resposta sua). */
+export const AUTOMATIC = [
+  "\x1b[<35;10;5M", "\x1b[<0;1;1m", "\x1b[<35;10;5M\x1b[<35;11;5M", "\x1b[M #!", "\x1b[32;10;5M", // mouse
+  "\x1b[I", "\x1b[O", // foco
+  "\x1b[?1;2c", "\x1b[>0;276;0c", // resposta ao ESC [ c (o Claude Code pergunta isso)
+  "\x1b]7501;x\x07", "\x1b]11;rgb:0000/0000/0000\x1b\\", // resposta a OSC
+  "\x1b[12;5R", "\x1b[?2004;1$y", "\x1b[8;30;100t", "\x1bP1$r0m\x1b\\", // posição, modos, janela, DCS
+  "\x1b[<35;10;5M1", "", // misturado ou vazio
+];
+/** Teclas de verdade. */
+export const KEYS = ["1", "y", "n", "\x1b", "\r", "\x03", "\x1b[A", "\x1bOB", "\x1b[3~", "ls\r", "\x1b[200~colado\nlinha\x1b[201~"];

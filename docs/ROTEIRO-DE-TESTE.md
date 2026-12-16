@@ -63,7 +63,10 @@ Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber pr
 | 8 | Desligue o Wi-Fi do iPad (use 4G/5G, se tiver): continua funcionando | |
 | 9 | Reinicie o Mac, **entre com a senha** e espere 2 minutos: o iPad reconecta sozinho. Se não reconectar em ~30 s, o termpad mostra o que conferir (quase sempre o Tailscale desligado) | |
 | 10 | (Claude Code) Rode `claude` numa aba, peça algo simples e **bloqueie o iPad**: chega "Claude terminou uma tarefa" | |
-| 11 | (Claude Code) Peça algo que precise de aprovação: chega o aviso e os botões **1 · Sim / 2 · Sempre / Esc** funcionam | |
+| 11 | (Claude Code) Peça algo que precise de aprovação: o iPad mostra o comando com **Permitir uma vez / Negar / Abrir aba**; **Permitir** faz o Claude seguir, **Negar** faz ele parar aquele passo | |
+| 11b | Peça outra aprovação e **não toque em nada** por 90 s: nada é aprovado, o painel some e o aviso volta com **1 · Sim / Esc** (mexer o mouse não o esconde) | |
+| 11d | Peça outra aprovação e responda **no terminal**: o painel do iPad some sozinho | |
+| 11c | (Codex, se tiver) Repita o 11: mesmos botões, a decisão vale no Codex | |
 
 ---
 

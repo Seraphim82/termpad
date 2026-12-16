@@ -1,0 +1,259 @@
+/**
+ * Aprovar ou negar pelo iPad um pedido de permissão do Claude Code ou do Codex.
+ *
+ * Fluxo: o hook `PermissionRequest` (src/claude-hook.ts, argumento `approve`) chama
+ * `POST /api/approval` e fica esperando. O servidor cria um pedido com ID aleatório, mostra-o
+ * nas abas abertas no iPad (WebSocket autenticado) e, quando o iPad decide, responde ao hook,
+ * que devolve a decisão à IA. Sem resposta no prazo = nada aprovado: a pergunta normal aparece
+ * no terminal (fail-closed).
+ *
+ * Regras:
+ * - Cada decisão vale UMA vez e só para o pedido (ID de 128 bits) da própria aba; repetida,
+ *   expirada, de outra aba ou com ID desconhecido é rejeitada.
+ * - Não existe "permitir tudo": só "permitir uma vez" ou "negar".
+ * - O que está sendo aprovado (ferramenta + comando/arquivo) só vai para o app, pelo canal
+ *   autenticado. Nunca vai para push nem para log.
+ */
+import { randomBytes } from "node:crypto";
+import { NOTIFY_AGENTS, type NotifyAgent } from "./notify.ts";
+
+export type ApprovalDecision = "allow" | "deny";
+/** Como o pedido terminou: decidido no iPad, prazo vencido ou cancelado (hook saiu, aba fechou). */
+export type ApprovalOutcome = ApprovalDecision | "expired" | "cancelled";
+
+/** Quanto o hook espera a resposta do iPad (escolhido pelo usuário: 90 s). */
+export const APPROVAL_WAIT_MS = 90_000;
+
+/**
+ * `timeout` do hook de aprovação no settings.json/hooks.json (segundos): a espera + folga para
+ * o hook responder antes de a IA matá-lo.
+ */
+export const APPROVAL_HOOK_TIMEOUT_S = 100;
+
+/** Tamanho máximo do trecho mostrado no iPad (comando, caminho, argumentos). */
+export const MAX_APPROVAL_DETAIL = 2_000;
+
+/** Limites contra pedidos em massa (um processo no shell com a chave de avisos). */
+export const MAX_PENDING_PER_SESSION = 5;
+export const MAX_PENDING_TOTAL = 50;
+
+const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+export const APPROVAL_ID_RE = /^[0-9a-f]{32}$/;
+const TOOL_RE = /^[A-Za-z0-9_.:-]{1,80}$/;
+
+/** Nome da ferramenta: só caracteres simples; qualquer outra coisa vira um texto fixo. */
+export function sanitizeToolName(raw: unknown): string {
+  return typeof raw === "string" && TOOL_RE.test(raw) ? raw : "ferramenta";
+}
+
+/**
+ * Deixa o texto seguro e honesto para mostrar: caracteres de controle viram símbolos visíveis
+ * (ESC → ␛), e caracteres invisíveis ou que invertem a ordem do texto (bidi, largura zero,
+ * separador de linha do Notas) aparecem como ⟨U+XXXX⟩ em vez de esconder parte do comando.
+ * Quebras de linha e tabs ficam. Corta em `max` caracteres (marcador incluso). Idempotente.
+ */
+export function sanitizeApprovalText(raw: unknown, max = MAX_APPROVAL_DETAIL): string {
+  const s = typeof raw === "string" ? raw : "";
+  let out = "";
+  for (const ch of s.replace(/\r\n/g, "\n")) {
+    const c = ch.codePointAt(0)!;
+    if (ch === "\n" || ch === "\t") out += ch;
+    else if (c < 0x20) out += String.fromCodePoint(0x2400 + c);
+    else if (c === 0x7f) out += "␡";
+    else if (
+      (c >= 0x80 && c <= 0x9f) ||
+      c === 0x061c ||
+      (c >= 0x200b && c <= 0x200f) ||
+      (c >= 0x2028 && c <= 0x202e) ||
+      (c >= 0x2060 && c <= 0x2069) ||
+      c === 0xfeff
+    ) {
+      out += `⟨U+${c.toString(16).toUpperCase().padStart(4, "0")}⟩`;
+    } else out += ch;
+  }
+  if (out.length <= max) return out;
+  const rest = out.length;
+  let marker = `… (+${rest} caracteres)`;
+  let cut = Math.max(0, max - marker.length);
+  marker = `… (+${rest - cut} caracteres)`;
+  cut = Math.max(0, max - marker.length);
+  // Não corta um emoji (par substituto) ao meio.
+  if (cut > 0 && /[\uD800-\uDBFF]/.test(out[cut - 1]!)) cut--;
+  return (out.slice(0, cut) + marker).slice(0, max);
+}
+
+/**
+ * O que está sendo aprovado, a partir do `tool_input` do pedido: o comando (Bash, apply_patch),
+ * o arquivo (Edit, Write, Read...), a URL, ou os argumentos (MCP e outros).
+ */
+export function describeToolInput(input: unknown): string {
+  if (typeof input !== "object" || input === null) return "";
+  const i = input as Record<string, unknown>;
+  for (const key of ["command", "file_path", "notebook_path", "path", "url", "pattern"]) {
+    const v = i[key];
+    if (typeof v === "string" && v) return sanitizeApprovalText(v);
+    if (key === "command" && Array.isArray(v) && v.every((x) => typeof x === "string")) {
+      return sanitizeApprovalText(v.join(" "));
+    }
+  }
+  let json = "";
+  try {
+    json = JSON.stringify(input, null, 1) ?? "";
+  } catch {
+    json = "";
+  }
+  return sanitizeApprovalText(json);
+}
+
+/**
+ * A entrada da aba é uma tecla que VOCÊ apertou (letra, número, Enter, Esc, Ctrl+C, setas,
+ * colagem)? O Claude Code faz consultas ao terminal (ex.: ESC [ c) e liga mouse e foco: o
+ * terminal do iPad responde sozinho, e essas respostas chegam como "entrada" sem você ter
+ * respondido nada. Lista positiva: qualquer outra sequência de escape não conta. Mesma regra
+ * de `public/keys.js`.
+ */
+export function isUserKeystroke(data: string): boolean {
+  if (!data) return false;
+  if (data === "\x1b") return true; // Esc sozinho
+  return /^(?:[^\x1b]|\x1b\[[ABCD]|\x1bO[ABCD]|\x1b\[[1-6]~|\x1b\[200~[\s\S]*?\x1b\[201~)+$/.test(data);
+}
+
+export interface ApprovalRequestBody {
+  session: string;
+  agent: NotifyAgent;
+  tool: string;
+  detail: string;
+}
+
+/** Valida o corpo de `POST /api/approval`. null = inválido (400). */
+export function parseApprovalRequest(body: unknown): ApprovalRequestBody | null {
+  if (typeof body !== "object" || body === null) return null;
+  const b = body as Record<string, unknown>;
+  if (typeof b.session !== "string" || !SESSION_ID_RE.test(b.session)) return null;
+  let agent: NotifyAgent = "claude";
+  if (b.agent !== undefined) {
+    if (typeof b.agent !== "string" || !(NOTIFY_AGENTS as readonly string[]).includes(b.agent)) return null;
+    agent = b.agent as NotifyAgent;
+  }
+  if (b.tool !== undefined && typeof b.tool !== "string") return null;
+  if (b.detail !== undefined && typeof b.detail !== "string") return null;
+  return {
+    session: b.session,
+    agent,
+    tool: sanitizeToolName(b.tool),
+    detail: sanitizeApprovalText(b.detail ?? ""),
+  };
+}
+
+/** O que o app recebe de um pedido (nada além disso sai do servidor). */
+export interface ApprovalView {
+  id: string;
+  agent: NotifyAgent;
+  tool: string;
+  detail: string;
+  /** Milissegundos que faltam (o relógio do iPad pode estar diferente do Mac). */
+  ms: number;
+}
+
+interface Pending {
+  id: string;
+  sessionId: string;
+  agent: NotifyAgent;
+  tool: string;
+  detail: string;
+  expiresAt: number;
+  timer: NodeJS.Timeout;
+  onSettle: (outcome: ApprovalOutcome) => void;
+}
+
+/** Pedidos de aprovação esperando o iPad. */
+export class ApprovalStore {
+  private readonly pending = new Map<string, Pending>();
+  private readonly maxPerSession: number;
+  private readonly maxTotal: number;
+  private readonly now: () => number;
+  private readonly newId: () => string;
+
+  constructor(opts: { maxPerSession?: number; maxTotal?: number; now?: () => number; newId?: () => string } = {}) {
+    this.maxPerSession = opts.maxPerSession ?? MAX_PENDING_PER_SESSION;
+    this.maxTotal = opts.maxTotal ?? MAX_PENDING_TOTAL;
+    this.now = opts.now ?? (() => Date.now());
+    this.newId = opts.newId ?? (() => randomBytes(16).toString("hex"));
+  }
+
+  /**
+   * Cria um pedido que termina sozinho em `ttlMs` ("expired"). `onSettle` é chamado uma única
+   * vez, com o resultado. null = limite de pedidos atingido.
+   */
+  create(
+    sessionId: string,
+    req: { agent: NotifyAgent; tool: string; detail: string },
+    ttlMs: number,
+    onSettle: (outcome: ApprovalOutcome) => void,
+  ): ApprovalView | null {
+    if (this.pending.size >= this.maxTotal) return null;
+    if (this.pendingFor(sessionId).length >= this.maxPerSession) return null;
+    let id = this.newId();
+    while (this.pending.has(id)) id = this.newId();
+    const timer = setTimeout(() => this.settle(id, "expired"), Math.max(1, ttlMs));
+    timer.unref();
+    const p: Pending = { id, sessionId, ...req, expiresAt: this.now() + ttlMs, timer, onSettle };
+    this.pending.set(id, p);
+    return this.view(p);
+  }
+
+  /**
+   * Decisão do iPad. Só vale para um pedido ainda aberto e DA MESMA aba; depois de usada, o ID
+   * deixa de existir (repetir é rejeitado). Devolve se foi aceita.
+   */
+  decide(id: unknown, sessionId: string, decision: unknown): boolean {
+    if (typeof id !== "string" || !APPROVAL_ID_RE.test(id)) return false;
+    if (decision !== "allow" && decision !== "deny") return false;
+    const p = this.pending.get(id);
+    if (!p || p.sessionId !== sessionId) return false;
+    if (this.now() >= p.expiresAt) {
+      this.settle(id, "expired");
+      return false;
+    }
+    return this.settle(id, decision);
+  }
+
+  /** Encerra um pedido sem decisão (o hook desistiu, a aba fechou). */
+  cancel(id: string): boolean {
+    return this.settle(id, "cancelled");
+  }
+
+  /** Encerra todos os pedidos de uma aba (ela foi fechada). */
+  cancelSession(sessionId: string): void {
+    for (const p of [...this.pending.values()]) if (p.sessionId === sessionId) this.settle(p.id, "cancelled");
+  }
+
+  /** Pedidos abertos de uma aba, do mais antigo para o mais novo (o iPad recebe ao conectar). */
+  pendingFor(sessionId: string): ApprovalView[] {
+    const out: ApprovalView[] = [];
+    for (const p of this.pending.values()) if (p.sessionId === sessionId) out.push(this.view(p));
+    return out;
+  }
+
+  get size(): number {
+    return this.pending.size;
+  }
+
+  /** Encerra tudo (servidor desligando): ninguém fica pendurado. */
+  cancelAll(): void {
+    for (const id of [...this.pending.keys()]) this.settle(id, "cancelled");
+  }
+
+  private view(p: Pending): ApprovalView {
+    return { id: p.id, agent: p.agent, tool: p.tool, detail: p.detail, ms: Math.max(0, p.expiresAt - this.now()) };
+  }
+
+  private settle(id: string, outcome: ApprovalOutcome): boolean {
+    const p = this.pending.get(id);
+    if (!p) return false;
+    this.pending.delete(id);
+    clearTimeout(p.timer);
+    p.onSettle(outcome);
+    return true;
+  }
+}
