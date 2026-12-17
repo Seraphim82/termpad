@@ -140,7 +140,20 @@ iPad. Fora do pack, de propósito: ligar os hooks no terminal com `core.hooksPat
   commit for barrado) instalado e removido sob pedido nos arquivos que cada agente lê (Claude Code, Codex, agy),
   como o `notify:setup` faz com os avisos. Confirmar na documentação de cada agente onde ele lê instruções.
 
-### 6. Painel de portas / preview — ⬜
+### 6. Painel de portas / preview — 🟨 código pronto (branch `feat/painel-de-portas`, 2026-12-17); iPad físico PENDENTE
+Feito: botão 🔌 na barra → portas TCP dos processos do usuário (`lsof`, `src/ports.ts`), projetos primeiro e o resto em
+"Outras". Porta aberta na rede: **Abrir** direto em `http://<mac>:porta`. Porta só do Mac (`127.0.0.1` ou `[::1]`):
+**Liberar no Tailscale** em dois toques (`src/port-share.ts`), com `tailscale serve --https=PORTA` em primeiro plano, sem
+`--bg`: a regra some com o processo. Regra do próprio usuário aparece como "já publicada" e nunca é alterada.
+Recusa: programa trocado desde a lista, mais de um programa na porta, porta do termpad, regra ou Funnel no mesmo número,
+porta que não responde HTTP, Tailscale sem resposta. Fecha sozinha: programa fora por 30 s (tolerância para reinício com o
+mesmo programa e pasta), outro programa na porta, 8 h, termpad parado. Até 5 por vez. Só macOS; Linux fica para o item 10.
+Achados com o Tailscale real: (1) `/usr/local/bin/tailscale` é um script; encerrá-lo deixa o programa real órfão e a porta
+liberada, por isso só o binário serve; (2) com ambiente mínimo (launchd) o binário tenta abrir a janela do app e sai com 0:
+precisa de `TAILSCALE_BE_CLI=1`; (3) termpad morto à força: um processo guarda (`src/port-share-guard.ts`) percebe pelo
+stdin e fecha a regra.
+Testado no Chrome do Mac (porta 7683, ambiente como o do launchd): lista, dois toques, página aberta pela tailnet, Fechar e
+fechamento sozinho depois de derrubar o site; regras do usuário (443 e 8443) idênticas no fim.
 - Listar portas abertas por processos do usuário no host e abrir no iPad pelo Tailscale com um toque.
 - Nunca expor porta na internet; sem proxy aberto.
 
