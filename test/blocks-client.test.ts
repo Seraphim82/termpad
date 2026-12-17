@@ -235,6 +235,7 @@ test("app: faixa muda de cor por classList, sem apagar a classe do xterm que a p
 });
 
 test("copiar em http (endereço do Tailscale, padrão do termpad): usa o campo temporário, sem await antes", async () => {
+  // @ts-ignore: módulo JS do navegador.
   const { copyMethod } = await import("../public/blocks.js");
   assert.equal(copyMethod({ secure: true, hasClipboardApi: true }), "api");
   assert.equal(copyMethod({ secure: false, hasClipboardApi: false }), "fallback");
