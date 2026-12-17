@@ -70,9 +70,13 @@ import {
   diffStats,
   gitErrorMessage,
   groupEntries,
+  acceptReviewed,
   parseDiff,
   pushLabel,
+  reviewNotice,
+  snapshotStaged,
   statusLabel,
+  unreviewedPaths,
 } from "./git.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
@@ -1750,6 +1754,7 @@ const gitOpenForm = /** @type {HTMLFormElement} */ (document.getElementById("git
 const gitOpenInput = /** @type {HTMLInputElement} */ (document.getElementById("git-open-path"));
 const gitOpenBtn = /** @type {HTMLButtonElement} */ (document.getElementById("git-open-btn"));
 const gitRepoEl = /** @type {HTMLElement} */ (document.getElementById("git-repo"));
+const gitReviewEl = /** @type {HTMLElement} */ (document.getElementById("git-review"));
 const gitBrowserEl = /** @type {HTMLElement} */ (document.getElementById("git-browser"));
 const gitListEl = /** @type {HTMLElement} */ (document.getElementById("git-list"));
 const gitMessageEl = /** @type {HTMLTextAreaElement} */ (document.getElementById("git-message"));
@@ -1766,10 +1771,15 @@ const gitNoteEl = /** @type {HTMLElement} */ (document.getElementById("git-note"
  * @typedef {import("./git.js").GitEntry} GitEntry
  * @typedef {import("./git.js").GitBranch} GitBranch
  * @type {{ repo: string | null, typed: string | null, branch: GitBranch | null, remote: { name: string, url: string } | null,
- *   entries: GitEntry[], stagedPrint: string, busy: boolean, diff: { entry: GitEntry, staged: boolean } | null }}
+ *   entries: GitEntry[], stagedPrint: string, busy: boolean, diff: { entry: GitEntry, staged: boolean } | null,
+ *   reviewed: Map<string, string> | null, reviewedRepo: string | null, marked: string[] }}
  */
-const gitState = { repo: null, typed: null, branch: null, remote: null, entries: [], stagedPrint: "", busy: false, diff: null };
+const gitState = {
+  repo: null, typed: null, branch: null, remote: null, entries: [], stagedPrint: "", busy: false, diff: null,
+  reviewed: null, reviewedRepo: null, marked: [],
+};
 /** @type {number | undefined} */ let pushArmTimer;
+/** @type {number | undefined} */ let commitArmTimer;
 
 /** @param {string} text */
 function gitNote(text) {
@@ -1795,8 +1805,13 @@ function gitFail(res, data) {
   gitNote(gitErrorMessage(res.status, typeof data?.error === "string" ? data.error : "", data ?? {}));
 }
 
-/** Carrega o status: do caminho digitado, senão da pasta atual da aba ativa. */
-async function loadGit() {
+/**
+ * Carrega o status: do caminho digitado, senão da pasta atual da aba ativa.
+ * `accept`: caminhos que você acabou de mexer pelo painel (contam como revisados).
+ * `restart`: a foto do que você revisou recomeça do estado atual (depois de um commit seu).
+ * @param {{ accept?: string[], restart?: boolean }} [opts]
+ */
+async function loadGit(opts = {}) {
   const q = new URLSearchParams();
   if (gitState.typed) q.set("path", gitState.typed);
   else if (activeTab?.sessionId) q.set("session", activeTab.sessionId);
@@ -1807,6 +1822,8 @@ async function loadGit() {
     if (!res.ok) {
       gitState.repo = null;
       gitState.entries = [];
+      gitState.marked = [];
+      gitReviewEl.textContent = "";
       gitRepoEl.textContent = gitState.typed ?? "Pasta da aba";
       gitListEl.replaceChildren();
       updateGitButtons();
@@ -1818,6 +1835,14 @@ async function loadGit() {
     gitState.remote = data.remote ?? null;
     gitState.entries = Array.isArray(data.entries) ? data.entries : [];
     gitState.stagedPrint = String(data.stagedPrint ?? "");
+    if (opts.restart || !gitState.reviewed || gitState.reviewedRepo !== gitState.repo) {
+      gitState.reviewed = snapshotStaged(gitState.entries); // primeira vez neste repositório = ponto de partida
+      gitState.reviewedRepo = gitState.repo;
+    } else if (opts.accept?.length) {
+      acceptReviewed(gitState.reviewed, gitState.entries, opts.accept);
+    }
+    gitState.marked = unreviewedPaths(gitState.reviewed, gitState.entries);
+    gitReviewEl.textContent = reviewNotice(gitState.marked);
     gitRepoEl.textContent = `${displayPath(gitState.repo) || "~"} — ${branchSummary(data.branch, gitState.remote)}`;
     renderGitList(Boolean(data.truncated));
     updateGitButtons();
@@ -1874,6 +1899,13 @@ function gitRow(e, staged) {
   name.className = "files-name";
   name.textContent = e.origPath ? `${e.origPath} → ${e.path}` : e.path;
   open.append(badge, name);
+  if (staged && gitState.marked.includes(e.path)) {
+    const mark = document.createElement("span");
+    mark.className = "git-new";
+    mark.textContent = "novo desde a sua revisão";
+    open.append(mark);
+    li.classList.add("git-marked");
+  }
   if (e.protected) {
     const lock = document.createElement("span");
     lock.className = "files-size";
@@ -1905,7 +1937,7 @@ function gitRow(e, staged) {
 function updateGitButtons() {
   const staged = groupEntries(gitState.entries).staged.length;
   const ready = Boolean(gitState.repo !== null && !gitState.busy);
-  gitCommitBtn.textContent = commitLabel(staged);
+  gitCommitBtn.textContent = commitLabel(staged, gitState.marked.length, gitCommitBtn.classList.contains("armed"));
   gitCommitBtn.disabled = !ready || staged === 0;
   const pushable = Boolean(ready && gitState.branch && canPush(gitState.branch, gitState.remote));
   gitPushBtn.disabled = !pushable;
@@ -1934,7 +1966,7 @@ async function gitStage(e, stage) {
     gitNote("Erro de rede.");
   } finally {
     gitState.busy = false;
-    await loadGit();
+    await loadGit({ accept: [e.path] }); // preparar/tirar pelo painel é gesto seu
     if (gitState.diff) {
       const again = gitState.entries.find((x) => x.path === e.path);
       if (again) void showDiff(again, stage ? again.index !== "." : !(again.worktree === "." && again.kind !== "untracked"));
@@ -1969,6 +2001,14 @@ async function showDiff(e, staged) {
       return;
     }
     renderDiff(e, String(data.diff ?? ""), Boolean(data.truncated), Boolean(data.binary), staged);
+    if (staged && gitState.reviewed && gitState.marked.includes(e.path)) {
+      // Viu o diff do que está preparado: o selo sai.
+      acceptReviewed(gitState.reviewed, gitState.entries, [e.path]);
+      gitState.marked = unreviewedPaths(gitState.reviewed, gitState.entries);
+      gitReviewEl.textContent = reviewNotice(gitState.marked);
+      renderGitList(false);
+      updateGitButtons();
+    }
   } catch {
     gitNote("Erro de rede.");
   }
@@ -2047,6 +2087,12 @@ function showGitList() {
   gitDiffTextEl.replaceChildren();
 }
 
+function disarmCommit() {
+  clearTimeout(commitArmTimer);
+  gitCommitBtn.classList.remove("armed");
+  updateGitButtons();
+}
+
 async function gitCommit() {
   if (gitState.repo === null || gitState.busy) return;
   const message = gitMessageEl.value;
@@ -2055,6 +2101,17 @@ async function gitCommit() {
     gitMessageEl.focus();
     return;
   }
+  // Item com o selo "novo desde a sua revisão": primeiro toque só avisa; segundo (em até 5 s) confirma.
+  if (gitState.marked.length > 0 && !gitCommitBtn.classList.contains("armed")) {
+    gitCommitBtn.classList.add("armed");
+    updateGitButtons();
+    gitNote(`Vão junto itens que você não revisou: ${gitState.marked.join(", ")}.`);
+    commitArmTimer = window.setTimeout(disarmCommit, 5000);
+    return;
+  }
+  clearTimeout(commitArmTimer);
+  gitCommitBtn.classList.remove("armed");
+  let committed = false;
   gitState.busy = true;
   updateGitButtons();
   gitNote("Commit no Mac (rodando as checagens do TermPad)…");
@@ -2067,6 +2124,7 @@ async function gitCommit() {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) gitFail(res, data);
     else {
+      committed = true;
       gitMessageEl.value = "";
       gitNote(`Commit ${String(data.oid ?? "").slice(0, 7)} criado: ${String(data.summary ?? "")}`);
     }
@@ -2074,7 +2132,7 @@ async function gitCommit() {
     gitNote("Erro de rede: não dá para saber se o commit saiu. Toque em ↻ antes de tentar de novo.");
   } finally {
     gitState.busy = false;
-    await loadGit();
+    await loadGit({ restart: committed });
   }
 }
 

@@ -5,7 +5,7 @@
  */
 
 /**
- * @typedef {{ path: string, origPath?: string, kind: string, index: string, worktree: string, protected: boolean }} GitEntry
+ * @typedef {{ path: string, origPath?: string, kind: string, index: string, worktree: string, protected: boolean, indexOid?: string }} GitEntry
  * @typedef {{ oid: string | null, head: string | null, upstream: string | null, ahead: number, behind: number }} GitBranch
  */
 
@@ -130,10 +130,74 @@ export function pushLabel(branch, remote, armed) {
   return n > 0 ? `Enviar ${n} commit${n > 1 ? "s" : ""} → ${dest}` : `Enviar → ${dest}`;
 }
 
-/** @param {number} staged */
-export function commitLabel(staged) {
+/**
+ * @param {number} staged @param {number} [marked] itens com o selo "novo desde a sua revisão"
+ * @param {boolean} [armed] primeiro toque já dado (commit com itens marcados pede dois toques)
+ */
+export function commitLabel(staged, marked = 0, armed = false) {
   if (staged === 0) return "Commit (nada preparado)";
+  if (armed && marked > 0) return `Toque de novo: commit incluindo ${marked} marcado${marked > 1 ? "s" : ""}`;
   return `Commit de ${staged} arquivo${staged > 1 ? "s" : ""}`;
+}
+
+// ---------- "novo desde a sua revisão" ----------
+// O painel guarda, por arquivo preparado, a versão do conteúdo que você viu. Ao recarregar (reabrir o
+// painel, ↻ ou depois de uma recusa), o que entrou ou mudou em Preparados sem ser por um gesto seu ganha
+// o selo; abrir o diff do arquivo, preparar/tirar pelo painel ou commitar contam como revisão.
+
+/** Identidade do que está preparado num arquivo: letra + versão do conteúdo + nome antigo. @param {GitEntry} e */
+function stagedKey(e) {
+  return `${e.index}:${e.indexOid ?? ""}:${e.origPath ?? ""}`;
+}
+
+/** @param {GitEntry} e */
+function isStaged(e) {
+  return e.kind !== "untracked" && e.kind !== "unmerged" && Boolean(e.index) && e.index !== ".";
+}
+
+/**
+ * Foto do que está preparado agora (caminho → identidade).
+ * @param {GitEntry[]} entries
+ * @returns {Map<string, string>}
+ */
+export function snapshotStaged(entries) {
+  const out = new Map();
+  for (const e of entries ?? []) if (isStaged(e)) out.set(e.path, stagedKey(e));
+  return out;
+}
+
+/**
+ * Arquivos preparados que você ainda não viu assim (entraram ou mudaram desde a foto). Sem foto = nada.
+ * @param {Map<string, string> | null} reviewed @param {GitEntry[]} entries
+ * @returns {string[]}
+ */
+export function unreviewedPaths(reviewed, entries) {
+  if (!reviewed) return [];
+  const out = [];
+  for (const e of entries ?? []) if (isStaged(e) && reviewed.get(e.path) !== stagedKey(e)) out.push(e.path);
+  return out.sort();
+}
+
+/**
+ * Marca como revisados os caminhos dados, com o estado atual (o que saiu de Preparados sai da foto).
+ * @param {Map<string, string>} reviewed @param {GitEntry[]} entries @param {string[]} paths
+ */
+export function acceptReviewed(reviewed, entries, paths) {
+  const now = snapshotStaged(entries);
+  for (const p of paths) {
+    const key = now.get(p);
+    if (key === undefined) reviewed.delete(p);
+    else reviewed.set(p, key);
+  }
+  return reviewed;
+}
+
+/** Aviso do topo. @param {string[]} paths */
+export function reviewNotice(paths) {
+  if (!paths.length) return "";
+  const shown = paths.slice(0, 3).join(", ") + (paths.length > 3 ? ` e mais ${paths.length - 3}` : "");
+  const n = paths.length;
+  return `${n} ${n > 1 ? "itens entraram ou mudaram" : "item entrou ou mudou"} em Preparados desde a sua revisão (outro programa?): ${shown}. Toque no arquivo para ver o diff.`;
 }
 
 /**

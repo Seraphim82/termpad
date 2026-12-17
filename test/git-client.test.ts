@@ -13,8 +13,12 @@ import {
   gitErrorMessage,
   groupEntries,
   parseDiff,
+  acceptReviewed,
   pushLabel,
+  reviewNotice,
+  snapshotStaged,
   statusLabel,
+  unreviewedPaths,
   // @ts-ignore: módulo JS do navegador, testado direto no Node.
 } from "../public/git.js";
 
@@ -113,6 +117,45 @@ test("canPush / pushLabel: só com algo a enviar; segundo toque deixa o destino 
   assert.equal(commitLabel(0), "Commit (nada preparado)");
   assert.equal(commitLabel(1), "Commit de 1 arquivo");
   assert.equal(commitLabel(4), "Commit de 4 arquivos");
+  assert.equal(commitLabel(4, 1, false), "Commit de 4 arquivos", "marcado sem toque: rótulo normal");
+  assert.equal(commitLabel(4, 1, true), "Toque de novo: commit incluindo 1 marcado");
+  assert.equal(commitLabel(4, 2, true), "Toque de novo: commit incluindo 2 marcados");
+  assert.equal(commitLabel(4, 0, true), "Commit de 4 arquivos", "sem marcado não há segundo toque");
+});
+
+test("selo 'novo desde a sua revisão': entrou ou mudou em Preparados sem gesto seu", () => {
+  const oid = (c: string) => c.repeat(40);
+  const before = [
+    e("README.md", "changed", "M", ".", { indexOid: oid("a") }),
+    e("x.ts", "changed", ".", "M"),
+    e("novo.md", "untracked", "?", "?"),
+  ];
+  const reviewed = snapshotStaged(before);
+  assert.deepEqual([...reviewed.keys()], ["README.md"], "só o preparado entra na foto");
+  assert.deepEqual(unreviewedPaths(reviewed, before), []);
+  assert.deepEqual(unreviewedPaths(null, before), [], "sem foto (primeira carga) não marca nada");
+
+  const after = [
+    e("README.md", "changed", "M", ".", { indexOid: oid("b") }), // agente preparou outro conteúdo no mesmo arquivo
+    e("agente.txt", "changed", "A", ".", { indexOid: oid("c") }), // agente preparou arquivo novo
+    e("x.ts", "changed", ".", "M"), // não preparado: nunca marca
+    e("conflito.ts", "unmerged", "U", "U"),
+    e("r.ts", "renamed", "R", ".", { origPath: "q.ts", indexOid: oid("d") }),
+  ];
+  assert.deepEqual(unreviewedPaths(reviewed, after), ["README.md", "agente.txt", "r.ts"]);
+
+  acceptReviewed(reviewed, after, ["agente.txt"]); // abriu o diff / preparou pelo painel
+  assert.deepEqual(unreviewedPaths(reviewed, after), ["README.md", "r.ts"]);
+  acceptReviewed(reviewed, [], ["README.md"]); // saiu de Preparados: sai da foto
+  assert.equal(reviewed.has("README.md"), false);
+
+  // Mesmo arquivo renomeado de outro jeito também conta como mudança.
+  const r1 = snapshotStaged([e("r.ts", "renamed", "R", ".", { origPath: "q.ts", indexOid: oid("d") })]);
+  assert.deepEqual(unreviewedPaths(r1, [e("r.ts", "renamed", "R", ".", { origPath: "outro.ts", indexOid: oid("d") })]), ["r.ts"]);
+
+  assert.equal(reviewNotice([]), "");
+  assert.match(reviewNotice(["agente.txt"]), /^1 item entrou ou mudou em Preparados desde a sua revisão.*agente\.txt/);
+  assert.match(reviewNotice(["a", "b", "c", "d", "e"]), /^5 itens .*a, b, c e mais 2\./);
 });
 
 test("gitErrorMessage: todo código de erro que o Mac devolve tem mensagem própria", () => {
@@ -159,4 +202,9 @@ test("app: git.js servido pela lista fechada; botão 🔀 na barra; painel só c
   assert.match(panel, /classList\.contains\("armed"\)/);
   assert.match(panel, /branch: b\.head, oid: b\.oid/);
   assert.match(panel, /expect: gitState\.stagedPrint/);
+  // Selo: gestos seus contam como revisão; commit seu recomeça a foto; marcado pede segundo toque.
+  assert.match(panel, /loadGit\(\{ accept: \[e\.path\] \}\)/);
+  assert.match(panel, /loadGit\(\{ restart: committed \}\)/);
+  assert.match(panel, /gitState\.marked\.length > 0 && !gitCommitBtn\.classList\.contains\("armed"\)/);
+  assert.match(html, /id="git-review"/);
 });

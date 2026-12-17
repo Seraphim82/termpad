@@ -76,9 +76,9 @@ test("parsePorcelainV2: branch, ahead/behind, alterado, renomeado, conflito, nov
     "# branch.head feat/x",
     "# branch.upstream origin/feat/x",
     "# branch.ab +2 -1",
-    "1 .M N... 100644 100644 100644 aaa bbb src/app.ts",
-    "1 A. N... 000000 100644 100644 000 ccc nome com espaço 🎉.md",
-    "2 R. N... 100644 100644 100644 ddd ddd R100 novo nome.txt",
+    `1 .M N... 100644 100644 100644 ${"a".repeat(40)} ${"b".repeat(40)} src/app.ts`,
+    `1 A. N... 000000 100644 100644 ${"0".repeat(40)} ${"c".repeat(40)} nome com espaço 🎉.md`,
+    `2 R. N... 100644 100644 100644 ${"d".repeat(40)} ${"e".repeat(40)} R100 novo nome.txt`,
     "velho nome.txt",
     "u UU N... 100644 100644 100644 100644 e1 e2 e3 conflito.ts",
     "? linha\nquebrada.txt",
@@ -97,6 +97,8 @@ test("parsePorcelainV2: branch, ahead/behind, alterado, renomeado, conflito, nov
       ["untracked", "?", "?", "linha\nquebrada.txt", null],
     ],
   );
+  // Versão do conteúdo preparado: só de quem tem algo preparado.
+  assert.deepEqual(entries.map((e) => e.indexOid ?? null), [null, "c".repeat(40), "e".repeat(40), null, null]);
 });
 
 test("parsePorcelainV2: repositório sem commits e HEAD destacado", () => {
@@ -283,6 +285,8 @@ test("status: alterado, preparado, novo, apagado, renomeado; .env aparece marcad
   assert.equal(by.get("nova 🎉.md")?.kind, "untracked");
   assert.equal(by.get(".env")?.protected, true);
   assert.equal(by.get("README.md")?.protected, false);
+  assert.equal(by.get("README.md")?.indexOid, undefined, "nada preparado nele");
+  assert.equal(by.get("novo nome.txt")?.indexOid, git(top, "rev-parse", ":novo nome.txt").trim(), "versão do conteúdo preparado");
   const env = await svc.diff(repo, ".env", false);
   assert.ok(!env.ok && env.status === 403);
   assert.match(st.stagedPrint, /^[0-9a-f]{32}$/);

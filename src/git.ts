@@ -168,6 +168,8 @@ export interface StatusEntry {
   worktree: string;
   /** Item protegido (.env, chaves...): aparece, mas o diff não abre. */
   protected: boolean;
+  /** Versão (objeto) do conteúdo preparado; o iPad usa para marcar o que mudou desde a revisão. */
+  indexOid?: string;
 }
 
 export interface BranchInfo {
@@ -207,11 +209,11 @@ export function parsePorcelainV2(output: string): { branch: BranchInfo; entries:
     if (type === "1") {
       // 1 XY sub mH mI mW hH hI caminho
       const f = splitFields(rec, 8);
-      entries.push(entry(f.rest, "changed", f.fields[1] ?? ".."));
+      entries.push(entry(f.rest, "changed", f.fields[1] ?? "..", f.fields[7]));
     } else if (type === "2") {
       // 2 XY sub mH mI mW hH hI Xscore caminho \0 caminho-antigo
       const f = splitFields(rec, 9);
-      const e = entry(f.rest, "renamed", f.fields[1] ?? "..");
+      const e = entry(f.rest, "renamed", f.fields[1] ?? "..", f.fields[7]);
       e.origPath = parts[++i] ?? "";
       entries.push(e);
     } else if (type === "u") {
@@ -238,8 +240,10 @@ function splitFields(rec: string, n: number): { fields: string[]; rest: string }
   return { fields, rest: rec.slice(pos) };
 }
 
-function entry(path: string, kind: EntryKind, xy: string): StatusEntry {
-  return { path, kind, index: xy[0] ?? ".", worktree: xy[1] ?? ".", protected: false };
+function entry(path: string, kind: EntryKind, xy: string, indexOid?: string): StatusEntry {
+  const e: StatusEntry = { path, kind, index: xy[0] ?? ".", worktree: xy[1] ?? ".", protected: false };
+  if (e.index !== "." && indexOid && /^[0-9a-f]{40,64}$/.test(indexOid)) e.indexOid = indexOid;
+  return e;
 }
 
 // ---------- repositório ----------
