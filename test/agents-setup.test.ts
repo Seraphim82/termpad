@@ -69,6 +69,7 @@ test("texto: explica as 5 regras da checagem, traz o comando e não autoriza com
   assert.ok(block.includes("\nnode /x/git-check.ts\n"));
   assert.match(block, /não autorizam preparar arquivos, fazer commit nem push/);
   assert.match(block, /Não contorne a regra/);
+  assert.match(block, /sem commits: `git rm --cached`/, "git restore --staged falha sem HEAD");
   assert.ok(block.startsWith(BLOCK_START) && block.endsWith(`${BLOCK_END}\n`));
   assert.ok(Buffer.byteLength(block) < 4096, "texto curto: entra em toda conversa");
 });
@@ -170,7 +171,7 @@ test("Codex: AGENTS.override.md com conteúdo recebe o bloco; vazio não; remove
   assert.ok(read(codexOverride(home)).includes(BLOCK_START));
   await run("remove", home);
   assert.equal(read(codexOverride(home)), "temporário\n");
-  assert.ok(!read(codex(home)).includes(BLOCK_START));
+  assert.equal(existsSync(codex(home)), false, "criado só pelo termpad: não sobra arquivo vazio");
 });
 
 test("marcador quebrado ou repetido: recusa aquele arquivo, mas instala nos outros", async () => {

@@ -84,7 +84,7 @@ Ela só lê o que está preparado (\`git add\`). Saída 0 = passou; 1 = barrado,
 
 - \`segredo\`: chave ou token numa linha adicionada. Tire do código e leia de variável de ambiente; avise o usuário, porque a chave pode precisar ser trocada. Nunca repita o valor.
 - \`conflito\`: sobrou marcador de merge. Resolva o conflito de verdade, olhando os dois lados.
-- \`arquivo-protegido\`: \`.env\` (e \`.env.*\`), chave SSH ou configuração pessoal. Tire do commit com \`git restore --staged\`, sem apagar o arquivo.
+- \`arquivo-protegido\`: \`.env\` (e \`.env.*\`), chave SSH ou configuração pessoal. Tire do commit com \`git restore --staged\` (repositório ainda sem commits: \`git rm --cached\`), sem apagar o arquivo.
 - \`arquivo-grande\`: mais de ${MAX_COMMIT_FILE_BYTES / 1024 / 1024} MB. Tire do commit e pergunte ao usuário onde guardar.
 - \`mensagem\`: mensagem do commit vazia ou com menos de ${MIN_MESSAGE_CHARS} caracteres. O comando acima não confere a mensagem.
 
@@ -208,7 +208,7 @@ export function isInstalled(target: AgentTarget): boolean {
   return withFile(target.file, () => hasBlock(readText(target.file) ?? ""));
 }
 
-/** Tira o bloco. O arquivo só é apagado se for exclusivo do termpad e não sobrar texto do usuário. */
+/** Tira o bloco. O arquivo só é apagado se não sobrar nada do usuário nele (há backup; link nunca é apagado). */
 export function removeFrom(target: AgentTarget): ChangeResult {
   return withFile(target.file, () => {
     const text = readText(target.file);
@@ -216,7 +216,8 @@ export function removeFrom(target: AgentTarget): ChangeResult {
     const rest = dropBlock(text);
     const own = rest.startsWith(target.header) ? rest.slice(target.header.length) : rest;
     const saved = backup(target.file);
-    if (target.owned && own.trim() === "" && !lstatSync(target.file).isSymbolicLink()) unlinkSync(target.file);
+    const nothingLeft = target.owned ? own.trim() === "" : rest === "";
+    if (nothingLeft && !lstatSync(target.file).isSymbolicLink()) unlinkSync(target.file);
     else writeFileSync(target.file, rest);
     return { changed: true, backup: saved };
   });

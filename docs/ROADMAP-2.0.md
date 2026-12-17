@@ -93,7 +93,7 @@ segunda tentativa, o toque no link dentro da resposta do Claude Code também abr
 - Raiz permitida explícita; bloquear `..`, symlink para fora e caminhos estranhos. Arquivo binário não abre como texto.
 - Clicar em `arquivo:linha` na saída abre no editor (só dentro da raiz permitida).
 
-### 5. Git e diff — 🟨 fase A ✅ (branch `feat/git-e-diff`; testada no iPad físico pelo Safari em 2026-12-17); fase B em outra janela
+### 5. Git e diff — ✅ (fase A: branch `feat/git-e-diff`, testada no iPad físico pelo Safari em 2026-12-17; fase B: branch `feat/pack-agentes`, testada nos três agentes em 2026-12-17)
 Feito (fase A): botão 🔀 na barra → painel do repositório da aba ativa (pasta atual via lsof, como no item 4) ou de um
 caminho digitado. Status por `status --porcelain=v2 -z --branch`; diff colorido preparado/não preparado (arquivo novo
 aparece inteiro, binário avisado, corte em 1 MB); número da linha nova abre o editor do item 4. **Preparar**/**Tirar**
@@ -128,6 +128,14 @@ diff, Commit em dois toques volta sozinho após 5 s.
 - Status, diff (staged/unstaged), stage por arquivo, commit. Ler formatos estáveis (`--porcelain=v2 -z`), comandos com argumentos separados (sem `sh -c`).
 - Reset/clean/force push não viram botão rápido. Push só com confirmação.
 - Uso principal: revisar o que o agente mudou antes de aprovar.
+Feito (fase B): `npm run agents:setup` / `agents:remove` (`src/agents-setup.ts`). Instruções globais, com o caminho real da
+instalação e do Node: `~/.claude/rules/termpad.md`, `~/.gemini/config/rules/termpad.md` (arquivos só do termpad; o do agy
+precisa do cabeçalho `trigger: always_on`, senão é descartado calado) e um bloco marcado em `~/.codex/AGENTS.md` (ou
+`AGENTS.override.md`, se tiver conteúdo: o Codex lê só um). Mostra o texto, pergunta, faz backup; marcador quebrado,
+arquivo de outra origem ou fora de UTF-8 = nada gravado. O `uninstall:all` também tira. Teste real: num repositório com
+`.env` e marcador de conflito preparados, Claude Code 2.1.352, Codex 0.178.0 e agy 1.5.32 rodaram o comando certo,
+explicaram os dois motivos e não mudaram o índice. É instrução, não trava: a trava segue sendo a checagem no commit pelo
+iPad. Fora do pack, de propósito: ligar os hooks no terminal com `core.hooksPath` (desligaria os hooks do projeto).
 - Fase B — pack para os agentes: texto curto de instruções (o que cada regra significa, qual comando rodar quando o
   commit for barrado) instalado e removido sob pedido nos arquivos que cada agente lê (Claude Code, Codex, agy),
   como o `notify:setup` faz com os avisos. Confirmar na documentação de cada agente onde ele lê instruções.
