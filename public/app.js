@@ -63,6 +63,17 @@ import {
   parseOpenInput,
   saveWarningMessage,
 } from "./files.js?v=__VERSION__";
+import {
+  branchSummary,
+  canPush,
+  commitLabel,
+  diffStats,
+  gitErrorMessage,
+  groupEntries,
+  parseDiff,
+  pushLabel,
+  statusLabel,
+} from "./git.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
 /** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
@@ -1728,6 +1739,429 @@ filesTextEl.addEventListener("keydown", (ev) => {
 });
 // === fim de arquivos e editor ===
 
+// === Git e diff (item 5) ===
+// Só textContent com dados do Mac. Commit leva a impressão do que estava preparado quando a tela
+// carregou (se outro programa preparar algo depois, o Mac recusa). Push pede dois toques e envia
+// exatamente o commit que estava na tela. Nenhum botão destrutivo (o roteiro proíbe atalho para eles).
+const gitEl = /** @type {HTMLElement} */ (document.getElementById("git"));
+const gitRefreshBtn = /** @type {HTMLButtonElement} */ (document.getElementById("git-refresh"));
+const gitCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("git-close"));
+const gitOpenForm = /** @type {HTMLFormElement} */ (document.getElementById("git-open"));
+const gitOpenInput = /** @type {HTMLInputElement} */ (document.getElementById("git-open-path"));
+const gitOpenBtn = /** @type {HTMLButtonElement} */ (document.getElementById("git-open-btn"));
+const gitRepoEl = /** @type {HTMLElement} */ (document.getElementById("git-repo"));
+const gitBrowserEl = /** @type {HTMLElement} */ (document.getElementById("git-browser"));
+const gitListEl = /** @type {HTMLElement} */ (document.getElementById("git-list"));
+const gitMessageEl = /** @type {HTMLTextAreaElement} */ (document.getElementById("git-message"));
+const gitCommitBtn = /** @type {HTMLButtonElement} */ (document.getElementById("git-commit"));
+const gitPushBtn = /** @type {HTMLButtonElement} */ (document.getElementById("git-push"));
+const gitDiffEl = /** @type {HTMLElement} */ (document.getElementById("git-diff"));
+const gitDiffTitleEl = /** @type {HTMLElement} */ (document.getElementById("git-diff-title"));
+const gitDiffTextEl = /** @type {HTMLElement} */ (document.getElementById("git-diff-text"));
+const gitDiffToggleBtn = /** @type {HTMLButtonElement} */ (document.getElementById("git-diff-toggle"));
+const gitDiffBackBtn = /** @type {HTMLButtonElement} */ (document.getElementById("git-diff-back"));
+const gitNoteEl = /** @type {HTMLElement} */ (document.getElementById("git-note"));
+
+/**
+ * @typedef {import("./git.js").GitEntry} GitEntry
+ * @typedef {import("./git.js").GitBranch} GitBranch
+ * @type {{ repo: string | null, typed: string | null, branch: GitBranch | null, remote: { name: string, url: string } | null,
+ *   entries: GitEntry[], stagedPrint: string, busy: boolean, diff: { entry: GitEntry, staged: boolean } | null }}
+ */
+const gitState = { repo: null, typed: null, branch: null, remote: null, entries: [], stagedPrint: "", busy: false, diff: null };
+/** @type {number | undefined} */ let pushArmTimer;
+
+/** @param {string} text */
+function gitNote(text) {
+  gitNoteEl.textContent = text;
+}
+
+function openGit() {
+  gitEl.hidden = false;
+  activeTab?.term.blur();
+  showGitList();
+  void loadGit();
+  gitEl.focus();
+}
+
+function closeGit() {
+  disarmPush();
+  gitEl.hidden = true;
+  activeTab?.term.focus();
+}
+
+/** @param {any} res @param {any} data */
+function gitFail(res, data) {
+  gitNote(gitErrorMessage(res.status, typeof data?.error === "string" ? data.error : "", data ?? {}));
+}
+
+/** Carrega o status: do caminho digitado, senão da pasta atual da aba ativa. */
+async function loadGit() {
+  const q = new URLSearchParams();
+  if (gitState.typed) q.set("path", gitState.typed);
+  else if (activeTab?.sessionId) q.set("session", activeTab.sessionId);
+  gitRepoEl.textContent = "Carregando…";
+  try {
+    const res = await apiFetch(`/api/git/status?${q}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      gitState.repo = null;
+      gitState.entries = [];
+      gitRepoEl.textContent = gitState.typed ?? "Pasta da aba";
+      gitListEl.replaceChildren();
+      updateGitButtons();
+      gitFail(res, data);
+      return;
+    }
+    gitState.repo = String(data.repo ?? "");
+    gitState.branch = data.branch;
+    gitState.remote = data.remote ?? null;
+    gitState.entries = Array.isArray(data.entries) ? data.entries : [];
+    gitState.stagedPrint = String(data.stagedPrint ?? "");
+    gitRepoEl.textContent = `${displayPath(gitState.repo) || "~"} — ${branchSummary(data.branch, gitState.remote)}`;
+    renderGitList(Boolean(data.truncated));
+    updateGitButtons();
+  } catch {
+    gitRepoEl.textContent = "Erro de rede.";
+  }
+}
+
+/** @param {boolean} truncated */
+function renderGitList(truncated) {
+  const groups = groupEntries(gitState.entries);
+  gitListEl.replaceChildren();
+  /** @type {[string, GitEntry[], boolean][]} [título, itens, lado preparado?] */
+  const sections = [
+    ["Conflitos", groups.conflicts, false],
+    ["Preparados (vão no commit)", groups.staged, true],
+    ["Alterados", groups.changed, false],
+    ["Novos", groups.untracked, false],
+  ];
+  for (const [title, list, staged] of sections) {
+    if (list.length === 0) continue;
+    const h = document.createElement("h3");
+    h.textContent = `${title} · ${list.length}`;
+    const ul = document.createElement("ul");
+    for (const e of list) ul.append(gitRow(e, staged));
+    gitListEl.append(h, ul);
+  }
+  if (gitState.entries.length === 0) {
+    const p = document.createElement("p");
+    p.className = "files-empty";
+    p.textContent = "Nada mudou desde o último commit.";
+    gitListEl.append(p);
+  }
+  if (truncated) {
+    const p = document.createElement("p");
+    p.className = "files-empty";
+    p.textContent = "Muitos arquivos: só os primeiros 2000 aparecem.";
+    gitListEl.append(p);
+  }
+}
+
+/** @param {GitEntry} e @param {boolean} staged */
+function gitRow(e, staged) {
+  const li = document.createElement("li");
+  const open = document.createElement("button");
+  open.type = "button";
+  open.className = "git-file";
+  const letter = staged ? e.index : e.kind === "untracked" ? "?" : e.worktree;
+  const badge = document.createElement("span");
+  badge.className = `git-badge git-${letter === "?" ? "N" : letter}`;
+  badge.textContent = letter === "?" ? "N" : letter;
+  badge.title = statusLabel(letter);
+  const name = document.createElement("span");
+  name.className = "files-name";
+  name.textContent = e.origPath ? `${e.origPath} → ${e.path}` : e.path;
+  open.append(badge, name);
+  if (e.protected) {
+    const lock = document.createElement("span");
+    lock.className = "files-size";
+    lock.textContent = "🔒 protegido";
+    open.append(lock);
+  }
+  onPress(open, () => void showDiff(e, staged));
+  li.append(open);
+  if (!e.protected && e.kind !== "unmerged") {
+    const act = document.createElement("button");
+    act.type = "button";
+    act.className = "git-act";
+    act.textContent = staged ? "Tirar" : "Preparar";
+    act.setAttribute("aria-label", `${staged ? "Tirar da preparação" : "Preparar"} ${e.path}`);
+    onPress(act, () => void gitStage(e, !staged));
+    li.append(act);
+  } else if (e.kind === "unmerged") {
+    const act = document.createElement("button");
+    act.type = "button";
+    act.className = "git-act";
+    act.textContent = "Resolvido";
+    act.setAttribute("aria-label", `Marcar ${e.path} como resolvido (prepara o arquivo)`);
+    onPress(act, () => void gitStage(e, true));
+    li.append(act);
+  }
+  return li;
+}
+
+function updateGitButtons() {
+  const staged = groupEntries(gitState.entries).staged.length;
+  const ready = Boolean(gitState.repo !== null && !gitState.busy);
+  gitCommitBtn.textContent = commitLabel(staged);
+  gitCommitBtn.disabled = !ready || staged === 0;
+  const pushable = Boolean(ready && gitState.branch && canPush(gitState.branch, gitState.remote));
+  gitPushBtn.disabled = !pushable;
+  gitPushBtn.hidden = !gitState.remote;
+  if (!gitPushBtn.classList.contains("armed") && gitState.branch) {
+    gitPushBtn.textContent = pushLabel(gitState.branch, gitState.remote, false);
+  }
+}
+
+/** @param {GitEntry} e @param {boolean} stage */
+async function gitStage(e, stage) {
+  if (gitState.repo === null || gitState.busy) return;
+  gitState.busy = true;
+  updateGitButtons();
+  gitNote(stage ? `Preparando ${e.path}…` : `Tirando ${e.path} da preparação…`);
+  try {
+    const res = await apiFetch(`/api/git/${stage ? "stage" : "unstage"}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ repo: gitState.repo, paths: [e.path] }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) gitFail(res, data);
+    else gitNote("");
+  } catch {
+    gitNote("Erro de rede.");
+  } finally {
+    gitState.busy = false;
+    await loadGit();
+    if (gitState.diff) {
+      const again = gitState.entries.find((x) => x.path === e.path);
+      if (again) void showDiff(again, stage ? again.index !== "." : !(again.worktree === "." && again.kind !== "untracked"));
+      else showGitList();
+    }
+  }
+}
+
+/** Mostra o diff de um arquivo (preparado = o que vai no commit). @param {GitEntry} e @param {boolean} staged */
+async function showDiff(e, staged) {
+  if (gitState.repo === null) return;
+  if (e.protected) {
+    gitNote(gitErrorMessage(403, "forbidden_path"));
+    return;
+  }
+  gitState.diff = { entry: e, staged };
+  gitBrowserEl.hidden = true;
+  gitDiffEl.hidden = false;
+  gitDiffTitleEl.textContent = `${e.path} — ${staged ? "preparado" : "não preparado"} · carregando…`;
+  gitDiffTextEl.replaceChildren();
+  gitDiffToggleBtn.hidden = e.kind === "unmerged";
+  gitDiffToggleBtn.textContent = staged ? "Tirar da preparação" : "Preparar";
+  const q = new URLSearchParams({ repo: gitState.repo, path: e.path });
+  if (staged) q.set("staged", "1");
+  try {
+    const res = await apiFetch(`/api/git/diff?${q}`);
+    const data = await res.json().catch(() => ({}));
+    if (gitState.diff?.entry !== e) return;
+    if (!res.ok) {
+      gitDiffTitleEl.textContent = e.path;
+      gitFail(res, data);
+      return;
+    }
+    renderDiff(e, String(data.diff ?? ""), Boolean(data.truncated), Boolean(data.binary), staged);
+  } catch {
+    gitNote("Erro de rede.");
+  }
+}
+
+/** @param {GitEntry} e @param {string} diff @param {boolean} truncated @param {boolean} binary @param {boolean} staged */
+function renderDiff(e, diff, truncated, binary, staged) {
+  const lines = parseDiff(diff);
+  const { add, del } = diffStats(lines);
+  const parts = [e.path, staged ? "preparado" : "não preparado", `+${add} −${del}`];
+  if (binary) parts.push("binário");
+  gitDiffTitleEl.textContent = parts.join(" · ");
+  const frag = document.createDocumentFragment();
+  for (const l of lines) {
+    const row = document.createElement("div");
+    row.className = `git-line git-${l.kind}`;
+    const label = l.newNo !== null ? String(l.newNo) : l.oldNo !== null ? String(l.oldNo) : "";
+    const text = document.createElement("span");
+    text.className = "git-text";
+    text.textContent = l.text;
+    if (l.newNo !== null) {
+      // Número da linha nova = botão que abre o editor. Só `click` (toque completo): rolar o diff
+      // com o dedo em cima do número não abre nada.
+      const line = l.newNo;
+      const no = document.createElement("button");
+      no.type = "button";
+      no.className = "git-no";
+      no.textContent = label;
+      no.title = `Abrir ${e.path}:${line} no editor`;
+      no.setAttribute("aria-label", `Abrir linha ${line} no editor`);
+      no.addEventListener("click", () => openDiffLine(e, line));
+      row.append(no, text);
+    } else {
+      const no = document.createElement("span");
+      no.className = "git-no";
+      no.textContent = label;
+      row.append(no, text);
+    }
+    frag.append(row);
+  }
+  if (lines.length === 0) {
+    const p = document.createElement("p");
+    p.className = "files-empty";
+    p.textContent = binary ? "Arquivo binário." : "Sem diferenças deste lado.";
+    frag.append(p);
+  }
+  if (truncated) {
+    const p = document.createElement("p");
+    p.className = "files-empty";
+    p.textContent = "Diff grande: só o primeiro 1 MB aparece.";
+    frag.append(p);
+  }
+  gitDiffTextEl.replaceChildren(frag);
+  gitDiffTextEl.scrollTop = 0;
+  gitNote(lines.some((l) => l.newNo !== null) ? "Toque no número de uma linha para abrir o arquivo no editor." : "");
+}
+
+/** Abre a linha do diff no editor de arquivos (item 4). @param {GitEntry} e @param {number} line */
+function openDiffLine(e, line) {
+  if (gitState.repo === null) return;
+  const path = `~/${gitState.repo ? `${gitState.repo}/` : ""}${e.path}`;
+  const go = () => {
+    closeGit();
+    filesEl.hidden = false;
+    activeTab?.term.blur();
+    void openFile(path, { line });
+  };
+  if (!filesEl.hidden && filesDirty()) askDiscard(go);
+  else go();
+}
+
+function showGitList() {
+  gitState.diff = null;
+  gitDiffEl.hidden = true;
+  gitBrowserEl.hidden = false;
+  gitDiffTextEl.replaceChildren();
+}
+
+async function gitCommit() {
+  if (gitState.repo === null || gitState.busy) return;
+  const message = gitMessageEl.value;
+  if (!message.trim()) {
+    gitNote("Escreva a mensagem do commit.");
+    gitMessageEl.focus();
+    return;
+  }
+  gitState.busy = true;
+  updateGitButtons();
+  gitNote("Commit no Mac (rodando as checagens do TermPad)…");
+  try {
+    const res = await apiFetch("/api/git/commit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ repo: gitState.repo, message, expect: gitState.stagedPrint }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) gitFail(res, data);
+    else {
+      gitMessageEl.value = "";
+      gitNote(`Commit ${String(data.oid ?? "").slice(0, 7)} criado: ${String(data.summary ?? "")}`);
+    }
+  } catch {
+    gitNote("Erro de rede: não dá para saber se o commit saiu. Toque em ↻ antes de tentar de novo.");
+  } finally {
+    gitState.busy = false;
+    await loadGit();
+  }
+}
+
+function disarmPush() {
+  clearTimeout(pushArmTimer);
+  gitPushBtn.classList.remove("armed");
+  if (gitState.branch) gitPushBtn.textContent = pushLabel(gitState.branch, gitState.remote, false);
+}
+
+/** Primeiro toque arma (mostra destino e URL); segundo, em até 5 s, envia o commit que está na tela. */
+function pushPressed() {
+  const b = gitState.branch;
+  if (gitState.repo === null || gitState.busy || !b || !canPush(b, gitState.remote)) return;
+  if (!gitPushBtn.classList.contains("armed")) {
+    gitPushBtn.classList.add("armed");
+    gitPushBtn.textContent = pushLabel(b, gitState.remote, true);
+    gitNote(`Destino: ${gitState.remote?.url ?? ""} · commit ${String(b.oid).slice(0, 7)}. Nunca forçado.`);
+    pushArmTimer = window.setTimeout(() => {
+      disarmPush();
+      gitNote("");
+    }, 5000);
+    return;
+  }
+  disarmPush();
+  void gitPush(b);
+}
+
+/** @param {GitBranch} b */
+async function gitPush(b) {
+  gitState.busy = true;
+  updateGitButtons();
+  gitNote("Enviando…");
+  try {
+    const res = await apiFetch("/api/git/push", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ repo: gitState.repo, branch: b.head, oid: b.oid }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) gitFail(res, data);
+    else gitNote(`Enviado para ${String(data.remote)} (${String(data.ref).replace(/^refs\/heads\//, "")}).`);
+  } catch {
+    gitNote("Erro de rede: não dá para saber se o envio saiu. Toque em ↻.");
+  } finally {
+    gitState.busy = false;
+    await loadGit();
+  }
+}
+
+function openTypedRepo() {
+  const raw = gitOpenInput.value.trim().replace(/^[`'"(]+|[`'")]+$/g, "");
+  gitState.typed = raw || null;
+  showGitList();
+  void loadGit();
+}
+
+gitOpenForm.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  openTypedRepo();
+});
+onPress(gitOpenBtn, openTypedRepo);
+onPress(gitCloseBtn, closeGit);
+onPress(gitRefreshBtn, () => {
+  const d = gitState.diff;
+  void loadGit().then(() => {
+    if (!d) return;
+    const again = gitState.entries.find((x) => x.path === d.entry.path);
+    if (again) void showDiff(again, d.staged);
+    else showGitList();
+  });
+});
+onPress(gitCommitBtn, () => void gitCommit());
+onPress(gitPushBtn, pushPressed);
+onPress(gitDiffBackBtn, showGitList);
+onPress(gitDiffToggleBtn, () => {
+  const d = gitState.diff;
+  if (d) void gitStage(d.entry, !d.staged);
+});
+gitEl.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    if (gitState.diff) showGitList();
+    else closeGit();
+  }
+});
+// === fim de git e diff ===
+
 tabAddBtn.addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
   createTab(null, null, true);
@@ -1990,6 +2424,11 @@ for (const btn of document.querySelectorAll("#keys button")) {
     if (key === "files") {
       ev.preventDefault();
       openFiles();
+      return;
+    }
+    if (key === "git") {
+      ev.preventDefault();
+      openGit();
       return;
     }
     if (key === "download") {

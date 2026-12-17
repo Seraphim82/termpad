@@ -146,6 +146,37 @@
       </div>
     </div>
   </section>
+  <section id="git" hidden tabindex="-1" role="dialog" aria-labelledby="git-title">
+    <div id="git-head">
+      <h2 id="git-title">Git</h2>
+      <button type="button" id="git-refresh" aria-label="Atualizar" title="Atualizar">↻</button>
+      <button type="button" id="git-close" aria-label="Fechar Git" title="Fechar (Esc)">×</button>
+    </div>
+    <form id="git-open" autocomplete="off">
+      <input id="git-open-path" type="text" maxlength="1024" placeholder="Repositório: ~/proj (vazio = pasta da aba)" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Caminho do repositório (vazio = pasta atual da aba)">
+      <button type="submit" id="git-open-btn">Abrir</button>
+    </form>
+    <p id="git-repo"></p>
+    <div id="git-browser">
+      <div id="git-list" aria-label="Arquivos alterados"></div>
+      <div id="git-commit-box">
+        <textarea id="git-message" rows="2" maxlength="10000" placeholder="Mensagem do commit" autocomplete="off" autocapitalize="sentences" spellcheck="true" aria-label="Mensagem do commit"></textarea>
+        <div class="files-actions">
+          <button type="button" id="git-commit">Commit</button>
+          <button type="button" id="git-push">Enviar (push)</button>
+        </div>
+      </div>
+    </div>
+    <div id="git-diff" hidden>
+      <p id="git-diff-title"></p>
+      <div id="git-diff-text" role="document" aria-label="Diferenças"></div>
+      <div class="files-actions">
+        <button type="button" id="git-diff-toggle">Preparar</button>
+        <button type="button" id="git-diff-back">Voltar</button>
+      </div>
+    </div>
+    <pre id="git-note" role="status" aria-live="polite"></pre>
+  </section>
   <section id="push-panel" hidden role="dialog" aria-labelledby="push-panel-text">
     <p id="push-panel-text"></p>
     <code id="push-panel-code" hidden></code>
@@ -164,6 +195,7 @@
     <button data-key="upload" aria-label="Enviar arquivo do iPad" title="Enviar arquivo ou foto do iPad para o Mac">📎</button>
     <button data-key="download" aria-label="Baixar arquivo do Mac" title="Baixar arquivo do Mac para o iPad">📥</button>
     <button data-key="files" aria-label="Arquivos do Mac" title="Navegar e editar arquivos do Mac">🗂</button>
+    <button data-key="git" aria-label="Git" title="Git: revisar o que mudou, preparar, commit e push">🔀</button>
     <button data-key="esc">esc</button>
     <button data-key="tab">tab</button>
     <button data-key="shiftTab">⇧tab</button>
