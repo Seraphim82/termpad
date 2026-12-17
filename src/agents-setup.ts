@@ -58,7 +58,7 @@ export interface AgentTarget {
 
 // ---------------------------------------------------------------- texto
 
-function shellQuote(s: string): string {
+export function shellQuote(s: string): string {
   return /^[A-Za-z0-9_./@:+-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 }
 
@@ -97,37 +97,45 @@ ${BLOCK_END}
 
 // ---------------------------------------------------------------- bloco (funções puras)
 
+/** Marcadores de um bloco do termpad dentro de um arquivo do usuário. */
+export interface BlockMarks {
+  start: string;
+  end: string;
+}
+
+const AGENT_MARKS: BlockMarks = { start: BLOCK_START, end: BLOCK_END };
+
 /** Posição do bloco no texto; null = não há. Marcador faltando, repetido ou trocado = erro. */
-function findBlock(text: string): { start: number; end: number } | null {
-  const starts = text.split(BLOCK_START).length - 1;
-  const ends = text.split(BLOCK_END).length - 1;
+function findBlock(text: string, marks: BlockMarks): { start: number; end: number } | null {
+  const starts = text.split(marks.start).length - 1;
+  const ends = text.split(marks.end).length - 1;
   if (starts === 0 && ends === 0) return null;
-  const start = text.indexOf(BLOCK_START);
-  const endMark = text.indexOf(BLOCK_END);
+  const start = text.indexOf(marks.start);
+  const endMark = text.indexOf(marks.end);
   if (starts !== 1 || ends !== 1 || endMark < start) {
     throw new AgentsFileError("os marcadores do termpad estão incompletos ou repetidos (corrija à mão antes)");
   }
-  let end = endMark + BLOCK_END.length;
+  let end = endMark + marks.end.length;
   if (text.startsWith("\r\n", end)) end += 2;
   else if (text.startsWith("\n", end)) end += 1;
   return { start, end };
 }
 
-export function hasBlock(text: string): boolean {
-  return findBlock(text) !== null;
+export function hasBlock(text: string, marks: BlockMarks = AGENT_MARKS): boolean {
+  return findBlock(text, marks) !== null;
 }
 
 /** Acrescenta o bloco no fim ou atualiza o que já existe. O resto do texto não muda. */
-export function putBlock(text: string, block: string): string {
-  const at = findBlock(text);
+export function putBlock(text: string, block: string, marks: BlockMarks = AGENT_MARKS): string {
+  const at = findBlock(text, marks);
   if (at) return text.slice(0, at.start) + block + text.slice(at.end);
   if (text === "") return block;
   return `${text}${text.endsWith("\n") ? "" : "\n"}\n${block}`;
 }
 
 /** Tira o bloco (e a linha em branco que o putBlock pôs antes dele). */
-export function dropBlock(text: string): string {
-  const at = findBlock(text);
+export function dropBlock(text: string, marks: BlockMarks = AGENT_MARKS): string {
+  const at = findBlock(text, marks);
   if (!at) return text;
   let before = text.slice(0, at.start);
   if (before.endsWith("\n\n")) before = before.slice(0, -1);
@@ -137,7 +145,7 @@ export function dropBlock(text: string): string {
 // ---------------------------------------------------------------- arquivos
 
 /** Lê como UTF-8; null = não existe. Arquivo em outra codificação seria estragado ao regravar: recusa. */
-function readText(file: string): string | null {
+export function readText(file: string): string | null {
   if (!existsSync(file)) {
     // Link quebrado: gravar criaria um arquivo em outro lugar sem o usuário saber.
     if (lstatSync(file, { throwIfNoEntry: false })) throw new AgentsFileError(`${file} é um link quebrado`);
@@ -160,7 +168,7 @@ function withFile<T>(file: string, fn: () => T): T {
 }
 
 /** Backup ao lado (nunca sobrescreve outro). O nome não termina em .md: nenhum agente o lê como regra. */
-function backup(file: string): string {
+export function backup(file: string): string {
   const base = backupPath(file);
   let dest = base;
   for (let i = 2; existsSync(dest); i++) dest = `${base}-${i}`;
@@ -364,7 +372,7 @@ export async function removeAgents(o: Omit<CliOptions, "projectDir" | "nodePath"
   return code;
 }
 
-async function askTerminal(question: string): Promise<boolean> {
+export async function askTerminal(question: string): Promise<boolean> {
   if (!process.stdin.isTTY) return false;
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {

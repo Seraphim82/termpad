@@ -19,6 +19,8 @@
     "notify:remove": "node src/notify-setup.ts remove",
     "agents:setup": "node src/agents-setup.ts setup",
     "agents:remove": "node src/agents-setup.ts remove",
+    "blocks:setup": "node src/blocks-setup.ts setup",
+    "blocks:remove": "node src/blocks-setup.ts remove",
     "drives:setup": "node src/drives.ts",
     "git:check": "node src/git-check.ts",
     "ios:deploy": "node src/ios-deploy.ts",
