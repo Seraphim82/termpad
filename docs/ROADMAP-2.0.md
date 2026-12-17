@@ -71,7 +71,7 @@ perda e o que sobrou; (3) `date >> arquivo` seguido de várias reconexões grava
 - **Nunca reenviar entrada** depois de reconectar.
 - Compatível com app e PWA antigos.
 
-### 4. Arquivos e editor — 🟨 código pronto (branch `feat/arquivos-e-editor`); iPad físico PENDENTE
+### 4. Arquivos e editor — ✅ (branch `feat/arquivos-e-editor`; testado no iPad físico pelo Safari em 2026-12-16/17)
 Feito: botão 🗂 na barra → pastas da raiz (`TERMPAD_FILES_DIR`, padrão `$HOME`; `off` desliga) → editor de texto
 (UTF-8 até 1 MB; binário/Latin-1 não abre). Salvar = temporário + fsync + rename, mantendo a permissão; leva a versão
 (hash) de quando abriu e responde 409 se o arquivo mudou por fora (Recarregar / Sobrescrever com dois toques).
@@ -87,7 +87,8 @@ salvar, link com o dedo, link relativo, bloqueios, arquivo de ~1 MB e recusa do 
 Claude Code aberto, ele pega o toque e o link não abre. Contorno: campo **Abrir caminho** no topo do painel (`src/app.ts:12`,
 `~/proj/README.md` ou uma pasta; relativo = pasta da aba ativa; aceita crases/aspas/parênteses copiados da resposta do Claude).
 O link antigo (de antes de um `cd`) agora explica: "Não encontrado a partir da pasta atual da aba (~/proj/src)".
-Falta no iPad: conferir o campo Abrir caminho e a mensagem nova.
+Reteste no iPad (2026-12-17): campo Abrir caminho, mensagem de link antigo e abrir pasta pelo campo passaram; e, na
+segunda tentativa, o toque no link dentro da resposta do Claude Code também abriu (1º toque sublinha, 2º abre).
 - Navegar pastas do host, abrir e editar texto, salvar com troca atômica e aviso se o arquivo mudou por fora.
 - Raiz permitida explícita; bloquear `..`, symlink para fora e caminhos estranhos. Arquivo binário não abre como texto.
 - Clicar em `arquivo:linha` na saída abre no editor (só dentro da raiz permitida).
