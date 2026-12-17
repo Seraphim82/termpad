@@ -81,8 +81,13 @@ em vários níveis; sem backup possível, nada é gravado. `.git/` e quebras de 
 `caminho:linha[:col]` na saída abre o editor na linha; relativo usa a pasta atual da aba (lsof / `/proc`), sempre dentro
 da raiz. Testado no Chrome do Mac (servidor de teste na porta 7683): link do `grep -rn`, salvar CRLF + emoji byte a byte,
 conflito, Sobrescrever, Desfazer, pastas protegidas escondidas, fechar sem salvar pergunta.
-Falta no iPad físico: (1) tocar em `arquivo:linha` com o dedo (inclusive com Claude Code aberto, que captura o mouse);
-(2) editar com o teclado virtual e o Magic Keyboard (Tab, Cmd+S); (3) arquivo de ~1 MB rolando sem travar.
+Teste no iPad físico pelo Safari (servidor de teste na porta 7682, pasta `~/termpad-teste-item4`), 2026-12-16: 13 de 14
+passaram (pastas, teclado virtual sem cobrir o Salvar, Magic Keyboard, CRLF, conflito, Sobrescrever, Desfazer, fechar sem
+salvar, link com o dedo, link relativo, bloqueios, arquivo de ~1 MB e recusa do de 2,5 MB). O 12 falhou como previsto: com o
+Claude Code aberto, ele pega o toque e o link não abre. Contorno: campo **Abrir caminho** no topo do painel (`src/app.ts:12`,
+`~/proj/README.md` ou uma pasta; relativo = pasta da aba ativa; aceita crases/aspas/parênteses copiados da resposta do Claude).
+O link antigo (de antes de um `cd`) agora explica: "Não encontrado a partir da pasta atual da aba (~/proj/src)".
+Falta no iPad: conferir o campo Abrir caminho e a mensagem nova.
 - Navegar pastas do host, abrir e editar texto, salvar com troca atômica e aviso se o arquivo mudou por fora.
 - Raiz permitida explícita; bloquear `..`, symlink para fora e caminhos estranhos. Arquivo binário não abre como texto.
 - Clicar em `arquivo:linha` na saída abre no editor (só dentro da raiz permitida).
