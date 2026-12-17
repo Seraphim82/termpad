@@ -48,6 +48,21 @@ import {
   pasteWarnings,
   suggestPasteFilename,
 } from "./paste.js?v=__VERSION__";
+import {
+  apiPath,
+  detectEol,
+  displayPath,
+  filesErrorMessage,
+  findFileRefs,
+  formatSize,
+  joinPath,
+  lineAt,
+  lineOffset,
+  openErrorMessage,
+  parentPath,
+  parseOpenInput,
+  saveWarningMessage,
+} from "./files.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
 /** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
@@ -820,6 +835,24 @@ function createTab(sessionId = null, name = null, activate = true) {
       }),
     );
   }
+  // `arquivo:linha` na saída abre no editor (o servidor só abre dentro da raiz permitida).
+  term.registerLinkProvider({
+    provideLinks(/** @type {number} */ y, /** @type {(links: any[] | undefined) => void} */ callback) {
+      const line = term.buffer.active.getLine(y - 1);
+      const refs = line ? findFileRefs(line.translateToString(true)) : [];
+      if (refs.length === 0) {
+        callback(undefined);
+        return;
+      }
+      callback(
+        refs.map((r) => ({
+          range: { start: { x: r.start + 1, y }, end: { x: r.end, y } },
+          text: r.text,
+          activate: () => openFileRef(tab, r),
+        })),
+      );
+    },
+  });
   term.open(pane);
 
   /** @type {Tab} */
@@ -1284,6 +1317,417 @@ onPress(composerSaveBtn, () => void composerSave());
 onPress(composerCancelBtn, closeComposer);
 // === fim da colagem segura ===
 
+// === Arquivos e editor (item 4) ===
+// Só textContent com dados do Mac. Nada é gravado sem o toque em Salvar; conflito nunca sobrescreve
+// sozinho (Sobrescrever pede dois toques e só vale para a versão que o aviso mostrou).
+const filesEl = /** @type {HTMLElement} */ (document.getElementById("files"));
+const filesPathEl = /** @type {HTMLElement} */ (document.getElementById("files-path"));
+const filesOpenForm = /** @type {HTMLFormElement} */ (document.getElementById("files-open"));
+const filesOpenInput = /** @type {HTMLInputElement} */ (document.getElementById("files-open-path"));
+const filesOpenBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-open-btn"));
+const filesListEl = /** @type {HTMLUListElement} */ (document.getElementById("files-list"));
+const filesBrowserEl = /** @type {HTMLElement} */ (document.getElementById("files-browser"));
+const filesUpBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-up"));
+const filesCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-close"));
+const filesEditorEl = /** @type {HTMLElement} */ (document.getElementById("files-editor"));
+const filesInfoEl = /** @type {HTMLElement} */ (document.getElementById("files-editor-info"));
+const filesTextEl = /** @type {HTMLTextAreaElement} */ (document.getElementById("files-text"));
+const filesNoteEl = /** @type {HTMLElement} */ (document.getElementById("files-note"));
+const filesConflictEl = /** @type {HTMLElement} */ (document.getElementById("files-conflict"));
+const filesReloadBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-reload"));
+const filesOverwriteBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-overwrite"));
+const filesDiscardEl = /** @type {HTMLElement} */ (document.getElementById("files-discard"));
+const filesDiscardYesBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-discard-yes"));
+const filesDiscardNoBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-discard-no"));
+const filesSaveBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-save"));
+const filesUndoBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-undo"));
+const filesBackBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-back"));
+
+/**
+ * @typedef {{ path: string, original: string, version: string, readOnly: boolean, canUndo: boolean }} OpenFile
+ * @type {{ dir: string, file: OpenFile | null, conflictVersion: string | null, afterDiscard: (() => void) | null }}
+ */
+const filesState = { dir: "", file: null, conflictVersion: null, afterDiscard: null };
+/** @type {number | undefined} */ let overwriteArmTimer;
+
+/** @param {string} text */
+function filesNote(text) {
+  filesNoteEl.textContent = text;
+}
+
+/** Texto do editor difere do que foi aberto/salvo? */
+function filesDirty() {
+  const f = filesState.file;
+  return Boolean(f && !f.readOnly && filesTextEl.value !== f.original.replace(/\r\n?/g, "\n"));
+}
+
+/** Abre o painel na última pasta (ou na raiz). */
+function openFiles() {
+  filesEl.hidden = false;
+  activeTab?.term.blur();
+  if (!filesState.file) void loadDir(filesState.dir);
+  filesEl.focus();
+}
+
+/** Fecha o painel; com alteração não salva, pergunta antes (dentro da página, sem janela do navegador). */
+function closeFiles(force = false) {
+  if (!force && filesDirty()) {
+    askDiscard(() => closeFiles(true));
+    return;
+  }
+  hideFileEditor();
+  filesEl.hidden = true;
+  activeTab?.term.focus();
+}
+
+/** @param {() => void} then */
+function askDiscard(then) {
+  filesState.afterDiscard = then;
+  filesDiscardEl.hidden = false;
+  filesDiscardNoBtn.focus();
+}
+
+function hideFileEditor() {
+  filesState.file = null;
+  filesState.conflictVersion = null;
+  filesDiscardEl.hidden = true;
+  filesConflictEl.hidden = true;
+  filesEditorEl.hidden = true;
+  filesBrowserEl.hidden = false;
+  filesUpBtn.disabled = false;
+  filesTextEl.value = "";
+  filesNote("");
+}
+
+/**
+ * @param {string} dir caminho relativo à raiz ("" = raiz)
+ * @param {{ raw?: string, sessionId?: string | null }} [opts] `raw`: caminho como digitado em "Abrir caminho"
+ *   (relativo = pasta atual da aba `sessionId`)
+ */
+async function loadDir(dir, opts = {}) {
+  const label = opts.raw ?? displayPath(dir);
+  filesPathEl.textContent = `${label} — carregando…`;
+  const q = new URLSearchParams({ path: opts.raw ?? apiPath(dir) });
+  if (opts.raw && opts.sessionId) q.set("session", opts.sessionId);
+  try {
+    const res = await apiFetch(`/api/files/list?${q}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      filesPathEl.textContent = `${label} — ${openErrorMessage(res.status, data?.error, opts.raw ?? "", data?.base)}`;
+      return;
+    }
+    filesState.dir = String(data.path ?? "");
+    filesPathEl.textContent = displayPath(filesState.dir);
+    filesUpBtn.disabled = filesState.dir === "";
+    renderDir(Array.isArray(data.entries) ? data.entries : [], Boolean(data.truncated));
+  } catch {
+    filesPathEl.textContent = `${displayPath(dir)} — erro de rede.`;
+  }
+}
+
+/** @param {{ name: string, kind: string, size: number }[]} entries @param {boolean} truncated */
+function renderDir(entries, truncated) {
+  filesListEl.replaceChildren();
+  if (entries.length === 0) {
+    const li = document.createElement("li");
+    li.className = "files-empty";
+    li.textContent = "Pasta vazia (itens protegidos não aparecem).";
+    filesListEl.append(li);
+  }
+  for (const e of entries) {
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    const icon = document.createElement("span");
+    icon.textContent = e.kind === "dir" ? "📁" : "📄";
+    const name = document.createElement("span");
+    name.className = "files-name";
+    name.textContent = e.kind === "dir" ? `${e.name}/` : e.name;
+    btn.append(icon, name);
+    if (e.kind === "file") {
+      const size = document.createElement("span");
+      size.className = "files-size";
+      size.textContent = formatSize(e.size);
+      btn.append(size);
+    }
+    const target = joinPath(filesState.dir, e.name);
+    onPress(btn, () => {
+      if (e.kind === "dir") void loadDir(target);
+      else void openFile(apiPath(target));
+    });
+    li.append(btn);
+    filesListEl.append(li);
+  }
+  if (truncated) {
+    const li = document.createElement("li");
+    li.className = "files-empty";
+    li.textContent = "Pasta grande: só os primeiros 2000 itens aparecem.";
+    filesListEl.append(li);
+  }
+}
+
+/**
+ * Abre um arquivo no editor. `rawPath` vai cru para o Mac (relativo = pasta atual da aba `sessionId`).
+ * Devolve "ok" ou o código do erro (ex.: "not_a_file" quando o caminho é uma pasta).
+ * @param {string} rawPath @param {{ line?: number, sessionId?: string | null }} [opts]
+ * @returns {Promise<string>}
+ */
+async function openFile(rawPath, opts = {}) {
+  const q = new URLSearchParams({ path: rawPath });
+  if (opts.sessionId) q.set("session", opts.sessionId);
+  filesNote("Abrindo…");
+  try {
+    const res = await apiFetch(`/api/files/read?${q}`);
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const error = typeof data?.error === "string" ? data.error : `http_${res.status}`;
+      const msg = openErrorMessage(res.status, error, rawPath, data?.base);
+      if (filesState.file) filesNote(msg);
+      else {
+        filesNote("");
+        filesPathEl.textContent = `${rawPath} — ${msg}`;
+      }
+      return error;
+    }
+    showFile(data, opts.line);
+    return "ok";
+  } catch {
+    filesNote("Erro de rede ao abrir.");
+    return "network";
+  }
+}
+
+/** @param {any} data resposta de /api/files/read @param {number} [line] */
+function showFile(data, line) {
+  const text = String(data.text ?? "");
+  const path = String(data.path ?? "");
+  const eol = detectEol(text);
+  const mixed = eol === "mixed";
+  const readOnly = Boolean(data.readOnly) || mixed;
+  const prevUndo = filesState.file?.path === path && filesState.file.canUndo;
+  filesState.file = { path, original: text, version: String(data.version ?? ""), readOnly, canUndo: prevUndo };
+  filesState.conflictVersion = null;
+  filesState.dir = parentPath(path);
+  filesPathEl.textContent = displayPath(path);
+  showFileInfo(Number(data.bytes) || 0, eol, readOnly);
+  filesTextEl.value = text;
+  filesTextEl.readOnly = readOnly;
+  filesSaveBtn.disabled = readOnly;
+  filesUndoBtn.hidden = !filesState.file.canUndo;
+  filesConflictEl.hidden = true;
+  filesDiscardEl.hidden = true;
+  filesBrowserEl.hidden = true;
+  filesEditorEl.hidden = false;
+  filesUpBtn.disabled = true;
+  filesNote("");
+  const offset = line ? lineOffset(filesTextEl.value, line) : 0;
+  filesTextEl.focus();
+  filesTextEl.setSelectionRange(offset, offset);
+  if (line) {
+    const lh = parseFloat(getComputedStyle(filesTextEl).lineHeight) || 18;
+    filesTextEl.scrollTop = Math.max(0, (line - 3) * lh);
+    filesNote(`Linha ${line}.`);
+  }
+}
+
+/** Linha de informação: tamanho, tipo de quebra de linha e se é só leitura. @param {number} bytes @param {string} eol @param {boolean} readOnly */
+function showFileInfo(bytes, eol, readOnly) {
+  const parts = [formatSize(bytes), eol === "none" ? "uma linha" : eol.toUpperCase()];
+  if (eol === "mixed") parts.push("só leitura: quebras de linha misturadas (o editor do iPad trocaria todas)");
+  else if (readOnly) parts.push("só leitura");
+  filesInfoEl.textContent = parts.join(" · ");
+}
+
+/** Abre `arquivo:linha` tocado na saída de uma aba. @param {Tab} tab @param {{ path: string, line: number }} ref */
+function openFileRef(tab, ref) {
+  const go = () => {
+    filesEl.hidden = false;
+    tab.term.blur();
+    void openFile(ref.path, { line: ref.line, sessionId: tab.sessionId }).then((r) => {
+      if (r !== "ok" && !filesState.file) {
+        filesBrowserEl.hidden = false;
+        filesListEl.replaceChildren();
+      }
+    });
+  };
+  if (!filesEl.hidden && filesDirty()) askDiscard(go);
+  else go();
+}
+
+/** @param {string | null} [overwriteVersion] versão do disco que o aviso de conflito mostrou */
+async function saveFile(overwriteVersion = null) {
+  const f = filesState.file;
+  if (!f || f.readOnly) return;
+  const text = composerText(f.original, filesTextEl.value);
+  filesSaveBtn.disabled = true;
+  filesNote("Salvando no Mac…");
+  try {
+    const res = await apiFetch("/api/files/write", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: apiPath(f.path), text, version: overwriteVersion ?? f.version }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (filesState.file !== f) return;
+    if (res.status === 409) {
+      filesState.conflictVersion = typeof data?.version === "string" ? data.version : null;
+      disarmOverwrite();
+      filesConflictEl.hidden = false;
+      filesNote("");
+      return;
+    }
+    if (!res.ok) {
+      filesNote(filesErrorMessage(res.status, data?.error));
+      return;
+    }
+    f.original = text;
+    f.version = String(data.version);
+    f.canUndo = true;
+    filesState.conflictVersion = null;
+    filesConflictEl.hidden = true;
+    filesUndoBtn.hidden = false;
+    showFileInfo(Number(data.bytes) || 0, detectEol(text), false);
+    const time = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    filesNote(saveWarningMessage(data.warnings) || `Salvo às ${time} (${formatSize(Number(data.bytes) || 0)}).`);
+  } catch {
+    filesNote("Erro de rede: não dá para saber se gravou. Toque em Recarregar antes de salvar de novo.");
+  } finally {
+    filesSaveBtn.disabled = Boolean(filesState.file?.readOnly);
+  }
+}
+
+function disarmOverwrite() {
+  clearTimeout(overwriteArmTimer);
+  filesOverwriteBtn.classList.remove("armed");
+  filesOverwriteBtn.textContent = "Sobrescrever";
+}
+
+/** Primeiro toque arma; segundo (em até 4 s) grava por cima da versão que o aviso mostrou. */
+function overwritePressed() {
+  if (!filesState.conflictVersion) return;
+  if (!filesOverwriteBtn.classList.contains("armed")) {
+    filesOverwriteBtn.classList.add("armed");
+    filesOverwriteBtn.textContent = "Toque de novo para sobrescrever";
+    overwriteArmTimer = window.setTimeout(disarmOverwrite, 4000);
+    return;
+  }
+  const v = filesState.conflictVersion;
+  disarmOverwrite();
+  filesConflictEl.hidden = true;
+  void saveFile(v);
+}
+
+async function undoSave() {
+  const f = filesState.file;
+  if (!f || !f.canUndo || filesDirty()) {
+    if (filesDirty()) filesNote("Salve ou descarte a edição atual antes de desfazer.");
+    return;
+  }
+  filesNote("Desfazendo…");
+  try {
+    const res = await apiFetch("/api/files/undo", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ path: apiPath(f.path), version: f.version }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (filesState.file !== f) return;
+    if (!res.ok) {
+      if (data?.error === "no_backup") {
+        f.canUndo = false;
+        filesUndoBtn.hidden = true;
+      }
+      filesNote(filesErrorMessage(res.status, data?.error));
+      return;
+    }
+    const line = lineAt(filesTextEl.value, filesTextEl.selectionStart);
+    if ((await openFile(apiPath(f.path), { line })) === "ok") filesNote("Voltou para a versão anterior (o que estava antes ficou no backup).");
+  } catch {
+    filesNote("Erro de rede ao desfazer.");
+  }
+}
+
+/**
+ * "Abrir caminho": arquivo (com :linha opcional) ou pasta. Relativo = pasta atual da aba ativa.
+ * Serve quando o toque no link não chega (Claude Code e outros apps que pegam o mouse da tela).
+ */
+function openTypedPath() {
+  const parsed = parseOpenInput(filesOpenInput.value);
+  if (!parsed) {
+    filesPathEl.textContent = "Caminho inválido. Exemplo: src/app.ts:12 ou ~/proj/README.md";
+    filesOpenInput.focus();
+    return;
+  }
+  const sessionId = activeTab?.sessionId ?? null;
+  const go = async () => {
+    const asDir = parsed.path.endsWith("/") && parsed.line === null;
+    const r = asDir ? "not_a_file" : await openFile(parsed.path, { line: parsed.line ?? undefined, sessionId });
+    if (r === "not_a_file") {
+      hideFileEditor();
+      await loadDir("", { raw: parsed.path, sessionId });
+      filesOpenInput.value = "";
+    } else if (r === "ok") {
+      filesOpenInput.value = "";
+    }
+  };
+  if (filesDirty()) askDiscard(() => void go());
+  else void go();
+}
+
+filesOpenForm.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  openTypedPath();
+});
+onPress(filesOpenBtn, openTypedPath);
+onPress(filesCloseBtn, () => closeFiles());
+onPress(filesUpBtn, () => void loadDir(parentPath(filesState.dir)));
+onPress(filesSaveBtn, () => void saveFile());
+onPress(filesUndoBtn, () => void undoSave());
+onPress(filesBackBtn, () => {
+  const back = () => {
+    const dir = filesState.dir;
+    hideFileEditor();
+    void loadDir(dir);
+  };
+  if (filesDirty()) askDiscard(back);
+  else back();
+});
+onPress(filesReloadBtn, () => {
+  const f = filesState.file;
+  if (f) void openFile(apiPath(f.path), { line: lineAt(filesTextEl.value, filesTextEl.selectionStart) });
+});
+onPress(filesOverwriteBtn, overwritePressed);
+onPress(filesDiscardYesBtn, () => {
+  const then = filesState.afterDiscard;
+  filesState.afterDiscard = null;
+  filesDiscardEl.hidden = true;
+  if (filesState.file) filesState.file.original = filesTextEl.value; // descartado: não pergunta de novo
+  then?.();
+});
+onPress(filesDiscardNoBtn, () => {
+  filesState.afterDiscard = null;
+  filesDiscardEl.hidden = true;
+  filesTextEl.focus();
+});
+filesEl.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closeFiles();
+    return;
+  }
+  if ((ev.metaKey || ev.ctrlKey) && ev.key.toLowerCase() === "s" && !filesEditorEl.hidden) {
+    ev.preventDefault();
+    void saveFile();
+  }
+});
+// Tab no teclado físico insere tabulação no código (em vez de pular para o próximo botão).
+filesTextEl.addEventListener("keydown", (ev) => {
+  if (ev.key !== "Tab" || ev.shiftKey || ev.metaKey || ev.ctrlKey || ev.altKey || filesTextEl.readOnly) return;
+  ev.preventDefault();
+  filesTextEl.setRangeText("\t", filesTextEl.selectionStart, filesTextEl.selectionEnd, "end");
+});
+// === fim de arquivos e editor ===
+
 tabAddBtn.addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
   createTab(null, null, true);
@@ -1543,6 +1987,11 @@ for (const btn of document.querySelectorAll("#keys button")) {
       uploadInput.click();
       return;
     }
+    if (key === "files") {
+      ev.preventDefault();
+      openFiles();
+      return;
+    }
     if (key === "download") {
       ev.preventDefault();
       downloadModal.hidden = false;
@@ -1566,7 +2015,7 @@ for (const btn of document.querySelectorAll("#keys button")) {
 
 // Atalhos globais de teclado físico (quando o foco não estiver em um input de formulário).
 window.addEventListener("keydown", (ev) => {
-  if (!loginForm.hidden || !renameForm.hidden || !downloadModal.hidden || !composerEl.hidden) return;
+  if (!loginForm.hidden || !renameForm.hidden || !downloadModal.hidden || !composerEl.hidden || !filesEl.hidden) return;
   const tabShortcut = tabShortcutFromKeyEvent(ev, allowMetaShortcuts);
   if (!tabShortcut) return;
   ev.preventDefault();

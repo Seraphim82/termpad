@@ -23,6 +23,8 @@ export interface PtyLike {
   write(data: string): void;
   resize(cols: number, rows: number): void;
   kill(): void;
+  /** Pid do shell (node-pty informa; usado para achar a pasta atual da aba ao abrir `arquivo:linha`). */
+  readonly pid?: number;
 }
 
 /** Cria o pty de uma sessão. `sessionId` vai para o ambiente do shell (TERMPAD_SESSION). */
@@ -192,6 +194,11 @@ export class Session {
     if (!clean) return false;
     this._name = clean;
     return true;
+  }
+
+  /** Pid do shell da aba, se o pty informar. */
+  get pid(): number | undefined {
+    return this.pty.pid;
   }
 
   get lastActivityAt(): number {
