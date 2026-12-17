@@ -101,7 +101,7 @@ export function readServeState(run: typeof execFile = execFile): Promise<ServeSt
   const cli = findTailscaleCli();
   if (!cli) return Promise.resolve(null);
   return new Promise((resolve) => {
-    run(cli, ["serve", "status", "--json"], { timeout: 3_000 }, (err, stdout) => {
+    run(cli, ["serve", "status", "--json"], { timeout: 3_000, env: cliEnv() }, (err, stdout) => {
       resolve(err ? null : parseServeState(String(stdout)));
     });
   });
@@ -129,9 +129,13 @@ export function probeHttp(port: number, localHost: "127.0.0.1" | "[::1]", timeou
   });
 }
 
-/** Só o que a CLI precisa: nada de token ou chave do TermPad no ambiente dela. */
-function guardEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
-  const out: NodeJS.ProcessEnv = {};
+/**
+ * Só o que a CLI precisa: nada de token ou chave do TermPad no ambiente dela.
+ * TAILSCALE_BE_CLI: sem isso, fora de um terminal (launchd) o binário do app do Mac tenta abrir a
+ * janela em vez de rodar o comando, e ainda sai com 0.
+ */
+function cliEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const out: NodeJS.ProcessEnv = { TAILSCALE_BE_CLI: "1" };
   for (const k of ["HOME", "PATH", "USER", "LOGNAME", "TMPDIR", "LANG"]) if (env[k] !== undefined) out[k] = env[k];
   return out;
 }
@@ -142,7 +146,7 @@ function spawnGuard(port: number, localHost: string): ChildProcess | null {
   const guard = join(dirname(fileURLToPath(import.meta.url)), "port-share-guard.ts");
   return spawn(process.execPath, [guard, cli, String(port), localHost], {
     stdio: ["pipe", "pipe", "pipe"],
-    env: guardEnv(process.env),
+    env: cliEnv(),
   });
 }
 

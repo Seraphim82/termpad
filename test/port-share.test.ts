@@ -31,6 +31,7 @@ let savedCli: string | undefined;
 const FAKE = `#!${process.execPath}
 const fs = require("node:fs"), path = require("node:path");
 const dir = __dirname, a = process.argv.slice(2);
+if (process.env.TAILSCALE_BE_CLI !== "1") { console.log("The Tailscale GUI failed to start: Cannot run Tailscale GUI. Another instance is already running."); process.exit(0); }
 if (a[0] === "serve" && a[1] === "status") {
   const fg = {};
   for (const f of fs.readdirSync(dir)) if (f.startsWith("fg-")) fg[f] = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8"));
@@ -63,6 +64,7 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
+const CLI_ENV = { ...process.env, TAILSCALE_BE_CLI: "1" };
 const ruleFile = (port: number) => join(dir, "bin", `fg-${port}`);
 async function until(cond: () => boolean, what: string): Promise<void> {
   for (let i = 0; i < 200; i++) {
@@ -307,7 +309,7 @@ test("probeHttp: HTTP sim (até 404, IPv4 e IPv6); banco, mudo e porta fechada n
 });
 
 test("guarda: fechar o stdin encerra o tailscale e a regra some", async () => {
-  const g = spawn(process.execPath, [GUARD, cli, "41001", "127.0.0.1"], { stdio: ["pipe", "ignore", "ignore"] });
+  const g = spawn(process.execPath, [GUARD, cli, "41001", "127.0.0.1"], { stdio: ["pipe", "ignore", "ignore"], env: CLI_ENV });
   await until(() => existsSync(ruleFile(41001)), "regra criada");
   g.stdin.end();
   await until(() => g.exitCode !== null, "guarda saiu");
@@ -316,7 +318,7 @@ test("guarda: fechar o stdin encerra o tailscale e a regra some", async () => {
 
 test("guarda: TermPad morto à força (SIGKILL) também derruba a regra", async () => {
   const code = `require("node:child_process").spawn(process.execPath, ${JSON.stringify([GUARD, cli, "41002", "127.0.0.1"])}, { stdio: ["pipe", "ignore", "ignore"] }); setInterval(() => {}, 1000)`;
-  const parent = spawn(process.execPath, ["-e", code], { stdio: "ignore" });
+  const parent = spawn(process.execPath, ["-e", code], { stdio: "ignore", env: CLI_ENV });
   await until(() => existsSync(ruleFile(41002)), "regra criada");
   parent.kill("SIGKILL");
   await until(() => !existsSync(ruleFile(41002)), "regra removida");
