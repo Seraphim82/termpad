@@ -140,7 +140,7 @@ iPad. Fora do pack, de propósito: ligar os hooks no terminal com `core.hooksPat
   commit for barrado) instalado e removido sob pedido nos arquivos que cada agente lê (Claude Code, Codex, agy),
   como o `notify:setup` faz com os avisos. Confirmar na documentação de cada agente onde ele lê instruções.
 
-### 6. Painel de portas / preview — 🟨 código pronto (branch `feat/painel-de-portas`, 2026-12-17); iPad físico PENDENTE
+### 6. Painel de portas / preview — ✅ (branch `feat/painel-de-portas`; testado no iPad físico pelo Safari em 2026-12-17)
 Feito: botão 🔌 na barra → portas TCP dos processos do usuário (`lsof`, `src/ports.ts`), projetos primeiro e o resto em
 "Outras". Porta aberta na rede: **Abrir** direto em `http://<mac>:porta`. Porta só do Mac (`127.0.0.1` ou `[::1]`):
 **Liberar no Tailscale** em dois toques (`src/port-share.ts`), com `tailscale serve --https=PORTA` em primeiro plano, sem
@@ -154,6 +154,10 @@ precisa de `TAILSCALE_BE_CLI=1`; (3) termpad morto à força: um processo guarda
 stdin e fecha a regra.
 Testado no Chrome do Mac (porta 7683, ambiente como o do launchd): lista, dois toques, página aberta pela tailnet, Fechar e
 fechamento sozinho depois de derrubar o site; regras do usuário (443 e 8443) idênticas no fim.
+Teste no iPad físico pelo Safari (servidor de teste na porta 7682, três serviços de exemplo), 2026-12-17: os 9 passos
+passaram (lista, Abrir pela rede, dois toques, desarme em 5 s, Abrir por HTTPS, Fechar, recusa do que não é página web,
+rolagem sem toque acidental) e, com o site derrubado, a porta liberada pelo iPad fechou sozinha em 33 s.
+Não testado: Vite real (pode pedir `.ts.net` em `server.allowedHosts`) e o app nativo.
 - Listar portas abertas por processos do usuário no host e abrir no iPad pelo Tailscale com um toque.
 - Nunca expor porta na internet; sem proxy aberto.
 
