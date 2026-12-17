@@ -5,6 +5,7 @@
  *  - o serviço em segundo plano (launchd);
  *  - o HTTPS do Tailscale, só se a porta 443 for usada apenas pelo termpad (senão fica ligado);
  *  - os hooks do termpad no Claude Code e no Codex (com backup; o resto fica igual);
+ *  - as instruções do termpad nos agentes (`npm run agents:setup`; com backup);
  *  - ~/.termpad (token, código de pareamento, chaves de push, inscrições, logs).
  *    Sem o token, nenhum iPad pareado antes consegue entrar de novo.
  *
@@ -17,6 +18,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import { packInstalled, removeAgents } from "./agents-setup.ts";
 import { loadConfig } from "./config.ts";
 import { plistPathForHome } from "./launchd.ts";
 import { codexHooksFile, readClaudeSettings, removeTermpadHooks, SettingsFormatError, writeClaudeSettings } from "./notify-setup.ts";
@@ -61,7 +63,7 @@ function tailscaleOwnership(port: number): "only" | "shared" | "none" {
   }
 }
 
-export type UninstallStep = "service" | "tailscale" | "hooks" | "state";
+export type UninstallStep = "service" | "tailscale" | "hooks" | "agents" | "state";
 
 /** O que há para remover (função pura, testável). */
 export function buildUninstallPlan(s: {
@@ -69,12 +71,14 @@ export function buildUninstallPlan(s: {
   hasServicePlist: boolean;
   tailscaleServeUrl: string | null;
   hooksInstalled: boolean;
+  agentsInstalled?: boolean;
   stateDirExists: boolean;
 }): UninstallStep[] {
   const plan: UninstallStep[] = [];
   if (s.isMac && s.hasServicePlist) plan.push("service");
   if (s.tailscaleServeUrl) plan.push("tailscale");
   if (s.hooksInstalled) plan.push("hooks");
+  if (s.agentsInstalled) plan.push("agents");
   if (s.stateDirExists) plan.push("state");
   return plan;
 }
@@ -83,6 +87,7 @@ export const STEP_TEXT: Readonly<Record<UninstallStep, string>> = {
   service: "parar e remover o serviço em segundo plano (launchd)",
   tailscale: "desligar o HTTPS do Tailscale (porta 443, usada só pelo termpad)",
   hooks: "tirar os avisos do termpad do Claude Code e do Codex (backup de cada arquivo antes)",
+  agents: "tirar as instruções do termpad do Claude Code, do Codex e do agy (backup de cada arquivo antes)",
   state: "apagar ~/.termpad (token, pareamento, chaves de aviso e logs): iPads pareados perdem o acesso",
 };
 
@@ -129,6 +134,7 @@ async function main(yes: boolean): Promise<void> {
     hasServicePlist: existsSync(plistPath),
     tailscaleServeUrl: httpsOwnership === "only" ? "termpad" : null,
     hooksInstalled: hooksPresent(settingsFile) || hooksPresent(codexFile),
+    agentsInstalled: packInstalled(process.env, home),
     stateDirExists: existsSync(stateDir),
   });
 
@@ -166,6 +172,10 @@ async function main(yes: boolean): Promise<void> {
           const r = removeClaudeHooks(codexFile); // mesmo formato: só as entradas do termpad saem
           console.log(`✅ Avisos tirados do Codex.${r.backup ? ` Backup: ${r.backup}` : ""}`);
         }
+      } else if (step === "agents") {
+        // Já confirmado acima, junto com o resto do plano.
+        const code = await removeAgents({ env: process.env, home, yes: true, confirm: async () => true, log: (l) => console.log(l) });
+        if (code !== 0) process.exitCode = 1;
       } else if (step === "state") {
         rmSync(stateDir, { recursive: true, force: true });
         console.log("✅ ~/.termpad apagado.");
