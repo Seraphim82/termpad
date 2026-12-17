@@ -850,7 +850,9 @@ function createTab(sessionId = null, name = null, activate = true) {
     fontSize: currentFontSize,
     scrollback: 10_000,
     theme: currentTheme.xterm,
-    allowProposedApi: false,
+    // Necessário para registerDecoration (faixa dos blocos de comando, item 7). Só libera APIs
+    // experimentais para o código do próprio app; não muda como a saída do Mac é tratada.
+    allowProposedApi: true,
     // O xterm trata o iPad como Mac: com o Claude/Codex "pegando" o mouse, a seleção só é forçada
     // com Option+arrastar, e isso vinha desligado (não havia jeito de selecionar).
     macOptionClickForcesSelection: true,
@@ -2466,18 +2468,29 @@ function paintBlockMark(tab, b) {
     let made;
     try {
       made = tab.term.registerDecoration({ marker, x: 0, width: 1, height: 1 });
-    } catch {
+    } catch (err) {
+      console.warn("blocos: faixa não desenhada", err); // o card no painel continua
       made = undefined;
     }
     if (!made) return;
     made.onRender((/** @type {HTMLElement} */ el) => {
       d.el = el;
-      el.className = `block-mark block-${blockTone(b)}`;
+      toneBlockMark(el, b);
     });
     blockDecos.set(b, d);
     deco = d;
   }
-  if (deco.el) deco.el.className = `block-mark block-${blockTone(b)}`;
+  if (deco.el) toneBlockMark(deco.el, b);
+}
+
+/**
+ * Cor da faixa. classList (nunca className =): a classe `xterm-decoration` é do xterm e é ela que
+ * posiciona a faixa na linha certa.
+ * @param {HTMLElement} el @param {any} b
+ */
+function toneBlockMark(el, b) {
+  el.classList.remove("block-ok", "block-fail", "block-running", "block-unknown");
+  el.classList.add("block-mark", `block-${blockTone(b)}`);
 }
 
 function queueBlocksRender() {

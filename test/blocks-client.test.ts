@@ -217,3 +217,17 @@ test("app: blocks.js na lista fechada; botão 📦; marcador só desenha (nunca 
 test("css: faixa dos blocos não pega toque", () => {
   assert.match(readPublic("style.css"), /\.block-mark \{ pointer-events: none;/);
 });
+
+test("app: xterm com allowProposedApi (registerDecoration lança erro sem ele, e a faixa sumia calada)", () => {
+  const app = readPublic("app.js");
+  assert.match(app, /allowProposedApi: true,/);
+  assert.doesNotMatch(app, /allowProposedApi: false/);
+});
+
+test("app: faixa muda de cor por classList, sem apagar a classe do xterm que a posiciona", () => {
+  const app = readPublic("app.js");
+  const start = app.indexOf("// === Blocos de comando (item 7) ===");
+  const panel = app.slice(start, app.indexOf("// === fim dos blocos de comando ==="));
+  assert.doesNotMatch(panel, /\bel\.className\s*=|deco\.el\.className\s*=/);
+  assert.match(panel, /el\.classList\.add\("block-mark", `block-\$\{blockTone\(b\)\}`\)/);
+});
