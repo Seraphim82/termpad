@@ -1,0 +1,4 @@
+#!/bin/sh
+# Hook do TermPad (item 5): só roda quando o próprio TermPad aponta core.hooksPath para esta pasta
+# (commit pelo iPad) ou quando o usuário liga de propósito. Regras em src/git-check.ts.
+exec "${TERMPAD_NODE:-node}" "$(dirname "$0")/../git-check.ts" pre-commit

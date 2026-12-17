@@ -1,0 +1,3 @@
+#!/bin/sh
+# Hook do TermPad (item 5): confere a mensagem do commit. Regras em src/git-check.ts.
+exec "${TERMPAD_NODE:-node}" "$(dirname "$0")/../git-check.ts" commit-msg "$1"

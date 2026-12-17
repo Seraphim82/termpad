@@ -17,6 +17,7 @@ import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
 import { displayPath, listDir, MAX_TEXT_BYTES, readText, undoLastSave, writeTextAtomic, type FileError } from "./files.ts";
 import { resolveInsideRoot } from "./safe-path.ts";
+import { GitService, type GitError } from "./git.ts";
 import { processCwd } from "./proc-cwd.ts";
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
@@ -38,6 +39,8 @@ export interface ServerOptions {
   downloadDir?: string;
   /** Raiz permitida do navegador/editor de arquivos (ausente = rotas /api/files/* dão 503). */
   filesDir?: string;
+  /** Git pelo iPad (dentro de `filesDir`). Padrão: ligado junto com os arquivos; `false` desliga. */
+  git?: GitService | false;
   /** Pasta das versões anteriores (Desfazer). Ausente = editor só lê (gravar dá 503). */
   backupDir?: string;
   /** Acha a pasta atual do shell da aba (para `arquivo:linha` relativo). Padrão: lsof/proc. */
@@ -91,6 +94,8 @@ const SECURITY_HEADERS = {
 const MAX_API_BODY_BYTES = 4096;
 /** O pedido de aprovação leva o comando (até 2.000 caracteres, já escapados pelo JSON). */
 const MAX_APPROVAL_BODY_BYTES = 16 * 1024;
+/** Corpo das rotas de git: mensagem de commit (10 mil caracteres) ou lista de caminhos, já escapados pelo JSON. */
+const MAX_GIT_BODY_BYTES = 256 * 1024;
 const DEFAULT_MAX_SESSIONS = 20;
 const DEFAULT_MAX_CONCURRENT_UPLOADS = 5;
 const DEFAULT_MAX_AUTH_FAILURES = 20;
@@ -607,6 +612,13 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
 
+    // Git e diff (item 5): status, diff, preparar, commit e push do repositório da aba.
+    if (pathname.startsWith("/api/git/")) {
+      if (!checkHttpAuth(req, res)) return;
+      handleGit(req, res, pathname);
+      return;
+    }
+
     // API autenticada de sessões (para listar, renomear e fechar abas no iPad).
     if (pathname === "/api/sessions" && req.method === "GET") {
       if (!checkHttpAuth(req, res)) return;
@@ -768,6 +780,94 @@ export function createServer(opts: ServerOptions): TermpadServer {
           : undoLastSave(filesDir, path, version, { backupDir });
         if (r.ok) sendJson(res, 200, { path: r.path, version: r.version, bytes: r.bytes, warnings: r.warnings });
         else sendFileError(res, r);
+      });
+      return;
+    }
+
+    req.resume();
+    res.writeHead(404, SECURITY_HEADERS).end();
+  }
+
+  const git = opts.git === false ? undefined : (opts.git ?? (opts.filesDir ? new GitService(opts.filesDir) : undefined));
+
+  function sendGitError(res: ServerResponse, err: GitError): void {
+    const body: Record<string, unknown> = { error: err.error };
+    if (err.detail) body.detail = err.detail;
+    if (err.keys) body.keys = err.keys;
+    sendJson(res, err.status, body);
+  }
+
+  /** Rotas /api/git/* (já autenticadas). O repositório vem como caminho relativo à raiz (o que o status devolveu). */
+  function handleGit(req: IncomingMessage, res: ServerResponse, pathname: string): void {
+    if (!git) {
+      req.resume();
+      sendJson(res, 503, { error: "git_disabled" });
+      return;
+    }
+    const svc = git;
+    const reqUrl = new URL(req.url ?? "/", "http://x");
+    const route = `${req.method} ${pathname}`;
+    const repoFrom = async (rel: unknown) => {
+      if (typeof rel !== "string") return { ok: false as const, status: 400 as const, error: "invalid_request" };
+      const r = await svc.findRepo(rel === "" ? "~" : `~/${rel}`);
+      if (r.ok && r.repo.rel !== rel) return { ok: false as const, status: 409 as const, error: "repo_changed" };
+      return r;
+    };
+
+    if (route === "GET /api/git/status") {
+      void sessionCwd(reqUrl.searchParams.get("session")).then(async (cwd) => {
+        const found = await svc.findRepo(reqUrl.searchParams.get("path"), cwd ?? undefined);
+        if (!found.ok) return sendGitError(res, found);
+        const st = await svc.status(found.repo);
+        if (!st.ok) return sendGitError(res, st);
+        sendJson(res, 200, {
+          repo: found.repo.rel,
+          branch: st.branch,
+          entries: st.entries,
+          truncated: st.truncated,
+          stagedPrint: st.stagedPrint,
+          remote: st.remote,
+        });
+      });
+      return;
+    }
+
+    if (route === "GET /api/git/diff") {
+      void repoFrom(reqUrl.searchParams.get("repo")).then(async (found) => {
+        if (!found.ok) return sendGitError(res, found);
+        const staged = reqUrl.searchParams.get("staged") === "1";
+        const d = await svc.diff(found.repo, reqUrl.searchParams.get("path") ?? "", staged);
+        if (!d.ok) return sendGitError(res, d);
+        sendJson(res, 200, { diff: d.diff, truncated: d.truncated, binary: d.binary });
+      });
+      return;
+    }
+
+    const post = ["POST /api/git/stage", "POST /api/git/unstage", "POST /api/git/commit", "POST /api/git/push"];
+    if (post.includes(route)) {
+      const maxBody = MAX_GIT_BODY_BYTES;
+      const declared = Number(req.headers["content-length"] ?? "0");
+      if (Number.isFinite(declared) && declared > maxBody) {
+        req.resume();
+        sendJson(res, 413, { error: "body_too_large" });
+        return;
+      }
+      void readJsonBody(req, maxBody).then(async (body) => {
+        if (res.headersSent) return;
+        const b = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+        const found = await repoFrom(b.repo);
+        if (!found.ok) return sendGitError(res, found);
+        const repo = found.repo;
+        if (route === "POST /api/git/stage" || route === "POST /api/git/unstage") {
+          const r = route === "POST /api/git/stage" ? await svc.stage(repo, b.paths) : await svc.unstage(repo, b.paths);
+          return r.ok ? sendJson(res, 200, { ok: true }) : sendGitError(res, r);
+        }
+        if (route === "POST /api/git/commit") {
+          const r = await svc.commit(repo, b.message, b.expect);
+          return r.ok ? sendJson(res, 200, { oid: r.oid, summary: r.summary }) : sendGitError(res, r);
+        }
+        const r = await svc.push(repo, b.branch, b.oid);
+        return r.ok ? sendJson(res, 200, { remote: r.remote, ref: r.ref, output: r.output }) : sendGitError(res, r);
       });
       return;
     }

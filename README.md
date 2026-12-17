@@ -37,6 +37,7 @@ O iPadOS isola aplicativos em sandbox e não permite rodar Node, Docker, Claude 
 - **Temas e zoom:** OLED, Tokyo Night, Catppuccin e Dracula com ajuste de fonte instantâneo.
 - **Links clicáveis inteligentes:** abre URLs no Safari e reescreve `localhost` / `127.0.0.1` automaticamente para o IP do Mac.
 - **Arquivos nos dois sentidos (`📎` / `📥`) + Drives em nuvem:** envie arquivos do iPad para `~/termpad-uploads/` ou baixe arquivos do Mac para o iPad (`GET /api/download`, com validação `realpath` e bloqueio de segredos), além de `npm run drives:setup` para mapear drives em `~/termpad-drives/`.
+- **Git e diff (`🔀`):** revise o que o agente mudou antes de aprovar: status do repositório da aba, diff colorido (preparado ou não; tocar no número da linha abre o editor), **Preparar**/**Tirar** por arquivo, commit e push em dois toques (nunca `--force`; sem botão de reset/clean). O commit só sai se o que está preparado for o que você revisou, e roda as checagens do TermPad (segredo, marcador de conflito, arquivo protegido, arquivo acima de 5 MB, mensagem curta); hooks e configurações do repositório que executam programas não rodam. As mesmas checagens rodam no terminal: `npm --prefix ~/termpad run git:check` na pasta do repositório.
 - **Zero fricção no Mac + HTTPS automático:** instalador guiado (`npm run setup`) com opção de HTTPS automático via `tailscale serve --https=443`, serviço `launchd` + `caffeinate -s` com retry no boot e QR Code no terminal (`npm run qr`).
 
 ## Início rápido
