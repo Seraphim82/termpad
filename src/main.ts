@@ -61,6 +61,8 @@ const server = createServer({
   scrollbackChars: config.scrollbackChars,
   uploadDir: config.uploadDir,
   downloadDir: config.downloadDir,
+  filesDir: config.filesDir,
+  backupDir: config.backupDir,
   allowedHosts: config.allowedHosts,
   trustLoopbackProxy: Boolean(config.publicUrl),
 });

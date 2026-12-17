@@ -15,6 +15,8 @@ import { SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from 
 import { applyVersion, assetVersion, resolveRoute } from "./static.ts";
 import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
+import { listDir, MAX_TEXT_BYTES, readText, undoLastSave, writeTextAtomic, type FileError } from "./files.ts";
+import { processCwd } from "./proc-cwd.ts";
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
@@ -33,6 +35,12 @@ export interface ServerOptions {
   uploadDir?: string;
   /** Pasta raiz permitida para downloads Mac → iPad (opcional; padrão desabilitado se omitido). */
   downloadDir?: string;
+  /** Raiz permitida do navegador/editor de arquivos (ausente = rotas /api/files/* dão 503). */
+  filesDir?: string;
+  /** Pasta das versões anteriores (Desfazer). Ausente = editor só lê (gravar dá 503). */
+  backupDir?: string;
+  /** Acha a pasta atual do shell da aba (para `arquivo:linha` relativo). Padrão: lsof/proc. */
+  processCwd?: (pid: number | undefined) => Promise<string | null>;
   /** Limite máximo em bytes por download (padrão 50 MB). */
   maxDownloadBytes?: number;
   /** Limite máximo em bytes por upload (padrão 20 MB). */
@@ -591,6 +599,13 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
 
+    // Navegador e editor de arquivos (raiz permitida, só texto, troca atômica com conferência e backup).
+    if (pathname.startsWith("/api/files/")) {
+      if (!checkHttpAuth(req, res)) return;
+      handleFiles(req, res, pathname);
+      return;
+    }
+
     // API autenticada de sessões (para listar, renomear e fechar abas no iPad).
     if (pathname === "/api/sessions" && req.method === "GET") {
       if (!checkHttpAuth(req, res)) return;
@@ -656,6 +671,89 @@ export function createServer(opts: ServerOptions): TermpadServer {
       .on("error", () => res.destroy())
       .pipe(res);
   });
+
+  const findCwd = opts.processCwd ?? ((pid: number | undefined) => processCwd(pid));
+
+  function sendFileError(res: ServerResponse, err: FileError): void {
+    sendJson(res, err.status, err.version ? { error: err.error, version: err.version } : { error: err.error });
+  }
+
+  /** Rotas /api/files/* (já autenticadas). */
+  function handleFiles(req: IncomingMessage, res: ServerResponse, pathname: string): void {
+    const filesDir = opts.filesDir;
+    if (!filesDir) {
+      req.resume();
+      sendJson(res, 503, { error: "files_disabled" });
+      return;
+    }
+    const reqUrl = new URL(req.url ?? "/", "http://x");
+    const route = `${req.method} ${pathname}`;
+
+    if (route === "GET /api/files/list") {
+      const r = listDir(filesDir, reqUrl.searchParams.get("path"));
+      if (r.ok) sendJson(res, 200, { path: r.path, entries: r.entries, truncated: r.truncated });
+      else sendFileError(res, r);
+      return;
+    }
+
+    if (route === "GET /api/files/read") {
+      const rawPath = reqUrl.searchParams.get("path");
+      const sessionId = reqUrl.searchParams.get("session");
+      const pid = sessionId ? sessions.get(sessionId)?.pid : undefined;
+      void (pid ? findCwd(pid) : Promise.resolve(null))
+        .catch(() => null)
+        .then((cwd) => {
+          const r = readText(filesDir, rawPath, { baseDir: cwd ?? undefined });
+          if (r.ok) {
+            sendJson(res, 200, {
+              path: r.path,
+              text: r.text,
+              version: r.version,
+              bytes: r.bytes,
+              readOnly: r.readOnly || !opts.backupDir,
+            });
+          } else sendFileError(res, r);
+        });
+      return;
+    }
+
+    if (route === "PUT /api/files/write" || route === "POST /api/files/undo") {
+      const isWrite = route === "PUT /api/files/write";
+      if (!opts.backupDir) {
+        req.resume();
+        sendJson(res, 503, { error: "backup_unavailable" });
+        return;
+      }
+      const backupDir = opts.backupDir;
+      // JSON do maior texto permitido, mesmo com escapes (\u001b = 6 bytes por caractere).
+      const maxBody = isWrite ? MAX_TEXT_BYTES * 6 + 4096 : MAX_API_BODY_BYTES;
+      const declared = Number(req.headers["content-length"] ?? "0");
+      if (Number.isFinite(declared) && declared > maxBody) {
+        req.resume();
+        sendJson(res, 413, { error: "file_too_large" });
+        return;
+      }
+      void readJsonBody(req, maxBody).then((body) => {
+        if (res.headersSent) return;
+        const b = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+        const path = typeof b.path === "string" ? b.path : null;
+        const version = typeof b.version === "string" ? b.version : "";
+        if (path === null || (isWrite && typeof b.text !== "string")) {
+          sendJson(res, 400, { error: "invalid_request" });
+          return;
+        }
+        const r = isWrite
+          ? writeTextAtomic(filesDir, path, b.text as string, version, { backupDir })
+          : undoLastSave(filesDir, path, version, { backupDir });
+        if (r.ok) sendJson(res, 200, { path: r.path, version: r.version, bytes: r.bytes, warnings: r.warnings });
+        else sendFileError(res, r);
+      });
+      return;
+    }
+
+    req.resume();
+    res.writeHead(404, SECURITY_HEADERS).end();
+  }
 
   // Proteção anti-Slowloris / conexões HTTP penduradas.
   http.headersTimeout = 10_000;

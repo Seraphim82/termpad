@@ -26,6 +26,10 @@ export interface Config {
   uploadDir: string;
   /** Pasta raiz permitida para downloads Mac → iPad (padrão $HOME). */
   downloadDir: string;
+  /** Raiz permitida do navegador/editor de arquivos (padrão $HOME; TERMPAD_FILES_DIR=off desliga). */
+  filesDir: string | undefined;
+  /** Onde ficam as versões anteriores dos arquivos salvos pelo editor (para Desfazer). */
+  backupDir: string;
   /** Tempo que uma sessão sem ninguém conectado continua viva (ms). */
   sessionTtlMs: number;
   /** Quanto da saída recente guardamos para reexibir ao reconectar (caracteres). */
@@ -62,6 +66,14 @@ export function insecureBindWarning(host: string): string | null {
   return null;
 }
 
+/** Raiz do editor de arquivos: vazio = $HOME; "off"/"0"/"false" = desligado. */
+export function parseFilesDir(value: string | undefined, home: string): string | undefined {
+  const v = value?.trim() ?? "";
+  if (v === "") return home;
+  if (/^(off|0|false|no)$/i.test(v)) return undefined;
+  return v;
+}
+
 /** Monta a configuração a partir do ambiente. Função pura quando `addresses` é fornecido. */
 export function loadConfig(env: Env = process.env, opts?: { addresses?: string[] }): Config {
   const home = env.HOME ?? homedir();
@@ -86,6 +98,8 @@ export function loadConfig(env: Env = process.env, opts?: { addresses?: string[]
     tokenFile: join(home, ".termpad", "token"),
     uploadDir: env.TERMPAD_UPLOAD_DIR ?? join(home, "termpad-uploads"),
     downloadDir: env.TERMPAD_DOWNLOAD_DIR ?? home,
+    filesDir: parseFilesDir(env.TERMPAD_FILES_DIR, home),
+    backupDir: join(home, ".termpad", "backups"),
     sessionTtlMs: parsePositiveInt(env.TERMPAD_SESSION_TTL_MIN, DEFAULT_SESSION_TTL_MIN) * 60_000,
     scrollbackChars: parsePositiveInt(env.TERMPAD_SCROLLBACK, 200_000),
     allowedHosts,
