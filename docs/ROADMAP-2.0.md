@@ -93,7 +93,7 @@ segunda tentativa, o toque no link dentro da resposta do Claude Code também abr
 - Raiz permitida explícita; bloquear `..`, symlink para fora e caminhos estranhos. Arquivo binário não abre como texto.
 - Clicar em `arquivo:linha` na saída abre no editor (só dentro da raiz permitida).
 
-### 5. Git e diff — 🟨 fase A com código pronto (branch `feat/git-e-diff`; testada no Chrome do Mac em 2026-12-17; iPad físico PENDENTE); fase B em outra janela
+### 5. Git e diff — 🟨 fase A ✅ (branch `feat/git-e-diff`; testada no iPad físico pelo Safari em 2026-12-17); fase B em outra janela
 Feito (fase A): botão 🔀 na barra → painel do repositório da aba ativa (pasta atual via lsof, como no item 4) ou de um
 caminho digitado. Status por `status --porcelain=v2 -z --branch`; diff colorido preparado/não preparado (arquivo novo
 aparece inteiro, binário avisado, corte em 1 MB); número da linha nova abre o editor do item 4. **Preparar**/**Tirar**
@@ -117,6 +117,14 @@ protegido (`.env`, `id_rsa`...), arquivo acima de 5 MB, mensagem com menos de 4 
 regras no terminal: `npm --prefix ~/termpad run git:check` (ou `node ~/termpad/src/git-check.ts`).
 Teste no Chrome do Mac (servidor na porta 7683, pasta `~/termpad-teste-item5`): status com seções e `.env` protegido,
 diff com números, linha abrindo o editor, commit barrado por chave AWS falsa, commit normal e push em dois toques.
+Teste no iPad físico pelo Safari (servidor de teste na porta 7682, mesma pasta), 2026-12-17: os 7 passos acima passaram
+(inclusive teclado virtual sem cobrir os botões e push voltando sozinho após 5 s). O passo 8 (cópia do índice) falhou como
+escrito: ele mandava fechar o painel, e reabrir recarrega o status, o que conta como revisão nova; reteste com o painel
+aberto e o "agente" preparando pelo Mac: commit recusado, nada commitado. O teste mostrou um problema de uso, corrigido:
+ao recarregar, o que entrou ou mudou em Preparados sem gesto do usuário ganha o selo **"novo desde a sua revisão"**
+(o status traz a versão do conteúdo preparado de cada arquivo; abrir o diff, preparar/tirar pelo painel e commitar
+contam como revisão) e o Commit pede dois toques quando há item marcado. Selo testado no iPad: aparece, sai ao ver o
+diff, Commit em dois toques volta sozinho após 5 s.
 - Status, diff (staged/unstaged), stage por arquivo, commit. Ler formatos estáveis (`--porcelain=v2 -z`), comandos com argumentos separados (sem `sh -c`).
 - Reset/clean/force push não viram botão rápido. Push só com confirmação.
 - Uso principal: revisar o que o agente mudou antes de aprovar.
