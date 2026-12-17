@@ -3,7 +3,7 @@
  * (certificado TLS válido na tailnet, liberando contexto seguro no Safari/PWA).
  */
 import { execFileSync } from "node:child_process";
-import { existsSync } from "node:fs";
+import { closeSync, existsSync, openSync, readSync } from "node:fs";
 
 const TAILSCALE_BIN_CANDIDATES = [
   "/opt/homebrew/bin/tailscale",
@@ -28,6 +28,33 @@ export function findTailscaleCli(
     if (existsSync(p)) return p;
   }
   return null;
+}
+
+function isScript(path: string): boolean {
+  let fd: number | undefined;
+  try {
+    fd = openSync(path, "r");
+    const head = Buffer.alloc(2);
+    readSync(fd, head, 0, 2, 0);
+    return head.toString("latin1") === "#!";
+  } catch {
+    return true; // não deu para conferir: não serve
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+}
+
+/**
+ * Programa real do Tailscale, para processos que precisam ser encerrados (liberação temporária de
+ * porta). O app do Mac instala em /usr/local/bin um script que chama o binário: encerrar o script
+ * deixaria o binário órfão com a porta ainda liberada. Só há script = null (não libera).
+ */
+export function findTailscaleBinary(
+  candidates = TAILSCALE_BIN_CANDIDATES,
+  env: Record<string, string | undefined> = process.env,
+): string | null {
+  if (env.TERMPAD_TAILSCALE_CLI?.trim()) return findTailscaleCli(candidates, env);
+  return candidates.find((p) => existsSync(p) && !isScript(p)) ?? null;
 }
 
 /** Extrai o nome MagicDNS (`<maquina>.<tailnet>.ts.net`) da saída JSON de `tailscale status --json`. */

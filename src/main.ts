@@ -12,6 +12,7 @@ import { hardenLogPermissions, rotateLogIfOversized } from "./launchd.ts";
 import { homedir } from "node:os";
 import { createPushChannels } from "./push-channels.ts";
 import { codexHooksFile } from "./notify-setup.ts";
+import { PortShares } from "./port-share.ts";
 import { createSpawner, notifyUrlFor } from "./pty.ts";
 import { printConnectionInfo } from "./qr.ts";
 import { createRedeployRunner } from "./redeploy.ts";
@@ -63,6 +64,8 @@ const server = createServer({
   downloadDir: config.downloadDir,
   filesDir: config.filesDir,
   backupDir: config.backupDir,
+  // Linux: item 10 do roteiro.
+  ports: process.platform === "darwin" ? new PortShares() : undefined,
   allowedHosts: config.allowedHosts,
   trustLoopbackProxy: Boolean(config.publicUrl),
 });
