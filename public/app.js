@@ -628,10 +628,13 @@ function notifyTaskFinished(tab) {
  * @param {Tab} tab
  */
 function resetScreen(tab) {
-  // O histórico vem de novo e recria os blocos que ainda estiverem nele.
-  for (const ref of tab.blocks.reset()) ref.dispose?.();
   tab.term.reset();
   tab.outSeq = null;
+}
+
+/** Blocos de comando da aba voltam a zero (a tela foi apagada). @param {Tab} tab */
+function resetBlocks(tab) {
+  for (const ref of tab.blocks.reset()) ref.dispose?.();
 }
 
 /** @param {Tab} tab */
@@ -684,6 +687,7 @@ function connectTab(tab) {
     } else if (msg.t === "s") {
       const start = resumeStart(msg, requestedId);
       if (start.reset) resetScreen(tab);
+      if (start.reset) resetBlocks(tab); // o histórico vem de novo e recria os blocos que estiverem nele
       tab.sessionId = msg.id;
       tab.blocksKey = blocksKey(msg.bk);
       if (typeof msg.name === "string" && msg.name) tab.name = msg.name;

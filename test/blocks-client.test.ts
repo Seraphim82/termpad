@@ -186,8 +186,9 @@ test("app: blocks.js na lista fechada; botão 📦; marcador só desenha (nunca 
   assert.equal(app.match(/registerOscHandler\(/g)?.length, 1);
   // A chave vem do Mac no { t: "s" } e passa pela validação.
   assert.match(app, /tab\.blocksKey = blocksKey\(msg\.bk\);/);
-  // Tela apagada = blocos zerados (o histórico recria).
-  assert.match(app, /function resetScreen\(tab\) \{[^}]*tab\.blocks\.reset\(\)/);
+  // Tela apagada = blocos zerados (o histórico recria), logo depois de apagar a tela.
+  assert.match(app, /if \(start\.reset\) resetScreen\(tab\);\n\s*if \(start\.reset\) resetBlocks\(tab\);/);
+  assert.match(app, /function resetBlocks\(tab\) \{\n\s*for \(const ref of tab\.blocks\.reset\(\)\) ref\.dispose\?\.\(\);\n\}/);
 
   const start = app.indexOf("// === Blocos de comando (item 7) ===");
   const end = app.indexOf("// === fim dos blocos de comando ===");
