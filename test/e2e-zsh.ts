@@ -279,6 +279,7 @@ test("E2E blocos de comando (item 7): zsh real com o bloco instalado, chave do {
     await srv.close();
     if (previous === undefined) delete process.env.ZDOTDIR;
     else process.env.ZDOTDIR = previous;
-    rmSync(root, { recursive: true, force: true });
+    // O zsh ainda grava o histórico no ZDOTDIR enquanto sai: tenta apagar de novo em vez de falhar.
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 });
