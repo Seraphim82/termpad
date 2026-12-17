@@ -1025,3 +1025,68 @@ button.git-no { color: #7a8fa8; text-decoration: underline dotted; }
 .ports-act:disabled { opacity: 0.4; }
 .ports-act.ports-go { background: #2f6fed; border-color: #2f6fed; color: #fff; }
 .ports-act.armed { background: #8a2b2b; border-color: #8a2b2b; color: #fff; }
+
+/* === Blocos de comando (item 7) === */
+#blocks {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, calc(50% - 420px)) max(16px, env(safe-area-inset-bottom));
+  background: rgba(0, 0, 0, 0.94);
+  color: #ddd;
+  font: 15px -apple-system, system-ui, sans-serif;
+  z-index: 26;
+}
+#blocks[hidden] { display: none; }
+#blocks-head { display: flex; align-items: center; gap: 8px; }
+#blocks-head h2 { margin: 0; flex: 1; font-size: 17px; color: #fff; }
+#blocks-head button {
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid #333;
+  background: #1a1a1a;
+  color: #ddd;
+  font-size: 18px;
+}
+#blocks-info { margin: 0; color: #9a9a9a; font-size: 13px; }
+#blocks-note { margin: 0; color: #f3d27a; font-size: 14px; overflow-wrap: anywhere; }
+#blocks-note:empty { display: none; }
+#blocks-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 10px; border: 1px solid #2a2a2a; }
+#blocks-list ul { list-style: none; margin: 0; padding: 0; }
+#blocks-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #222; border-left: 4px solid #555; }
+#blocks-list li.block-ok { border-left-color: #3fb950; }
+#blocks-list li.block-fail { border-left-color: #f85149; }
+#blocks-list li.block-running { border-left-color: #58a6ff; }
+#blocks-list .files-empty { margin: 0; padding: 12px; color: #888; border: 0; }
+.blocks-go {
+  flex: 1;
+  min-width: 180px;
+  min-height: 42px;
+  text-align: left;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+.blocks-go strong { display: block; color: #fff; font: 600 14px ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+.blocks-go small { display: block; color: #999; font-size: 12px; }
+.blocks-act {
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #333;
+  background: #1a1a1a;
+  color: #ddd;
+  font-size: 14px;
+}
+/* Faixa na margem do prompt de cada comando: não pega toque nem cobre o texto. */
+.block-mark { pointer-events: none; box-sizing: border-box; width: 3px !important; opacity: 0.9; }
+.block-mark.block-ok { background: #3fb950; }
+.block-mark.block-fail { background: #f85149; }
+.block-mark.block-running { background: #58a6ff; }
+.block-mark.block-unknown { background: #777; }

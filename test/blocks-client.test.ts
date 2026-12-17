@@ -170,3 +170,50 @@ test("blocks.js nunca usa innerHTML, eval nem escreve no terminal", () => {
   const src = readFileSync(new URL("../public/blocks.js", import.meta.url), "utf8");
   assert.doesNotMatch(src, /innerHTML|eval\(|new Function|\.write\(|\.paste\(|clipboard/);
 });
+
+const readPublic = (f: string) => readFileSync(new URL(`../public/${f}`, import.meta.url), "utf8");
+
+test("app: blocks.js na lista fechada; botão 📦; marcador só desenha (nunca envia, digita nem copia sozinho)", async () => {
+  const { ROUTES } = await import("../src/static.ts");
+  assert.match(ROUTES["/blocks.js"]!.type, /javascript/);
+  const html = readPublic("index.html");
+  assert.match(html, /<button data-key="blocks"[^>]*>📦<\/button>/);
+  const app = readPublic("app.js");
+  assert.match(app, /from "\.\/blocks\.js\?v=__VERSION__"/);
+  assert.match(app, /if \(key === "blocks"\)/);
+  // O OSC 133 só chama onBlockMark.
+  assert.match(app, /term\.parser\.registerOscHandler\(133, \(\/\*\* @type \{string\} \*\/ data\) => \{\n    onBlockMark\(tab, data\);\n    return true;\n  \}\);/);
+  assert.equal(app.match(/registerOscHandler\(/g)?.length, 1);
+  // A chave vem do Mac no { t: "s" } e passa pela validação.
+  assert.match(app, /tab\.blocksKey = blocksKey\(msg\.bk\);/);
+  // Tela apagada = blocos zerados (o histórico recria).
+  assert.match(app, /function resetScreen\(tab\) \{[^}]*tab\.blocks\.reset\(\)/);
+
+  const start = app.indexOf("// === Blocos de comando (item 7) ===");
+  const end = app.indexOf("// === fim dos blocos de comando ===");
+  assert.ok(start > 0 && end > start);
+  const panel = app.slice(start, end);
+  for (const [, id] of panel.matchAll(/getElementById\("([^"]+)"\)/g)) assert.match(html, new RegExp(`id="${id}"`), id);
+  assert.doesNotMatch(panel, /innerHTML|outerHTML|insertAdjacentHTML|window\.open|location\.|eval\(/);
+  assert.doesNotMatch(panel, /\bsend\(|sendInput|sendPasteBytes|\.paste\(|term\.write|\.input\(/);
+
+  // Do marcador até a tela: onBlockMark e paintBlockMark não copiam nem abrem nada.
+  const fnBody = (name: string) => {
+    const i = panel.indexOf(`function ${name}(`);
+    assert.ok(i >= 0, name);
+    return panel.slice(i, panel.indexOf("\n}\n", i));
+  };
+  for (const name of ["onBlockMark", "paintBlockMark", "queueBlocksRender"]) {
+    assert.doesNotMatch(fnBody(name), /clipboard|copyBlock\w*\(|scrollToLine|focus\(\)/, name);
+  }
+  // Copiar só existe atrás de um toque num botão.
+  assert.equal(panel.match(/navigator\.clipboard\.writeText/g)?.length, 1);
+  assert.match(panel, /blocksButton\("Copiar comando", \(\) => void copyBlockText\(b\.cmd, "comando"\)\)/);
+  assert.match(panel, /blocksButton\("Copiar saída", \(\) => void copyBlockOutput\(tab, b\)\)/);
+  // Tela alternativa: nenhum marcador do xterm é criado.
+  assert.match(fnBody("onBlockMark"), /const alt = tab\.term\.buffer\.active\.type === "alternate";\n  const ref = alt \|\| mark\.kind === "B" \? null/);
+});
+
+test("css: faixa dos blocos não pega toque", () => {
+  assert.match(readPublic("style.css"), /\.block-mark \{ pointer-events: none;/);
+});
