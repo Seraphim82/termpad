@@ -41,6 +41,8 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/git.js": { path: join(publicDir, "git.js"), type: "text/javascript; charset=utf-8" },
   // Painel de portas (lógica pura; a tela fica em app.js).
   "/ports.js": { path: join(publicDir, "ports.js"), type: "text/javascript; charset=utf-8" },
+  // Blocos de comando (lógica pura; a tela fica em app.js).
+  "/blocks.js": { path: join(publicDir, "blocks.js"), type: "text/javascript; charset=utf-8" },
   "/themes.js": { path: join(publicDir, "themes.js"), type: "text/javascript; charset=utf-8" },
   "/app.js": { path: join(publicDir, "app.js"), type: "text/javascript; charset=utf-8", template: true },
   "/style.css": { path: join(publicDir, "style.css"), type: "text/css; charset=utf-8" },
