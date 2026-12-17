@@ -181,3 +181,15 @@ test("package.json tem blocks:setup e blocks:remove", () => {
   assert.equal(pkg.scripts["blocks:setup"], "node src/blocks-setup.ts setup");
   assert.equal(pkg.scripts["blocks:remove"], "node src/blocks-setup.ts remove");
 });
+
+test("uninstall:all tira os blocos do .zshrc quando estão ligados", async () => {
+  const { buildUninstallPlan, STEP_TEXT } = await import("../src/uninstall.ts");
+  const base = { isMac: true, hasServicePlist: false, tailscaleServeUrl: null, hooksInstalled: false, stateDirExists: true };
+  assert.deepEqual(buildUninstallPlan({ ...base, blocksInstalled: true }), ["blocks", "state"]);
+  assert.deepEqual(buildUninstallPlan({ ...base, agentsInstalled: true, blocksInstalled: true }), ["agents", "blocks", "state"]);
+  assert.deepEqual(buildUninstallPlan({ ...base, blocksInstalled: false }), ["state"]);
+  assert.match(STEP_TEXT.blocks, /\.zshrc/);
+  const src = readFileSync(join(projectDir, "src", "uninstall.ts"), "utf8");
+  assert.match(src, /blocksInstalled: blocksInstalled\(zshrcPath\(process\.env, home\)\)/);
+  assert.match(src, /step === "blocks"[\s\S]*?removeBlocksCli\(/);
+});

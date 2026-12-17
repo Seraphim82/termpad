@@ -161,7 +161,26 @@ Não testado: Vite real (pode pedir `.ts.net` em `server.allowedHosts`) e o app 
 - Listar portas abertas por processos do usuário no host e abrir no iPad pelo Tailscale com um toque.
 - Nunca expor porta na internet; sem proxy aberto.
 
-### 7. Blocos de comando — ⬜
+### 7. Blocos de comando — 🟨 código pronto (branch `feat/blocos-de-comando`; testado no Chrome do Mac em 2026-12-17); iPad físico PENDENTE
+Feito: `npm run blocks:setup` / `blocks:remove` (`src/blocks-setup.ts`) põem/tiram um bloco marcado no fim do `~/.zshrc`
+(ou `$ZDOTDIR/.zshrc`), com backup; marcador quebrado, fora de UTF-8 ou link quebrado = nada gravado; `uninstall:all` também
+tira. O bloco usa `if` (com `[[ ]] &&` o primeiro prompt fora do termpad mostraria erro) e só carrega
+`shell/termpad-blocks.zsh` com `TERMPAD=1`. O script usa `add-zsh-hook`/`add-zle-hook-widget` (não mexe no PS1 nem nos hooks
+de p10k/starship; o nosso precmd vai primeiro para pegar o código de saída) e manda OSC 133 A/B/C/D com `k=<chave>`; o C leva
+o comando com `%XX` no lugar de `%`, `;` e caracteres de controle; o D leva código e duração (medida no shell).
+Chave: 32 hex nova a cada sessão (`TERMPAD_BLOCKS_NONCE` no ambiente, `bk` no `{ t: "s" }`); o zsh tira a chave do ambiente
+logo ao carregar, então `cat`, agentes e outros programas não a veem e um marcador forjado na saída é ignorado.
+App (`public/blocks.js` + `app.js`): faixa na margem do prompt (verde/vermelha/azul) e painel 📦 com comando, código e
+duração; tocar leva ao comando; **Copiar comando**/**Copiar saída** só com toque. Tela alternativa: marcadores ignorados.
+Reconexão: `resume` continua; tela apagada recria os blocos a partir do histórico que o Mac reenviar.
+Achados no teste pelo Chrome (porta 7683, ZDOTDIR de teste): (1) `registerDecoration` do xterm 6 exige `allowProposedApi`
+(o erro era engolido e a faixa não aparecia); (2) trocar `className` apagava a classe que posiciona a faixa. Corrigidos,
+com teste. Observação: o `clear` do zsh apaga o histórico rolável (`ESC[3J`); os cards de antes dele ficam, mas "ir até" e
+"Copiar saída" avisam que o trecho saiu da memória da tela.
+Como testar no iPad (PENDENTE): no Mac, `npm run blocks:setup`, reinicie o termpad e abra uma aba nova no iPad; rode
+`echo ola`, `ls /nao-existe`, `sleep 3`: faixas verde, vermelha e azul→verde; 📦 mostra os três com código e duração;
+tocar num card leva até ele; Copiar saída do `ls` e colar numa nota; `printf '\e]133;C;k=0;cmd=falso\a'` não cria card;
+abrir `vim` e sair: nada muda; bloquear o iPad durante um `sleep 20` e voltar: o card termina certo (✓ 0 · 20 s).
 - Integração opcional com zsh (marcadores OSC 133): cada comando vira card com saída, código de saída e duração.
 - Marcador vindo da saída nunca dispara ação. Apps de tela cheia continuam no modo clássico. Instalar/remover sem estragar o `.zshrc` do usuário.
 
