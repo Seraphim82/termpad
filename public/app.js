@@ -85,6 +85,7 @@ import {
   blockTone,
   createBlockTracker,
   displayCmd,
+  copyMethod,
   emptyBlocksMessage,
   parseMark,
   textBetween,
@@ -2580,14 +2581,50 @@ function goToBlock(tab, b) {
   tab.term.scrollToLine(line);
 }
 
-/** @param {string} text @param {string} what */
+/**
+ * Copia SÓ quando chamado de um toque num botão. Em http (endereço do Tailscale) não há
+ * navigator.clipboard: usa o campo temporário, sem nenhum await antes (o Safari exige o gesto).
+ * @param {string} text @param {string} what
+ */
 async function copyBlockText(text, what) {
+  const done = `${what === "comando" ? "Comando copiado" : "Saída copiada"}.`;
+  if (copyMethod({ secure: window.isSecureContext, hasClipboardApi: Boolean(navigator.clipboard?.writeText) }) === "fallback") {
+    blocksNote(copyWithTextarea(text) ? done : "O iPad não deixou copiar.");
+    return;
+  }
   try {
     await navigator.clipboard.writeText(text);
-    blocksNote(`${what === "comando" ? "Comando copiado" : "Saída copiada"}.`);
+    blocksNote(done);
   } catch {
     blocksNote("O iPad não deixou copiar.");
   }
+}
+
+/** Campo invisível, só leitura (não abre o teclado), selecionado e copiado na hora. @param {string} text */
+function copyWithTextarea(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.setAttribute("aria-hidden", "true");
+  ta.style.position = "fixed";
+  ta.style.top = "0";
+  ta.style.left = "0";
+  ta.style.opacity = "0";
+  ta.style.fontSize = "16px"; // menor que isso o Safari dá zoom ao focar
+  blocksEl.append(ta);
+  let ok = false;
+  try {
+    ta.focus({ preventScroll: true });
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  } finally {
+    ta.remove();
+    blocksEl.focus({ preventScroll: true }); // Esc continua fechando o painel
+  }
+  return ok;
 }
 
 /** Saída = linhas entre o começo da saída (C) e o fim do comando (D). @param {Tab} tab @param {any} b */

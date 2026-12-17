@@ -233,3 +233,27 @@ test("app: faixa muda de cor por classList, sem apagar a classe do xterm que a p
   assert.doesNotMatch(panel, /\bel\.className\s*=|deco\.el\.className\s*=/);
   assert.match(panel, /el\.classList\.add\("block-mark", `block-\$\{blockTone\(b\)\}`\)/);
 });
+
+test("copiar em http (endereço do Tailscale, padrão do termpad): usa o campo temporário, sem await antes", async () => {
+  const { copyMethod } = await import("../public/blocks.js");
+  assert.equal(copyMethod({ secure: true, hasClipboardApi: true }), "api");
+  assert.equal(copyMethod({ secure: false, hasClipboardApi: false }), "fallback");
+  assert.equal(copyMethod({ secure: false, hasClipboardApi: true }), "fallback");
+  assert.equal(copyMethod({ secure: true, hasClipboardApi: false }), "fallback");
+  const app = readPublic("app.js");
+  const i = app.indexOf("async function copyBlockText(");
+  const body = app.slice(i, app.indexOf("\n}\n", i));
+  // O plano B roda antes de qualquer await (senão o Safari já não considera o toque).
+  assert.ok(body.indexOf("copyWithTextarea(text)") < body.indexOf("await"), "fallback antes do await");
+  const j = app.indexOf("function copyWithTextarea(");
+  const fb = app.slice(j, app.indexOf("\n}\n", j));
+  assert.match(fb, /setAttribute\("readonly", ""\)/);
+  assert.match(fb, /document\.execCommand\("copy"\)/);
+  assert.match(fb, /ta\.remove\(\)/);
+  assert.doesNotMatch(fb, /await|innerHTML/);
+  // Copiar a saída monta o texto e chama a cópia na mesma volta do toque.
+  const k = app.indexOf("async function copyBlockOutput(");
+  const out = app.slice(k, app.indexOf("\n}\n", k));
+  assert.equal(out.match(/await/g)?.length, 1);
+  assert.match(out, /await copyBlockText\(textBetween\(buffer, start, end\), "saída"\);\s*$/);
+});

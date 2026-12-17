@@ -201,6 +201,17 @@ export function textBetween(buffer, start, end) {
   return lines.map((l) => l.trimEnd()).join("\n").replace(/\n+$/, "");
 }
 
+/**
+ * Como copiar: a API da área de transferência só existe em página segura (https). Pelo endereço
+ * http do Tailscale (o padrão do termpad) ela não existe, e o jeito é o campo temporário +
+ * execCommand("copy"), que precisa rodar ainda dentro do toque.
+ * @param {{ secure: boolean, hasClipboardApi: boolean }} env
+ * @returns {"api" | "fallback"}
+ */
+export function copyMethod(env) {
+  return env.secure && env.hasClipboardApi ? "api" : "fallback";
+}
+
 /** Mensagem do painel quando não há blocos. @param {boolean} enabled */
 export function emptyBlocksMessage(enabled) {
   return enabled
