@@ -94,6 +94,7 @@ Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de
 | `TERMPAD_SHELL` | `$SHELL` | Shell utilizado |
 | `TERMPAD_SESSION_TTL_MIN` | `1440` (24 h) | Minutos que uma sessão sem cliente conectado sobrevive, contados da última atividade (enquanto o Claude trabalha, ela não expira) |
 | `TERMPAD_UPLOAD_DIR` | `~/termpad-uploads` | Destino dos arquivos enviados pelo botão `📎` |
+| `TERMPAD_FILES_DIR` | `$HOME` | Raiz do navegador/editor de arquivos (`🗂`); `off` desliga. Versões anteriores ficam em `~/.termpad/backups` (20 por arquivo, 7 dias) |
 | `TERMPAD_KEEP_AWAKE` | `1` | `0` desativa `caffeinate -s` no serviço `launchd` |
 | `TERMPAD_TOKEN` | gerado | Token fixo opcional (padrão salvo em `~/.termpad/token` com `0600`) |
 | `TERMPAD_NTFY_URL` | `https://ntfy.sh` | Servidor ntfy próprio para os avisos (HTTPS; HTTP só em endereço local/Tailscale) |

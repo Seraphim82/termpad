@@ -71,7 +71,18 @@ perda e o que sobrou; (3) `date >> arquivo` seguido de várias reconexões grava
 - **Nunca reenviar entrada** depois de reconectar.
 - Compatível com app e PWA antigos.
 
-### 4. Arquivos e editor — ⬜
+### 4. Arquivos e editor — 🟨 código pronto (branch `feat/arquivos-e-editor`); iPad físico PENDENTE
+Feito: botão 🗂 na barra → pastas da raiz (`TERMPAD_FILES_DIR`, padrão `$HOME`; `off` desliga) → editor de texto
+(UTF-8 até 1 MB; binário/Latin-1 não abre). Salvar = temporário + fsync + rename, mantendo a permissão; leva a versão
+(hash) de quando abriu e responde 409 se o arquivo mudou por fora (Recarregar / Sobrescrever com dois toques).
+Conferência dupla logo antes do rename (link fixa o arquivo atual) e releitura depois (avisa se outro programa gravou).
+Versão substituída vai para `~/.termpad/backups` (0700/0600, 20 por arquivo, 7 dias) e "Desfazer último salvar" volta
+em vários níveis; sem backup possível, nada é gravado. `.git/` e quebras de linha misturadas: só leitura; CRLF preservado.
+`caminho:linha[:col]` na saída abre o editor na linha; relativo usa a pasta atual da aba (lsof / `/proc`), sempre dentro
+da raiz. Testado no Chrome do Mac (servidor de teste na porta 7683): link do `grep -rn`, salvar CRLF + emoji byte a byte,
+conflito, Sobrescrever, Desfazer, pastas protegidas escondidas, fechar sem salvar pergunta.
+Falta no iPad físico: (1) tocar em `arquivo:linha` com o dedo (inclusive com Claude Code aberto, que captura o mouse);
+(2) editar com o teclado virtual e o Magic Keyboard (Tab, Cmd+S); (3) arquivo de ~1 MB rolando sem travar.
 - Navegar pastas do host, abrir e editar texto, salvar com troca atômica e aviso se o arquivo mudou por fora.
 - Raiz permitida explícita; bloquear `..`, symlink para fora e caminhos estranhos. Arquivo binário não abre como texto.
 - Clicar em `arquivo:linha` na saída abre no editor (só dentro da raiz permitida).
