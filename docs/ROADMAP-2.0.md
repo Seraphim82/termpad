@@ -93,10 +93,33 @@ segunda tentativa, o toque no link dentro da resposta do Claude Code também abr
 - Raiz permitida explícita; bloquear `..`, symlink para fora e caminhos estranhos. Arquivo binário não abre como texto.
 - Clicar em `arquivo:linha` na saída abre no editor (só dentro da raiz permitida).
 
-### 5. Git e diff — ⬜
+### 5. Git e diff — 🟨 fase A com código pronto (branch `feat/git-e-diff`; testada no Chrome do Mac em 2026-12-17; iPad físico PENDENTE); fase B em outra janela
+Feito (fase A): botão 🔀 na barra → painel do repositório da aba ativa (pasta atual via lsof, como no item 4) ou de um
+caminho digitado. Status por `status --porcelain=v2 -z --branch`; diff colorido preparado/não preparado (arquivo novo
+aparece inteiro, binário avisado, corte em 1 MB); número da linha nova abre o editor do item 4. **Preparar**/**Tirar**
+por arquivo (`add` / `restore --staged`, com `:(literal)` e `--`; caminho só vale se estiver no status). Commit leva a
+"impressão" do que estava preparado na revisão (HEAD + `diff --cached --raw`): se outro programa preparou algo depois,
+409 e nada é commitado. Push em dois toques mostra remoto, URL (sem credencial) e commit; envia exatamente aquele commit
+(`<oid>:refs/heads/<branch>`), nunca `--force`; primeiro envio passa a acompanhar o remoto. Sem botão de reset, clean,
+checkout, rebase ou force.
+Segurança (`src/git-safe.ts`): todo comando leva `-c core.fsmonitor=false`, `core.hooksPath=<hooks do TermPad>`, sem
+pager, sem `ext::`; ambiente limpo (sem `GIT_DIR` herdado, sem prompt de senha). Configuração **local** do repositório
+que executa programa e não dá para neutralizar (filtros, textconv, `sshCommand`, credential helper, `gpg.program`,
+hooks por config...) recusa o repositório com a lista das chaves; a global do usuário (git-lfs, `gh`) vale. Repositório
+e topo dele precisam estar dentro de `TERMPAD_FILES_DIR`; `.env`/chaves aparecem no status, mas diff e preparar dão 403.
+Hooks do TermPad (`src/git-hooks/`, ideia do usuário): só eles rodam no commit pelo iPad, apontados por `-c` naquele
+comando (nada é gravado no repositório). Regras em `src/git-check.ts`: segredo nas linhas adicionadas (chave privada,
+AWS, GitHub, Anthropic, OpenAI, Slack, Google, Stripe, npm; nunca mostra o segredo), marcador de conflito, arquivo
+protegido (`.env`, `id_rsa`...), arquivo acima de 5 MB, mensagem com menos de 4 caracteres. O agente roda as mesmas
+regras no terminal: `npm --prefix ~/termpad run git:check` (ou `node ~/termpad/src/git-check.ts`).
+Teste no Chrome do Mac (servidor na porta 7683, pasta `~/termpad-teste-item5`): status com seções e `.env` protegido,
+diff com números, linha abrindo o editor, commit barrado por chave AWS falsa, commit normal e push em dois toques.
 - Status, diff (staged/unstaged), stage por arquivo, commit. Ler formatos estáveis (`--porcelain=v2 -z`), comandos com argumentos separados (sem `sh -c`).
 - Reset/clean/force push não viram botão rápido. Push só com confirmação.
 - Uso principal: revisar o que o agente mudou antes de aprovar.
+- Fase B — pack para os agentes: texto curto de instruções (o que cada regra significa, qual comando rodar quando o
+  commit for barrado) instalado e removido sob pedido nos arquivos que cada agente lê (Claude Code, Codex, agy),
+  como o `notify:setup` faz com os avisos. Confirmar na documentação de cada agente onde ele lê instruções.
 
 ### 6. Painel de portas / preview — ⬜
 - Listar portas abertas por processos do usuário no host e abrir no iPad pelo Tailscale com um toque.
