@@ -76,11 +76,13 @@ Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de
 | `npm run notify:setup` | Liga os avisos do Claude Code e do Codex no iPad (hooks + push pelo ntfy) e manda um teste |
 | `npm run notify:test` | Manda um push de teste para o iPad |
 | `npm run notify:remove` | Desliga os avisos: tira os hooks do termpad do Claude Code e do Codex e apaga o canal do ntfy |
+| `npm run agents:setup` | Ensina o Claude Code, o Codex e o agy a usar a checagem de commit do TermPad (instruções globais; mostra o texto e pergunta antes) |
+| `npm run agents:remove` | Tira essas instruções dos três agentes; o resto dos seus arquivos fica igual |
 | `npm run drives:setup` | Vincula iCloud Drive, Google Drive, OneDrive e Dropbox em `~/termpad-drives/` |
 | `npm run service:install` | Instala e inicia o serviço em segundo plano (`launchd` + `caffeinate -s`) |
 | `npm run service:status` | Verifica status do serviço e IP do Tailscale |
 | `npm run service:uninstall` | Para e remove o serviço em segundo plano |
-| `npm run uninstall:all` | Desinstala tudo para recomeçar do zero: serviço, HTTPS do Tailscale do termpad, avisos no Claude Code e no Codex e `~/.termpad` (seus arquivos em `~/termpad-uploads` ficam) |
+| `npm run uninstall:all` | Desinstala tudo para recomeçar do zero: serviço, HTTPS do Tailscale do termpad, avisos no Claude Code e no Codex, instruções dos agentes e `~/.termpad` (seus arquivos em `~/termpad-uploads` ficam) |
 | `npm run ios:deploy` | Compila e instala/renova o app nativo no iPad via Wi-Fi ou cabo |
 | `npm run check` | Roda `tsc --noEmit`, `node --check public/app.js` e toda a suíte de testes |
 
