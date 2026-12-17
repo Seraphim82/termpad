@@ -161,7 +161,7 @@ Não testado: Vite real (pode pedir `.ts.net` em `server.allowedHosts`) e o app 
 - Listar portas abertas por processos do usuário no host e abrir no iPad pelo Tailscale com um toque.
 - Nunca expor porta na internet; sem proxy aberto.
 
-### 7. Blocos de comando — 🟨 código pronto (branch `feat/blocos-de-comando`; testado no Chrome do Mac em 2026-12-17); iPad físico PENDENTE
+### 7. Blocos de comando — ✅ (branch `feat/blocos-de-comando`; testado no iPad físico pelo Safari em 2026-12-17)
 Feito: `npm run blocks:setup` / `blocks:remove` (`src/blocks-setup.ts`) põem/tiram um bloco marcado no fim do `~/.zshrc`
 (ou `$ZDOTDIR/.zshrc`), com backup; marcador quebrado, fora de UTF-8 ou link quebrado = nada gravado; `uninstall:all` também
 tira. O bloco usa `if` (com `[[ ]] &&` o primeiro prompt fora do termpad mostraria erro) e só carrega
@@ -177,10 +177,15 @@ Achados no teste pelo Chrome (porta 7683, ZDOTDIR de teste): (1) `registerDecora
 (o erro era engolido e a faixa não aparecia); (2) trocar `className` apagava a classe que posiciona a faixa. Corrigidos,
 com teste. Observação: o `clear` do zsh apaga o histórico rolável (`ESC[3J`); os cards de antes dele ficam, mas "ir até" e
 "Copiar saída" avisam que o trecho saiu da memória da tela.
-Como testar no iPad (PENDENTE): no Mac, `npm run blocks:setup`, reinicie o termpad e abra uma aba nova no iPad; rode
-`echo ola`, `ls /nao-existe`, `sleep 3`: faixas verde, vermelha e azul→verde; 📦 mostra os três com código e duração;
-tocar num card leva até ele; Copiar saída do `ls` e colar numa nota; `printf '\e]133;C;k=0;cmd=falso\a'` não cria card;
-abrir `vim` e sair: nada muda; bloquear o iPad durante um `sleep 20` e voltar: o card termina certo (✓ 0 · 20 s).
+Teste no iPad físico pelo Safari (servidor de teste na porta 7682, `.zshrc` de teste), 2026-12-17: os 8 passos passaram
+(faixas verde/vermelha/azul→verde; painel com os três; tocar leva ao comando; Copiar saída; marcador falso sem card; vim sem
+mudança; `sleep 20` com o iPad bloqueado terminou certo; Esc e teclado virtual). O passo 4 falhou na primeira vez e foi
+corrigido: pelo endereço `http` do Tailscale (o padrão) o Safari não tem `navigator.clipboard`; agora a cópia usa um campo
+temporário + `execCommand("copy")` dentro do toque. (Os outros botões de copiar do app têm o mesmo limite em `http`.)
+Na mesma branch: corrigido o bug do Web Push (item 2) achado pelo `npm run verify` instável: em ~0,4% das gerações a chave
+VAPID privada saía com 31 bytes, era recusada e trocada a cada início (as inscrições do iPad paravam). Agora sempre 32 bytes,
+e a chave curta já salva é completada e conferida com a pública, sem trocar.
+Para ligar no seu zsh: `npm run blocks:setup` e uma aba nova. Não testado: `.zshrc` com p10k/oh-my-zsh reais e o app nativo.
 - Integração opcional com zsh (marcadores OSC 133): cada comando vira card com saída, código de saída e duração.
 - Marcador vindo da saída nunca dispara ação. Apps de tela cheia continuam no modo clássico. Instalar/remover sem estragar o `.zshrc` do usuário.
 
