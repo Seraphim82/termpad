@@ -992,7 +992,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       output: (d, n) => send(encode(n === undefined ? { t: "o", d } : { t: "o", d, n })),
       // Sai antes do histórico: o app sabe se apaga a tela (conexão nova) ou só continua.
       resumed: (plan) => {
-        const head = { t: "s" as const, id: session.id, name: session.name };
+        const head = { t: "s" as const, id: session.id, name: session.name, bk: session.blocksNonce };
         if (lost) send(encode({ ...head, lost: true }));
         else if (plan.mode === "resume") send(encode({ ...head, r: "resume" }));
         else if (plan.mode === "gap") send(encode({ ...head, r: "gap", gap: plan.lost }));

@@ -21,6 +21,16 @@ test("shellEnv esconde o token e define TERM", () => {
   assert.equal(env.LANG, "en_US.UTF-8");
 });
 
+test("blocos (item 7): a chave vai para o shell só no formato certo e nunca é herdada", () => {
+  const key = "0123456789abcdef0123456789abcdef";
+  assert.equal(shellEnv({}, { blocksNonce: key }).TERMPAD_BLOCKS_NONCE, key);
+  // Herdada de um termpad aberto dentro de outro: some (cada sessão tem a sua).
+  assert.equal(shellEnv({ TERMPAD_BLOCKS_NONCE: key }).TERMPAD_BLOCKS_NONCE, undefined);
+  for (const bad of ["", "curta", key.toUpperCase(), `${key}0`, "0123456789abcdef0123456789abcdeg", `${key.slice(0, 31)}\n`]) {
+    assert.equal(shellEnv({}, { blocksNonce: bad }).TERMPAD_BLOCKS_NONCE, undefined, JSON.stringify(bad));
+  }
+});
+
 test("abre um shell real e executa um comando", async () => {
   const config = { ...loadConfig(), shell: "/bin/sh", shellArgs: [] };
   const pty = createSpawner(config)(80, 24, "00000000-0000-4000-8000-000000000000");

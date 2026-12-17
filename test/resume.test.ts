@@ -210,7 +210,10 @@ test("WebSocket: reconexão com from recebe r=resume e só o que faltava", async
   const b = open(`&session=${id}&from=${n}`);
   await b.ready;
   await b.waitFor(() => b.output() === "linha 2\n");
-  assert.deepEqual(b.msgs[0], { t: "s", id, name: b.msgs[0]!.name, r: "resume" }, "o s vem primeiro e diz para não apagar");
+  // A chave dos blocos (item 7) é a mesma da primeira conexão: reconectar não troca a chave.
+  const bk = a.msgs[0]!.bk as string;
+  assert.match(bk, /^[0-9a-f]{32}$/);
+  assert.deepEqual(b.msgs[0], { t: "s", id, name: b.msgs[0]!.name, bk, r: "resume" }, "o s vem primeiro e diz para não apagar");
   assert.equal(b.lastN(), 16);
   await b.closeAndWait();
 });
@@ -229,7 +232,9 @@ test("WebSocket: from que já saiu da memória vem com r=gap e quanto se perdeu"
   const b = open(`&session=${id}&from=3`);
   await b.ready;
   await b.waitFor(() => b.output().length === 50);
-  assert.deepEqual(b.msgs[0], { t: "s", id, name: b.msgs[0]!.name, r: "gap", gap: 10 }); // 63 no total, guarda 50 → início em 13; de 3 até 13 = 10 perdidos
+  const bk = a.msgs[0]!.bk as string;
+  assert.match(bk, /^[0-9a-f]{32}$/);
+  assert.deepEqual(b.msgs[0], { t: "s", id, name: b.msgs[0]!.name, bk, r: "gap", gap: 10 }); // 63 no total, guarda 50 → início em 13; de 3 até 13 = 10 perdidos
   assert.equal(b.lastN(), 63);
   await b.closeAndWait();
 });

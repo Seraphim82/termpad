@@ -19,6 +19,8 @@
  *   { t: "s", id, name, r: "resume" }        o `from` vale: vem só o que falta, NÃO apague a tela
  *   { t: "s", id, name, r: "gap", gap: 123 } o trecho depois do `from` já saiu da memória do Mac:
  *                                            vem o histórico que sobrou; avise que `gap` se perdeu
+ *   Todo { t: "s" } leva também `bk`: chave dos blocos de comando desta sessão (32 hex). O app só
+ *   aceita marcador OSC 133 com `k=<bk>`; app antigo ignora o campo.
  *   { t: "o", d: "...", n: 4567 }            saída do terminal; `n` = posição no fluxo da sessão
  *                                            logo depois deste trecho (app antigo ignora)
  *   { t: "x", code: 0 }                      o shell terminou
@@ -40,7 +42,7 @@ export type ClientMessage =
   | { t: "d"; id: string; decision: ApprovalDecision };
 
 export type ServerMessage =
-  | { t: "s"; id: string; name: string; lost?: true; r?: "resume" | "gap"; gap?: number }
+  | { t: "s"; id: string; name: string; bk?: string; lost?: true; r?: "resume" | "gap"; gap?: number }
   | { t: "o"; d: string; n?: number }
   | { t: "x"; code: number }
   | { t: "n"; kind: NotifyKind; agent?: NotifyAgent }

@@ -139,3 +139,23 @@ test("list, rename e kill gerenciam múltiplas sessões com nomes limpos", () =>
   );
   mgr.disposeAll();
 });
+
+test("blocos (item 7): cada sessão tem a sua chave, a mesma que vai para o shell", () => {
+  const given: Array<string | undefined> = [];
+  const mgr = new SessionManager((c, r, _id, nonce) => {
+    given.push(nonce);
+    return new FakePty(c, r);
+  }, { ttlMs: 60_000, scrollbackChars: 1000 });
+  const a = mgr.getOrCreate(null, 80, 24);
+  const b = mgr.getOrCreate(null, 80, 24);
+  assert.match(a.blocksNonce, /^[0-9a-f]{32}$/);
+  assert.match(b.blocksNonce, /^[0-9a-f]{32}$/);
+  assert.notEqual(a.blocksNonce, b.blocksNonce);
+  assert.deepEqual(given, [a.blocksNonce, b.blocksNonce]);
+  // Reconectar não cria shell nem troca a chave.
+  assert.equal(mgr.getOrCreate(a.id, 80, 24).blocksNonce, a.blocksNonce);
+  assert.equal(given.length, 2);
+  // A chave não aparece na lista de sessões (/api/sessions).
+  assert.ok(!JSON.stringify(mgr.list()).includes(a.blocksNonce));
+  mgr.disposeAll();
+});
