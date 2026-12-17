@@ -1493,10 +1493,7 @@ function showFile(data, line) {
   filesState.conflictVersion = null;
   filesState.dir = parentPath(path);
   filesPathEl.textContent = displayPath(path);
-  const parts = [formatSize(Number(data.bytes) || 0), eol === "none" ? "uma linha" : eol.toUpperCase()];
-  if (mixed) parts.push("só leitura: quebras de linha misturadas (o editor do iPad trocaria todas)");
-  else if (readOnly) parts.push("só leitura");
-  filesInfoEl.textContent = parts.join(" · ");
+  showFileInfo(Number(data.bytes) || 0, eol, readOnly);
   filesTextEl.value = text;
   filesTextEl.readOnly = readOnly;
   filesSaveBtn.disabled = readOnly;
@@ -1515,6 +1512,14 @@ function showFile(data, line) {
     filesTextEl.scrollTop = Math.max(0, (line - 3) * lh);
     filesNote(`Linha ${line}.`);
   }
+}
+
+/** Linha de informação: tamanho, tipo de quebra de linha e se é só leitura. @param {number} bytes @param {string} eol @param {boolean} readOnly */
+function showFileInfo(bytes, eol, readOnly) {
+  const parts = [formatSize(bytes), eol === "none" ? "uma linha" : eol.toUpperCase()];
+  if (eol === "mixed") parts.push("só leitura: quebras de linha misturadas (o editor do iPad trocaria todas)");
+  else if (readOnly) parts.push("só leitura");
+  filesInfoEl.textContent = parts.join(" · ");
 }
 
 /** Abre `arquivo:linha` tocado na saída de uma aba. @param {Tab} tab @param {{ path: string, line: number }} ref */
@@ -1565,6 +1570,7 @@ async function saveFile(overwriteVersion = null) {
     filesState.conflictVersion = null;
     filesConflictEl.hidden = true;
     filesUndoBtn.hidden = false;
+    showFileInfo(Number(data.bytes) || 0, detectEol(text), false);
     const time = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
     filesNote(saveWarningMessage(data.warnings) || `Salvo às ${time} (${formatSize(Number(data.bytes) || 0)}).`);
   } catch {
