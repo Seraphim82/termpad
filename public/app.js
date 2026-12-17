@@ -687,13 +687,14 @@ function connectTab(tab) {
     } else if (msg.t === "s") {
       const start = resumeStart(msg, requestedId);
       if (start.reset) resetScreen(tab);
-      if (start.reset) resetBlocks(tab); // o histórico vem de novo e recria os blocos que estiverem nele
       tab.sessionId = msg.id;
-      tab.blocksKey = blocksKey(msg.bk);
       if (typeof msg.name === "string" && msg.name) tab.name = msg.name;
       const lost = lostSessionNotice(msg);
       if (lost) tab.term.write(lost);
       if (start.notice) tab.term.write(start.notice);
+      // Blocos: chave desta sessão; tela apagada = blocos do zero (o histórico que vem os recria).
+      tab.blocksKey = blocksKey(msg.bk);
+      if (start.reset) resetBlocks(tab);
       // (Re)conectou: os pedidos ainda abertos no Mac chegam logo em seguida; os velhos saem.
       if (approvals.some((a) => a.tab === tab)) {
         approvals = approvals.filter((a) => a.tab !== tab);
