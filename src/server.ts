@@ -15,7 +15,8 @@ import { SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from 
 import { applyVersion, assetVersion, resolveRoute } from "./static.ts";
 import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
-import { listDir, MAX_TEXT_BYTES, readText, undoLastSave, writeTextAtomic, type FileError } from "./files.ts";
+import { displayPath, listDir, MAX_TEXT_BYTES, readText, undoLastSave, writeTextAtomic, type FileError } from "./files.ts";
+import { resolveInsideRoot } from "./safe-path.ts";
 import { processCwd } from "./proc-cwd.ts";
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
@@ -674,8 +675,28 @@ export function createServer(opts: ServerOptions): TermpadServer {
 
   const findCwd = opts.processCwd ?? ((pid: number | undefined) => processCwd(pid));
 
-  function sendFileError(res: ServerResponse, err: FileError): void {
-    sendJson(res, err.status, err.version ? { error: err.error, version: err.version } : { error: err.error });
+  /**
+   * `base`: pasta atual da aba (relativa à raiz) quando o pedido veio de uma aba e ela está dentro da raiz.
+   * Serve para o iPad explicar "não encontrado a partir da pasta X" (link antigo, de antes de um `cd`).
+   */
+  function sendFileError(res: ServerResponse, err: FileError, base?: string): void {
+    const body: Record<string, string> = { error: err.error };
+    if (err.version) body.version = err.version;
+    if (base !== undefined) body.base = base;
+    sendJson(res, err.status, body);
+  }
+
+  /** Pasta atual do shell da aba `sessionId` (null se não houver aba ou não der para saber). */
+  function sessionCwd(sessionId: string | null): Promise<string | null> {
+    const pid = sessionId ? sessions.get(sessionId)?.pid : undefined;
+    return (pid ? findCwd(pid) : Promise.resolve(null)).catch(() => null);
+  }
+
+  /** Pasta da aba relativa à raiz, só se estiver dentro dela (e fora dos itens protegidos). */
+  function baseInsideRoot(filesDir: string, cwd: string | null): string | undefined {
+    if (!cwd) return undefined;
+    const r = resolveInsideRoot(filesDir, cwd, { allowRoot: true });
+    return r.ok ? displayPath(r.rel) : undefined;
   }
 
   /** Rotas /api/files/* (já autenticadas). */
@@ -690,18 +711,18 @@ export function createServer(opts: ServerOptions): TermpadServer {
     const route = `${req.method} ${pathname}`;
 
     if (route === "GET /api/files/list") {
-      const r = listDir(filesDir, reqUrl.searchParams.get("path"));
-      if (r.ok) sendJson(res, 200, { path: r.path, entries: r.entries, truncated: r.truncated });
-      else sendFileError(res, r);
+      const rawPath = reqUrl.searchParams.get("path");
+      void sessionCwd(reqUrl.searchParams.get("session")).then((cwd) => {
+        const r = listDir(filesDir, rawPath, { baseDir: cwd ?? undefined });
+        if (r.ok) sendJson(res, 200, { path: r.path, entries: r.entries, truncated: r.truncated });
+        else sendFileError(res, r, baseInsideRoot(filesDir, cwd));
+      });
       return;
     }
 
     if (route === "GET /api/files/read") {
       const rawPath = reqUrl.searchParams.get("path");
-      const sessionId = reqUrl.searchParams.get("session");
-      const pid = sessionId ? sessions.get(sessionId)?.pid : undefined;
-      void (pid ? findCwd(pid) : Promise.resolve(null))
-        .catch(() => null)
+      void sessionCwd(reqUrl.searchParams.get("session"))
         .then((cwd) => {
           const r = readText(filesDir, rawPath, { baseDir: cwd ?? undefined });
           if (r.ok) {
@@ -712,7 +733,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
               bytes: r.bytes,
               readOnly: r.readOnly || !opts.backupDir,
             });
-          } else sendFileError(res, r);
+          } else sendFileError(res, r, baseInsideRoot(filesDir, cwd));
         });
       return;
     }

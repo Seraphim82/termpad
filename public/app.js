@@ -58,7 +58,9 @@ import {
   joinPath,
   lineAt,
   lineOffset,
+  openErrorMessage,
   parentPath,
+  parseOpenInput,
   saveWarningMessage,
 } from "./files.js?v=__VERSION__";
 
@@ -1320,6 +1322,9 @@ onPress(composerCancelBtn, closeComposer);
 // sozinho (Sobrescrever pede dois toques e só vale para a versão que o aviso mostrou).
 const filesEl = /** @type {HTMLElement} */ (document.getElementById("files"));
 const filesPathEl = /** @type {HTMLElement} */ (document.getElementById("files-path"));
+const filesOpenForm = /** @type {HTMLFormElement} */ (document.getElementById("files-open"));
+const filesOpenInput = /** @type {HTMLInputElement} */ (document.getElementById("files-open-path"));
+const filesOpenBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-open-btn"));
 const filesListEl = /** @type {HTMLUListElement} */ (document.getElementById("files-list"));
 const filesBrowserEl = /** @type {HTMLElement} */ (document.getElementById("files-browser"));
 const filesUpBtn = /** @type {HTMLButtonElement} */ (document.getElementById("files-up"));
@@ -1394,14 +1399,21 @@ function hideFileEditor() {
   filesNote("");
 }
 
-/** @param {string} dir caminho relativo à raiz ("" = raiz) */
-async function loadDir(dir) {
-  filesPathEl.textContent = `${displayPath(dir)} — carregando…`;
+/**
+ * @param {string} dir caminho relativo à raiz ("" = raiz)
+ * @param {{ raw?: string, sessionId?: string | null }} [opts] `raw`: caminho como digitado em "Abrir caminho"
+ *   (relativo = pasta atual da aba `sessionId`)
+ */
+async function loadDir(dir, opts = {}) {
+  const label = opts.raw ?? displayPath(dir);
+  filesPathEl.textContent = `${label} — carregando…`;
+  const q = new URLSearchParams({ path: opts.raw ?? apiPath(dir) });
+  if (opts.raw && opts.sessionId) q.set("session", opts.sessionId);
   try {
-    const res = await apiFetch(`/api/files/list?path=${encodeURIComponent(apiPath(dir))}`);
+    const res = await apiFetch(`/api/files/list?${q}`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      filesPathEl.textContent = `${displayPath(dir)} — ${filesErrorMessage(res.status, data?.error)}`;
+      filesPathEl.textContent = `${label} — ${openErrorMessage(res.status, data?.error, opts.raw ?? "", data?.base)}`;
       return;
     }
     filesState.dir = String(data.path ?? "");
@@ -1456,7 +1468,9 @@ function renderDir(entries, truncated) {
 
 /**
  * Abre um arquivo no editor. `rawPath` vai cru para o Mac (relativo = pasta atual da aba `sessionId`).
+ * Devolve "ok" ou o código do erro (ex.: "not_a_file" quando o caminho é uma pasta).
  * @param {string} rawPath @param {{ line?: number, sessionId?: string | null }} [opts]
+ * @returns {Promise<string>}
  */
 async function openFile(rawPath, opts = {}) {
   const q = new URLSearchParams({ path: rawPath });
@@ -1466,18 +1480,20 @@ async function openFile(rawPath, opts = {}) {
     const res = await apiFetch(`/api/files/read?${q}`);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      if (filesState.file) filesNote(filesErrorMessage(res.status, data?.error));
+      const error = typeof data?.error === "string" ? data.error : `http_${res.status}`;
+      const msg = openErrorMessage(res.status, error, rawPath, data?.base);
+      if (filesState.file) filesNote(msg);
       else {
         filesNote("");
-        filesPathEl.textContent = `${rawPath} — ${filesErrorMessage(res.status, data?.error)}`;
+        filesPathEl.textContent = `${rawPath} — ${msg}`;
       }
-      return false;
+      return error;
     }
     showFile(data, opts.line);
-    return true;
+    return "ok";
   } catch {
     filesNote("Erro de rede ao abrir.");
-    return false;
+    return "network";
   }
 }
 
@@ -1527,8 +1543,8 @@ function openFileRef(tab, ref) {
   const go = () => {
     filesEl.hidden = false;
     tab.term.blur();
-    void openFile(ref.path, { line: ref.line, sessionId: tab.sessionId }).then((ok) => {
-      if (!ok && !filesState.file) {
+    void openFile(ref.path, { line: ref.line, sessionId: tab.sessionId }).then((r) => {
+      if (r !== "ok" && !filesState.file) {
         filesBrowserEl.hidden = false;
         filesListEl.replaceChildren();
       }
@@ -1625,12 +1641,44 @@ async function undoSave() {
       return;
     }
     const line = lineAt(filesTextEl.value, filesTextEl.selectionStart);
-    if (await openFile(apiPath(f.path), { line })) filesNote("Voltou para a versão anterior (o que estava antes ficou no backup).");
+    if ((await openFile(apiPath(f.path), { line })) === "ok") filesNote("Voltou para a versão anterior (o que estava antes ficou no backup).");
   } catch {
     filesNote("Erro de rede ao desfazer.");
   }
 }
 
+/**
+ * "Abrir caminho": arquivo (com :linha opcional) ou pasta. Relativo = pasta atual da aba ativa.
+ * Serve quando o toque no link não chega (Claude Code e outros apps que pegam o mouse da tela).
+ */
+function openTypedPath() {
+  const parsed = parseOpenInput(filesOpenInput.value);
+  if (!parsed) {
+    filesPathEl.textContent = "Caminho inválido. Exemplo: src/app.ts:12 ou ~/proj/README.md";
+    filesOpenInput.focus();
+    return;
+  }
+  const sessionId = activeTab?.sessionId ?? null;
+  const go = async () => {
+    const asDir = parsed.path.endsWith("/") && parsed.line === null;
+    const r = asDir ? "not_a_file" : await openFile(parsed.path, { line: parsed.line ?? undefined, sessionId });
+    if (r === "not_a_file") {
+      hideFileEditor();
+      await loadDir("", { raw: parsed.path, sessionId });
+      filesOpenInput.value = "";
+    } else if (r === "ok") {
+      filesOpenInput.value = "";
+    }
+  };
+  if (filesDirty()) askDiscard(() => void go());
+  else void go();
+}
+
+filesOpenForm.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  openTypedPath();
+});
+onPress(filesOpenBtn, openTypedPath);
 onPress(filesCloseBtn, () => closeFiles());
 onPress(filesUpBtn, () => void loadDir(parentPath(filesState.dir)));
 onPress(filesSaveBtn, () => void saveFile());

@@ -113,6 +113,10 @@
       <button type="button" id="files-up" aria-label="Pasta de cima" title="Pasta de cima">↑</button>
       <button type="button" id="files-close" aria-label="Fechar arquivos" title="Fechar (Esc)">×</button>
     </div>
+    <form id="files-open" autocomplete="off">
+      <input id="files-open-path" type="text" maxlength="1024" placeholder="Abrir caminho: src/app.ts:12 ou ~/proj/README.md" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" aria-label="Abrir caminho (arquivo ou pasta, com :linha opcional)">
+      <button type="submit" id="files-open-btn">Abrir</button>
+    </form>
     <p id="files-path"></p>
     <div id="files-browser">
       <ul id="files-list" aria-label="Itens da pasta"></ul>

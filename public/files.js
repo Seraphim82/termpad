@@ -163,3 +163,45 @@ export function saveWarningMessage(warnings) {
   if (w.includes("changed_after")) return "Salvo, mas outro programa alterou o arquivo logo depois. Recarregue para ver.";
   return "";
 }
+
+/**
+ * Texto do campo "Abrir caminho": `caminho`, `caminho:linha` ou `caminho:linha:coluna`.
+ * Aceita o que se copia de uma resposta do Claude ou de um erro de compilador: tira aspas, crases,
+ * parênteses em volta e o ":" que sobra no fim (`README.md:7:`). Nada com caractere de controle.
+ * @param {string} raw
+ * @returns {{ path: string, line: number | null, col: number | null } | null}
+ */
+export function parseOpenInput(raw) {
+  let t = String(raw ?? "").trim();
+  if (!t || t.length > 1024 || /[\x00-\x1f\x7f]/.test(t)) return null;
+  for (let i = 0; i < 3; i++) {
+    const m = /^(["'`(\[])([\s\S]*)(["'`)\]])$/.exec(t);
+    if (!m) break;
+    t = m[2].trim();
+  }
+  t = t.replace(/:+$/, "");
+  const m = /^(.*?):(\d{1,7})(?::(\d{1,5}))?$/.exec(t);
+  if (m && m[1]) {
+    const line = Number(m[2]);
+    return { path: m[1], line: line >= 1 ? line : null, col: line >= 1 && m[3] ? Number(m[3]) : null };
+  }
+  return t ? { path: t, line: null, col: null } : null;
+}
+
+/** Caminho relativo (procurado a partir da pasta atual da aba)? @param {string} path */
+export function isRelativePath(path) {
+  const p = String(path ?? "");
+  return p !== "" && !p.startsWith("/") && p !== "~" && !p.startsWith("~/");
+}
+
+/**
+ * Mensagem de erro ao abrir um caminho vindo da aba (link ou "Abrir caminho"). Para caminho relativo
+ * não encontrado, diz de onde procurou: o link pode ser de antes de um `cd`.
+ * @param {number} status @param {string} [error] @param {string} [path] @param {string} [base] pasta da aba (relativa à raiz)
+ */
+export function openErrorMessage(status, error = "", path = "", base = undefined) {
+  if (error === "not_found" && typeof base === "string" && isRelativePath(path)) {
+    return `Não encontrado a partir da pasta atual da aba (${displayPath(base)}). Se o link é de antes de um cd, use o caminho completo em "Abrir caminho".`;
+  }
+  return filesErrorMessage(status, error);
+}

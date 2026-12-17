@@ -12,10 +12,13 @@ import {
   filesErrorMessage,
   findFileRefs,
   formatSize,
+  isRelativePath,
   joinPath,
   lineAt,
   lineOffset,
+  openErrorMessage,
   parentPath,
+  parseOpenInput,
   saveWarningMessage,
   // @ts-ignore: módulo JS do navegador, testado direto no Node.
 } from "../public/files.js";
@@ -141,4 +144,57 @@ test("app: editor nunca usa innerHTML nem confirm(); Sobrescrever pede dois toqu
   assert.match(block, /mixed/, "quebras misturadas abrem só para leitura");
   // Atalhos globais de aba não disparam com o painel aberto.
   assert.match(app, /!composerEl\.hidden \|\| !filesEl\.hidden\) return;/);
+});
+
+test("parseOpenInput: aceita o que se copia do Claude/compilador (crases, aspas, parênteses, ':' no fim)", () => {
+  assert.deepEqual(parseOpenInput("src/app.ts:3"), { path: "src/app.ts", line: 3, col: null });
+  assert.deepEqual(parseOpenInput("  `src/app.ts:12:4`  "), { path: "src/app.ts", line: 12, col: 4 });
+  assert.deepEqual(parseOpenInput("(README.md:7:)"), { path: "README.md", line: 7, col: null });
+  assert.deepEqual(parseOpenInput('"~/proj/notas.md"'), { path: "~/proj/notas.md", line: null, col: null });
+  assert.deepEqual(parseOpenInput("/etc/hosts:1"), { path: "/etc/hosts", line: 1, col: null });
+  assert.deepEqual(parseOpenInput("src/"), { path: "src/", line: null, col: null });
+  assert.deepEqual(parseOpenInput("Makefile:3"), { path: "Makefile", line: 3, col: null }, "aqui vale sem extensão: foi digitado");
+  assert.deepEqual(parseOpenInput("a.ts:0"), { path: "a.ts", line: null, col: null }, "linha 0 = sem linha");
+});
+
+test("parseOpenInput: vazio, só aspas, caractere de controle e caminho enorme são recusados", () => {
+  for (const bad of ["", "   ", "``", '""', "a\nb", "a\x1b[31m", "x".repeat(1025)]) {
+    assert.equal(parseOpenInput(bad), null, JSON.stringify(bad));
+  }
+});
+
+test("isRelativePath: relativo é o que não começa com / nem ~", () => {
+  assert.equal(isRelativePath("src/a.ts"), true);
+  assert.equal(isRelativePath("./a.ts"), true);
+  assert.equal(isRelativePath("../a.ts"), true);
+  assert.equal(isRelativePath("/etc/hosts"), false);
+  assert.equal(isRelativePath("~"), false);
+  assert.equal(isRelativePath("~/a"), false);
+  assert.equal(isRelativePath(""), false);
+});
+
+test("openErrorMessage: relativo não encontrado diz a pasta da aba; o resto usa a mensagem de sempre", () => {
+  assert.equal(
+    openErrorMessage(404, "not_found", "src/app.ts", "proj/src"),
+    'Não encontrado a partir da pasta atual da aba (~/proj/src). Se o link é de antes de um cd, use o caminho completo em "Abrir caminho".',
+  );
+  assert.match(openErrorMessage(404, "not_found", "x.ts", ""), /\(~\)/, "aba na raiz");
+  // Absoluto, sem pasta da aba ou outro erro: mensagem normal.
+  assert.equal(openErrorMessage(404, "not_found", "~/x.ts", "proj"), filesErrorMessage(404, "not_found"));
+  assert.equal(openErrorMessage(404, "not_found", "x.ts"), filesErrorMessage(404, "not_found"));
+  assert.equal(openErrorMessage(403, "forbidden_path", "x.ts", "proj"), filesErrorMessage(403, "forbidden_path"));
+});
+
+test("app: campo Abrir caminho no painel usa a aba ativa e cai para pasta; erros de abrir dizem a pasta da aba", () => {
+  const html = read("../public/index.html");
+  const app = read("../public/app.js");
+  assert.match(html, /<form id="files-open"[\s\S]*?<input id="files-open-path"[\s\S]*?<button type="submit" id="files-open-btn">Abrir<\/button>/);
+  const start = app.indexOf("// === Arquivos e editor (item 4) ===");
+  const block = app.slice(start, app.indexOf("// === fim de arquivos e editor ==="));
+  assert.match(block, /parseOpenInput\(filesOpenInput\.value\)/);
+  assert.match(block, /sessionId = activeTab\?\.sessionId/);
+  assert.match(block, /r === "not_a_file"[\s\S]*?loadDir\("", \{ raw: parsed\.path, sessionId \}\)/);
+  assert.match(block, /openErrorMessage\(res\.status, error, rawPath, data\?\.base\)/);
+  assert.match(block, /if \(filesDirty\(\)\) askDiscard\(\(\) => void go\(\)\)/, "não perde edição ao abrir outro caminho");
+  assert.doesNotMatch(block, /innerHTML|outerHTML|insertAdjacentHTML|confirm\(|alert\(|prompt\(/);
 });

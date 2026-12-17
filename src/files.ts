@@ -52,7 +52,7 @@ export function contentVersion(data: Buffer): string {
 }
 
 /** Caminho para o cliente: relativo à raiz, com "/" (vazio = a própria raiz). */
-function displayPath(rel: string): string {
+export function displayPath(rel: string): string {
   return rel.split(sep).join("/");
 }
 
@@ -70,8 +70,9 @@ export function decodeText(data: Buffer): string | null {
 export function listDir(
   rootDir: string,
   rawPath: string | null | undefined,
+  opts: { baseDir?: string } = {},
 ): { ok: true; path: string; entries: ListEntry[]; truncated: boolean } | FileError {
-  const inside = resolveInsideRoot(rootDir, rawPath?.trim() ? rawPath : "~", { allowRoot: true });
+  const inside = resolveInsideRoot(rootDir, rawPath?.trim() ? rawPath : "~", { allowRoot: true, baseDir: opts.baseDir });
   if (!inside.ok) return inside;
   let names: string[];
   try {

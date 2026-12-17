@@ -785,3 +785,24 @@ body {
 #files-save { background: #2f6fed; border-color: #2f6fed; color: #fff; }
 #files-overwrite.armed,
 #files-discard-yes { background: #8a2b2b; border-color: #8a2b2b; color: #fff; }
+#files-open { display: flex; gap: 8px; }
+#files-open-path {
+  flex: 1;
+  min-width: 0;
+  height: 42px;
+  border-radius: 10px;
+  border: 1px solid #3a3a3a;
+  background: #141414;
+  color: #fff;
+  font: 15px ui-monospace, Menlo, monospace;
+  padding: 0 12px;
+}
+#files-open-btn {
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid #2f6fed;
+  background: #2f6fed;
+  color: #fff;
+  font-size: 15px;
+}

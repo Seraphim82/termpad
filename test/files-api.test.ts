@@ -223,3 +223,44 @@ test("config: raiz do editor é $HOME por padrão, aceita pasta explícita e 'of
   assert.equal(cfg.backupDir, "/Users/eu/.termpad/backups");
   assert.equal(loadConfig({ HOME: "/Users/eu", TERMPAD_FILES_DIR: "off" }, { addresses: [] }).filesDir, undefined);
 });
+
+test("abrir caminho: pasta relativa à aba lista certo; erro de relativo diz a pasta da aba só se ela estiver dentro da raiz", async () => {
+  let cwd: string | null = null;
+  const s = await start({ processCwd: async () => cwd });
+  try {
+    mkdirSync(join(s.root, "proj", "src"), { recursive: true });
+    writeFileSync(join(s.root, "proj", "src", "app.ts"), "x");
+    mkdirSync(join(s.root, ".ssh"));
+    const aba = s.srv.sessions.getOrCreate(null, 80, 24).id;
+    const get = (p: string) => fetch(`${s.url}${p}&session=${aba}`, { headers: auth });
+
+    cwd = join(s.root, "proj");
+    const list = await (await get("/api/files/list?path=src")).json();
+    assert.equal(list.path, "proj/src");
+    assert.deepEqual(list.entries.map((e: { name: string }) => e.name), ["app.ts"]);
+
+    // Link antigo depois de um `cd src`: procura proj/src/src/app.ts e explica a partir de onde procurou.
+    cwd = join(s.root, "proj", "src");
+    const old = await get("/api/files/read?path=src/app.ts");
+    assert.equal(old.status, 404);
+    assert.deepEqual(await old.json(), { error: "not_found", base: "proj/src" });
+    const oldDir = await get("/api/files/list?path=nada");
+    assert.deepEqual(await oldDir.json(), { error: "not_found", base: "proj/src" });
+
+    // Aba na própria raiz: base vazia ("~" no iPad).
+    cwd = s.root;
+    assert.deepEqual(await (await get("/api/files/read?path=x.ts")).json(), { error: "not_found", base: "" });
+
+    // Aba fora da raiz ou em pasta protegida: não revela o caminho dela.
+    cwd = s.base;
+    assert.deepEqual(await (await get("/api/files/read?path=x.ts")).json(), { error: "forbidden_path" });
+    cwd = join(s.root, ".ssh");
+    assert.deepEqual(await (await get("/api/files/read?path=x.ts")).json(), { error: "forbidden_path" });
+
+    // Sem aba: erro sem base (nada para explicar).
+    const noTab = await fetch(`${s.url}/api/files/read?path=x.ts`, { headers: auth });
+    assert.deepEqual(await noTab.json(), { error: "not_found" });
+  } finally {
+    await s.stop();
+  }
+});
