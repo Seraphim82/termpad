@@ -932,6 +932,7 @@ body {
 .git-line { display: flex; min-width: max-content; white-space: pre; }
 .git-no {
   flex: none;
+  box-sizing: border-box;
   width: 4.5em;
   padding: 0 8px 0 0;
   border: 0;
