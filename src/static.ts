@@ -35,6 +35,8 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/snippets.js": { path: join(publicDir, "snippets.js"), type: "text/javascript; charset=utf-8" },
   // Colagem segura (editor de colagem de várias linhas).
   "/paste.js": { path: join(publicDir, "paste.js"), type: "text/javascript; charset=utf-8" },
+  // Navegador e editor de arquivos (lógica pura; a tela fica em app.js).
+  "/files.js": { path: join(publicDir, "files.js"), type: "text/javascript; charset=utf-8" },
   "/themes.js": { path: join(publicDir, "themes.js"), type: "text/javascript; charset=utf-8" },
   "/app.js": { path: join(publicDir, "app.js"), type: "text/javascript; charset=utf-8", template: true },
   "/style.css": { path: join(publicDir, "style.css"), type: "text/css; charset=utf-8" },

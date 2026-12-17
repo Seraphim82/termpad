@@ -107,6 +107,41 @@
       <button type="button" id="composer-cancel">Cancelar</button>
     </div>
   </section>
+  <section id="files" hidden tabindex="-1" role="dialog" aria-labelledby="files-title">
+    <div id="files-head">
+      <h2 id="files-title">Arquivos</h2>
+      <button type="button" id="files-up" aria-label="Pasta de cima" title="Pasta de cima">↑</button>
+      <button type="button" id="files-close" aria-label="Fechar arquivos" title="Fechar (Esc)">×</button>
+    </div>
+    <p id="files-path"></p>
+    <div id="files-browser">
+      <ul id="files-list" aria-label="Itens da pasta"></ul>
+    </div>
+    <div id="files-editor" hidden>
+      <p id="files-editor-info"></p>
+      <textarea id="files-text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" wrap="off" aria-label="Conteúdo do arquivo"></textarea>
+      <div id="files-conflict" hidden role="alert">
+        <span>O arquivo mudou por fora desde que você abriu. Nada foi gravado.</span>
+        <div class="files-actions">
+          <button type="button" id="files-reload">Recarregar (perde a sua edição)</button>
+          <button type="button" id="files-overwrite">Sobrescrever</button>
+        </div>
+      </div>
+      <div id="files-discard" hidden role="alert">
+        <span>Há alterações não salvas.</span>
+        <div class="files-actions">
+          <button type="button" id="files-discard-yes">Descartar</button>
+          <button type="button" id="files-discard-no">Continuar editando</button>
+        </div>
+      </div>
+      <p id="files-note" role="status" aria-live="polite"></p>
+      <div class="files-actions">
+        <button type="button" id="files-save">Salvar</button>
+        <button type="button" id="files-undo" hidden>Desfazer último salvar</button>
+        <button type="button" id="files-back">Voltar à pasta</button>
+      </div>
+    </div>
+  </section>
   <section id="push-panel" hidden role="dialog" aria-labelledby="push-panel-text">
     <p id="push-panel-text"></p>
     <code id="push-panel-code" hidden></code>
@@ -124,6 +159,7 @@
     <button data-key="snippets" aria-label="Comandos rápidos" title="Comandos rápidos (snippets)">⚡</button>
     <button data-key="upload" aria-label="Enviar arquivo do iPad" title="Enviar arquivo ou foto do iPad para o Mac">📎</button>
     <button data-key="download" aria-label="Baixar arquivo do Mac" title="Baixar arquivo do Mac para o iPad">📥</button>
+    <button data-key="files" aria-label="Arquivos do Mac" title="Navegar e editar arquivos do Mac">🗂</button>
     <button data-key="esc">esc</button>
     <button data-key="tab">tab</button>
     <button data-key="shiftTab">⇧tab</button>
