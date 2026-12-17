@@ -78,6 +78,7 @@ import {
   statusLabel,
   unreviewedPaths,
 } from "./git.js?v=__VERSION__";
+import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
 /** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
@@ -2220,6 +2221,187 @@ gitEl.addEventListener("keydown", (ev) => {
 });
 // === fim de git e diff ===
 
+// === Painel de portas (item 6) ===
+// Só textContent com dados do Mac. "Abrir" é um link de verdade (o Safari bloqueia janela aberta
+// depois de uma espera); "Liberar" pede dois toques porque a porta fica visível na sua tailnet.
+const portsEl = /** @type {HTMLElement} */ (document.getElementById("ports"));
+const portsRefreshBtn = /** @type {HTMLButtonElement} */ (document.getElementById("ports-refresh"));
+const portsCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("ports-close"));
+const portsListEl = /** @type {HTMLElement} */ (document.getElementById("ports-list"));
+const portsNoteEl = /** @type {HTMLElement} */ (document.getElementById("ports-note"));
+/** @typedef {import("./ports.js").PortRow} PortRow */
+/** @type {{ busy: boolean, othersOpen: boolean, load: number }} */
+const portsState = { busy: false, othersOpen: false, load: 0 };
+/** @type {number | undefined} */ let shareArmTimer;
+
+/** @param {string} text */
+function portsNote(text) {
+  portsNoteEl.textContent = text;
+}
+
+function openPorts() {
+  portsEl.hidden = false;
+  activeTab?.term.blur();
+  portsNote("");
+  portsListEl.replaceChildren();
+  void loadPorts();
+  portsEl.focus();
+}
+
+function closePorts() {
+  clearTimeout(shareArmTimer);
+  portsEl.hidden = true;
+  activeTab?.term.focus();
+}
+
+async function loadPorts() {
+  const mine = ++portsState.load; // resposta atrasada não pinta por cima da mais nova
+  clearTimeout(shareArmTimer);
+  try {
+    const res = await apiFetch("/api/ports");
+    const data = await res.json().catch(() => ({}));
+    if (mine !== portsState.load) return;
+    if (!res.ok) {
+      portsListEl.replaceChildren();
+      portsNote(portsErrorMessage(res.status, data?.error));
+      return;
+    }
+    renderPorts(Array.isArray(data.ports) ? data.ports : [], Boolean(data.tailscale));
+  } catch {
+    if (mine === portsState.load) portsNote("Erro de rede.");
+  }
+}
+
+/** @param {PortRow[]} rows @param {boolean} tailscale */
+function renderPorts(rows, tailscale) {
+  const { projects, others } = groupPorts(rows);
+  portsListEl.replaceChildren();
+  if (projects.length > 0) portsListEl.append(portsUl(projects, tailscale));
+  else {
+    const p = document.createElement("p");
+    p.className = "files-empty";
+    p.textContent = "Nenhum projeto seu com porta aberta agora.";
+    portsListEl.append(p);
+  }
+  if (others.length > 0) {
+    const d = document.createElement("details");
+    d.open = portsState.othersOpen;
+    d.addEventListener("toggle", () => (portsState.othersOpen = d.open));
+    const s = document.createElement("summary");
+    s.textContent = `Outras (${others.length})`;
+    d.append(s, portsUl(others, tailscale));
+    portsListEl.append(d);
+  }
+}
+
+/** @param {PortRow[]} rows @param {boolean} tailscale */
+function portsUl(rows, tailscale) {
+  const ul = document.createElement("ul");
+  for (const row of rows) {
+    const li = document.createElement("li");
+    const what = document.createElement("div");
+    what.className = "ports-what";
+    const title = document.createElement("strong");
+    title.textContent = `${row.port} · ${row.command}`;
+    const small = document.createElement("small");
+    small.textContent = portDetail(row, Date.now());
+    if (row.published?.funnel) small.className = "ports-public";
+    what.append(title, small);
+    li.append(what);
+    const url = portLink(row, location.hostname);
+    if (url) {
+      const a = document.createElement("a");
+      a.className = "ports-act ports-go";
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.textContent = "Abrir";
+      li.append(a);
+    }
+    if (row.share) li.append(portsButton("Fechar", () => void changeShare(row, false)));
+    else if (row.reach === "loopback" && !row.published) {
+      const b = portsButton("Liberar no Tailscale", () => sharePressed(b, row));
+      b.disabled = !tailscale;
+      if (!tailscale) b.title = "O Tailscale do Mac não respondeu";
+      li.append(b);
+    }
+    ul.append(li);
+  }
+  return ul;
+}
+
+/** @param {string} label @param {() => void} action */
+function portsButton(label, action) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "ports-act";
+  b.textContent = label;
+  b.addEventListener("click", action); // click (e não onPress): a lista rola com o dedo
+  return b;
+}
+
+/** Primeiro toque explica e arma por 5 s; o segundo libera. @param {HTMLButtonElement} b @param {PortRow} row */
+function sharePressed(b, row) {
+  if (portsState.busy) return;
+  if (!b.classList.contains("armed")) {
+    clearTimeout(shareArmTimer);
+    for (const other of portsListEl.querySelectorAll(".armed")) {
+      other.classList.remove("armed");
+      other.textContent = "Liberar no Tailscale";
+    }
+    b.classList.add("armed");
+    b.textContent = "Confirmar";
+    portsNote(shareNotice(row.port));
+    shareArmTimer = window.setTimeout(() => {
+      b.classList.remove("armed");
+      b.textContent = "Liberar no Tailscale";
+      portsNote("");
+    }, 5000);
+    return;
+  }
+  clearTimeout(shareArmTimer);
+  void changeShare(row, true);
+}
+
+/** @param {PortRow} row @param {boolean} open */
+async function changeShare(row, open) {
+  if (portsState.busy) return;
+  portsState.busy = true;
+  for (const b of portsListEl.querySelectorAll("button")) b.disabled = true;
+  portsNote(open ? `Liberando a porta ${row.port}…` : `Fechando a porta ${row.port}…`);
+  let note = "Erro de rede. Confira na lista se a porta está liberada.";
+  try {
+    const res = await apiFetch(`/api/ports/${open ? "share" : "unshare"}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ port: row.port, id: row.id }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) note = portsErrorMessage(res.status, data?.error);
+    else if (!open) note = `Porta ${row.port} fechada.`;
+    else note = `Porta ${row.port} liberada. Toque em Abrir. Se a página disser que o endereço não é permitido (Vite: allowedHosts), inclua ".ts.net" na configuração do projeto.`;
+  } catch {
+    // fica a mensagem de rede
+  }
+  portsState.busy = false;
+  await loadPorts();
+  portsNote(note);
+}
+
+onPress(portsCloseBtn, closePorts);
+onPress(portsRefreshBtn, () => {
+  if (portsState.busy) return;
+  portsNote("");
+  void loadPorts();
+});
+portsEl.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closePorts();
+  }
+});
+// === fim do painel de portas ===
+
 tabAddBtn.addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
   createTab(null, null, true);
@@ -2487,6 +2669,11 @@ for (const btn of document.querySelectorAll("#keys button")) {
     if (key === "git") {
       ev.preventDefault();
       openGit();
+      return;
+    }
+    if (key === "ports") {
+      ev.preventDefault();
+      openPorts();
       return;
     }
     if (key === "download") {

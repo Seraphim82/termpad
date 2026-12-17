@@ -18,6 +18,7 @@ import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
 import { displayPath, listDir, MAX_TEXT_BYTES, readText, undoLastSave, writeTextAtomic, type FileError } from "./files.ts";
 import { resolveInsideRoot } from "./safe-path.ts";
 import { GitService, type GitError } from "./git.ts";
+import type { PortShares } from "./port-share.ts";
 import { processCwd } from "./proc-cwd.ts";
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
@@ -41,6 +42,8 @@ export interface ServerOptions {
   filesDir?: string;
   /** Git pelo iPad (dentro de `filesDir`). Padrão: ligado junto com os arquivos; `false` desliga. */
   git?: GitService | false;
+  /** Portas abertas no Mac e liberação temporária no Tailscale. Ausente = rotas /api/ports dão 503. */
+  ports?: PortShares;
   /** Pasta das versões anteriores (Desfazer). Ausente = editor só lê (gravar dá 503). */
   backupDir?: string;
   /** Acha a pasta atual do shell da aba (para `arquivo:linha` relativo). Padrão: lsof/proc. */
@@ -619,6 +622,13 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
 
+    // Painel de portas (item 6): listar, liberar no Tailscale por um tempo e fechar.
+    if (pathname === "/api/ports" || pathname.startsWith("/api/ports/")) {
+      if (!checkHttpAuth(req, res)) return;
+      handlePorts(req, res, pathname);
+      return;
+    }
+
     // API autenticada de sessões (para listar, renomear e fechar abas no iPad).
     if (pathname === "/api/sessions" && req.method === "GET") {
       if (!checkHttpAuth(req, res)) return;
@@ -781,6 +791,59 @@ export function createServer(opts: ServerOptions): TermpadServer {
         if (r.ok) sendJson(res, 200, { path: r.path, version: r.version, bytes: r.bytes, warnings: r.warnings });
         else sendFileError(res, r);
       });
+      return;
+    }
+
+    req.resume();
+    res.writeHead(404, SECURITY_HEADERS).end();
+  }
+
+  /** Rotas /api/ports (já autenticadas). A pasta só aparece se estiver dentro da raiz de arquivos. */
+  function handlePorts(req: IncomingMessage, res: ServerResponse, pathname: string): void {
+    const svc = opts.ports;
+    if (!svc) {
+      req.resume();
+      sendJson(res, 503, { error: "ports_unavailable" });
+      return;
+    }
+    const route = `${req.method} ${pathname}`;
+    const internalError = () => {
+      if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+    };
+
+    if (route === "GET /api/ports") {
+      void svc
+        .view()
+        .then(({ tailscale, ports }) => {
+          sendJson(res, 200, {
+            tailscale,
+            ports: ports.map(({ cwd, ...p }) => ({
+              ...p,
+              project: (opts.filesDir && baseInsideRoot(opts.filesDir, cwd)) || null,
+            })),
+          });
+        })
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "ports_failed" });
+        });
+      return;
+    }
+
+    if (route === "POST /api/ports/share" || route === "POST /api/ports/unshare") {
+      void readJsonBody(req)
+        .then(async (body) => {
+          const b = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+          if (route === "POST /api/ports/share") {
+            const r = await svc.share(b.port, b.id);
+            if (r.ok) sendJson(res, 200, { url: r.url, expiresAt: r.expiresAt });
+            else sendJson(res, r.status, { error: r.error });
+            return;
+          }
+          const r = await svc.unshare(b.port, b.id);
+          if (r.ok) sendJson(res, 200, { ok: true });
+          else sendJson(res, r.status, { error: r.error });
+        })
+        .catch(internalError);
       return;
     }
 
@@ -985,13 +1048,16 @@ export function createServer(opts: ServerOptions): TermpadServer {
   return {
     http,
     sessions,
-    close: () =>
-      new Promise<void>((resolve) => {
+    close: async () => {
+      const portsClosed = opts.ports?.close();
+      await new Promise<void>((resolve) => {
         approvals.cancelAll();
         for (const client of wss.clients) client.terminate();
         sessions.disposeAll();
         wss.close();
         http.close(() => resolve());
-      }),
+      });
+      await portsClosed;
+    },
   };
 }
