@@ -98,8 +98,11 @@ Feito (fase A): botão 🔀 na barra → painel do repositório da aba ativa (pa
 caminho digitado. Status por `status --porcelain=v2 -z --branch`; diff colorido preparado/não preparado (arquivo novo
 aparece inteiro, binário avisado, corte em 1 MB); número da linha nova abre o editor do item 4. **Preparar**/**Tirar**
 por arquivo (`add` / `restore --staged`, com `:(literal)` e `--`; caminho só vale se estiver no status). Commit leva a
-"impressão" do que estava preparado na revisão (HEAD + `diff --cached --raw`): se outro programa preparou algo depois,
-409 e nada é commitado. Push em dois toques mostra remoto, URL (sem credencial) e commit; envia exatamente aquele commit
+"impressão" do que estava preparado na revisão (HEAD + `diff --cached --raw`) e, para não sobrar janela de
+milissegundos (ideia do usuário, "imprimir uma cópia"), é feito numa **cópia do índice**: confere a impressão na cópia,
+roda as checagens do TermPad nela, `write-tree` + `commit-tree`, e o branch só anda com `update-ref HEAD <novo> <antigo>`.
+O que o agente preparar durante o commit fica preparado, fora dele; se o agente fizer commit no meio, 409 e o commit
+dele fica intacto (testes "corrida 1" e "corrida 2", que falham no código anterior). Push em dois toques mostra remoto, URL (sem credencial) e commit; envia exatamente aquele commit
 (`<oid>:refs/heads/<branch>`), nunca `--force`; primeiro envio passa a acompanhar o remoto. Sem botão de reset, clean,
 checkout, rebase ou force.
 Segurança (`src/git-safe.ts`): todo comando leva `-c core.fsmonitor=false`, `core.hooksPath=<hooks do TermPad>`, sem
@@ -107,8 +110,8 @@ pager, sem `ext::`; ambiente limpo (sem `GIT_DIR` herdado, sem prompt de senha).
 que executa programa e não dá para neutralizar (filtros, textconv, `sshCommand`, credential helper, `gpg.program`,
 hooks por config...) recusa o repositório com a lista das chaves; a global do usuário (git-lfs, `gh`) vale. Repositório
 e topo dele precisam estar dentro de `TERMPAD_FILES_DIR`; `.env`/chaves aparecem no status, mas diff e preparar dão 403.
-Hooks do TermPad (`src/git-hooks/`, ideia do usuário): só eles rodam no commit pelo iPad, apontados por `-c` naquele
-comando (nada é gravado no repositório). Regras em `src/git-check.ts`: segredo nas linhas adicionadas (chave privada,
+Hooks do TermPad (`src/git-hooks/`, ideia do usuário): no commit pelo iPad rodam só as regras deles (o servidor chama
+o mesmo `git-check.ts` direto na cópia do índice; hooks do repositório nunca rodam, e nada é gravado no repositório). Regras em `src/git-check.ts`: segredo nas linhas adicionadas (chave privada,
 AWS, GitHub, Anthropic, OpenAI, Slack, Google, Stripe, npm; nunca mostra o segredo), marcador de conflito, arquivo
 protegido (`.env`, `id_rsa`...), arquivo acima de 5 MB, mensagem com menos de 4 caracteres. O agente roda as mesmas
 regras no terminal: `npm --prefix ~/termpad run git:check` (ou `node ~/termpad/src/git-check.ts`).

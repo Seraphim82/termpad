@@ -7,13 +7,15 @@
  *   valem se aparecem no status atual. Arquivo protegido (.env, chaves...) aparece no status, mas o
  *   diff é recusado.
  * - Nada do repositório executa: ver `git-safe.ts` (fsmonitor/hooks/filtros neutralizados ou recusados).
- *   No commit rodam só os hooks do TermPad (`src/git-hooks/`).
- * - Commit leva a "impressão" do que foi revisado (HEAD + preparados); se mudou desde a revisão, 409.
+ *   No commit rodam só as checagens do TermPad (`git-check.ts`, as mesmas de `src/git-hooks/`).
+ * - Commit leva a "impressão" do que foi revisado (HEAD + preparados) e é feito numa cópia do índice,
+ *   com o branch andando só se HEAD não mudou: sem janela de milissegundos (ver `commit`).
  *   Push leva o branch e o commit vistos na tela; envia exatamente aquele commit, nunca `--force`.
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { statSync } from "node:fs";
+import { copyFileSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, relative, sep } from "node:path";
 import { isBlockedRelative, resolveInsideRoot } from "./safe-path.ts";
 import { GIT_CHECK_SCRIPT, safeGitArgs, safeGitEnv, TERMPAD_HOOKS_DIR, unsafeRepoConfigKeys } from "./git-safe.ts";
@@ -60,6 +62,52 @@ export interface GitOptions {
   nodeBin?: string;
   /** Para testes. */
   run?: GitRunner;
+  /** Roda o `git-check.ts` (padrão: o Node do servidor). Para testes. */
+  runCheck?: CheckRunner;
+}
+
+export type CheckRunner = (cwd: string, args: string[], env: Record<string, string>) => Promise<{ code: number | null; stderr: string; timedOut: boolean }>;
+
+/** Roda `node git-check.ts <args>` com ambiente limpo + o índice da cópia. */
+export function createCheckRunner(nodeBin: string = process.execPath, script: string = GIT_CHECK_SCRIPT): CheckRunner {
+  return (cwd, args, env) =>
+    new Promise((resolvePromise) => {
+      const child = spawn(nodeBin, [script, ...args], { cwd, env: safeGitEnv(process.env, env), stdio: ["ignore", "ignore", "pipe"] });
+      let err = "";
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        child.kill("SIGKILL");
+      }, COMMIT_TIMEOUT_MS);
+      child.stderr.on("data", (c: Buffer) => {
+        if (err.length < 64 * 1024) err += c.toString("utf8");
+      });
+      const finish = (code: number | null) => {
+        clearTimeout(timer);
+        resolvePromise({ code, stderr: err, timedOut });
+      };
+      child.on("error", () => finish(127));
+      child.on("close", (code) => finish(code));
+    });
+}
+
+/**
+ * Limpa a mensagem como `git commit --cleanup=strip`: tira linhas de comentário (#), espaços no fim das
+ * linhas, linhas vazias repetidas e as do começo/fim; termina com uma quebra de linha.
+ */
+export function cleanCommitMessage(message: string): string {
+  const lines = message
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .filter((l) => !l.startsWith("#"))
+    .map((l) => l.replace(/[ \t]+$/, ""));
+  const out: string[] = [];
+  for (const l of lines) {
+    if (l === "" && (out.length === 0 || out[out.length - 1] === "")) continue;
+    out.push(l);
+  }
+  while (out.length > 0 && out[out.length - 1] === "") out.pop();
+  return out.length ? `${out.join("\n")}\n` : "";
 }
 
 /** Roda o git com as proteções de `git-safe.ts`. Saída além de `maxBytes` é cortada (e o processo, parado). */
@@ -207,6 +255,7 @@ export interface Repo {
 export class GitService {
   private readonly run: GitRunner;
   private readonly nodeBin: string;
+  private readonly runCheck: CheckRunner;
   /** Uma operação que grava por vez em cada repositório (o índice do git não aguenta duas). */
   private readonly locks = new Map<string, Promise<unknown>>();
 
@@ -216,6 +265,7 @@ export class GitService {
     this.rootDir = rootDir;
     this.run = opts.run ?? createGitRunner(opts.gitBin, opts.hooksDir);
     this.nodeBin = opts.nodeBin ?? process.execPath;
+    this.runCheck = opts.runCheck ?? createCheckRunner(this.nodeBin);
   }
 
   /**
@@ -340,7 +390,13 @@ export class GitService {
 
   /**
    * Commit do que está preparado, só se ainda for o que o iPad revisou (`expectedPrint`).
-   * Rodam os hooks do TermPad (segredo, conflito, arquivo protegido/grande, mensagem).
+   *
+   * Sem janela de milissegundos ("imprimir uma cópia"): o índice é copiado para um arquivo só do
+   * TermPad e tudo acontece na cópia — conferência da impressão, checagens do TermPad (as mesmas dos
+   * hooks), `write-tree` e `commit-tree`. O branch só anda com `update-ref HEAD <novo> <antigo>`, que o
+   * git recusa se HEAD mudou nesse meio-tempo (outro commit do agente nunca é desfeito). O que o agente
+   * preparar durante o commit continua preparado no índice de verdade, fora deste commit.
+   * Hooks do repositório nunca rodam (o commit não passa pelo `git commit`).
    */
   commit(repo: Repo, message: unknown, expectedPrint: unknown): Promise<{ ok: true; oid: string; summary: string } | GitError> {
     return this.locked(repo, async () => {
@@ -349,26 +405,65 @@ export class GitService {
       }
       if (message.length > MAX_COMMIT_MESSAGE_CHARS) return { ok: false as const, status: 413 as const, error: "message_too_long" };
       if (message.includes("\0")) return { ok: false as const, status: 400 as const, error: "invalid_request" };
-      const head = await this.run(repo.top, ["rev-parse", "--verify", "-q", "HEAD"]);
-      const oid = head.code === 0 ? head.stdout.toString("utf8").trim() : null;
-      const print = await this.stagedPrint(repo, oid);
-      if (!print.ok) return print;
-      if (print.empty) return { ok: false as const, status: 400 as const, error: "nothing_staged" };
-      if (print.print !== expectedPrint) return { ok: false as const, status: 409 as const, error: "staged_changed" };
-      const r = await this.run(repo.top, ["commit", "--cleanup=strip", "-m", message], {
-        timeoutMs: COMMIT_TIMEOUT_MS,
-        env: { TERMPAD_NODE: this.nodeBin, TERMPAD_GIT_CHECK: GIT_CHECK_SCRIPT },
-      });
-      if (r.timedOut) return { ok: false as const, status: 504 as const, error: "timeout" };
-      if (r.code !== 0) {
-        const detail = cleanOutput(r.stderr || r.stdout.toString("utf8"));
-        const blocked = /TermPad barrou o commit|TermPad: não deu para conferir/.test(detail);
-        return { ok: false as const, status: 422 as const, error: blocked ? "commit_blocked" : "git_failed", detail };
+      const tmp = mkdtempSync(join(tmpdir(), "termpad-commit-"));
+      try {
+        return await this.commitFromCopy(repo, message, expectedPrint, tmp);
+      } finally {
+        rmSync(tmp, { recursive: true, force: true });
       }
-      const after = await this.run(repo.top, ["log", "-1", "--format=%H%x00%s"]);
-      const [newOid = "", summary = ""] = after.stdout.toString("utf8").replace(/\n$/, "").split("\0");
-      return { ok: true as const, oid: newOid, summary };
     });
+  }
+
+  private async commitFromCopy(repo: Repo, message: string, expectedPrint: string, tmp: string): Promise<{ ok: true; oid: string; summary: string } | GitError> {
+    // 1. Fotocópia do índice (o git grava o índice inteiro de uma vez: a cópia nunca sai pela metade).
+    const indexPath = await this.run(repo.top, ["rev-parse", "--path-format=absolute", "--git-path", "index"]);
+    if (indexPath.code !== 0) return gitFailure(indexPath);
+    const copy = join(tmp, "index");
+    try {
+      copyFileSync(indexPath.stdout.toString("utf8").replace(/\n$/, ""), copy);
+    } catch {
+      return { ok: false, status: 400, error: "nothing_staged" }; // repositório sem índice = nada preparado
+    }
+    const onCopy = { GIT_INDEX_FILE: copy };
+
+    // 2. A cópia é o que foi revisado?
+    const head = await this.run(repo.top, ["rev-parse", "--verify", "-q", "HEAD"]);
+    const oldOid = head.code === 0 ? head.stdout.toString("utf8").trim() : null;
+    const print = await this.stagedPrint(repo, oldOid, onCopy);
+    if (!print.ok) return print;
+    if (print.empty) return { ok: false, status: 400, error: "nothing_staged" };
+    if (print.print !== expectedPrint) return { ok: false, status: 409, error: "staged_changed" };
+
+    // 3. Checagens do TermPad na cópia (as mesmas regras dos hooks do TermPad).
+    const clean = cleanCommitMessage(message);
+    const msgFile = join(tmp, "MENSAGEM");
+    writeFileSync(msgFile, clean, { mode: 0o600 });
+    for (const args of [["pre-commit"], ["commit-msg", msgFile]]) {
+      const c = await this.runCheck(repo.top, args, onCopy);
+      if (c.timedOut) return { ok: false, status: 504, error: "timeout" };
+      if (c.code !== 0) {
+        const detail = cleanOutput(c.stderr || "TermPad: não deu para conferir o commit.");
+        return { ok: false, status: 422, error: "commit_blocked", detail };
+      }
+    }
+
+    // 4. Árvore e commit a partir da cópia.
+    const tree = await this.run(repo.top, ["write-tree"], { env: onCopy });
+    if (tree.code !== 0) return { ok: false, status: 422, error: "git_failed", detail: cleanOutput(tree.stderr) };
+    const treeOid = tree.stdout.toString("utf8").trim();
+    const created = await this.run(repo.top, ["commit-tree", treeOid, ...(oldOid ? ["-p", oldOid] : []), "-F", msgFile], {
+      timeoutMs: COMMIT_TIMEOUT_MS,
+    });
+    if (created.timedOut) return { ok: false, status: 504, error: "timeout" };
+    if (created.code !== 0) return { ok: false, status: 422, error: "git_failed", detail: cleanOutput(created.stderr) };
+    const newOid = created.stdout.toString("utf8").trim();
+
+    // 5. Branch anda só se HEAD ainda for o que foi visto (zeros = "ainda não existe", repositório sem commits).
+    const expectedOld = oldOid ?? "0".repeat(newOid.length);
+    const summary = clean.split("\n", 1)[0] ?? "";
+    const moved = await this.run(repo.top, ["update-ref", "-m", `commit (termpad): ${summary}`, "HEAD", newOid, expectedOld]);
+    if (moved.code !== 0) return { ok: false, status: 409, error: "head_changed" };
+    return { ok: true, oid: newOid, summary };
   }
 
   /**
@@ -390,7 +485,6 @@ export class GitService {
       if (!target) return { ok: false as const, status: 409 as const, error: "no_remote" };
       const r = await this.run(repo.top, ["push", "--porcelain", "--", target.remote, `${oid}:${target.ref}`], {
         timeoutMs: PUSH_TIMEOUT_MS,
-        env: { TERMPAD_NODE: this.nodeBin, TERMPAD_GIT_CHECK: GIT_CHECK_SCRIPT },
       });
       if (r.timedOut) return { ok: false as const, status: 504 as const, error: "timeout" };
       const output = cleanOutput(`${r.stdout.toString("utf8")}\n${r.stderr}`);
@@ -451,11 +545,15 @@ export class GitService {
    * Impressão do que está preparado: HEAD + `diff --cached --raw` (modos e blobs de cada arquivo).
    * Qualquer mudança no que vai entrar no commit muda a impressão.
    */
-  private async stagedPrint(repo: Repo, headOid: string | null): Promise<{ ok: true; print: string; empty: boolean } | GitError> {
+  private async stagedPrint(
+    repo: Repo,
+    headOid: string | null,
+    env: Record<string, string> = {},
+  ): Promise<{ ok: true; print: string; empty: boolean } | GitError> {
     const args = headOid
       ? ["diff", "--cached", "--raw", "-z", "--no-abbrev", "--no-renames", "--ignore-submodules=none", headOid, "--"]
       : ["ls-files", "--stage", "-z"];
-    const r = await this.run(repo.top, args, { env: { GIT_OPTIONAL_LOCKS: "0" } });
+    const r = await this.run(repo.top, args, { env: { GIT_OPTIONAL_LOCKS: "0", ...env } });
     if (r.code !== 0 || r.truncated) return r.truncated ? { ok: false, status: 413, error: "too_many_changes" } : gitFailure(r);
     const print = createHash("sha256").update(headOid ?? "(sem commits)").update("\0").update(r.stdout).digest("hex").slice(0, 32);
     return { ok: true, print, empty: r.stdout.length === 0 };

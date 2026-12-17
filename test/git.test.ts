@@ -8,7 +8,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { cleanOutput, GitService, hideCredentials, parsePorcelainV2, type Repo } from "../src/git.ts";
+import { cleanCommitMessage, cleanOutput, createGitRunner, GitService, hideCredentials, parsePorcelainV2, type Repo } from "../src/git.ts";
 import { safeGitEnv, TERMPAD_HOOKS_DIR, unsafeRepoConfigKeys } from "../src/git-safe.ts";
 import { checkDiffText, checkMessage, findSecret, formatProblems, isConflictMarker, isProtectedFile } from "../src/git-check.ts";
 
@@ -534,4 +534,63 @@ test("git-check pela linha de comando (o que o agente roda): barra com código 1
   assert.equal(r.status, 2);
   r = spawnSync(process.execPath, [script], { env: { ...process.env, INIT_CWD: base }, encoding: "utf8" });
   assert.equal(r.status, 1, "fora de repositório: falha fechada");
+});
+
+test("cleanCommitMessage: igual ao --cleanup=strip do git", () => {
+  assert.equal(cleanCommitMessage("título  \n\n\n\ncorpo\t\n# comentário\n\n"), "título\n\ncorpo\n");
+  assert.equal(cleanCommitMessage("\n\n  linha\r\noutra\r\n"), "  linha\noutra\n");
+  assert.equal(cleanCommitMessage("# só comentário\n"), "");
+  assert.equal(cleanCommitMessage(""), "");
+});
+
+/** Serviço cujo runner deixa "o agente" agir logo antes de um comando escolhido do commit. */
+function racingService(root: string, before: string[], act: () => void): GitService {
+  const real = createGitRunner();
+  let done = false;
+  return new GitService(root, {
+    run: (cwd, args, opts) => {
+      if (!done && before.includes(args[0] ?? "")) {
+        done = true;
+        act();
+      }
+      return real(cwd, args, opts);
+    },
+  });
+}
+
+test("corrida 1: agente prepara outro arquivo no meio do commit → o commit sai só com o revisado; o resto continua preparado", async () => {
+  const { root, top, svc } = makeRepo();
+  writeFileSync(join(top, "README.md"), "revisado\n");
+  writeFileSync(join(top, "escondido.txt"), "o agente colocou isto\n");
+  const repo = await repoOf(svc, "~/proj");
+  await svc.stage(repo, ["README.md"]);
+  const st = await statusOf(svc, repo);
+
+  // O agente roda `git add` exatamente entre a cópia do índice e a criação da árvore.
+  const racing = racingService(root, ["write-tree", "commit"], () => git(top, "add", "escondido.txt"));
+  const r = await racing.commit(repo, "commit revisado", st.stagedPrint);
+  assert.ok(r.ok, JSON.stringify(r));
+  const files = git(top, "show", "--name-only", "--format=", "HEAD").trim().split("\n");
+  assert.deepEqual(files, ["README.md"], "só o que foi revisado entrou");
+  assert.equal(git(top, "diff", "--cached", "--name-only").trim(), "escondido.txt", "o do agente continua preparado, fora do commit");
+  assert.equal(git(top, "show", "HEAD:README.md"), "revisado\n");
+});
+
+test("corrida 2: agente faz commit no meio do commit do iPad → o iPad recusa (409) e o commit do agente fica intacto", async () => {
+  const { root, top, svc } = makeRepo();
+  writeFileSync(join(top, "README.md"), "do ipad\n");
+  const repo = await repoOf(svc, "~/proj");
+  await svc.stage(repo, ["README.md"]);
+
+  writeFileSync(join(top, "agente.txt"), "trabalho do agente\n");
+  const racing = racingService(root, ["update-ref", "commit"], () => {
+    execFileSync("git", ["commit", "-q", "-m", "commit do agente", "--", "agente.txt"], { cwd: top, env: safeGitEnv() });
+  });
+  // agente.txt precisa estar no índice para o `commit -- agente.txt` funcionar
+  git(top, "add", "-N", "agente.txt");
+  const st2 = await statusOf(svc, repo);
+  const r = await racing.commit(repo, "commit do ipad", st2.stagedPrint);
+  assert.ok(!r.ok && r.status === 409 && r.error === "head_changed", JSON.stringify(r));
+  assert.equal(git(top, "log", "-1", "--format=%s").trim(), "commit do agente", "o commit do agente não foi desfeito");
+  assert.equal(git(top, "show", "HEAD:agente.txt"), "trabalho do agente\n");
 });

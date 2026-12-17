@@ -171,7 +171,7 @@ export function gitErrorMessage(status, error = "", extra = {}) {
     case "message_too_long":
       return "Mensagem longa demais (máximo 10 mil caracteres).";
     case "head_changed":
-      return "O branch ou o último commit mudou desde que a tela foi carregada. Nada foi enviado: toque em ↻.";
+      return "O branch ou o último commit mudou desde que a tela foi carregada (outro programa fez commit?). Nada foi feito: toque em ↻.";
     case "repo_changed":
       return "O repositório mudou de lugar. Toque em ↻.";
     case "detached_head":
