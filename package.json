@@ -18,6 +18,7 @@
     "notify:test": "node src/notify-setup.ts test",
     "notify:remove": "node src/notify-setup.ts remove",
     "drives:setup": "node src/drives.ts",
+    "git:check": "node src/git-check.ts",
     "ios:deploy": "node src/ios-deploy.ts",
     "service:install": "node src/service.ts install",
     "service:uninstall": "node src/service.ts uninstall",
