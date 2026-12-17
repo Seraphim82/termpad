@@ -39,6 +39,7 @@ O iPadOS isola aplicativos em sandbox e não permite rodar Node, Docker, Claude 
 - **Arquivos nos dois sentidos (`📎` / `📥`) + Drives em nuvem:** envie arquivos do iPad para `~/termpad-uploads/` ou baixe arquivos do Mac para o iPad (`GET /api/download`, com validação `realpath` e bloqueio de segredos), além de `npm run drives:setup` para mapear drives em `~/termpad-drives/`.
 - **Git e diff (`🔀`):** revise o que o agente mudou antes de aprovar: status do repositório da aba, diff colorido (preparado ou não; tocar no número da linha abre o editor), **Preparar**/**Tirar** por arquivo, commit e push em dois toques (nunca `--force`; sem botão de reset/clean). O commit só sai se o que está preparado for o que você revisou, e roda as checagens do TermPad (segredo, marcador de conflito, arquivo protegido, arquivo acima de 5 MB, mensagem curta); hooks e configurações do repositório que executam programas não rodam. As mesmas checagens rodam no terminal: `npm --prefix ~/termpad run git:check` na pasta do repositório.
 - **Portas / preview (`🔌`):** veja o que está rodando no Mac (porta, programa e pasta do projeto) e abra no iPad com um toque. Porta que só atende no próprio Mac (`127.0.0.1`, comum no Vite) pode ser liberada em dois toques: um HTTPS temporário só dentro do seu Tailscale (`tailscale serve`, nunca Funnel), que fecha em **Fechar**, depois de 8 h, quando o programa sai ou quando o termpad para. Enquanto liberada, a porta fica visível para todo aparelho com acesso ao Mac na sua tailnet, **sem o token do termpad**. Se o Vite recusar o endereço, inclua `.ts.net` em `server.allowedHosts`.
+- **Blocos de comando (`📦`, opcional):** com `npm run blocks:setup`, cada comando do zsh vira um card com o código de saída e a duração, e o prompt ganha uma faixa na margem (verde = deu certo, vermelha = erro, azul = rodando). Toque num card para ir até ele na tela; **Copiar comando** e **Copiar saída** só copiam quando você toca. O zsh marca os comandos com OSC 133 e uma chave que muda a cada aba: um arquivo ou programa que imprima um marcador falso não cria card, e marcador nenhum executa, digita ou copia nada sozinho. Em apps de tela cheia (vim, Claude Code, Codex) nada muda. Vale para abas novas; `npm run blocks:remove` desliga.
 - **Zero fricção no Mac + HTTPS automático:** instalador guiado (`npm run setup`) com opção de HTTPS automático via `tailscale serve --https=443`, serviço `launchd` + `caffeinate -s` com retry no boot e QR Code no terminal (`npm run qr`).
 
 ## Início rápido
@@ -79,11 +80,13 @@ Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de
 | `npm run notify:remove` | Desliga os avisos: tira os hooks do termpad do Claude Code e do Codex e apaga o canal do ntfy |
 | `npm run agents:setup` | Ensina o Claude Code, o Codex e o agy a usar a checagem de commit do TermPad (instruções globais; mostra o texto e pergunta antes) |
 | `npm run agents:remove` | Tira essas instruções dos três agentes; o resto dos seus arquivos fica igual |
+| `npm run blocks:setup` | Liga os blocos de comando: põe um bloco marcado no fim do `~/.zshrc` (ou `$ZDOTDIR/.zshrc`), só ativo dentro do termpad; mostra o texto e pergunta antes, com backup |
+| `npm run blocks:remove` | Tira esse bloco; o resto do `.zshrc` fica igual |
 | `npm run drives:setup` | Vincula iCloud Drive, Google Drive, OneDrive e Dropbox em `~/termpad-drives/` |
 | `npm run service:install` | Instala e inicia o serviço em segundo plano (`launchd` + `caffeinate -s`) |
 | `npm run service:status` | Verifica status do serviço e IP do Tailscale |
 | `npm run service:uninstall` | Para e remove o serviço em segundo plano |
-| `npm run uninstall:all` | Desinstala tudo para recomeçar do zero: serviço, HTTPS do Tailscale do termpad, avisos no Claude Code e no Codex, instruções dos agentes e `~/.termpad` (seus arquivos em `~/termpad-uploads` ficam) |
+| `npm run uninstall:all` | Desinstala tudo para recomeçar do zero: serviço, HTTPS do Tailscale do termpad, avisos no Claude Code e no Codex, instruções dos agentes, blocos de comando no `.zshrc` e `~/.termpad` (seus arquivos em `~/termpad-uploads` ficam) |
 | `npm run ios:deploy` | Compila e instala/renova o app nativo no iPad via Wi-Fi ou cabo |
 | `npm run check` | Roda `tsc --noEmit`, `node --check public/app.js` e toda a suíte de testes |
 
@@ -140,6 +143,7 @@ Privacidade e segurança:
 - **Token de 192 bits** salvo em `~/.termpad/token` (`0600`), validado com comparação em tempo constante (`SHA-256` + `timingSafeEqual`), nunca gravado em logs no modo daemon.
 - **Proteção contra força bruta:** rate limit em `/auth`, `/api/*` e `/ws` (`429 Too Many Requests` após 20 falhas `401`/min por IP).
 - **Hardening HTTP e uploads:** lista fechada de arquivos estáticos (zero path traversal), `CSP`, `X-Frame-Options: DENY`, `nosniff`, `no-referrer`, `no-store`, limite de sessões simultâneas (`503`), uploads atômicos (`flag: "wx"`, `0600`, máx. 20 MB).
+- **Marcador da saída nunca vira ação:** os blocos de comando só aceitam OSC 133 com a chave da aba (nova a cada sessão, enviada ao app pelo canal autenticado e tirada do ambiente dos programas pelo próprio zsh). O marcador só desenha o card; copiar e rolar até o comando exigem um toque.
 - **Colagem nunca executa sozinha:** texto colado com quebra de linha só chega ao shell por um botão do editor; marcadores de *bracketed paste* embutidos no texto (`ESC[201~`, truque para escapar do bloco e rodar comandos) são removidos; aba desconectada não recebe nada pela metade.
 - **Rede e HTTPS:** por padrão, o servidor escuta apenas no IP do **Tailscale** (criptografia WireGuard) ou em `127.0.0.1` — nunca em `0.0.0.0` sem opção explícita (`TERMPAD_HOST=0.0.0.0`). Para HTTPS/WSS com certificado válido na sua tailnet, use `tailscale serve --https=443 http://127.0.0.1:7681`. Se suspeitar de vazamento de token, rode `npm run token:rotate`.
 
@@ -148,6 +152,7 @@ Privacidade e segurança:
 ```text
 src/
   auth.ts         geração e validação de token em tempo constante
+  blocks-setup.ts liga/desliga os blocos de comando no .zshrc (npm run blocks:setup)
   config.ts       leitura tipada de variáveis de ambiente
   drives.ts       detecção e vínculo de drives em nuvem (~/termpad-drives)
   ios-deploy.ts   build e instalação do app nativo no iPad via USB/Wi-Fi
@@ -164,7 +169,8 @@ src/
   setup.ts        instalador guiado interativo (npm run setup)
   static.ts       allowlist fechada de arquivos servidos
   uploads.ts      sanitização e gravação atômica de uploads do iPad
-public/           cliente web (xterm.js, abas, temas, teclas PT-BR, upload, colagem segura em paste.js)
+public/           cliente web (xterm.js, abas, temas, teclas PT-BR, upload, colagem segura em paste.js, blocos em blocks.js)
+shell/            termpad-blocks.zsh (marcadores OSC 133 dos blocos de comando)
 ios/              app nativo iPadOS em SwiftUI + WKWebView + Keychain + QR Scanner
 test/             suíte automatizada (unitários, segurança, E2E e lógica Swift)
 ```

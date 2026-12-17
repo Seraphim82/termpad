@@ -156,6 +156,15 @@
     <div id="ports-list" aria-label="Portas abertas"></div>
     <p id="ports-note" role="status" aria-live="polite"></p>
   </section>
+  <section id="blocks" hidden tabindex="-1" role="dialog" aria-labelledby="blocks-title">
+    <div id="blocks-head">
+      <h2 id="blocks-title">Blocos de comando</h2>
+      <button type="button" id="blocks-close" aria-label="Fechar blocos" title="Fechar (Esc)">×</button>
+    </div>
+    <p id="blocks-info">Comandos desta aba, o mais novo em cima. Tocar num comando leva até ele na tela.</p>
+    <div id="blocks-list" aria-label="Comandos da aba"></div>
+    <p id="blocks-note" role="status" aria-live="polite"></p>
+  </section>
   <section id="git" hidden tabindex="-1" role="dialog" aria-labelledby="git-title">
     <div id="git-head">
       <h2 id="git-title">Git</h2>
@@ -208,6 +217,7 @@
     <button data-key="files" aria-label="Arquivos do Mac" title="Navegar e editar arquivos do Mac">🗂</button>
     <button data-key="git" aria-label="Git" title="Git: revisar o que mudou, preparar, commit e push">🔀</button>
     <button data-key="ports" aria-label="Portas abertas no Mac" title="Portas: abrir no iPad o que está rodando no Mac">🔌</button>
+    <button data-key="blocks" aria-label="Blocos de comando" title="Blocos: cada comando com código de saída e duração">📦</button>
     <button data-key="esc">esc</button>
     <button data-key="tab">tab</button>
     <button data-key="shiftTab">⇧tab</button>

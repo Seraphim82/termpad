@@ -14,6 +14,9 @@ import { loadConfig } from "../src/config.ts";
 import { createSpawner } from "../src/pty.ts";
 import { createServer } from "../src/server.ts";
 import { TERMPAD_VERSION } from "../src/version.ts";
+import { blocksScript, zshrcBlock } from "../src/blocks-setup.ts";
+// @ts-ignore: módulo JS do navegador.
+import { parseMark } from "../public/blocks.js";
 
 test("E2E completo com shell real: auth, PTY, persistência, upload, download, DNS rebinding e rate limit", async () => {
   const root = mkdtempSync(join(tmpdir(), "termpad-e2e-zsh-"));
@@ -224,5 +227,59 @@ test("E2E colagem segura com zsh real: Inserir não roda nenhuma linha; só Exec
     ws.close();
     await srv.close();
     rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("E2E blocos de comando (item 7): zsh real com o bloco instalado, chave do { t: \"s\" } e marcador forjado recusado", async () => {
+  const root = mkdtempSync(join(tmpdir(), "termpad-e2e-blocos-"));
+  const zdot = join(root, "zdot");
+  mkdirSync(zdot);
+  writeFileSync(join(zdot, ".zshrc"), `PS1='blocos> '\n\n${zshrcBlock(blocksScript(join(import.meta.dirname, "..")))}`);
+  // O shell herda o ambiente do servidor (como no launchd): o ZDOTDIR de teste vai por ele.
+  const previous = process.env.ZDOTDIR;
+  process.env.ZDOTDIR = zdot;
+  const cfg = loadConfig({ HOME: root, SHELL: "/bin/zsh", TERMPAD_CWD: root }, { addresses: [] });
+  const TOKEN = "e2e-blocos-token-seguro-1234567890";
+  const srv = createServer({ token: TOKEN, spawn: createSpawner(cfg), sessionTtlMs: 60_000, scrollbackChars: 50_000 });
+  await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+  const port = (srv.http.address() as AddressInfo).port;
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${TOKEN}`);
+  let out = "";
+  let bk = "";
+  ws.on("message", (d) => {
+    const m = JSON.parse(d.toString()) as { t: string; d?: string; bk?: string };
+    if (m.t === "s" && m.bk) bk = m.bk;
+    if (m.t === "o" && m.d) out += m.d;
+  });
+  const waitFor = async (re: RegExp, ms = 8000) => {
+    const end = Date.now() + ms;
+    while (!re.test(out)) {
+      if (Date.now() > end) throw new Error(`timeout esperando ${re}; saída=${JSON.stringify(out.slice(-2000))}`);
+      await new Promise((r) => setTimeout(r, 25));
+    }
+  };
+  try {
+    await new Promise<void>((res, rej) => { ws.on("open", () => res()); ws.on("error", rej); });
+    await waitFor(/blocos> /);
+    assert.match(bk, /^[0-9a-f]{32}$/);
+    // Um programa tenta forjar um card (sem a chave) e lê o ambiente atrás dela.
+    ws.send(JSON.stringify({ t: "i", d: "printf '\\e]133;C;k=%032d;cmd=forjado\\a' 0; echo env=$(env | grep -c TERMPAD_BLOCKS_NONCE); (exit 3)\r" }));
+    await waitFor(/133;D;3;k=\w+;ms=\d+\x07/);
+    const marks = [...out.matchAll(/\x1b\]133;([^\x07]*)\x07/g)].map((m) => m[1]!);
+    const accepted = marks.map((m) => parseMark(m, bk)).filter(Boolean) as Array<{ kind: string; cmd?: string; code?: number }>;
+    // O shell marcou com a mesma chave que o app recebeu; o forjado foi recusado.
+    assert.deepEqual(accepted.map((m) => m.kind), ["A", "B", "C", "D", "A", "B"].slice(0, accepted.length));
+    assert.ok(accepted.some((m) => m.kind === "D" && m.code === 3));
+    assert.ok(!accepted.some((m) => m.cmd === "forjado"));
+    assert.ok(marks.some((m) => m.includes("cmd=forjado")), "o forjado chegou na saída (e foi recusado)");
+    assert.match(out, /env=0/, "a chave não fica no ambiente dos programas");
+    assert.ok(!out.includes(`k=${bk};cmd=forjado`));
+  } finally {
+    ws.close();
+    await srv.close();
+    if (previous === undefined) delete process.env.ZDOTDIR;
+    else process.env.ZDOTDIR = previous;
+    // O zsh ainda grava o histórico no ZDOTDIR enquanto sai: tenta apagar de novo em vez de falhar.
+    rmSync(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }
 });

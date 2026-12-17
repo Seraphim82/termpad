@@ -79,6 +79,17 @@ import {
   unreviewedPaths,
 } from "./git.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
+import {
+  blocksKey,
+  blockSummary,
+  blockTone,
+  createBlockTracker,
+  displayCmd,
+  copyMethod,
+  emptyBlocksMessage,
+  parseMark,
+  textBetween,
+} from "./blocks.js?v=__VERSION__";
 
 /** @type {any} */ const g = globalThis;
 /** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
@@ -301,6 +312,9 @@ function applyFontSize(nextSize, announce = false) {
  * @property {ReturnType<typeof createIdleNotifier>} idleNotifier
  * @property {number | undefined} holdTimer
  * @property {boolean} [claudeHooks] já recebeu aviso de verdade do Claude (desliga o "palpite" de fim de tarefa)
+ * @property {ReturnType<typeof createBlockTracker<any>>} blocks blocos de comando da aba (item 7)
+ * @property {string | null} blocksKey chave dos marcadores desta sessão (vem no { t: "s" })
+ * @property {boolean} blocksSeen já chegou algum marcador válido (os blocos estão ligados no zsh)
  */
 
 /** @type {Tab[]} */
@@ -619,6 +633,11 @@ function resetScreen(tab) {
   tab.outSeq = null;
 }
 
+/** Blocos de comando da aba voltam a zero (a tela foi apagada). @param {Tab} tab */
+function resetBlocks(tab) {
+  for (const ref of tab.blocks.reset()) ref.dispose?.();
+}
+
 /** @param {Tab} tab */
 function connectTab(tab) {
   clearTimeout(tab.retryTimer);
@@ -674,6 +693,9 @@ function connectTab(tab) {
       const lost = lostSessionNotice(msg);
       if (lost) tab.term.write(lost);
       if (start.notice) tab.term.write(start.notice);
+      // Blocos: chave desta sessão; tela apagada = blocos do zero (o histórico que vem os recria).
+      tab.blocksKey = blocksKey(msg.bk);
+      if (start.reset) resetBlocks(tab);
       // (Re)conectou: os pedidos ainda abertos no Mac chegam logo em seguida; os velhos saem.
       if (approvals.some((a) => a.tab === tab)) {
         approvals = approvals.filter((a) => a.tab !== tab);
@@ -834,7 +856,9 @@ function createTab(sessionId = null, name = null, activate = true) {
     fontSize: currentFontSize,
     scrollback: 10_000,
     theme: currentTheme.xterm,
-    allowProposedApi: false,
+    // Necessário para registerDecoration (faixa dos blocos de comando, item 7). Só libera APIs
+    // experimentais para o código do próprio app; não muda como a saída do Mac é tratada.
+    allowProposedApi: true,
     // O xterm trata o iPad como Mac: com o Claude/Codex "pegando" o mouse, a seleção só é forçada
     // com Option+arrastar, e isso vinha desligado (não havia jeito de selecionar).
     macOptionClickForcesSelection: true,
@@ -897,7 +921,16 @@ function createTab(sessionId = null, name = null, activate = true) {
       },
     }),
     holdTimer: undefined,
+    blocks: createBlockTracker(),
+    blocksKey: null,
+    blocksSeen: false,
   };
+
+  // Blocos de comando: OSC 133 só desenha cards; nunca executa, digita nem copia nada sozinho.
+  term.parser.registerOscHandler(133, (/** @type {string} */ data) => {
+    onBlockMark(tab, data);
+    return true;
+  });
 
   pane.addEventListener("pointerdown", () => {
     if (splitTab && tab === splitTab && activeTab) {
@@ -2402,6 +2435,220 @@ portsEl.addEventListener("keydown", (ev) => {
 });
 // === fim do painel de portas ===
 
+// === Blocos de comando (item 7) ===
+const blocksEl = /** @type {HTMLElement} */ (document.getElementById("blocks"));
+const blocksCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("blocks-close"));
+const blocksListEl = /** @type {HTMLElement} */ (document.getElementById("blocks-list"));
+const blocksNoteEl = /** @type {HTMLElement} */ (document.getElementById("blocks-note"));
+/** Mostra no máximo isto no painel (a aba guarda até MAX_BLOCKS). */
+const BLOCKS_SHOWN = 200;
+/** @type {WeakMap<object, { el: HTMLElement | null }>} */
+const blockDecos = new WeakMap();
+let blocksRenderQueued = false;
+
+/**
+ * Um marcador OSC 133 chegou na saída. Sem a chave da sessão, nada acontece. Com ela, só o card
+ * e a faixa mudam: nenhum comando roda, nada é digitado, copiado ou aberto.
+ * @param {Tab} tab @param {string} data
+ */
+function onBlockMark(tab, data) {
+  const mark = parseMark(data, tab.blocksKey);
+  if (!mark) return;
+  tab.blocksSeen = true;
+  const alt = tab.term.buffer.active.type === "alternate";
+  const ref = alt || mark.kind === "B" ? null : (tab.term.registerMarker(0) ?? null);
+  const { changed, discard } = tab.blocks.handle(mark, { alt, ref });
+  for (const r of discard) r.dispose?.();
+  if (changed) paintBlockMark(tab, changed);
+  if (!blocksEl.hidden && tab === activeTab) queueBlocksRender();
+}
+
+/** Faixa colorida na margem do prompt do comando. @param {Tab} tab @param {any} b */
+function paintBlockMark(tab, b) {
+  const marker = b.prompt ?? b.out;
+  if (!marker || marker.isDisposed) return;
+  let deco = blockDecos.get(b);
+  if (!deco) {
+    /** @type {{ el: HTMLElement | null }} */
+    const d = { el: null };
+    let made;
+    try {
+      made = tab.term.registerDecoration({ marker, x: 0, width: 1, height: 1 });
+    } catch (err) {
+      console.warn("blocos: faixa não desenhada", err); // o card no painel continua
+      made = undefined;
+    }
+    if (!made) return;
+    made.onRender((/** @type {HTMLElement} */ el) => {
+      d.el = el;
+      toneBlockMark(el, b);
+    });
+    blockDecos.set(b, d);
+    deco = d;
+  }
+  if (deco.el) toneBlockMark(deco.el, b);
+}
+
+/**
+ * Cor da faixa. classList (nunca className =): a classe `xterm-decoration` é do xterm e é ela que
+ * posiciona a faixa na linha certa.
+ * @param {HTMLElement} el @param {any} b
+ */
+function toneBlockMark(el, b) {
+  el.classList.remove("block-ok", "block-fail", "block-running", "block-unknown");
+  el.classList.add("block-mark", `block-${blockTone(b)}`);
+}
+
+function queueBlocksRender() {
+  if (blocksRenderQueued) return;
+  blocksRenderQueued = true;
+  requestAnimationFrame(() => {
+    blocksRenderQueued = false;
+    if (!blocksEl.hidden) renderBlocks();
+  });
+}
+
+/** @param {string} text */
+function blocksNote(text) {
+  blocksNoteEl.textContent = text;
+}
+
+function openBlocks() {
+  blocksEl.hidden = false;
+  activeTab?.term.blur();
+  blocksNote("");
+  renderBlocks();
+  blocksEl.focus();
+}
+
+function closeBlocks() {
+  blocksEl.hidden = true;
+  activeTab?.term.focus();
+}
+
+function renderBlocks() {
+  const tab = activeTab;
+  blocksListEl.replaceChildren();
+  const list = tab ? tab.blocks.blocks.slice(-BLOCKS_SHOWN).reverse() : [];
+  if (!tab || list.length === 0) {
+    const p = document.createElement("p");
+    p.className = "files-empty";
+    p.textContent = emptyBlocksMessage(Boolean(tab?.blocksSeen));
+    blocksListEl.append(p);
+    return;
+  }
+  const ul = document.createElement("ul");
+  for (const b of list) {
+    const li = document.createElement("li");
+    li.className = `block-${blockTone(b)}`;
+    const go = document.createElement("button");
+    go.type = "button";
+    go.className = "blocks-go";
+    const cmd = document.createElement("strong");
+    cmd.textContent = displayCmd(b.cmd) || "(comando)";
+    const small = document.createElement("small");
+    small.textContent = blockSummary(b);
+    go.append(cmd, small);
+    go.addEventListener("click", () => goToBlock(tab, b)); // click: a lista rola com o dedo
+    li.append(go, blocksButton("Copiar comando", () => void copyBlockText(b.cmd, "comando")));
+    li.append(blocksButton("Copiar saída", () => void copyBlockOutput(tab, b)));
+    ul.append(li);
+  }
+  blocksListEl.append(ul);
+}
+
+/** @param {string} label @param {() => void} action */
+function blocksButton(label, action) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.className = "blocks-act";
+  b.textContent = label;
+  b.addEventListener("click", action);
+  return b;
+}
+
+/** @param {any} marker */
+const markerLine = (marker) => (marker && !marker.isDisposed && marker.line >= 0 ? marker.line : -1);
+
+/** Rola a tela até o comando (só rola; não digita nada). @param {Tab} tab @param {any} b */
+function goToBlock(tab, b) {
+  const line = markerLine(b.prompt) >= 0 ? markerLine(b.prompt) : markerLine(b.out);
+  if (line < 0) {
+    blocksNote("Esse comando já saiu da memória da tela.");
+    return;
+  }
+  closeBlocks();
+  tab.term.scrollToLine(line);
+}
+
+/**
+ * Copia SÓ quando chamado de um toque num botão. Em http (endereço do Tailscale) não há
+ * navigator.clipboard: usa o campo temporário, sem nenhum await antes (o Safari exige o gesto).
+ * @param {string} text @param {string} what
+ */
+async function copyBlockText(text, what) {
+  const done = `${what === "comando" ? "Comando copiado" : "Saída copiada"}.`;
+  if (copyMethod({ secure: window.isSecureContext, hasClipboardApi: Boolean(navigator.clipboard?.writeText) }) === "fallback") {
+    blocksNote(copyWithTextarea(text) ? done : "O iPad não deixou copiar.");
+    return;
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    blocksNote(done);
+  } catch {
+    blocksNote("O iPad não deixou copiar.");
+  }
+}
+
+/** Campo invisível, só leitura (não abre o teclado), selecionado e copiado na hora. @param {string} text */
+function copyWithTextarea(text) {
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.setAttribute("aria-hidden", "true");
+  ta.style.position = "fixed";
+  ta.style.top = "0";
+  ta.style.left = "0";
+  ta.style.opacity = "0";
+  ta.style.fontSize = "16px"; // menor que isso o Safari dá zoom ao focar
+  blocksEl.append(ta);
+  let ok = false;
+  try {
+    ta.focus({ preventScroll: true });
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    ok = document.execCommand("copy");
+  } catch {
+    ok = false;
+  } finally {
+    ta.remove();
+    blocksEl.focus({ preventScroll: true }); // Esc continua fechando o painel
+  }
+  return ok;
+}
+
+/** Saída = linhas entre o começo da saída (C) e o fim do comando (D). @param {Tab} tab @param {any} b */
+async function copyBlockOutput(tab, b) {
+  const start = markerLine(b.out);
+  if (start < 0) {
+    blocksNote("Essa saída já saiu da memória da tela.");
+    return;
+  }
+  const buffer = tab.term.buffer.normal;
+  const endLine = markerLine(b.end);
+  const end = endLine >= 0 ? endLine : buffer.length;
+  await copyBlockText(textBetween(buffer, start, end), "saída");
+}
+
+onPress(blocksCloseBtn, closeBlocks);
+blocksEl.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closeBlocks();
+  }
+});
+// === fim dos blocos de comando ===
+
 tabAddBtn.addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
   createTab(null, null, true);
@@ -2674,6 +2921,11 @@ for (const btn of document.querySelectorAll("#keys button")) {
     if (key === "ports") {
       ev.preventDefault();
       openPorts();
+      return;
+    }
+    if (key === "blocks") {
+      ev.preventDefault();
+      openBlocks();
       return;
     }
     if (key === "download") {

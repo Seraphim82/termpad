@@ -36,6 +36,8 @@ const HIDDEN_ENV = [
   "TERMPAD_SESSION",
   "TERMPAD_NOTIFY_URL",
   "TERMPAD_NOTIFY_KEY",
+  // Chave dos blocos de comando: cada sessão tem a sua; nunca herda de outro termpad.
+  "TERMPAD_BLOCKS_NONCE",
 ];
 
 /** Onde o hook do Claude Code (src/claude-hook.ts) entrega os avisos desta instância. */
@@ -46,7 +48,7 @@ export interface NotifyEndpoint {
 
 export function shellEnv(
   base: NodeJS.ProcessEnv,
-  extra?: { sessionId?: string; notify?: NotifyEndpoint },
+  extra?: { sessionId?: string; notify?: NotifyEndpoint; blocksNonce?: string },
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(base)) {
@@ -57,6 +59,8 @@ export function shellEnv(
   env.LANG ??= "pt_BR.UTF-8";
   env.TERMPAD = "1";
   if (extra?.sessionId) env.TERMPAD_SESSION = extra.sessionId;
+  // Só uma chave no formato certo vai para o shell (o script dos blocos confere de novo).
+  if (extra?.blocksNonce && /^[0-9a-f]{32}$/.test(extra.blocksNonce)) env.TERMPAD_BLOCKS_NONCE = extra.blocksNonce;
   if (extra?.notify) {
     // Chave que só serve para POST /api/notify (não abre terminal nem outras rotas).
     env.TERMPAD_NOTIFY_URL = extra.notify.url;
@@ -73,12 +77,12 @@ export function notifyUrlFor(host: string, port: number): string {
 }
 
 export function createSpawner(config: Config, notify?: NotifyEndpoint): SpawnPty {
-  return (cols, rows, sessionId) =>
+  return (cols, rows, sessionId, blocksNonce) =>
     spawn(config.shell, config.shellArgs, {
       name: "xterm-256color",
       cols,
       rows,
       cwd: config.cwd,
-      env: shellEnv(process.env, { sessionId, notify }),
+      env: shellEnv(process.env, { sessionId, notify, blocksNonce }),
     });
 }

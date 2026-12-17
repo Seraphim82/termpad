@@ -16,6 +16,7 @@ import {
   createECDH,
   createPrivateKey,
   createPublicKey,
+  type ECDH,
   hkdfSync,
   randomBytes,
   sign,
@@ -43,26 +44,59 @@ export interface VapidKeys {
   privateKey: string;
 }
 
+/** Escalar P-256 sempre com 32 bytes: o OpenSSL tira os zeros da esquerda (~0,4% das chaves saem com 31). */
+function fixedPrivate(raw: Buffer): Buffer {
+  if (raw.length > 32) throw new Error("chave privada P-256 com mais de 32 bytes");
+  const out = Buffer.alloc(32);
+  raw.copy(out, 32 - raw.length);
+  return out;
+}
+
+/** Chaves VAPID a partir de um par já gerado (exportada para o teste forçar a chave curta). */
+export function vapidKeysFrom(ecdh: ECDH): VapidKeys {
+  return { publicKey: b64u.enc(ecdh.getPublicKey()), privateKey: b64u.enc(fixedPrivate(ecdh.getPrivateKey())) };
+}
+
 export function generateVapidKeys(): VapidKeys {
   const ecdh = createECDH("prime256v1");
   ecdh.generateKeys();
-  return { publicKey: b64u.enc(ecdh.getPublicKey()), privateKey: b64u.enc(ecdh.getPrivateKey()) };
+  return vapidKeysFrom(ecdh);
 }
 
-function isValidVapidKeys(k: unknown): k is VapidKeys {
-  if (typeof k !== "object" || k === null) return false;
+/**
+ * Chaves válidas, com a privada em 32 bytes; null = não servem. Uma privada salva com 31 bytes
+ * (bug antigo) é completada e só vale se gerar a mesma pública: assim a chave não troca e as
+ * inscrições do iPad continuam valendo.
+ */
+function normalizeVapidKeys(k: unknown): VapidKeys | null {
+  if (typeof k !== "object" || k === null) return null;
   const v = k as Record<string, unknown>;
-  if (typeof v.publicKey !== "string" || typeof v.privateKey !== "string") return false;
+  if (typeof v.publicKey !== "string" || typeof v.privateKey !== "string") return null;
   const pub = b64u.dec(v.publicKey);
-  return pub.length === 65 && pub[0] === 0x04 && b64u.dec(v.privateKey).length === 32;
+  const priv = b64u.dec(v.privateKey);
+  if (pub.length !== 65 || pub[0] !== 0x04 || priv.length < 16 || priv.length > 32) return null;
+  if (priv.length === 32) return { publicKey: v.publicKey, privateKey: v.privateKey };
+  try {
+    const ecdh = createECDH("prime256v1");
+    const full = fixedPrivate(priv);
+    ecdh.setPrivateKey(full);
+    if (!ecdh.getPublicKey().equals(pub)) return null;
+    return { publicKey: v.publicKey, privateKey: b64u.enc(full) };
+  } catch {
+    return null;
+  }
 }
 
 /** Lê as chaves VAPID; cria (0600) na primeira vez ou se o arquivo estiver corrompido. */
 export function loadOrCreateVapidKeys(file: string): VapidKeys {
   try {
     if (existsSync(file)) {
-      const k = JSON.parse(readFileSync(file, "utf8"));
-      if (isValidVapidKeys(k)) return k;
+      const raw = JSON.parse(readFileSync(file, "utf8"));
+      const k = normalizeVapidKeys(raw);
+      if (k) {
+        if (k.privateKey !== raw.privateKey) writePrivateJson(file, k); // completada: grava já certa
+        return k;
+      }
     }
   } catch {
     // arquivo ilegível: gera de novo (as inscrições antigas param de funcionar e o iPad reinscreve)

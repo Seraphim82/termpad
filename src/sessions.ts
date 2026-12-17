@@ -9,7 +9,7 @@
  * O prazo conta a partir da ÚLTIMA atividade: enquanto o Claude estiver trabalhando
  * (gerando saída) com o iPad dormindo, a sessão nunca é encerrada.
  */
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { ApprovalOutcome, ApprovalView } from "./approvals.ts";
 import type { NotifyAgent, NotifyKind } from "./notify.ts";
 
@@ -27,8 +27,16 @@ export interface PtyLike {
   readonly pid?: number;
 }
 
-/** Cria o pty de uma sessão. `sessionId` vai para o ambiente do shell (TERMPAD_SESSION). */
-export type SpawnPty = (cols: number, rows: number, sessionId: string) => PtyLike;
+/**
+ * Cria o pty de uma sessão. `sessionId` vai para o ambiente do shell (TERMPAD_SESSION) e
+ * `blocksNonce` também (TERMPAD_BLOCKS_NONCE: chave dos marcadores dos blocos de comando).
+ */
+export type SpawnPty = (cols: number, rows: number, sessionId: string, blocksNonce?: string) => PtyLike;
+
+/** Chave dos blocos de comando: 32 hex, nova a cada sessão. */
+export function newBlocksNonce(): string {
+  return randomBytes(16).toString("hex");
+}
 
 /** Quem está assistindo uma sessão (um WebSocket, nos casos reais). */
 export interface Viewer {
@@ -145,6 +153,11 @@ export class Scrollback {
 
 export class Session {
   readonly id: string;
+  /**
+   * Chave dos marcadores OSC 133 desta sessão (item 7). Vai ao shell pelo ambiente e ao app no
+   * { t: "s" }: marcador sem ela (um `cat` de arquivo) não vira card. Nunca vai para log.
+   */
+  readonly blocksNonce: string;
   readonly createdAt = Date.now();
   private _name: string;
   private _lastActivityAt = this.createdAt;
@@ -162,8 +175,10 @@ export class Session {
     onDispose: (s: Session) => void,
     name = "zsh",
     id: string = randomUUID(),
+    blocksNonce: string = newBlocksNonce(),
   ) {
     this.id = id;
+    this.blocksNonce = blocksNonce;
     this.pty = pty;
     this.opts = opts;
     this.onDispose = onDispose;
@@ -330,8 +345,9 @@ export class SessionManager {
     const name = `zsh ${this.lowestFreeNumber()}`;
     // O id nasce antes do shell para ir no ambiente dele (o hook do Claude avisa qual aba é).
     const newId = randomUUID();
-    const session = new Session(this.spawn(cols, rows, newId), this.opts, (s) =>
-      this.sessions.delete(s.id), name, newId,
+    const nonce = newBlocksNonce();
+    const session = new Session(this.spawn(cols, rows, newId, nonce), this.opts, (s) =>
+      this.sessions.delete(s.id), name, newId, nonce,
     );
     this.sessions.set(session.id, session);
     return session;

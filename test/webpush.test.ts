@@ -19,6 +19,7 @@ import {
   removeSubscription,
   sendWebPush,
   vapidAuthorization,
+  vapidKeysFrom,
   verifyVapidJwt,
 } from "../src/webpush.ts";
 import { createPushChannels } from "../src/push-channels.ts";
@@ -333,4 +334,65 @@ test("app nativo é reconhecido pela ponte termpadNotify, nunca pelo user agent 
   assert.match(app, /const isNativeApp = hasNativeBridge\(g\);/);
   assert.doesNotMatch(app, /const isNativeApp = [^;]*userAgent/, "isNativeApp não pode depender do user agent");
   assert.match(app, /pushMode\(\{\s*isNativeApp,/);
+});
+
+/** Par P-256 cuja chave privada começa com o byte zero: o OpenSSL devolve só 31 bytes. */
+function shortKeyPair() {
+  const ecdh = createECDH("prime256v1");
+  ecdh.setPrivateKey(Buffer.concat([Buffer.from([0]), randomBytes(31)]));
+  assert.equal(ecdh.getPrivateKey().length, 31, "o teste precisa de uma chave curta de verdade");
+  return ecdh;
+}
+const b64uDec = (s: string) => Buffer.from(s, "base64url");
+
+test("VAPID: chave privada que começa com zero sai com 32 bytes e é reaproveitada (não troca a cada início)", () => {
+  const dir = tmp();
+  try {
+    const k = vapidKeysFrom(shortKeyPair());
+    assert.equal(b64uDec(k.privateKey).length, 32);
+    assert.equal(b64uDec(k.privateKey)[0], 0);
+    const file = join(dir, "vapid.json");
+    writeFileSync(file, JSON.stringify(k));
+    assert.deepEqual(loadOrCreateVapidKeys(file), k, "não troca a chave (as inscrições dependem dela)");
+    const auth = vapidAuthorization("https://web.push.apple.com/abc", k, "https://github.com/Seraphim82/termpad", 1_000);
+    const m = /^vapid t=([^,]+), k=(.+)$/.exec(auth)!;
+    assert.equal(verifyVapidJwt(m[1]!, m[2]!), true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("VAPID: arquivo antigo com a privada em 31 bytes é completado e mantém a mesma chave", () => {
+  const dir = tmp();
+  try {
+    const ecdh = shortKeyPair();
+    const pub = ecdh.getPublicKey().toString("base64url");
+    const file = join(dir, "vapid.json");
+    writeFileSync(file, JSON.stringify({ publicKey: pub, privateKey: ecdh.getPrivateKey().toString("base64url") }));
+    const k = loadOrCreateVapidKeys(file);
+    assert.equal(k.publicKey, pub, "a pública (que o iPad usou para se inscrever) é a mesma");
+    assert.equal(b64uDec(k.privateKey).length, 32);
+    assert.deepEqual(JSON.parse(readFileSync(file, "utf8")), k, "gravada já completa");
+    assert.equal(statSync(file).mode & 0o777, 0o600);
+    assert.deepEqual(loadOrCreateVapidKeys(file), k);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("VAPID: privada curta que não bate com a pública não é aceita (gera chave nova)", () => {
+  const dir = tmp();
+  try {
+    const a = shortKeyPair();
+    const b = createECDH("prime256v1");
+    b.generateKeys();
+    const file = join(dir, "vapid.json");
+    const bad = { publicKey: b.getPublicKey().toString("base64url"), privateKey: a.getPrivateKey().toString("base64url") };
+    writeFileSync(file, JSON.stringify(bad));
+    const k = loadOrCreateVapidKeys(file);
+    assert.notEqual(k.publicKey, bad.publicKey);
+    assert.equal(b64uDec(k.privateKey).length, 32);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
