@@ -146,6 +146,16 @@
       </div>
     </div>
   </section>
+  <section id="ports" hidden tabindex="-1" role="dialog" aria-labelledby="ports-title">
+    <div id="ports-head">
+      <h2 id="ports-title">Portas</h2>
+      <button type="button" id="ports-refresh" aria-label="Atualizar" title="Atualizar">↻</button>
+      <button type="button" id="ports-close" aria-label="Fechar portas" title="Fechar (Esc)">×</button>
+    </div>
+    <p id="ports-info">Programas do Mac que estão escutando em uma porta.</p>
+    <div id="ports-list" aria-label="Portas abertas"></div>
+    <p id="ports-note" role="status" aria-live="polite"></p>
+  </section>
   <section id="git" hidden tabindex="-1" role="dialog" aria-labelledby="git-title">
     <div id="git-head">
       <h2 id="git-title">Git</h2>
@@ -197,6 +207,7 @@
     <button data-key="download" aria-label="Baixar arquivo do Mac" title="Baixar arquivo do Mac para o iPad">📥</button>
     <button data-key="files" aria-label="Arquivos do Mac" title="Navegar e editar arquivos do Mac">🗂</button>
     <button data-key="git" aria-label="Git" title="Git: revisar o que mudou, preparar, commit e push">🔀</button>
+    <button data-key="ports" aria-label="Portas abertas no Mac" title="Portas: abrir no iPad o que está rodando no Mac">🔌</button>
     <button data-key="esc">esc</button>
     <button data-key="tab">tab</button>
     <button data-key="shiftTab">⇧tab</button>

@@ -39,6 +39,8 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/files.js": { path: join(publicDir, "files.js"), type: "text/javascript; charset=utf-8" },
   // Git e diff (lógica pura; a tela fica em app.js).
   "/git.js": { path: join(publicDir, "git.js"), type: "text/javascript; charset=utf-8" },
+  // Painel de portas (lógica pura; a tela fica em app.js).
+  "/ports.js": { path: join(publicDir, "ports.js"), type: "text/javascript; charset=utf-8" },
   "/themes.js": { path: join(publicDir, "themes.js"), type: "text/javascript; charset=utf-8" },
   "/app.js": { path: join(publicDir, "app.js"), type: "text/javascript; charset=utf-8", template: true },
   "/style.css": { path: join(publicDir, "style.css"), type: "text/css; charset=utf-8" },
