@@ -77,12 +77,12 @@ export function notifyUrlFor(host: string, port: number): string {
 }
 
 export function createSpawner(config: Config, notify?: NotifyEndpoint): SpawnPty {
-  return (cols, rows, sessionId, blocksNonce) =>
+  return (cols, rows, sessionId, blocksNonce, cwd) =>
     spawn(config.shell, config.shellArgs, {
       name: "xterm-256color",
       cols,
       rows,
-      cwd: config.cwd,
+      cwd: cwd ?? config.cwd,
       env: shellEnv(process.env, { sessionId, notify, blocksNonce }),
     });
 }

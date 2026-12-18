@@ -20,6 +20,7 @@ import { resolveInsideRoot } from "./safe-path.ts";
 import { GitService, type GitError } from "./git.ts";
 import type { PortShares } from "./port-share.ts";
 import { processCwd } from "./proc-cwd.ts";
+import { resolveSessionCwd } from "./session-cwd.ts";
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
@@ -980,10 +981,14 @@ export function createServer(opts: ServerOptions): TermpadServer {
     const requested = url.searchParams.get("session");
     // Pediu uma sessão que já não existe (expirou, foi fechada ou o Mac reiniciou o termpad)?
     const lost = Boolean(requested) && !sessions.has(requested!);
+    // Pasta inicial (workspaces): só para sessão que vai nascer agora; conferida dentro da raiz.
+    const isNew = !requested || lost;
+    const startCwd = isNew ? resolveSessionCwd(opts.filesDir, url.searchParams.get("cwd")) : { kind: "none" as const };
     const session = sessions.getOrCreate(
       requested,
       clampDim(url.searchParams.get("cols"), 80),
       clampDim(url.searchParams.get("rows"), 24),
+      startCwd.kind === "ok" ? startCwd.cwd : undefined,
     );
     const send = (data: string) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(data);
@@ -992,7 +997,13 @@ export function createServer(opts: ServerOptions): TermpadServer {
       output: (d, n) => send(encode(n === undefined ? { t: "o", d } : { t: "o", d, n })),
       // Sai antes do histórico: o app sabe se apaga a tela (conexão nova) ou só continua.
       resumed: (plan) => {
-        const head = { t: "s" as const, id: session.id, name: session.name, bk: session.blocksNonce };
+        const head = {
+          t: "s" as const,
+          id: session.id,
+          name: session.name,
+          bk: session.blocksNonce,
+          ...(startCwd.kind === "refused" ? { cw: "refused" as const } : {}),
+        };
         if (lost) send(encode({ ...head, lost: true }));
         else if (plan.mode === "resume") send(encode({ ...head, r: "resume" }));
         else if (plan.mode === "gap") send(encode({ ...head, r: "gap", gap: plan.lost }));

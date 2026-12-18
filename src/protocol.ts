@@ -8,7 +8,8 @@
  *   { t: "d", id: "<32 hex>", decision: "allow" | "deny" }
  *                                      resposta do iPad a um pedido de aprovação (vale uma vez)
  *
- * URL do WebSocket: /ws?token=…&session=<uuid>&cols=…&rows=…&from=<n>
+ * URL do WebSocket: /ws?token=…&session=<uuid>&cols=…&rows=…&from=<n>&cwd=<pasta>
+ *   `cwd` (opcional) = pasta onde a sessão NOVA nasce (workspaces); ignorado se a sessão já existe.
  *   `from` (opcional) = último `n` de saída que o app recebeu desta sessão: "continue a partir daqui".
  *
  * Servidor → cliente:
@@ -21,6 +22,8 @@
  *                                            vem o histórico que sobrou; avise que `gap` se perdeu
  *   Todo { t: "s" } leva também `bk`: chave dos blocos de comando desta sessão (32 hex). O app só
  *   aceita marcador OSC 133 com `k=<bk>`; app antigo ignora o campo.
+ *   `cw: "refused"`: o app pediu `cwd` (pasta inicial, workspaces) para a sessão nova e a pasta não
+ *   vale (fora da raiz, protegida, não existe); a aba abriu na pasta padrão e o app avisa.
  *   { t: "o", d: "...", n: 4567 }            saída do terminal; `n` = posição no fluxo da sessão
  *                                            logo depois deste trecho (app antigo ignora)
  *   { t: "x", code: 0 }                      o shell terminou
@@ -42,7 +45,7 @@ export type ClientMessage =
   | { t: "d"; id: string; decision: ApprovalDecision };
 
 export type ServerMessage =
-  | { t: "s"; id: string; name: string; bk?: string; lost?: true; r?: "resume" | "gap"; gap?: number }
+  | { t: "s"; id: string; name: string; bk?: string; lost?: true; r?: "resume" | "gap"; gap?: number; cw?: "refused" }
   | { t: "o"; d: string; n?: number }
   | { t: "x"; code: number }
   | { t: "n"; kind: NotifyKind; agent?: NotifyAgent }
