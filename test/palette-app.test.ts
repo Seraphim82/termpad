@@ -56,9 +56,11 @@ test("cwd só na aba nova e aviso quando o Mac recusa a pasta", () => {
   assert.match(app, /const refused = refusedCwdNotice\(msg, tab\.startCwd\);[\s\S]{0,80}tab\.startCwd = null;/);
 });
 
-test("restaurar aplica a divisão salva e desliga a anterior quando o workspace não tem divisão", () => {
+test("restaurar aplica os pares salvos; a ativa restaurada sem par ocupa a tela toda (item 8b)", () => {
   const restore = section.slice(section.indexOf("async function restoreWorkspace"), section.indexOf("paletteInput.addEventListener"));
-  assert.match(restore, /splitTab = second && second !== activeTab \? second : null;\s*syncSplitPanes\(\);/);
+  // A ativa restaurada é ativada antes de montar os pares: a tela mostra o par dela, ou só ela.
+  assert.match(restore, /if \(first\) activateTab\(first\);[\s\S]*pairsFromIndices\([\s\S]*\(i\) => opened\.get\(i\)\)\) \{\s*pairs = addPair\(pairs, tabs, p\.left, p\.right\);\s*\}\s*syncSplitPanes\(\);/);
+  assert.doesNotMatch(restore, /pairs = \[\]/, "restaurar não desfaz os pares das abas que já estavam abertas");
 });
 
 test("botão ⌘ abre no click (no iPad o teclado virtual só aparece com foco num toque completo) e o foco vem primeiro", () => {

@@ -183,8 +183,8 @@ body {
   gap: 1px;
   background: var(--chrome-border);
 }
-#term.split .pane.active,
-#term.split .pane.split-secondary {
+#term.split .pane.split-left,
+#term.split .pane.split-right {
   position: relative;
   inset: 0;
   display: block;
@@ -194,6 +194,9 @@ body {
   background: var(--term-bg);
   border-top: 2px solid transparent;
 }
+/* Item 8b: cada aba do par fica sempre no seu lado, seja qual for a ordem no DOM ou a ativa. */
+#term.split .pane.split-left { grid-column: 1; grid-row: 1; }
+#term.split .pane.split-right { grid-column: 2; grid-row: 1; }
 #term.split .pane.active {
   border-top-color: #3ddc84;
 }

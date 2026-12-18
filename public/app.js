@@ -83,6 +83,7 @@ import {
 } from "./git.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
+import { addPair, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pickPartner, prunePairs, removeTab } from "./pairs.js?v=__VERSION__";
 import {
   buildSaveRequest,
   DEFAULT_MAX_SESSIONS,
@@ -337,8 +338,8 @@ function applyFontSize(nextSize, announce = false) {
 const tabs = [];
 /** @type {Tab | null} */
 let activeTab = null;
-/** @type {Tab | null} */
-let splitTab = null;
+/** Pares de abas divididas (item 8b): cada par fica junto, cada aba sempre do mesmo lado. @type {import("./pairs.js").Pair<Tab>[]} */
+let pairs = [];
 /** @type {Tab | null} */
 let renamingTab = null;
 /** @type {Tab | null} */
@@ -808,42 +809,53 @@ function runTabShortcut(shortcut) {
   }
 }
 
-/** Atualiza classes visuais do modo Split View (2 abas lado a lado). */
+/** Abas na tela agora: a ativa e, se ela tem par, a outra do par. */
+function visibleTabs() {
+  const layout = layoutFor(pairs, activeTab);
+  return layout ? [layout.left, layout.right] : activeTab ? [activeTab] : [];
+}
+
+/**
+ * Mostra o par da aba ativa lado a lado (cada aba sempre no seu lado) ou só a ativa na tela toda.
+ * Os outros pares continuam guardados e voltam como estavam.
+ */
 function syncSplitPanes() {
-  if (splitTab && (!tabs.includes(splitTab) || splitTab === activeTab)) {
-    splitTab = null;
-  }
+  pairs = prunePairs(pairs, tabs);
+  const layout = layoutFor(pairs, activeTab);
   for (const t of tabs) {
-    t.pane.classList.toggle("split-secondary", t === splitTab);
+    t.pane.classList.toggle("split-left", layout?.left === t);
+    t.pane.classList.toggle("split-right", layout?.right === t);
   }
-  const enabled = Boolean(splitTab && activeTab);
-  termHost.classList.toggle("split", enabled);
-  splitBtn.classList.toggle("on", enabled);
+  termHost.classList.toggle("split", Boolean(layout));
+  splitBtn.classList.toggle("on", Boolean(layout));
 }
 
 let lastSplitToggleAt = 0;
 
-/** Liga/desliga Split View com 2 terminais lado a lado (com trava anti-duplo disparo de 150ms). */
+/**
+ * `Cmd+\` / botão ◫ (com trava anti-duplo disparo de 150ms). Aba com par: desfaz o par (cada uma
+ * fica sozinha). Aba solta: faz par com a aba solta mais próxima; sem nenhuma, abre uma aba nova.
+ */
 function toggleSplit() {
   const now = performance.now();
   if (now - lastSplitToggleAt < 150) return;
   lastSplitToggleAt = now;
-  if (splitTab) {
-    splitTab = null;
-    syncSplitPanes();
-    fitActiveTab();
-    activeTab?.term.focus();
-    return;
-  }
   if (!activeTab) return;
-  let other = tabs.find((t) => t !== activeTab) ?? null;
-  if (!other) {
-    other = createTab(null, null, false);
+  const current = activeTab;
+  if (pairOf(pairs, current)) {
+    pairs = removeTab(pairs, current);
+  } else {
+    if (pairs.length >= MAX_PAIRS) {
+      flashStatus(`Limite de ${MAX_PAIRS} pares. Desfaça um par antes de dividir outra aba.`);
+      return;
+    }
+    const partner = pickPartner(tabs, pairs, current) ?? createTab(null, null, false);
+    pairs = addPair(pairs, tabs, current, partner);
   }
-  splitTab = other;
   syncSplitPanes();
+  renderTabs();
   fitActiveTab();
-  activeTab.term.focus();
+  current.term.focus();
 }
 
 /** Abre a barra de busca no histórico do terminal ativo. */
@@ -969,13 +981,9 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     return true;
   });
 
+  // Tocar na outra metade do par passa o foco para ela (as duas continuam nos mesmos lados).
   pane.addEventListener("pointerdown", () => {
-    if (splitTab && tab === splitTab && activeTab) {
-      const prev = activeTab;
-      splitTab = prev;
-      activateTab(tab);
-      syncSplitPanes();
-    }
+    if (tab !== activeTab && visibleTabs().includes(tab)) activateTab(tab);
   });
 
   bindDebugEvents(tab);
@@ -1034,7 +1042,6 @@ function activateTab(tab) {
     return;
   }
   if (activeTab) activeTab.pane.classList.remove("active");
-  if (splitTab === tab) splitTab = activeTab;
   activeTab = tab;
   tab.unread = false;
   tab.idleNotifier.reset();
@@ -1072,6 +1079,10 @@ async function closeTab(tab) {
 
   const idx = tabs.indexOf(tab);
   if (idx !== -1) tabs.splice(idx, 1);
+  // Fechar uma aba do par: a outra fica sozinha, na tela toda (e vira a ativa, se a fechada era).
+  const partner = pairOf(pairs, tab);
+  const survivor = partner ? (partner.left === tab ? partner.right : partner.left) : null;
+  pairs = removeTab(pairs, tab);
 
   /** @type {Promise<unknown>} */
   let deleted = Promise.resolve();
@@ -1081,7 +1092,7 @@ async function closeTab(tab) {
 
   if (tabs.length === 0) {
     activeTab = null;
-    splitTab = null;
+    pairs = [];
     syncSplitPanes();
     store.del(STORE.activeSession);
     // Espera o Mac encerrar a antiga (no máx. 2 s): assim a substituta reaproveita o número
@@ -1090,16 +1101,13 @@ async function closeTab(tab) {
     if (tabs.length === 0) createTab(null, null, true);
     return;
   }
-  if (splitTab === tab) {
-    splitTab = null;
-    syncSplitPanes();
-    fitActiveTab();
-  }
   if (activeTab === tab) {
     activeTab = null;
-    activateTab(tabs[Math.min(idx, tabs.length - 1)]);
+    activateTab(survivor ?? tabs[Math.min(idx, tabs.length - 1)]);
   } else {
+    syncSplitPanes();
     renderTabs();
+    fitActiveTab();
   }
 }
 
@@ -2878,7 +2886,11 @@ async function saveWorkspace(name) {
     name,
     tabs.map((t) => ({ sessionId: t.sessionId, name: t.name })),
     activeTab ? tabs.indexOf(activeTab) : 0,
-    splitTab ? tabs.indexOf(splitTab) : -1,
+    (() => {
+      const layout = layoutFor(pairs, activeTab);
+      const other = layout ? (layout.left === activeTab ? layout.right : layout.left) : null;
+      return other ? tabs.indexOf(other) : -1;
+    })(),
   );
   paletteBusy = true;
   try {
@@ -2946,9 +2958,12 @@ async function restoreWorkspace(name) {
   }
   const first = opened.get(plan.activeIndex) ?? opened.values().next().value;
   if (first) activateTab(first);
-  // O layout salvo vale inteiro: sem divisão no workspace = desliga a que estava aberta.
-  const second = plan.splitIndex === null ? undefined : opened.get(plan.splitIndex);
-  splitTab = second && second !== activeTab ? second : null;
+  // Os pares salvos voltam junto com as abas; a ativa restaurada sem par ocupa a tela toda
+  // (os pares das abas que já estavam abertas continuam guardados).
+  const restoredPairs = plan.splitIndex === null ? [] : [[plan.activeIndex, plan.splitIndex]];
+  for (const p of pairsFromIndices(/** @type {Array<[number, number]>} */ (restoredPairs), (i) => opened.get(i))) {
+    pairs = addPair(pairs, tabs, p.left, p.right);
+  }
   syncSplitPanes();
   fitActiveTab();
   renderTabs();
@@ -3328,9 +3343,9 @@ function followViewport() {
   if (window.scrollY !== 0) window.scrollTo(0, 0);
 }
 
-/** Ajusta linhas/colunas da aba ativa (e da aba secundária quando Split View está ativo). */
+/** Ajusta linhas/colunas da aba ativa (e da outra metade, quando ela tem par). */
 function fitActiveTab() {
-  const visible = [activeTab, splitTab].filter((t) => Boolean(t));
+  const visible = visibleTabs();
   if (visible.length === 0) return;
   followViewport();
   for (const tab of visible) {
