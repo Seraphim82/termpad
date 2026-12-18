@@ -3219,6 +3219,7 @@ function connectWith(access) {
   if (access.kind === "token") {
     token = access.token;
     store.set(STORE.token, token);
+    tellAppToken(token);
     void startApp();
     return;
   }
@@ -3231,6 +3232,7 @@ function connectWith(access) {
     if (r === "invalid" && (await checkToken(access.code)) === "ok") {
       token = access.code;
       store.set(STORE.token, token);
+      tellAppToken(token);
       return startApp();
     }
     askToken(true, pairFailureMessage(r));
@@ -3881,6 +3883,16 @@ relayout();
 renderNotifyBtn();
 
 /**
+ * Item 8b: no app nativo, avisa o token novo que a página aceitou, para o app guardar no Keychain
+ * (senão ele volta a pedir token ao reabrir). O app só aceita do frame principal e da mesma
+ * origem, e confere o token no Mac antes de gravar. No Safari não existe o canal: nada acontece.
+ * @param {string} t
+ */
+function tellAppToken(t) {
+  try { g.webkit?.messageHandlers?.termpadToken?.postMessage({ token: t }); } catch {}
+}
+
+/**
  * Troca o código do QR (#p=, uso único, 3 min) pelo token do Mac.
  * @param {string} code @returns {Promise<"ok" | "invalid" | "blocked" | "offline">}
  */
@@ -3896,6 +3908,7 @@ async function redeemPairCode(code) {
       if (typeof data?.token === "string" && data.token) {
         token = data.token;
         store.set(STORE.token, token);
+        tellAppToken(token);
         return "ok";
       }
     }

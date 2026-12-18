@@ -276,6 +276,31 @@ if case .token(let p) = AddServerInput.classify(name: "", rawLink: "http://100.6
 expect(AddServerInput.classify(name: "", rawLink: "https://mac.tail1234.ts.net/#p=curto") == nil, "código ruim colado = inválido")
 expect(AddServerInput.classify(name: "", rawLink: "javascript:alert(1)#p=\\(pairCode)") == nil, "só http/https")
 expect(AddServerInput.classify(name: "", rawLink: "") == nil, "vazio")
+
+// Item 8b: token aceito pela página só vale do frame principal, da mesma origem, com formato de token
+let tsBase = "https://mac.tail1234.ts.net/"
+expect(ConnectionConfig.isSameOrigin(scheme: "https", host: "MAC.tail1234.ts.net", port: 0, baseURL: tsBase), "porta 0 = padrão; host sem diferenciar maiúsculas")
+expect(ConnectionConfig.isSameOrigin(scheme: "https", host: "mac.tail1234.ts.net", port: 443, baseURL: tsBase), "443 explícita")
+expect(ConnectionConfig.isSameOrigin(scheme: "http", host: "100.64.0.10", port: 7681, baseURL: "http://100.64.0.10:7681/"), "IP com porta")
+expect(!ConnectionConfig.isSameOrigin(scheme: "http", host: "mac.tail1234.ts.net", port: 0, baseURL: tsBase), "esquema diferente")
+expect(!ConnectionConfig.isSameOrigin(scheme: "https", host: "outro.ts.net", port: 0, baseURL: tsBase), "host diferente")
+expect(!ConnectionConfig.isSameOrigin(scheme: "http", host: "100.64.0.10", port: 7682, baseURL: "http://100.64.0.10:7681/"), "porta diferente")
+func pageToken(_ body: Any, main: Bool = true, host: String = "mac.tail1234.ts.net", current: String = "antigo123") -> String? {
+    ConnectionConfig.tokenFromPageMessage(body, isMainFrame: main, originScheme: "https", originHost: host, originPort: 0, baseURL: tsBase, currentToken: current)
+}
+expect(pageToken(["token": "novoToken_123-abc"]) == "novoToken_123-abc", "token novo da página aceito")
+expect(pageToken(["token": "novoToken_123-abc"], main: false) == nil, "iframe não vale")
+expect(pageToken(["token": "novoToken_123-abc"], host: "evil.example") == nil, "outra origem não vale")
+expect(pageToken(["token": "antigo123"]) == nil, "igual ao salvo: nada a fazer")
+expect(pageToken(["token": ""]) == nil, "vazio")
+expect(pageToken(["token": String(repeating: "a", count: 201)]) == nil, "longo demais")
+expect(pageToken(["token": "a b"]) == nil, "com espaço")
+expect(pageToken(["token": "a#t=b"]) == nil, "com #")
+expect(pageToken(["token": "a&b"]) == nil, "com &")
+expect(pageToken(["token": "a\\nb"]) == nil, "com quebra de linha")
+expect(pageToken(["token": "açúcar"]) == nil, "fora do ASCII")
+expect(pageToken(["token": 123]) == nil, "não é texto")
+expect(pageToken("novoToken") == nil, "corpo sem objeto")
 expect(ConnectionConfig.tokenFromPairResponse(Data(#"{"token":"abc123"}"#.utf8)) == "abc123", "lê o token da resposta")
 expect(ConnectionConfig.tokenFromPairResponse(Data(#"{"token":""}"#.utf8)) == nil, "token vazio é recusado")
 expect(ConnectionConfig.tokenFromPairResponse(Data("não é json".utf8)) == nil, "resposta inválida")

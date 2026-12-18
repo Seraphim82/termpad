@@ -82,6 +82,7 @@ struct ContentView: View {
         .onAppear {
             bridge.onOpenSettings = { showSettings = true }
             bridge.onRedeploy = { Task { await requestRedeploy() } }
+            bridge.onPageToken = { token in Task { await adoptPageToken(token) } }
             checkAppExpiry()
         }
         .task(id: vault.activeProfile.map { "\($0.baseURL)|\($0.token)" }) {
@@ -237,6 +238,28 @@ struct ContentView: View {
             }
             await checkLastRedeployStatus(profile: profile)
         }
+    }
+
+    /// Item 8b: a página aceitou um token novo (tela de acesso ou link `#p=`). Confere no Mac
+    /// (GET /api/version com ele = 200) e só então troca o token do servidor ativo no Keychain,
+    /// sem recarregar a página (ela já usa o token novo). Recusado ou sem resposta = nada muda.
+    private func adoptPageToken(_ token: String) async {
+        guard let profile = vault.activeProfile, profile.token != token,
+              let url = ConnectionConfig.versionURL(baseURL: profile.baseURL)
+        else { return }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse,
+              ConnectionConfig.tokenStatus(httpStatus: http.statusCode) == .valid,
+              vault.activeProfile?.id == profile.id
+        else { return }
+        var updated = profile
+        updated.token = token
+        bridge.adoptedURL = updated.launchURL
+        rejectedProfile = nil
+        vault.upsert(updated, activate: true)
+        persistVault()
     }
 
     /// Verifica se a última reinstalação falhou no Mac e avisa o usuário ao reabrir o app.

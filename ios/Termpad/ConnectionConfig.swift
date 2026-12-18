@@ -180,6 +180,44 @@ struct ConnectionConfig: Codable, Equatable {
             && previous.fragment != next.fragment
     }
 
+    /// A página (frame principal) é do mesmo servidor do perfil? Esquema, host e porta iguais;
+    /// porta 0 (WKSecurityOrigin) ou ausente (URL) = a padrão do esquema.
+    static func isSameOrigin(scheme: String, host: String, port: Int, baseURL: String) -> Bool {
+        guard let base = URLComponents(string: baseURL),
+              let baseScheme = base.scheme?.lowercased(),
+              let baseHost = base.host?.lowercased()
+        else { return false }
+        let s = scheme.lowercased()
+        guard s == baseScheme, host.lowercased() == baseHost else { return false }
+        let defaultPort = s == "https" ? 443 : s == "http" ? 80 : -1
+        let pagePort = port == 0 ? defaultPort : port
+        return pagePort == (base.port ?? defaultPort)
+    }
+
+    /// Item 8b: token novo que a página aceitou (tela de acesso ou link `#p=`) e avisou ao app pela
+    /// mensagem `termpadToken`. Só vale do frame principal, da mesma origem do servidor ativo, com
+    /// formato de token (1 a 200 caracteres visíveis, sem espaço, `#` ou `&`) e diferente do salvo.
+    /// Mesmo assim o app ainda confere no Mac antes de gravar no Keychain.
+    static func tokenFromPageMessage(
+        _ body: Any,
+        isMainFrame: Bool,
+        originScheme: String,
+        originHost: String,
+        originPort: Int,
+        baseURL: String,
+        currentToken: String
+    ) -> String? {
+        guard isMainFrame,
+              isSameOrigin(scheme: originScheme, host: originHost, port: originPort, baseURL: baseURL),
+              let dict = body as? [String: Any],
+              let token = dict["token"] as? String,
+              !token.isEmpty, token.count <= 200,
+              token.unicodeScalars.allSatisfy({ $0.value > 0x20 && $0.value < 0x7f && $0 != "#" && $0 != "&" }),
+              token != currentToken
+        else { return nil }
+        return token
+    }
+
     enum TokenStatus: Equatable { case valid, rejected, unknown }
 
     /// Só 401 significa token revogado (ex.: `npm run token:rotate`). 429, 5xx e 404
