@@ -142,7 +142,7 @@ test("colagem libera o acento segurado antes", () => {
 
 // --- Ctrl+C do teclado físico (Magic Keyboard no iPad) ---
 // @ts-ignore: módulo JS do navegador.
-import { createIdleNotifier, ctrlFromKeyEvent, resolveClickableUrl, tabShortcutFromKeyEvent } from "../public/keys.js";
+import { createIdleNotifier, ctrlFromKeyEvent, feedsIdleGuess, IDLE_WARMUP_MS, resolveClickableUrl, tabShortcutFromKeyEvent, withStartCwd } from "../public/keys.js";
 
 const ev = (o: Partial<{ key: string; code: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }>) =>
   ({ key: "", code: "", ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...o });
@@ -238,4 +238,38 @@ test("createIdleNotifier dispara após rajada real, respeita cooldown e cancela 
   notifier.onOutput("w".repeat(150));
   (scheduled as () => void)();
   assert.equal(notified, 2);
+});
+
+test("Ctrl+Shift+P abre a paleta (item 8) sem mexer nos outros atalhos", () => {
+  assert.deepEqual(tabShortcutFromKeyEvent(ev({ key: "P", code: "KeyP", ctrlKey: true, shiftKey: true })), { action: "palette" });
+  assert.deepEqual(tabShortcutFromKeyEvent(ev({ key: "p", ctrlKey: true, shiftKey: true })), { action: "palette" });
+  // Ctrl+P sozinho continua indo para o shell (histórico anterior no zsh).
+  assert.equal(tabShortcutFromKeyEvent(ev({ key: "p", code: "KeyP", ctrlKey: true })), null);
+  assert.equal(ctrlFromKeyEvent(ev({ key: "p", code: "KeyP", ctrlKey: true })), "\x10");
+  // Cmd+Shift+P no Safari não é nosso; no app nativo vem pelo menu de teclas (UIKeyCommand), não por aqui.
+  assert.equal(tabShortcutFromKeyEvent(ev({ key: "p", code: "KeyP", metaKey: true, shiftKey: true }), true), null);
+  assert.equal(tabShortcutFromKeyEvent(ev({ key: "p", code: "KeyP", ctrlKey: true, shiftKey: true, altKey: true })), null);
+});
+
+test("withStartCwd: cwd só vai para aba nova (sem sessão)", () => {
+  const loc = { protocol: "http:", host: "100.1.1.1:7681" };
+  const fresh = new URL(withStartCwd(wsUrl(loc, { token: "t", session: null, cols: 80, rows: 24 }), "~/proj sub"));
+  assert.equal(fresh.searchParams.get("cwd"), "~/proj sub");
+  assert.equal(fresh.searchParams.get("token"), "t");
+  const existingUrl = wsUrl(loc, { token: "t", session: "s1", cols: 80, rows: 24 });
+  assert.equal(withStartCwd(existingUrl, "~/proj"), existingUrl);
+  const plain = wsUrl(loc, { token: "t", session: null, cols: 80, rows: 24 });
+  assert.equal(withStartCwd(plain, ""), plain);
+  assert.equal(withStartCwd(plain, null), plain);
+});
+
+test("feedsIdleGuess: histórico e prompt logo depois de conectar não viram \"tarefa concluída\"", () => {
+  // Achado no iPad: reabrir o app com 5 abas (e restaurar workspace) disparava vários avisos falsos.
+  const warmUntil = 10_000;
+  assert.equal(feedsIdleGuess({ now: 9_999, warmUntil, isActive: false, hidden: false }), false, "aquecendo");
+  assert.equal(feedsIdleGuess({ now: 9_999, warmUntil, isActive: true, hidden: true }), false, "aquecendo, app fora da tela");
+  assert.equal(feedsIdleGuess({ now: 10_000, warmUntil, isActive: false, hidden: false }), true, "outra aba, depois do aquecimento");
+  assert.equal(feedsIdleGuess({ now: 10_000, warmUntil, isActive: true, hidden: true }), true, "aba atual com o app fora da tela");
+  assert.equal(feedsIdleGuess({ now: 99_999, warmUntil, isActive: true, hidden: false }), false, "aba que você está vendo nunca avisa");
+  assert.equal(IDLE_WARMUP_MS, 3000);
 });

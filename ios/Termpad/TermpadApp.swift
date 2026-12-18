@@ -62,6 +62,9 @@ struct TermpadApp: App {
                 Button("Dividir tela") { bridge.toggleSplit() }
                     .keyboardShortcut("\\", modifiers: .command)
 
+                Button("Paleta de comandos") { bridge.palette() }
+                    .keyboardShortcut("p", modifiers: [.command, .shift])
+
                 Button("Aumentar fonte") { bridge.zoomIn() }
                     .keyboardShortcut("=", modifiers: .command)
 

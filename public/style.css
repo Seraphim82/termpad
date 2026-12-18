@@ -1090,3 +1090,71 @@ button.git-no { color: #7a8fa8; text-decoration: underline dotted; }
 .block-mark.block-fail { background: #f85149; }
 .block-mark.block-running { background: #58a6ff; }
 .block-mark.block-unknown { background: #777; }
+
+/* Paleta de comandos (item 8) */
+#palette {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, calc(50% - 360px)) max(16px, env(safe-area-inset-bottom));
+  background: rgba(0, 0, 0, 0.9);
+  color: #ddd;
+  font: 15px -apple-system, system-ui, sans-serif;
+  z-index: 30;
+  overflow: hidden;
+}
+#palette[hidden] { display: none; }
+#palette-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+#palette-prompt { flex-basis: 100%; color: #f3d27a; font-size: 14px; overflow-wrap: anywhere; }
+#palette-input {
+  flex: 1;
+  min-width: 0;
+  height: 46px;
+  padding: 0 12px;
+  border-radius: 10px;
+  border: 1px solid #444;
+  background: #111;
+  color: #fff;
+  font-size: 17px;
+}
+#palette-close {
+  width: 46px;
+  height: 46px;
+  border-radius: 10px;
+  border: 1px solid #333;
+  background: #1a1a1a;
+  color: #ddd;
+  font-size: 18px;
+}
+#palette-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 10px;
+  border: 1px solid #2a2a2a;
+  /* Encolhe junto com a área visível (o body acompanha o teclado): o fim da lista não some atrás dele. */
+  flex: 0 1 auto;
+  min-height: 0;
+}
+#palette-list:empty { display: none; }
+#palette-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  min-height: 44px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #222;
+  cursor: pointer;
+}
+#palette-list li[aria-selected="true"] { background: #1f3a5f; }
+#palette-list .palette-label { flex: 1; color: #eee; overflow-wrap: anywhere; }
+#palette-list .palette-hint { color: #888; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+#palette-list li.palette-group-workspace .palette-label::before { content: "▣ "; color: #8ab4f8; }
+#palette-list li.palette-group-snippet .palette-label::before { content: "⚡ "; }
+#palette-list li.palette-group-tab .palette-label::before { content: "▸ "; color: #3fb950; }
+#palette-note { margin: 0; color: #f3d27a; font-size: 14px; overflow-wrap: anywhere; }
+#palette-note:empty { display: none; }

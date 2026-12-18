@@ -20,6 +20,17 @@ import { resolveInsideRoot } from "./safe-path.ts";
 import { GitService, type GitError } from "./git.ts";
 import type { PortShares } from "./port-share.ts";
 import { processCwd } from "./proc-cwd.ts";
+import { resolveSessionCwd } from "./session-cwd.ts";
+import {
+  loadWorkspaces,
+  parseSaveRequest,
+  removeWorkspace,
+  sanitizeWorkspaceDir,
+  sanitizeWorkspaceName,
+  saveWorkspaces,
+  upsertWorkspace,
+  type Workspace,
+} from "./workspaces.ts";
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
@@ -46,6 +57,8 @@ export interface ServerOptions {
   ports?: PortShares;
   /** Pasta das versões anteriores (Desfazer). Ausente = editor só lê (gravar dá 503). */
   backupDir?: string;
+  /** Arquivo dos workspaces (item 8). Ausente = rotas /api/workspaces dão 503. */
+  workspacesFile?: string;
   /** Acha a pasta atual do shell da aba (para `arquivo:linha` relativo). Padrão: lsof/proc. */
   processCwd?: (pid: number | undefined) => Promise<string | null>;
   /** Limite máximo em bytes por download (padrão 50 MB). */
@@ -95,6 +108,8 @@ const SECURITY_HEADERS = {
 };
 
 const MAX_API_BODY_BYTES = 4096;
+/** Salvar workspace: até 9 abas com nome e id de sessão (bem abaixo disto). */
+const MAX_WORKSPACE_BODY_BYTES = 16 * 1024;
 /** O pedido de aprovação leva o comando (até 2.000 caracteres, já escapados pelo JSON). */
 const MAX_APPROVAL_BODY_BYTES = 16 * 1024;
 /** Corpo das rotas de git: mensagem de commit (10 mil caracteres) ou lista de caminhos, já escapados pelo JSON. */
@@ -629,10 +644,18 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
 
+    // Workspaces (item 8): listar, salvar as abas abertas e apagar. Restaurar é no app (só abre abas).
+    if (pathname === "/api/workspaces") {
+      if (!checkHttpAuth(req, res)) return;
+      handleWorkspaces(req, res, new URL(req.url ?? "/", "http://x"));
+      return;
+    }
+
     // API autenticada de sessões (para listar, renomear e fechar abas no iPad).
     if (pathname === "/api/sessions" && req.method === "GET") {
       if (!checkHttpAuth(req, res)) return;
-      sendJson(res, 200, { sessions: sessions.list() });
+      // `max`: quantas abas o Mac aceita (restaurar workspace abre só o que couber).
+      sendJson(res, 200, { sessions: sessions.list(), max: maxSessions });
       return;
     }
 
@@ -706,6 +729,97 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (err.version) body.version = err.version;
     if (base !== undefined) body.base = base;
     sendJson(res, err.status, body);
+  }
+
+  /** Pasta da aba no formato guardado no workspace (`~` ou `~/proj`); fora da raiz/protegida = null. */
+  function workspaceDir(cwd: string | null): string | null {
+    if (!cwd || !opts.filesDir) return null;
+    const r = resolveInsideRoot(opts.filesDir, cwd, { allowRoot: true });
+    if (!r.ok) return null;
+    return sanitizeWorkspaceDir(r.rel === "" ? "~" : `~/${displayPath(r.rel)}`);
+  }
+
+  /** Rotas /api/workspaces (já autenticadas). Arquivo ilegível: lê vazio, não grava por cima (409). */
+  function handleWorkspaces(req: IncomingMessage, res: ServerResponse, reqUrl: URL): void {
+    const file = opts.workspacesFile;
+    if (!file) {
+      req.resume();
+      sendJson(res, 503, { error: "workspaces_unavailable" });
+      return;
+    }
+    if (req.method === "GET") {
+      req.resume();
+      const r = loadWorkspaces(file);
+      sendJson(res, 200, r.ok ? { workspaces: r.workspaces } : { workspaces: [], unreadable: true });
+      return;
+    }
+    if (req.method === "DELETE") {
+      req.resume();
+      const name = sanitizeWorkspaceName(reqUrl.searchParams.get("name") ?? "");
+      if (!name) {
+        sendJson(res, 400, { error: "invalid_request" });
+        return;
+      }
+      const r = loadWorkspaces(file);
+      if (!r.ok) {
+        sendJson(res, 409, { error: "unreadable" });
+        return;
+      }
+      const next = removeWorkspace(r.workspaces, name);
+      if (!next) {
+        sendJson(res, 404, { error: "not_found" });
+        return;
+      }
+      try {
+        saveWorkspaces(file, next);
+      } catch {
+        sendJson(res, 500, { error: "save_failed" });
+        return;
+      }
+      sendJson(res, 200, { workspaces: next });
+      return;
+    }
+    if (req.method === "PUT") {
+      void readJsonBody(req, MAX_WORKSPACE_BODY_BYTES)
+        .then(async (body) => {
+          const save = parseSaveRequest(body);
+          if (!save) {
+            sendJson(res, 400, { error: "invalid_request" });
+            return;
+          }
+          const dirs = await Promise.all(save.tabs.map((t) => sessionCwd(t.session).then(workspaceDir)));
+          const ws: Workspace = {
+            name: save.name,
+            tabs: save.tabs.map((t, i) => ({ name: t.name, dir: dirs[i] ?? null })),
+            active: save.active,
+            split: save.split,
+          };
+          // Ler e gravar no mesmo passo síncrono: dois "salvar" juntos não se atropelam.
+          const r = loadWorkspaces(file);
+          if (!r.ok) {
+            sendJson(res, 409, { error: "unreadable" });
+            return;
+          }
+          const next = upsertWorkspace(r.workspaces, ws);
+          if (!next) {
+            sendJson(res, 409, { error: "too_many" });
+            return;
+          }
+          try {
+            saveWorkspaces(file, next);
+          } catch {
+            sendJson(res, 500, { error: "save_failed" });
+            return;
+          }
+          sendJson(res, 200, { workspace: ws, workspaces: next });
+        })
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
+      return;
+    }
+    req.resume();
+    sendJson(res, 405, { error: "method_not_allowed" });
   }
 
   /** Pasta atual do shell da aba `sessionId` (null se não houver aba ou não der para saber). */
@@ -980,10 +1094,14 @@ export function createServer(opts: ServerOptions): TermpadServer {
     const requested = url.searchParams.get("session");
     // Pediu uma sessão que já não existe (expirou, foi fechada ou o Mac reiniciou o termpad)?
     const lost = Boolean(requested) && !sessions.has(requested!);
+    // Pasta inicial (workspaces): só para sessão que vai nascer agora; conferida dentro da raiz.
+    const isNew = !requested || lost;
+    const startCwd = isNew ? resolveSessionCwd(opts.filesDir, url.searchParams.get("cwd")) : { kind: "none" as const };
     const session = sessions.getOrCreate(
       requested,
       clampDim(url.searchParams.get("cols"), 80),
       clampDim(url.searchParams.get("rows"), 24),
+      startCwd.kind === "ok" ? startCwd.cwd : undefined,
     );
     const send = (data: string) => {
       if (ws.readyState === WebSocket.OPEN) ws.send(data);
@@ -992,7 +1110,13 @@ export function createServer(opts: ServerOptions): TermpadServer {
       output: (d, n) => send(encode(n === undefined ? { t: "o", d } : { t: "o", d, n })),
       // Sai antes do histórico: o app sabe se apaga a tela (conexão nova) ou só continua.
       resumed: (plan) => {
-        const head = { t: "s" as const, id: session.id, name: session.name, bk: session.blocksNonce };
+        const head = {
+          t: "s" as const,
+          id: session.id,
+          name: session.name,
+          bk: session.blocksNonce,
+          ...(startCwd.kind === "refused" ? { cw: "refused" as const } : {}),
+        };
         if (lost) send(encode({ ...head, lost: true }));
         else if (plan.mode === "resume") send(encode({ ...head, r: "resume" }));
         else if (plan.mode === "gap") send(encode({ ...head, r: "gap", gap: plan.lost }));

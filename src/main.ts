@@ -64,6 +64,7 @@ const server = createServer({
   downloadDir: config.downloadDir,
   filesDir: config.filesDir,
   backupDir: config.backupDir,
+  workspacesFile: join(dirname(config.tokenFile), "workspaces.json"),
   // Linux: item 10 do roteiro.
   ports: process.platform === "darwin" ? new PortShares() : undefined,
   allowedHosts: config.allowedHosts,

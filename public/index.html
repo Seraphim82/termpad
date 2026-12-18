@@ -26,6 +26,7 @@
       <button id="font-dec" type="button" aria-label="Diminuir fonte" title="Diminuir fonte (Cmd+-)">A-</button>
       <button id="font-inc" type="button" aria-label="Aumentar fonte" title="Aumentar fonte (Cmd++)">A+</button>
       <button id="theme-btn" type="button" aria-label="Trocar tema" title="Trocar tema">◐</button>
+      <button id="palette-btn" type="button" aria-label="Paleta de comandos" title="Paleta de comandos e workspaces (Cmd+Shift+P / Ctrl+Shift+P)">⌘</button>
       <button id="tab-add" type="button" aria-label="Nova aba" title="Nova aba (Cmd+T / Ctrl+Shift+T)">+</button>
     </div>
   </header>
@@ -164,6 +165,15 @@
     <p id="blocks-info">Comandos desta aba, o mais novo em cima. Tocar num comando leva até ele na tela.</p>
     <div id="blocks-list" aria-label="Comandos da aba"></div>
     <p id="blocks-note" role="status" aria-live="polite"></p>
+  </section>
+  <section id="palette" hidden role="dialog" aria-label="Paleta de comandos">
+    <form id="palette-form" autocomplete="off">
+      <label id="palette-prompt" for="palette-input" hidden></label>
+      <input id="palette-input" type="text" placeholder="Ação, aba, snippet ou workspace…" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="go" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list">
+      <button type="button" id="palette-close" aria-label="Fechar paleta" title="Fechar (Esc)">×</button>
+    </form>
+    <ul id="palette-list" role="listbox" aria-label="Resultados"></ul>
+    <p id="palette-note" role="status" aria-live="polite"></p>
   </section>
   <section id="git" hidden tabindex="-1" role="dialog" aria-labelledby="git-title">
     <div id="git-head">

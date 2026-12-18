@@ -63,3 +63,14 @@ test("troca só de token recarrega com URL nova (forcedReloadURL), sem a página
   assert.match(web, /ConnectionConfig\.forcedReloadURL\(/);
   assert.doesNotMatch(web, /loadHTMLString\("", baseURL: nil\)/);
 });
+
+test("Cmd+Shift+P abre a paleta no app nativo (item 8): menu, UIKeyCommand e ponte JS", () => {
+  assert.equal(menuShortcuts(appSwift).filter((s) => s === "[.command,.shift]+p").length, 1);
+  assert.match(appSwift, /Button\("Paleta de comandos"\) \{ bridge\.palette\(\) \}/);
+  const web = readFileSync(join(ROOT, "ios", "Termpad", "TerminalWebView.swift"), "utf8");
+  assert.match(web, /func palette\(\) \{ eval\("window\.termpadBridge\?\.palette\(\)"\) \}/);
+  assert.match(web, /makeCommand\("Paleta de comandos", input: "p", modifiers: \[\.command, \.shift\], action: #selector\(handlePalette\)\)/);
+  assert.match(web, /#selector\(handlePalette\),/);
+  const app = readFileSync(join(ROOT, "public", "app.js"), "utf8");
+  assert.match(app, /palette: \(\) => openPalette\(\),/);
+});

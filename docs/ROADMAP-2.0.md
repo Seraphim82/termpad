@@ -189,12 +189,61 @@ Para ligar no seu zsh: `npm run blocks:setup` e uma aba nova. Não testado: `.zs
 - Integração opcional com zsh (marcadores OSC 133): cada comando vira card com saída, código de saída e duração.
 - Marcador vindo da saída nunca dispara ação. Apps de tela cheia continuam no modo clássico. Instalar/remover sem estragar o `.zshrc` do usuário.
 
-### 8. Workspaces e paleta de comandos — ⬜
+### 8. Workspaces e paleta de comandos — ✅ (branch `feat/workspaces-e-paleta`; testado no iPad físico pelo Safari e pelo app nativo em 2026-12-17/18)
+Feito: paleta (`public/palette.js` + `app.js`) pelo botão ⌘, `Ctrl+Shift+P` (web) e `Cmd+Shift+P` (app nativo, menu e
+`UIKeyCommand`); acha ações, abas, snippets e workspaces sem acento e por iniciais; setas, Enter, Esc. Nada roda sem
+Enter ou toque (snippet = mesmo efeito do chip ⚡). Workspaces no Mac (`src/workspaces.ts`, `~/.termpad/workspaces.json`,
+0600, troca atômica; até 20, 9 abas cada): nome + pasta de cada aba (`~/…`, lida do shell no Mac na hora de salvar), ativa
+e divisão. **Sem campo de comando.** Arquivo ilegível: lista vazia com aviso e nada gravado por cima (409). Rotas
+`GET`/`PUT`/`DELETE /api/workspaces` com `checkHttpAuth`. Restaurar abre abas novas (não fecha nenhuma) com `cwd` no `/ws`
+só para sessão nova (`src/session-cwd.ts`: dentro da raiz, realpath, itens protegidos fora); pasta recusada = pasta padrão +
+aviso no terminal (`cw: "refused"`). Respeita o limite de abas do Mac (`max` no `GET /api/sessions`): a ativa e a da divisão
+entram primeiro. Apagar pede confirmação. Atalho escolhido: `Cmd+Shift+P`/`Ctrl+Shift+P` (o `Cmd+K` já limpa a tela).
+Teste no Chrome do Mac (porta 7683, `HOME` e raiz de teste): salvar 2 abas com divisão, fechar tudo, restaurar (cada aba na
+sua pasta, divisão de volta, nenhum comando), pasta por symlink para fora e pasta apagada com aviso, apagar com confirmação.
+Achado e corrigido: restaurar um workspace sem divisão deixava ligada a divisão anterior.
+Para testar no iPad (servidor de teste na porta 7682): (1) ⌘ abre a paleta e o teclado; (2) `Ctrl+Shift+P` no Magic Keyboard
+pelo Safari e `Cmd+Shift+P` no app nativo; (3) digitar `dvt` e Enter divide a tela; (4) salvar 2 abas em pastas diferentes;
+(5) fechar as abas e restaurar: pastas e divisão certas, nada executado; (6) restaurar com o iPad bloqueando no meio;
+(7) apagar pede confirmação.
+Teste no iPad físico (servidor de teste na porta 7682, `HOME` e raiz de teste), 2026-12-17/18: os 7 passos passaram, no
+Safari e no app nativo (reinstalado com `npm run ios:deploy`; `Cmd+Shift+P` abre a paleta). Achados e corrigidos na hora:
+(1) o ⌘ abria a paleta sem o teclado virtual (abrir no `pointerdown`; agora no `click`); (4) **Salvar workspace…** ficava no
+fim da lista, atrás do teclado (agora logo depois das abas, e a lista encolhe com o teclado); (6) restaurar ao lado de uma
+aba "zsh 1" aberta mostrava dois "zsh 1" (o nome automático `zsh N` não é mais imposto: o Mac dá o próximo número livre;
+nome escolhido volta igual); reabrir o app com várias abas (ou restaurar) disparava vários "Tarefa concluída" falsos
+(histórico e prompt inicial contavam no palpite; agora os 3 s depois de cada conexão não contam; o aviso real do Claude,
+pelo servidor, não muda). Fora do item 8, achados no app nativo e anotados para outra branch: colar um link `#p=` no
+campo do app não funciona (só o scanner entende); quando a página aceita um token novo, o app não atualiza o Keychain e
+volta a pedir token ao reabrir; a janela do QR (`npm run qr`) não abriu no Mac.
 - Projeto salvo = abas, pastas e layout. Restaurar **não reexecuta** comandos sozinho.
 - Paleta (atalho a definir sem conflitar com os existentes) para ações, abas, snippets.
 
 ### 9. Painel dos agentes — ⬜
 - Ver de relance quem está rodando, esperando aprovação ou terminou, por aba/projeto. Usa os avisos dos itens 2 e 3.
+
+### 8b. Pares de abas divididas e bugs do app nativo — ⬜
+Achados no teste do item 8 no iPad físico (2026-12-18). Branch própria, depois do item 8 e antes do 9.
+- **Pares de abas (proposta do usuário):** a divisão vira um **par de abas** que fica junto, em vez de uma
+  configuração da tela. Hoje a divisão guarda uma única aba "secundária" fixa, e o lado de cada metade segue
+  a ordem das abas na barra, por isso a linha verde e as abas "pulam" de lado.
+  - Abrir qualquer aba de um par mostra as duas lado a lado, cada uma sempre no mesmo lado.
+  - Aba sem par ocupa a tela toda; os pares continuam existindo em segundo plano e voltam como estavam.
+  - Pode haver vários pares (ex.: 4 abas = pares 1+2 e 3+4).
+  - `Cmd+\` (e o botão de dividir) numa aba sem par: faz par com uma aba **solta que já existe**, se houver;
+    se não houver, cria uma aba nova já dividindo a tela.
+  - Fechar uma aba do par: a outra fica sozinha, na tela toda.
+  - Na barra, as duas abas de um par têm **a mesma cor**: texto na cor forte (legível) e o fundo da aba na
+    mesma cor, transparente. Cada par, uma cor.
+  - Workspaces salvam e restauram todos os pares (o formato hoje guarda um único `split`).
+  - Ao salvar um workspace, a paleta pergunta **"Salvar todos os pares?"**, com **Sim** já marcado (Enter salva
+    tudo, rápido como hoje). No **Não**, abre uma lista com caixinhas, todas marcadas, com cada par e cada aba
+    solta; você desmarca o que não quer e salva o resto.
+- **Bugs antigos do app nativo:** colar um link `#p=` no campo do app não funciona (só o scanner entende);
+  quando a página aceita um token novo, o app não atualiza o Keychain e volta a pedir token ao reabrir;
+  a janela do QR (`npm run qr`) não abriu no Mac.
+- Lição de teste: usar um cliente por vez (Safari **ou** app) no mesmo servidor de teste; as sessões do Mac
+  aparecem nos dois, e uma aba aberta no outro parece "fantasma".
 
 ### 10. Host Linux (mini PC) — ⬜
 Confirmado: o mini PC está sendo montado (aguardando o processador, dez/2026). Quando o hardware

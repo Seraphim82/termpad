@@ -31,7 +31,7 @@ export interface PtyLike {
  * Cria o pty de uma sessão. `sessionId` vai para o ambiente do shell (TERMPAD_SESSION) e
  * `blocksNonce` também (TERMPAD_BLOCKS_NONCE: chave dos marcadores dos blocos de comando).
  */
-export type SpawnPty = (cols: number, rows: number, sessionId: string, blocksNonce?: string) => PtyLike;
+export type SpawnPty = (cols: number, rows: number, sessionId: string, blocksNonce?: string, cwd?: string) => PtyLike;
 
 /** Chave dos blocos de comando: 32 hex, nova a cada sessão. */
 export function newBlocksNonce(): string {
@@ -335,8 +335,11 @@ export class SessionManager {
     this.opts = opts;
   }
 
-  /** Devolve a sessão `id` se ela ainda existir; senão cria uma nova. */
-  getOrCreate(id: string | null, cols: number, rows: number): Session {
+  /**
+   * Devolve a sessão `id` se ela ainda existir; senão cria uma nova. `cwd` (já conferido pelo
+   * servidor) só vale para a sessão nova: a que já existe continua onde está.
+   */
+  getOrCreate(id: string | null, cols: number, rows: number, cwd?: string): Session {
     const existing = id ? this.sessions.get(id) : undefined;
     if (existing) {
       existing.resize(cols, rows);
@@ -346,7 +349,7 @@ export class SessionManager {
     // O id nasce antes do shell para ir no ambiente dele (o hook do Claude avisa qual aba é).
     const newId = randomUUID();
     const nonce = newBlocksNonce();
-    const session = new Session(this.spawn(cols, rows, newId, nonce), this.opts, (s) =>
+    const session = new Session(this.spawn(cols, rows, newId, nonce, cwd), this.opts, (s) =>
       this.sessions.delete(s.id), name, newId, nonce,
     );
     this.sessions.set(session.id, session);
