@@ -37,7 +37,7 @@ Dor real (a-Shell): colar script multilinha executava linhas soltas.
 - Em app de tela cheia (vim, agentes) colagem literal, sem transformar o texto.
 - Aceite: script Python de 30 linhas salvo byte a byte; nenhuma linha roda antes de Executar.
 
-### 2. Aprovar ou negar agente pelo iPad — 🟨 fase A ✅ (branch `feat/aprovar-pelo-ipad`; testada no iPad físico em 2026-12-16: Claude Code e Codex, pelo ícone da Tela de Início); fases B e C feitas na branch `feat/aprovar-agy-gemini` (2026-12-18), esperando teste no iPad; D em outra janela
+### 2. Aprovar ou negar agente pelo iPad — 🟨 fase A ✅ (branch `feat/aprovar-pelo-ipad`; testada no iPad físico em 2026-12-16: Claude Code e Codex, pelo ícone da Tela de Início); fase B ✅ (branch `feat/aprovar-agy-gemini`; testada no iPad físico em 2026-12-18); fase C feita, ⚠️ não testada; D em outra janela
 Antes, o aviso chegava na hora (hook `PermissionRequest`, `src/claude-hook.ts`), mas o hook **nunca decidia**.
 Fase A feita: hook `approve` + `POST /api/approval` + painel no iPad, espera de 90 s (escolha do usuário), botão "Sempre" removido.
 Teste no iPad achou e corrigiu: (1) a pergunta também aparece no terminal na hora, e responder lá não encerrava o pedido
@@ -56,6 +56,10 @@ Prazo vencido, tecla sua na aba ou agente que já saiu da pergunta = nada é dig
   ("1. Yes, run command"), Negar = Esc ("Interrupted"): conferido num pedido real do agy 1.6.0, com o hook de verdade
   (a pergunta chega ~20 ms depois da ferramenta). Sem a ferramenta do hook (hook não instalado, "confiar nesta pasta",
   OSC impresso por um `cat`): só o aviso "esperando você", sem cartão.
+  Teste no iPad físico (servidor de teste na porta 7682, `agy --mode accept-edits`), 2026-12-18: os 6 passos passaram:
+  (1) "confiar nesta pasta" = só o aviso; (2) Permitir uma vez criou o arquivo; (3) Negar = "User declined"; (4) responder
+  no terminal fechou o cartão sem digitar nada; (5) com o iPad bloqueado chegou o push sem o comando e o cartão esperava
+  ao abrir; (6) 90 s sem resposta = "Tempo esgotado", nada digitado e a pergunta ficou no terminal.
 - Fase C — Gemini CLI: a Notification `ToolPermission` (em `~/.gemini/settings.json`, `timeout` em ms) dispara com a
   pergunta na tela. O Gemini não deixa hook aprovar, então o cartão só tem **Negar** (Esc) e **Abrir aba**. ⚠️ Não testado:
   o Gemini CLI 0.74.0 recusa a conta pessoal ("no longer supported for Gemini Code Assist for individuals… migrate to the
