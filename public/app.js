@@ -87,6 +87,7 @@ import {
   parseWorkspaceList,
   planRestore,
   refusedCwdNotice,
+  restoredTabName,
   workspaceErrorMessage,
 } from "./workspaces.js?v=__VERSION__";
 import {
@@ -2932,7 +2933,9 @@ async function restoreWorkspace(name) {
   /** @type {Map<number, Tab>} */
   const opened = new Map();
   for (const t of plan.open) {
-    opened.set(t.index, createTab(null, t.name, false, { cwd: t.dir, rename: t.name }));
+    // Nome automático ("zsh 1") fica com o número livre que o Mac der: não repete o de uma aba aberta.
+    const keep = restoredTabName(t.name);
+    opened.set(t.index, createTab(null, keep, false, { cwd: t.dir, rename: keep }));
   }
   const first = opened.get(plan.activeIndex) ?? opened.values().next().value;
   if (first) activateTab(first);

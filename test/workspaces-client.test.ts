@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // @ts-ignore: módulo JS do navegador.
-import { buildSaveRequest, parseWorkspaceList, planRestore, refusedCwdNotice, workspaceErrorMessage } from "../public/workspaces.js";
+import { buildSaveRequest, parseWorkspaceList, planRestore, refusedCwdNotice, restoredTabName, workspaceErrorMessage } from "../public/workspaces.js";
 
 const ws = {
   name: "p",
@@ -91,5 +91,13 @@ test("workspaces.js é puro: sem DOM, rede ou envio ao terminal", () => {
   const src = readFileSync(new URL("../public/workspaces.js", import.meta.url), "utf8");
   for (const forbidden of ["document", "window", "innerHTML", "send(", "fetch(", "eval("]) {
     assert.ok(!src.includes(forbidden), forbidden);
+  }
+});
+
+test("restoredTabName: nome automático (zsh N) fica com o número livre do Mac; nome escolhido volta igual", () => {
+  // Achado no iPad: restaurar "zsh 1" ao lado de uma "zsh 1" aberta mostrava dois "zsh 1".
+  for (const auto of ["zsh 1", "zsh 2", "zsh 10", "zsh 999999"]) assert.equal(restoredTabName(auto), null, auto);
+  for (const own of ["servidor", "api", "zsh", "zsh 0", "zsh 01", "zsh 1 api", "Zsh 1", "zsh 1234567"]) {
+    assert.equal(restoredTabName(own), own, own);
   }
 });

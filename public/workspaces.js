@@ -87,6 +87,17 @@ export function planRestore(ws, openTabs, maxSessions) {
 }
 
 /**
+ * Nome a dar à aba restaurada. Nome automático do Mac ("zsh 3") não é imposto: o Mac dá o próximo
+ * número livre, e a aba restaurada não repete o nome de uma aba que já está aberta. Nome escolhido
+ * por você ("servidor", "api") volta igual.
+ * @param {string} name nome guardado no workspace
+ * @returns {string | null} null = deixar o nome que o Mac der
+ */
+export function restoredTabName(name) {
+  return /^zsh [1-9]\d{0,5}$/.test(name) ? null : name;
+}
+
+/**
  * Aviso no terminal quando o Mac recusou a pasta da aba (`cw: "refused"` no { t: "s" }).
  * @param {unknown} msg
  * @param {string | null} dir pasta pedida

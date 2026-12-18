@@ -36,7 +36,7 @@ test("nada roda sozinho: o único envio ao terminal é o snippet escolhido em ru
   const restore = section.slice(section.indexOf("async function restoreWorkspace"), section.indexOf("paletteInput.addEventListener"));
   assert.ok(!restore.includes("send("), "restaurar não digita nada");
   assert.ok(!restore.includes("closeTab"), "restaurar não fecha abas");
-  assert.match(restore, /createTab\(null, t\.name, false, \{ cwd: t\.dir, rename: t\.name \}\)/);
+  assert.match(restore, /const keep = restoredTabName\(t\.name\);\s*opened\.set\(t\.index, createTab\(null, keep, false, \{ cwd: t\.dir, rename: keep \}\)\);/);
 });
 
 test("apagar workspace pede confirmação (modo delete) antes do DELETE", () => {
