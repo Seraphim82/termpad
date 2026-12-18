@@ -12,6 +12,7 @@ import { WebSocket } from "ws";
 import {
   APPROVAL_HOOK_TIMEOUT_S,
   APPROVAL_WAIT_MS,
+  approvalLogLine,
   ApprovalStore,
   describeToolInput,
   isUserKeystroke,
@@ -236,10 +237,12 @@ const TOKEN = "token-de-teste-1234567890";
 const NOTIFY_KEY = "chave-de-aviso-abcdefghijkl";
 let pushResult: "sent" | "disabled" = "sent";
 const pushes: string[] = [];
+const logs: string[] = [];
 const srv = createServer({
   token: TOKEN,
   notifyKey: NOTIFY_KEY,
   approvalWaitMs: 400,
+  log: (line) => logs.push(line),
   push: async (kind, agent) => {
     pushes.push(`${agent}|${kind}`);
     return pushResult;
@@ -521,4 +524,58 @@ test("isUserKeystroke do servidor = mesma regra do iPad", async () => {
   // @ts-ignore: módulo JS do navegador.
   const ui = await import("../public/keys.js");
   for (const s of [...AUTOMATIC, ...KEYS]) assert.equal(isUserKeystroke(s), ui.isUserKeystroke(s), JSON.stringify(s));
+});
+
+// ---------------------------------------------------------------- item 11: log dos pedidos
+
+test("approvalLogLine: agente, ferramenta, resultado, espera, aparelhos e push; nada mais", () => {
+  assert.equal(
+    approvalLogLine({ agent: "codex", tool: "exec_command", outcome: "allow", waitedMs: 8_123, viewers: 1, push: "sent" }),
+    "aprovação: codex exec_command → allow em 8.1s (aparelhos na aba: 1, push: sent)",
+  );
+  // Ferramenta fora do formato vira o texto fixo; números estranhos não quebram a linha.
+  const odd = approvalLogLine({ agent: "claude", tool: "rm -rf /\n", outcome: "no-viewer", waitedMs: -5, viewers: Number.NaN, push: "disabled" });
+  assert.equal(odd, "aprovação: claude ferramenta → no-viewer em 0.0s (aparelhos na aba: 0, push: disabled)");
+  assert.ok(!odd.includes("\n"));
+});
+
+test("rota registra cada pedido sem o comando: permitido, aba inexistente e ninguém olhando", async () => {
+  const SECRET_DETAIL = "echo segredo-que-nao-pode-ir-pro-log";
+  logs.length = 0;
+
+  // Permitido pelo iPad (1 aparelho na aba, push enviado).
+  const tab = await openTab();
+  pushResult = "sent";
+  const pending = postApproval({ session: tab.id, tool: "Bash", detail: SECRET_DETAIL });
+  await tab.waitFor((m) => m.some((x) => x.t === "a"));
+  const a = tab.msgs.find((m) => m.t === "a")!;
+  tab.ws.send(JSON.stringify({ t: "d", id: a.id, decision: "allow" }));
+  await (await pending).json();
+  assert.match(logs.at(-1)!, /^aprovação: claude Bash → allow em \d+\.\ds \(aparelhos na aba: 1, push: sent\)$/);
+
+  // Aba que não existe.
+  await (await postApproval({ session: OTHER, agent: "codex", tool: "exec_command", detail: SECRET_DETAIL })).json();
+  assert.match(logs.at(-1)!, /^aprovação: codex exec_command → no-session /);
+
+  // Ninguém com a aba aberta e push desligado: cancela na hora e diz por quê.
+  const lone = await openTab();
+  lone.ws.close();
+  await new Promise((r) => lone.ws.once("close", r));
+  await sleep(50);
+  pushResult = "disabled";
+  try {
+    const r = await postApproval({ session: lone.id, agent: "codex", tool: "exec_command", detail: SECRET_DETAIL });
+    assert.deepEqual(await r.json(), { decision: "none" });
+  } finally {
+    pushResult = "sent";
+  }
+  assert.match(logs.at(-1)!, /^aprovação: codex exec_command → no-viewer em \d+\.\ds \(aparelhos na aba: 0, push: disabled\)$/);
+
+  assert.equal(logs.length, 3);
+  for (const line of logs) {
+    assert.ok(!line.includes("segredo"), "o comando nunca vai para o log");
+    assert.ok(!line.includes(NOTIFY_KEY) && !line.includes(TOKEN), "nem chave nem token");
+    assert.ok(!line.includes(tab.id) && !line.includes(lone.id), "nem a sessão");
+  }
+  tab.ws.close();
 });

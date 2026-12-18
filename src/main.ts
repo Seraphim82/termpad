@@ -56,6 +56,8 @@ const server = createServer({
   notifyKey,
   pairingFile: pairingFileFor(config.tokenFile),
   push: (kind, agent) => channels.push(kind, agent),
+  // Uma linha por pedido de aprovação (agente, ferramenta, resultado; nunca o comando nem chave): vai para o server.log.
+  log: (line) => console.log(`${new Date().toISOString()} ${line}`),
   channels,
   spawn: createSpawner(config, { url: notifyUrlFor(config.host, config.port), key: notifyKey }),
   sessionTtlMs: config.sessionTtlMs,

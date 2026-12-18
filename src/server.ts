@@ -35,7 +35,7 @@ import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
-import { APPROVAL_WAIT_MS, ApprovalStore, isUserKeystroke, parseApprovalRequest } from "./approvals.ts";
+import { APPROVAL_WAIT_MS, type ApprovalLogInfo, approvalLogLine, ApprovalStore, isUserKeystroke, parseApprovalRequest } from "./approvals.ts";
 import { createNotifyThrottle, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush } from "./notify.ts";
 import { AgentBoard, type AgentEvent } from "./agent-state.ts";
 import type { AgentsRow } from "./protocol.ts";
@@ -86,6 +86,8 @@ export interface ServerOptions {
   notifyKey?: string;
   /** Quanto um pedido de aprovação espera o iPad antes de desistir (padrão 90 s). */
   approvalWaitMs?: number;
+  /** Linha de log (o que aconteceu com cada pedido de aprovação). Ausente = não registra. */
+  log?: (line: string) => void;
   /** Envia o push (Web Push/ntfy) de um aviso do Claude ou do Codex. Ausente = só o aviso dentro do app. */
   push?: (kind: NotifyKind, agent: NotifyAgent) => Promise<PushResult>;
   /** Controle dos avisos pelo botão 🔔 (Web Push, ntfy, hooks). Ausente = rotas /api/push/* dão 503. */
@@ -440,14 +442,23 @@ export function createServer(opts: ServerOptions): TermpadServer {
             sendJson(res, 400, { error: "invalid_approval" });
             return;
           }
+          const startedAt = Date.now();
+          const logApproval = (outcome: ApprovalLogInfo["outcome"], viewers: number, push: ApprovalLogInfo["push"]): void => {
+            opts.log?.(approvalLogLine({ agent: parsed.agent, tool: parsed.tool, outcome, waitedMs: Date.now() - startedAt, viewers, push }));
+          };
           const session = sessions.get(parsed.session);
           if (!session) {
+            logApproval("no-session", 0, "-");
             sendJson(res, 200, { decision: "none" });
             return;
           }
+          const viewers = session.viewerCount;
+          let push: PushResult | "throttled" | "-" = "-";
+          let noViewer = false;
           let finished = false;
           const view = approvals.create(session.id, parsed, approvalWaitMs, (outcome) => {
             finished = true;
+            logApproval(noViewer ? "no-viewer" : outcome, viewers, push);
             if (sessions.has(session.id)) {
               agents.apply(session.id, {
                 type: "approval-done",
@@ -472,13 +483,17 @@ export function createServer(opts: ServerOptions): TermpadServer {
           agents.apply(session.id, hookEvent("permission", parsed.agent));
           session.requestApproval(view);
           // Push só com o texto fixo de sempre ("precisa da sua aprovação"); nunca o comando.
-          let push: PushResult = "disabled";
-          if (opts.push && notifyThrottle.allow(`${parsed.agent}|permission|${session.id}`, PERMISSION_REPEAT_MS)) {
+          if (!opts.push) {
+            push = "disabled";
+          } else if (notifyThrottle.allow(`${parsed.agent}|permission|${session.id}`, PERMISSION_REPEAT_MS)) {
             push = await opts.push("permission", parsed.agent).catch((): PushResult => "failed");
+          } else {
+            push = "throttled";
           }
           // Ninguém vai ver o pedido (sem aba aberta e sem push): não faz a IA esperar à toa.
           // A pergunta fica no terminal, então o painel mostra "esperando você".
-          if (!finished && push !== "sent" && session.viewerCount === 0 && approvals.cancel(view.id)) {
+          noViewer = !finished && push !== "sent" && session.viewerCount === 0;
+          if (noViewer && approvals.cancel(view.id)) {
             if (sessions.has(session.id) && approvals.pendingFor(session.id).length === 0) {
               agents.apply(session.id, hookEvent("waiting", parsed.agent));
             }
