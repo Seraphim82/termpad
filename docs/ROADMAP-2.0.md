@@ -304,7 +304,8 @@ estiver de pé, o item entra na fila normalmente; testes reais no mini PC ficam 
 
 ### 11. Correções achadas no caminho — ⬜
 Proposta do usuário (2026-12-18): uma etapa só, no fim, para corrigir tudo o que for achado durante o resto do roteiro.
-Cada achado entra aqui na hora, com o que se viu e o que já se sabe; a correção vem com teste, como sempre.
+Cada achado entra aqui na hora, sem perguntar, com o que se viu e o que já se sabe; a correção vem com teste, como sempre.
+Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é corrigido na hora.
 - **Copiar numa aba e colar na outra (tela dividida, app nativo):** o texto selecionado na resposta do Claude Code não
   chegou à área de transferência; a tela de colagem abriu com o texto antigo do Notas. Suspeitas lidas no código: (a) o
   Claude Code seleciona sozinho e copia por OSC 52, que o termpad ignora (só o OSC 133 é tratado); (b) na tela dividida, a
