@@ -219,7 +219,34 @@ volta a pedir token ao reabrir; a janela do QR (`npm run qr`) não abriu no Mac.
 - Projeto salvo = abas, pastas e layout. Restaurar **não reexecuta** comandos sozinho.
 - Paleta (atalho a definir sem conflitar com os existentes) para ações, abas, snippets.
 
-### 9. Painel dos agentes — ⬜
+### 9. Painel dos agentes — ✅ (branch `feat/painel-dos-agentes`; testado no Chrome do Mac em 2026-12-18; iPad físico PENDENTE)
+Feito: estado de cada aba no Mac (`src/agent-state.ts`, só na memória): **rodando**, **pedindo aprovação**, **esperando você**,
+**terminou**. Vem dos avisos (`/api/notify`), dos pedidos de aprovação (permitido/negado/cancelado → rodando; vencido →
+esperando) e de um aviso novo, `start` (hook `UserPromptSubmit` do Claude Code e do Codex, confirmado na documentação oficial
+do Codex), que só muda o painel: nunca aviso nem push, não lê o texto do pedido e não imprime nada. O estado anda mesmo quando
+o aviso é segurado pelo limite. `GET /api/agents` (`checkHttpAuth`; a chave dos hooks não abre) lista todas as abas do Mac com a
+pasta (só o último nome, dentro da raiz). Mensagem `{ t: "ag" }` para todo aparelho conectado, ao conectar e a cada mudança
+(agrupadas em 150 ms). **agy:** não tem hook de aprovação nem de espera (os 6 eventos do `hooks.json` foram conferidos na
+documentação embutida), mas desde a 1.4 informa o estado pelo terminal (OSC 7501). Formato gravado de sessões reais do agy
+1.6.0: `ESC ] 7501 ; state=<idle|working|done|failed|blocked>[:kind=<question|permission|auth|…>]:app=antigravity[:msg=…] BEL`.
+`src/osc-status.ts` lê isso na saída de cada aba (inclusive cortado entre pedaços, com limite), só a lista fechada; o `msg`
+(texto do agy: título, pergunta, a própria resposta) é descartado. As abas ganham `AGY_CLI_OSC7501=on` e
+`AGY_CLI_OSC7501_MESSAGES=brief` (sem sobrescrever as do usuário). Qualquer programa que imprima a sequência muda só o que o
+painel mostra daquela aba; nada é aprovado. No iPad (`public/agents.js` + `app.js`): botão 🤖 com selo (aprovação e espera
+sempre; "terminou" até você abrir a aba, guardado em `termpad.agents.seen`), painel com o mais urgente primeiro, agente,
+estado, tempo e pasta; tocar abre a aba ou liga uma aba nova à sessão do Mac; paleta "Painel dos agentes"; ponto da aba na
+barra com a cor do estado. O painel nunca aprova, digita nem manda nada ao terminal.
+Teste no Chrome do Mac (porta 7683, `HOME` de teste), 2026-12-18: agy esperando pelo `printf` da sequência, Codex rodando e
+depois terminando pelo hook real, selo 1 → 2 → 1 ao abrir a aba que terminou, sessão aberta por "outro aparelho" (cliente
+WebSocket) aparecendo em primeiro como aprovação e abrindo numa aba nova, paleta, sem erro no console. Achado e corrigido: as
+cores dos pontos dentro do painel eram cobertas por uma regra de CSS.
+Para testar no iPad (servidor de teste na porta 7682, `npm run notify:setup` de novo na instalação de teste para ligar o
+`UserPromptSubmit`): (1) Claude Code numa aba: mandar um pedido → 🤖 mostra "Rodando" e ponto cinza pulsando; (2) ao terminar,
+ponto verde e selo +1 se você estiver em outra aba; abrir a aba tira do selo; (3) `claude --permission-mode default` pedindo
+aprovação: amarelo, selo +1; aprovar no cartão da aba volta a "Rodando"; (4) Codex (`codex -s read-only -a on-request`): os mesmos
+passos; (5) agy numa aba nova: pedido → "Rodando"; pergunta (ask_question) → "Esperando você"; fim → "Terminou"; (6) com o
+Safari e o app ao mesmo tempo **não** (um cliente por vez); abrir uma aba no Mac pelo Chrome e conferir que ela aparece no painel
+do iPad e abre ao tocar; (7) bloquear o iPad durante uma tarefa e voltar: o painel está atualizado.
 - Ver de relance quem está rodando, esperando aprovação ou terminou, por aba/projeto. Usa os avisos dos itens 2 e 3.
 
 ### 8b. Pares de abas divididas e bugs do app nativo — ✅ (branch `feat/pares-de-abas`; testado no iPad físico pelo Safari e pelo app nativo em 2026-12-18)
