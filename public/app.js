@@ -35,6 +35,8 @@ import {
   tokenFromHash,
   wsUrl,
   withStartCwd,
+  feedsIdleGuess,
+  IDLE_WARMUP_MS,
 } from "./keys.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
 import { addSnippet, mergeMissingSnippets, parseSnippets, removeSnippet, RESUME_SNIPPETS } from "./snippets.js?v=__VERSION__";
@@ -328,6 +330,7 @@ function applyFontSize(nextSize, announce = false) {
  * @property {boolean} blocksSeen já chegou algum marcador válido (os blocos estão ligados no zsh)
  * @property {string | null} startCwd pasta pedida para a aba nova (workspace); some no 1º { t: "s" }
  * @property {string | null} pendingName nome do workspace a dar à aba quando o Mac disser o id dela
+ * @property {number} idleWarmUntil até quando a saída não conta para o palpite de "tarefa concluída"
  */
 
 /** @type {Tab[]} */
@@ -691,7 +694,7 @@ function connectTab(tab) {
     if (msg.t === "o") {
       tab.outSeq = outputSeq(msg);
       tab.term.write(msg.d);
-      if (tab !== activeTab || document.hidden) {
+      if (feedsIdleGuess({ now: Date.now(), warmUntil: tab.idleWarmUntil, isActive: tab === activeTab, hidden: document.hidden })) {
         tab.idleNotifier.onOutput(msg.d);
       }
       if (tab !== activeTab && !tab.unread) {
@@ -709,6 +712,9 @@ function connectTab(tab) {
       // Blocos: chave desta sessão; tela apagada = blocos do zero (o histórico que vem os recria).
       tab.blocksKey = blocksKey(msg.bk);
       if (start.reset) resetBlocks(tab);
+      // Histórico reenviado e prompt inicial não são "tarefa concluída" (várias abas reconectando juntas).
+      tab.idleWarmUntil = Date.now() + IDLE_WARMUP_MS;
+      tab.idleNotifier.reset();
       // Workspace: a pasta só vale no nascimento; se o Mac recusou, avisa (a aba está na padrão).
       if (tab.startCwd !== null) {
         const refused = refusedCwdNotice(msg, tab.startCwd);
@@ -954,6 +960,7 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     blocksSeen: false,
     startCwd: sessionId ? null : extra.cwd ?? null,
     pendingName: extra.rename ?? null,
+    idleWarmUntil: 0,
   };
 
   // Blocos de comando: OSC 133 só desenha cards; nunca executa, digita nem copia nada sozinho.

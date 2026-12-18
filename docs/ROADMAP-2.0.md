@@ -211,7 +211,9 @@ Safari e no app nativo (reinstalado com `npm run ios:deploy`; `Cmd+Shift+P` abre
 (1) o ⌘ abria a paleta sem o teclado virtual (abrir no `pointerdown`; agora no `click`); (4) **Salvar workspace…** ficava no
 fim da lista, atrás do teclado (agora logo depois das abas, e a lista encolhe com o teclado); (6) restaurar ao lado de uma
 aba "zsh 1" aberta mostrava dois "zsh 1" (o nome automático `zsh N` não é mais imposto: o Mac dá o próximo número livre;
-nome escolhido volta igual). Fora do item 8, achados no app nativo e anotados para outra branch: colar um link `#p=` no
+nome escolhido volta igual); reabrir o app com várias abas (ou restaurar) disparava vários "Tarefa concluída" falsos
+(histórico e prompt inicial contavam no palpite; agora os 3 s depois de cada conexão não contam; o aviso real do Claude,
+pelo servidor, não muda). Fora do item 8, achados no app nativo e anotados para outra branch: colar um link `#p=` no
 campo do app não funciona (só o scanner entende); quando a página aceita um token novo, o app não atualiza o Keychain e
 volta a pedir token ao reabrir; a janela do QR (`npm run qr`) não abriu no Mac.
 - Projeto salvo = abas, pastas e layout. Restaurar **não reexecuta** comandos sozinho.

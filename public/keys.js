@@ -339,6 +339,20 @@ export function createIdleNotifier(opts) {
   return { onOutput, reset };
 }
 
+/** Saída dos primeiros instantes depois de (re)conectar: histórico reenviado e prompt inicial. */
+export const IDLE_WARMUP_MS = 3000;
+
+/**
+ * A saída desta aba entra no palpite de "tarefa concluída"? Só fora da tela (outra aba ou app em
+ * segundo plano) e depois do aquecimento da conexão: reabrir o app ou restaurar um workspace
+ * reenvia histórico e prompts em várias abas de uma vez, e isso não é tarefa nenhuma terminando.
+ * @param {{ now: number; warmUntil: number; isActive: boolean; hidden: boolean }} p
+ */
+export function feedsIdleGuess(p) {
+  if (p.isActive && !p.hidden) return false;
+  return p.now >= p.warmUntil;
+}
+
 /**
  * Espera antes de tentar reconectar: 0.5s, 1s, 2s, 4s... até 10s.
  * @param {number} attempt começa em 0

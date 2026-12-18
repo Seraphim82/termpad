@@ -74,3 +74,8 @@ test("lista da paleta encolhe com o teclado (sem altura fixa em vh)", () => {
   assert.doesNotMatch(list, /vh/);
   assert.match(list, /min-height: 0;/);
 });
+
+test("cada { t: \"s\" } (conexão nova ou volta) reinicia o aquecimento do palpite de tarefa concluída", () => {
+  assert.match(app, /tab\.idleWarmUntil = Date\.now\(\) \+ IDLE_WARMUP_MS;\s*tab\.idleNotifier\.reset\(\);/);
+  assert.match(app, /if \(feedsIdleGuess\(\{ now: Date\.now\(\), warmUntil: tab\.idleWarmUntil, isActive: tab === activeTab, hidden: document\.hidden \}\)\) \{\s*tab\.idleNotifier\.onOutput\(msg\.d\);/);
+});
