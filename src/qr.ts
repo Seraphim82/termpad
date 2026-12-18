@@ -7,7 +7,7 @@ import { findTailscaleIp, isTailscaleIp } from "./net.ts";
 import { buildHttpsTermpadUrl, detectActiveTailscaleHttpsUrl } from "./tailscale-serve.ts";
 import { dirname, join } from "node:path";
 import { createPairingCode, PAIRING_TTL_MS } from "./pairing.ts";
-import { openQrWindow, shouldOpenQrWindow } from "./qr-window.ts";
+import { openQrWindow, qrWindowErrorText, qrWindowSkipReason } from "./qr-window.ts";
 
 /** IPs IPv4 desta máquina (Wi-Fi, Tailscale etc.), sem o loopback. */
 export function localAddresses(): string[] {
@@ -178,20 +178,23 @@ export async function printConnectionInfo(opts: {
         `⏱️  Este QR vale ${PAIRING_TTL_MS / 60_000} minutos e para UM aparelho. Para outro aparelho (ou se expirar), rode: npm run qr`,
       );
     }
-    const wantWindow = shouldOpenQrWindow({
+    const skip = qrWindowSkipReason({
       platform: process.platform,
       isTTY: Boolean(process.stdout.isTTY),
       env: process.env,
       url: res.primaryUrl,
       noWindow: !opts.openWindow,
     });
-    if (wantWindow && opts.pairingFile) {
+    if (skip === null && opts.pairingFile) {
       try {
         await openQrWindow({ url: res.primaryUrl, expiresAt, label: res.primaryLabel, dir: join(dirname(opts.pairingFile), "qr") });
         console.log("🪟 Abri o QR grande numa janela do navegador (mais fácil para a câmera). Ela some sozinha quando o código vencer.");
-      } catch {
-        console.log("(Não consegui abrir a janela do QR grande; use o QR acima.)");
+      } catch (err) {
+        console.log(`(Não consegui abrir a janela do QR grande: ${qrWindowErrorText(err)}. Use o QR acima.)`);
       }
+    } else if (opts.openWindow && process.platform === "darwin") {
+      // Pedido de janela que não vai abrir: diz por quê (antes era silencioso).
+      console.log(`(Janela do QR grande não aberta: ${skip ?? "sem o código de uso único (#p=)"}.)`);
     }
   }
   if (!res.primaryUrl?.startsWith("https://")) {

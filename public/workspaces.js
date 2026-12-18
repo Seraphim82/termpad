@@ -7,8 +7,37 @@
 
 /**
  * @typedef {{ name: string; dir: string | null }} WorkspaceTab
- * @typedef {{ name: string; tabs: WorkspaceTab[]; active: number; split: number | null }} Workspace
+ * @typedef {{ name: string; tabs: WorkspaceTab[]; active: number; pairs: Array<[number, number]> }} Workspace
  */
+
+/** Até 4 pares por workspace (igual ao Mac). */
+export const MAX_WORKSPACE_PAIRS = 4;
+
+/**
+ * Pares válidos para `len` abas: índices inteiros, distintos, cada aba em no máximo um par, até 4.
+ * Os inválidos são descartados (o resto vale).
+ * @param {unknown} raw
+ * @param {number} len
+ * @returns {Array<[number, number]>}
+ */
+export function cleanPairs(raw, len) {
+  if (!Array.isArray(raw)) return [];
+  /** @type {Set<number>} */
+  const used = new Set();
+  /** @type {Array<[number, number]>} */
+  const out = [];
+  for (const p of raw) {
+    if (out.length >= MAX_WORKSPACE_PAIRS) break;
+    if (!Array.isArray(p) || p.length !== 2) continue;
+    const [l, r] = p;
+    const ok = (/** @type {unknown} */ n) => Number.isInteger(n) && /** @type {number} */ (n) >= 0 && /** @type {number} */ (n) < len;
+    if (!ok(l) || !ok(r) || l === r || used.has(l) || used.has(r)) continue;
+    used.add(l);
+    used.add(r);
+    out.push([l, r]);
+  }
+  return out;
+}
 
 /** Sem `max` do Mac (servidor antigo): o padrão dele. */
 export const DEFAULT_MAX_SESSIONS = 20;
@@ -18,17 +47,16 @@ export const DEFAULT_MAX_SESSIONS = 20;
  * @param {string} name
  * @param {Array<{ sessionId: string | null; name: string }>} tabs
  * @param {number} activeIndex
- * @param {number} splitIndex -1 = sem split
+ * @param {Array<[number, number]>} pairs pares como índices das abas ([esquerda, direita])
  */
-export function buildSaveRequest(name, tabs, activeIndex, splitIndex) {
+export function buildSaveRequest(name, tabs, activeIndex, pairs) {
   const limited = tabs.slice(0, 9);
   const active = activeIndex >= 0 && activeIndex < limited.length ? activeIndex : 0;
-  const split = splitIndex >= 0 && splitIndex < limited.length && splitIndex !== active ? splitIndex : null;
   return {
     name: name.trim(),
     tabs: limited.map((t) => ({ session: t.sessionId, name: t.name })),
     active,
-    split,
+    pairs: cleanPairs(pairs, limited.length),
   };
 }
 
@@ -56,23 +84,31 @@ export function parseWorkspaceList(data) {
     }
     if (!ok) continue;
     const active = Number.isInteger(w.active) && w.active >= 0 && w.active < tabs.length ? w.active : 0;
-    const split = Number.isInteger(w.split) && w.split >= 0 && w.split < tabs.length && w.split !== active ? w.split : null;
-    out.push({ name: w.name, tabs, active, split });
+    // Mac antigo (item 8) ainda manda `split`: vira um par com a ativa (a que vem antes à esquerda).
+    const legacy = Number.isInteger(w.split) && w.split !== active ? [[Math.min(active, w.split), Math.max(active, w.split)]] : [];
+    out.push({ name: w.name, tabs, active, pairs: cleanPairs(Array.isArray(w.pairs) ? w.pairs : legacy, tabs.length) });
   }
   return out;
 }
 
 /**
  * Plano de restauração: quantas abas cabem (o Mac limita o total) e quais ficam de fora.
- * A ativa entra primeiro, depois a do split, depois as outras na ordem.
+ * A ativa entra primeiro, depois a parceira dela, depois os outros pares (as duas abas juntas),
+ * depois as soltas, na ordem. Par com aba de fora não volta (a que entrou fica solta).
  * @param {Workspace} ws
  * @param {number} openTabs abas já abertas
  * @param {number} maxSessions
- * @returns {{ open: Array<WorkspaceTab & { index: number }>; skipped: number; activeIndex: number; splitIndex: number | null }}
+ * @returns {{ open: Array<WorkspaceTab & { index: number }>; skipped: number; activeIndex: number; pairs: Array<[number, number]> }}
  */
 export function planRestore(ws, openTabs, maxSessions) {
   const free = Math.max(0, maxSessions - openTabs);
-  const order = [ws.active, ...(ws.split === null ? [] : [ws.split])];
+  /** @type {number[]} */
+  const order = [ws.active];
+  const own = ws.pairs.find(([l, r]) => l === ws.active || r === ws.active);
+  if (own) order.push(own[0] === ws.active ? own[1] : own[0]);
+  for (const [l, r] of ws.pairs) {
+    if (free - order.length >= 2 && !order.includes(l) && !order.includes(r)) order.push(l, r);
+  }
   ws.tabs.forEach((_, i) => {
     if (!order.includes(i)) order.push(i);
   });
@@ -82,7 +118,7 @@ export function planRestore(ws, openTabs, maxSessions) {
     open,
     skipped: ws.tabs.length - open.length,
     activeIndex: chosen.has(ws.active) ? ws.active : -1,
-    splitIndex: ws.split !== null && chosen.has(ws.split) ? ws.split : null,
+    pairs: ws.pairs.filter(([l, r]) => chosen.has(l) && chosen.has(r)),
   };
 }
 
@@ -120,4 +156,60 @@ export function workspaceErrorMessage(status, error) {
   if (status === 400) return "Nome ou abas inválidos.";
   if (status === 503) return "Workspaces desligados neste Mac.";
   return "Não deu para falar com o Mac. Tente de novo.";
+}
+
+/**
+ * Item 8b: o que dá para marcar ao salvar ("Salvar todos os pares?" → Não): cada par (as duas abas
+ * juntas) e cada aba solta, entre as 9 primeiras, na ordem da barra.
+ * @param {string[]} names nomes das abas abertas
+ * @param {Array<[number, number]>} pairs pares como índices ([esquerda, direita])
+ * @returns {Array<{ key: string; label: string; indices: number[] }>}
+ */
+export function saveUnits(names, pairs) {
+  const count = Math.min(names.length, 9);
+  const valid = cleanPairs(pairs, count);
+  /** @type {Array<{ key: string; label: string; indices: number[] }>} */
+  const out = [];
+  /** @type {Set<number>} */
+  const done = new Set();
+  for (let i = 0; i < count; i++) {
+    if (done.has(i)) continue;
+    const p = valid.find(([l, r]) => l === i || r === i);
+    if (p) {
+      done.add(p[0]);
+      done.add(p[1]);
+      out.push({ key: `p:${p[0]}-${p[1]}`, label: `${names[p[0]]} + ${names[p[1]]}`, indices: [p[0], p[1]] });
+    } else {
+      done.add(i);
+      out.push({ key: `t:${i}`, label: names[i], indices: [i] });
+    }
+  }
+  return out;
+}
+
+/**
+ * Só as abas marcadas, na ordem da barra, com os pares e a ativa renumerados.
+ * `keys` null = tudo. A ativa que ficou de fora vira a primeira marcada. Nada marcado = null.
+ * @template T
+ * @param {T[]} tabs abas abertas (as 9 primeiras contam)
+ * @param {number} activeIndex
+ * @param {Array<[number, number]>} pairs
+ * @param {Set<string> | null} keys
+ * @returns {{ tabs: T[]; active: number; pairs: Array<[number, number]> } | null}
+ */
+export function selectForSave(tabs, activeIndex, pairs, keys) {
+  const limited = tabs.slice(0, 9);
+  const units = saveUnits(limited.map(() => ""), pairs);
+  const chosen = new Set(units.filter((u) => keys === null || keys.has(u.key)).flatMap((u) => u.indices));
+  if (chosen.size === 0) return null;
+  const kept = limited.map((_, i) => i).filter((i) => chosen.has(i));
+  const renumber = new Map(kept.map((old, i) => [old, i]));
+  /** @type {Array<[number, number]>} */
+  const outPairs = [];
+  for (const [l, r] of cleanPairs(pairs, limited.length)) {
+    const nl = renumber.get(l);
+    const nr = renumber.get(r);
+    if (nl !== undefined && nr !== undefined) outPairs.push([nl, nr]);
+  }
+  return { tabs: kept.map((i) => limited[i]), active: renumber.get(activeIndex) ?? 0, pairs: outPairs };
 }

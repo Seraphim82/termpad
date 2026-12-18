@@ -83,6 +83,7 @@ import {
 } from "./git.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
+import { addPair, appendPairs, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, pickPartner, prunePairs, removeTab, restorePairs, serializePairs } from "./pairs.js?v=__VERSION__";
 import {
   buildSaveRequest,
   DEFAULT_MAX_SESSIONS,
@@ -90,6 +91,8 @@ import {
   planRestore,
   refusedCwdNotice,
   restoredTabName,
+  saveUnits,
+  selectForSave,
   workspaceErrorMessage,
 } from "./workspaces.js?v=__VERSION__";
 import {
@@ -115,6 +118,8 @@ const allowMetaShortcuts = isNativeApp || !/Safari\//.test(navigator.userAgent);
 const STORE = {
   token: "termpad.token",
   activeSession: "termpad.session",
+  /** Pares de abas divididas (item 8b), pelos ids das sessões: voltam ao reabrir o app. */
+  pairs: "termpad.pairs",
   theme: "termpad.theme",
   fontSize: "termpad.fontSize",
   snippets: "termpad.snippets",
@@ -337,8 +342,8 @@ function applyFontSize(nextSize, announce = false) {
 const tabs = [];
 /** @type {Tab | null} */
 let activeTab = null;
-/** @type {Tab | null} */
-let splitTab = null;
+/** Pares de abas divididas (item 8b): cada par fica junto, cada aba sempre do mesmo lado. @type {import("./pairs.js").Pair<Tab>[]} */
+let pairs = [];
 /** @type {Tab | null} */
 let renamingTab = null;
 /** @type {Tab | null} */
@@ -733,6 +738,8 @@ function connectTab(tab) {
         renderApproval();
       }
       if (tab === activeTab) store.set(STORE.activeSession, msg.id);
+      // Aba nova de um par só ganha id agora: guarda o par de novo para ele voltar ao reabrir.
+      if (pairOf(pairs, tab)) savePairs();
       renderTabs();
     } else if (msg.t === "n") {
       showClaudeNotice(tab, msg.kind, msg.agent);
@@ -808,42 +815,59 @@ function runTabShortcut(shortcut) {
   }
 }
 
-/** Atualiza classes visuais do modo Split View (2 abas lado a lado). */
+/** Guarda os pares no aparelho (só ids de sessão e cor; nada de conteúdo). */
+function savePairs() {
+  store.set(STORE.pairs, serializePairs(pairs, (t) => t.sessionId));
+}
+
+/** Abas na tela agora: a ativa e, se ela tem par, a outra do par. */
+function visibleTabs() {
+  const layout = layoutFor(pairs, activeTab);
+  return layout ? [layout.left, layout.right] : activeTab ? [activeTab] : [];
+}
+
+/**
+ * Mostra o par da aba ativa lado a lado (cada aba sempre no seu lado) ou só a ativa na tela toda.
+ * Os outros pares continuam guardados e voltam como estavam.
+ */
 function syncSplitPanes() {
-  if (splitTab && (!tabs.includes(splitTab) || splitTab === activeTab)) {
-    splitTab = null;
-  }
+  pairs = prunePairs(pairs, tabs);
+  savePairs();
+  const layout = layoutFor(pairs, activeTab);
   for (const t of tabs) {
-    t.pane.classList.toggle("split-secondary", t === splitTab);
+    t.pane.classList.toggle("split-left", layout?.left === t);
+    t.pane.classList.toggle("split-right", layout?.right === t);
   }
-  const enabled = Boolean(splitTab && activeTab);
-  termHost.classList.toggle("split", enabled);
-  splitBtn.classList.toggle("on", enabled);
+  termHost.classList.toggle("split", Boolean(layout));
+  splitBtn.classList.toggle("on", Boolean(layout));
 }
 
 let lastSplitToggleAt = 0;
 
-/** Liga/desliga Split View com 2 terminais lado a lado (com trava anti-duplo disparo de 150ms). */
+/**
+ * `Cmd+\` / botão ◫ (com trava anti-duplo disparo de 150ms). Aba com par: desfaz o par (cada uma
+ * fica sozinha). Aba solta: faz par com a aba solta mais próxima; sem nenhuma, abre uma aba nova.
+ */
 function toggleSplit() {
   const now = performance.now();
   if (now - lastSplitToggleAt < 150) return;
   lastSplitToggleAt = now;
-  if (splitTab) {
-    splitTab = null;
-    syncSplitPanes();
-    fitActiveTab();
-    activeTab?.term.focus();
-    return;
-  }
   if (!activeTab) return;
-  let other = tabs.find((t) => t !== activeTab) ?? null;
-  if (!other) {
-    other = createTab(null, null, false);
+  const current = activeTab;
+  if (pairOf(pairs, current)) {
+    pairs = removeTab(pairs, current);
+  } else {
+    if (pairs.length >= MAX_PAIRS) {
+      flashStatus(`Limite de ${MAX_PAIRS} pares. Desfaça um par antes de dividir outra aba.`);
+      return;
+    }
+    const partner = pickPartner(tabs, pairs, current) ?? createTab(null, null, false);
+    pairs = addPair(pairs, tabs, current, partner);
   }
-  splitTab = other;
   syncSplitPanes();
+  renderTabs();
   fitActiveTab();
-  activeTab.term.focus();
+  current.term.focus();
 }
 
 /** Abre a barra de busca no histórico do terminal ativo. */
@@ -969,13 +993,9 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     return true;
   });
 
+  // Tocar na outra metade do par passa o foco para ela (as duas continuam nos mesmos lados).
   pane.addEventListener("pointerdown", () => {
-    if (splitTab && tab === splitTab && activeTab) {
-      const prev = activeTab;
-      splitTab = prev;
-      activateTab(tab);
-      syncSplitPanes();
-    }
+    if (tab !== activeTab && visibleTabs().includes(tab)) activateTab(tab);
   });
 
   bindDebugEvents(tab);
@@ -1034,7 +1054,6 @@ function activateTab(tab) {
     return;
   }
   if (activeTab) activeTab.pane.classList.remove("active");
-  if (splitTab === tab) splitTab = activeTab;
   activeTab = tab;
   tab.unread = false;
   tab.idleNotifier.reset();
@@ -1072,6 +1091,10 @@ async function closeTab(tab) {
 
   const idx = tabs.indexOf(tab);
   if (idx !== -1) tabs.splice(idx, 1);
+  // Fechar uma aba do par: a outra fica sozinha, na tela toda (e vira a ativa, se a fechada era).
+  const partner = pairOf(pairs, tab);
+  const survivor = partner ? (partner.left === tab ? partner.right : partner.left) : null;
+  pairs = removeTab(pairs, tab);
 
   /** @type {Promise<unknown>} */
   let deleted = Promise.resolve();
@@ -1081,7 +1104,7 @@ async function closeTab(tab) {
 
   if (tabs.length === 0) {
     activeTab = null;
-    splitTab = null;
+    pairs = [];
     syncSplitPanes();
     store.del(STORE.activeSession);
     // Espera o Mac encerrar a antiga (no máx. 2 s): assim a substituta reaproveita o número
@@ -1090,16 +1113,13 @@ async function closeTab(tab) {
     if (tabs.length === 0) createTab(null, null, true);
     return;
   }
-  if (splitTab === tab) {
-    splitTab = null;
-    syncSplitPanes();
-    fitActiveTab();
-  }
   if (activeTab === tab) {
     activeTab = null;
-    activateTab(tabs[Math.min(idx, tabs.length - 1)]);
+    activateTab(survivor ?? tabs[Math.min(idx, tabs.length - 1)]);
   } else {
+    syncSplitPanes();
     renderTabs();
+    fitActiveTab();
   }
 }
 
@@ -1173,6 +1193,13 @@ function renderTabs() {
     btn.className = `tab${isActive ? " active" : ""}${tab.unread ? " unread" : ""}`;
     btn.setAttribute("role", "tab");
     btn.setAttribute("aria-selected", String(isActive));
+    // Par de abas (item 8b): as duas com a mesma cor (texto forte, fundo transparente). Cor = constante.
+    const pair = pairOf(pairs, tab);
+    if (pair) {
+      btn.classList.add("paired");
+      btn.style.setProperty("--pair-rgb", PAIR_COLORS[pair.color].join(", "));
+      btn.title = `Par com ${(pair.left === tab ? pair.right : pair.left).name}`;
+    }
 
     const dot = document.createElement("span");
     dot.className = "tab-dot";
@@ -2710,9 +2737,16 @@ let workspaces = [];
 /** @type {import("./palette.js").PaletteItem[]} */
 let paletteResults = [];
 let paletteSel = -1;
-/** null = buscando; save = pedindo o nome; delete = confirmando. @type {null | { kind: "save" } | { kind: "delete"; name: string }} */
+/**
+ * null = buscando; save = pedindo o nome (e, com pares, "Salvar todos os pares?": `pick` null = a
+ * pergunta, Set = as caixinhas marcadas); delete = confirmando.
+ * @typedef {{ kind: "save"; units: ReturnType<typeof saveUnits>; pick: Set<string> | null }} PaletteSaveMode
+ * @type {null | PaletteSaveMode | { kind: "delete"; name: string }}
+ */
 let paletteMode = null;
 let paletteBusy = false;
+/** Linhas da pergunta/caixinhas na tela agora (Enter roda a selecionada). @type {Array<{ run: () => void }>} */
+let saveChoiceRows = [];
 
 /** @param {string} text */
 function paletteNote(text) {
@@ -2747,8 +2781,12 @@ function setPaletteMode(mode) {
     palettePrompt.textContent = "";
     paletteInput.placeholder = PALETTE_PLACEHOLDER;
   } else if (mode.kind === "save") {
+    paletteSel = 0;
     const n = Math.min(tabs.length, 9);
-    palettePrompt.textContent = `Salvar ${n === 1 ? "a aba aberta" : `as ${n} abas abertas`} (pastas e divisão; nenhum comando). Nome do workspace:`;
+    const withPairs = mode.units.some((u) => u.indices.length === 2);
+    palettePrompt.textContent = withPairs
+      ? `Salvar ${n === 1 ? "a aba aberta" : `as ${n} abas abertas`} (pastas e pares; nenhum comando). Nome do workspace — e salvar todos os pares?`
+      : `Salvar ${n === 1 ? "a aba aberta" : `as ${n} abas abertas`} (pastas; nenhum comando). Nome do workspace:`;
     paletteInput.placeholder = "ex.: termpad";
   } else {
     palettePrompt.textContent = `Apagar o workspace "${mode.name}"? Enter apaga, Esc cancela.`;
@@ -2770,6 +2808,10 @@ async function loadWorkspaces() {
 
 function renderPalette() {
   paletteListEl.replaceChildren();
+  if (paletteMode?.kind === "save" && paletteMode.units.some((u) => u.indices.length === 2)) {
+    renderSaveChoices(paletteMode);
+    return;
+  }
   if (paletteMode !== null) {
     paletteResults = [];
     paletteSel = -1;
@@ -2803,6 +2845,72 @@ function renderPalette() {
   syncPaletteSelection();
 }
 
+/**
+ * Item 8b: ao salvar com pares, "Salvar todos os pares?" (Sim já marcado: Enter salva tudo) ou,
+ * no Não, uma caixinha por par e por aba solta, todas marcadas. Só textContent.
+ * @param {PaletteSaveMode} mode
+ */
+function renderSaveChoices(mode) {
+  /** @type {Array<{ label: string; hint: string; checked?: boolean; run: () => void }>} */
+  const rows = mode.pick === null
+    ? [
+        { label: "Sim — salvar todos os pares", hint: "Enter", run: () => void saveWorkspace(paletteInput.value) },
+        { label: "Não — escolher o que salvar", hint: "abas e pares", run: () => startSavePick(mode) },
+      ]
+    : [
+        { label: "Salvar os marcados", hint: "Enter", run: () => void saveWorkspace(paletteInput.value) },
+        ...mode.units.map((u) => ({
+          label: u.label,
+          hint: u.indices.length === 2 ? "par" : "aba solta",
+          checked: /** @type {Set<string>} */ (mode.pick).has(u.key),
+          run: () => toggleSavePick(mode, u.key),
+        })),
+      ];
+  paletteResults = [];
+  if (paletteSel < 0 || paletteSel >= rows.length) paletteSel = 0;
+  rows.forEach((row, i) => {
+    const li = document.createElement("li");
+    li.role = "option";
+    li.id = `palette-opt-${i}`;
+    li.className = "palette-save-choice";
+    const label = document.createElement("span");
+    label.className = "palette-label";
+    label.textContent = row.checked === undefined ? row.label : `${row.checked ? "☑" : "☐"} ${row.label}`;
+    if (row.checked !== undefined) li.setAttribute("aria-checked", String(row.checked));
+    const hint = document.createElement("span");
+    hint.className = "palette-hint";
+    hint.textContent = row.hint;
+    li.append(label, hint);
+    li.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      // Tocar numa caixinha marca/desmarca e devolve a seleção a "Salvar os marcados" (Enter salva).
+      paletteSel = row.checked === undefined ? i : 0;
+      row.run();
+    });
+    paletteListEl.append(li);
+  });
+  saveChoiceRows = rows;
+  syncPaletteSelection();
+}
+
+
+/** "Não": todas as caixinhas marcadas; o nome digitado continua no campo. @param {PaletteSaveMode} mode */
+function startSavePick(mode) {
+  mode.pick = new Set(mode.units.map((u) => u.key));
+  paletteSel = 0;
+  renderPalette();
+  paletteInput.focus();
+}
+
+/** @param {PaletteSaveMode} mode @param {string} key */
+function toggleSavePick(mode, key) {
+  if (!mode.pick) return;
+  if (mode.pick.has(key)) mode.pick.delete(key);
+  else mode.pick.add(key);
+  renderPalette();
+  paletteInput.focus();
+}
+
 function syncPaletteSelection() {
   const lis = paletteListEl.children;
   for (let i = 0; i < lis.length; i++) lis[i].setAttribute("aria-selected", String(i === paletteSel));
@@ -2817,7 +2925,7 @@ function syncPaletteSelection() {
 /** Executa o item escolhido (Enter ou toque). @param {string} id */
 async function runPaletteItem(id) {
   if (id === "action:ws-save") {
-    setPaletteMode({ kind: "save" });
+    setPaletteMode({ kind: "save", units: saveUnits(tabs.map((t) => t.name), pairsToIndices(pairs, tabs, 9)), pick: null });
     return;
   }
   if (id.startsWith("ws-delete:")) {
@@ -2874,11 +2982,18 @@ async function saveWorkspace(name) {
     paletteNote("Dê um nome ao workspace.");
     return;
   }
+  // Sim = tudo; Não = só os pares e abas soltas marcados (renumerados na ordem da barra).
+  const pick = paletteMode?.kind === "save" ? paletteMode.pick : null;
+  const chosen = selectForSave(tabs, activeTab ? tabs.indexOf(activeTab) : 0, pairsToIndices(pairs, tabs, 9), pick);
+  if (!chosen) {
+    paletteNote("Marque pelo menos uma aba ou par.");
+    return;
+  }
   const body = buildSaveRequest(
     name,
-    tabs.map((t) => ({ sessionId: t.sessionId, name: t.name })),
-    activeTab ? tabs.indexOf(activeTab) : 0,
-    splitTab ? tabs.indexOf(splitTab) : -1,
+    chosen.tabs.map((t) => ({ sessionId: t.sessionId, name: t.name })),
+    chosen.active,
+    chosen.pairs,
   );
   paletteBusy = true;
   try {
@@ -2894,7 +3009,7 @@ async function saveWorkspace(name) {
     }
     workspaces = parseWorkspaceList(data);
     closePalette();
-    const skipped = tabs.length > 9 ? ` (só as 9 primeiras de ${tabs.length} abas)` : "";
+    const skipped = pick ? ` (${chosen.tabs.length} de ${tabs.length} abas)` : tabs.length > 9 ? ` (só as 9 primeiras de ${tabs.length} abas)` : "";
     flashStatus(`Workspace "${data?.workspace?.name ?? body.name}" salvo${skipped}.`);
   } catch {
     paletteNote(workspaceErrorMessage(0, undefined));
@@ -2946,9 +3061,9 @@ async function restoreWorkspace(name) {
   }
   const first = opened.get(plan.activeIndex) ?? opened.values().next().value;
   if (first) activateTab(first);
-  // O layout salvo vale inteiro: sem divisão no workspace = desliga a que estava aberta.
-  const second = plan.splitIndex === null ? undefined : opened.get(plan.splitIndex);
-  splitTab = second && second !== activeTab ? second : null;
+  // Os pares salvos voltam junto com as abas; a ativa restaurada sem par ocupa a tela toda
+  // (os pares das abas que já estavam abertas continuam guardados).
+  pairs = appendPairs(pairs, pairsFromIndices(plan.pairs, (i) => opened.get(i)));
   syncSplitPanes();
   fitActiveTab();
   renderTabs();
@@ -2972,6 +3087,10 @@ paletteInput.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     paletteSel = moveSelection(paletteSel, paletteResults.length, ev.key === "ArrowDown" ? 1 : -1);
     syncPaletteSelection();
+  } else if ((ev.key === "ArrowDown" || ev.key === "ArrowUp") && paletteMode?.kind === "save" && paletteListEl.children.length > 0) {
+    ev.preventDefault();
+    paletteSel = moveSelection(paletteSel, paletteListEl.children.length, ev.key === "ArrowDown" ? 1 : -1);
+    syncPaletteSelection();
   } else if (ev.ctrlKey && ev.shiftKey && (ev.code === "KeyP" || ev.key.toLowerCase() === "p")) {
     ev.preventDefault();
     closePalette();
@@ -2979,7 +3098,12 @@ paletteInput.addEventListener("keydown", (ev) => {
 });
 paletteForm.addEventListener("submit", (ev) => {
   ev.preventDefault();
-  if (paletteMode?.kind === "save") void saveWorkspace(paletteInput.value);
+  if (paletteMode?.kind === "save") {
+    // Com pares: Enter roda a linha selecionada (Sim já vem marcado = salva tudo, como antes).
+    const row = paletteListEl.children.length > 0 ? saveChoiceRows[paletteSel] : null;
+    if (row) row.run();
+    else void saveWorkspace(paletteInput.value);
+  }
   else if (paletteMode?.kind === "delete") void deleteWorkspace(paletteMode.name);
   else {
     const item = paletteResults[paletteSel];
@@ -3095,6 +3219,7 @@ function connectWith(access) {
   if (access.kind === "token") {
     token = access.token;
     store.set(STORE.token, token);
+    tellAppToken(token);
     void startApp();
     return;
   }
@@ -3107,6 +3232,7 @@ function connectWith(access) {
     if (r === "invalid" && (await checkToken(access.code)) === "ok") {
       token = access.code;
       store.set(STORE.token, token);
+      tellAppToken(token);
       return startApp();
     }
     askToken(true, pairFailureMessage(r));
@@ -3328,9 +3454,9 @@ function followViewport() {
   if (window.scrollY !== 0) window.scrollTo(0, 0);
 }
 
-/** Ajusta linhas/colunas da aba ativa (e da aba secundária quando Split View está ativo). */
+/** Ajusta linhas/colunas da aba ativa (e da outra metade, quando ela tem par). */
 function fitActiveTab() {
-  const visible = [activeTab, splitTab].filter((t) => Boolean(t));
+  const visible = visibleTabs();
   if (visible.length === 0) return;
   followViewport();
   for (const tab of visible) {
@@ -3419,6 +3545,8 @@ async function initSessions() {
   activeTab = null;
 
   const savedActive = store.get(STORE.activeSession);
+  // Lido antes de abrir as abas: ativar uma aba regrava os pares (ainda vazios).
+  const savedPairs = store.get(STORE.pairs);
   try {
     const res = await apiFetch("/api/sessions");
     if (res.status === 401) {
@@ -3436,6 +3564,11 @@ async function initSessions() {
           createTab(s.id, s.name, s.id === savedActive);
         }
         if (!activeTab && tabs[0]) activateTab(tabs[0]);
+        // Os pares voltam como estavam (só os das sessões que ainda existem no Mac).
+        pairs = restorePairs(savedPairs, (id) => tabs.find((t) => t.sessionId === id));
+        syncSplitPanes();
+        renderTabs();
+        fitActiveTab();
         return;
       }
       // Nenhuma viva no Mac: pede a última salva mesmo assim, para o Mac responder
@@ -3750,6 +3883,16 @@ relayout();
 renderNotifyBtn();
 
 /**
+ * Item 8b: no app nativo, avisa o token novo que a página aceitou, para o app guardar no Keychain
+ * (senão ele volta a pedir token ao reabrir). O app só aceita do frame principal e da mesma
+ * origem, e confere o token no Mac antes de gravar. No Safari não existe o canal: nada acontece.
+ * @param {string} t
+ */
+function tellAppToken(t) {
+  try { g.webkit?.messageHandlers?.termpadToken?.postMessage({ token: t }); } catch {}
+}
+
+/**
  * Troca o código do QR (#p=, uso único, 3 min) pelo token do Mac.
  * @param {string} code @returns {Promise<"ok" | "invalid" | "blocked" | "offline">}
  */
@@ -3765,6 +3908,7 @@ async function redeemPairCode(code) {
       if (typeof data?.token === "string" && data.token) {
         token = data.token;
         store.set(STORE.token, token);
+        tellAppToken(token);
         return "ok";
       }
     }

@@ -14,6 +14,11 @@ final class TerminalBridge: ObservableObject {
     @Published var loadError: String? = nil
     /// Versão informada pelo Mac conectado (GET /api/version); nil até a primeira resposta.
     @Published var serverVersion: String? = nil
+    /// Item 8b: a página aceitou um token novo (já validado na origem); o app confere no Mac e
+    /// atualiza o Keychain. Nunca registrar o token em log.
+    var onPageToken: ((String) -> Void)?
+    /// Endereço que a página já está usando (token adotado dela): trocar para ele não recarrega.
+    var adoptedURL: URL?
 
     func newTab() { eval("window.termpadBridge?.newTab()") }
     func closeTab() { eval("window.termpadBridge?.closeTab()") }
@@ -195,6 +200,7 @@ struct TerminalWebView: UIViewRepresentable {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
         config.userContentController.add(context.coordinator, name: "termpadNotify")
+        config.userContentController.add(context.coordinator, name: "termpadToken")
 
         let webView = TermpadWKWebView(frame: .zero, configuration: config)
         webView.bridge = bridge
@@ -217,6 +223,13 @@ struct TerminalWebView: UIViewRepresentable {
     func updateUIView(_ webView: TermpadWKWebView, context: Context) {
         webView.bridge = bridge
         bridge.webView = webView
+        if let adopted = bridge.adoptedURL, adopted == url {
+            // O token novo veio da própria página: ela já está conectada com ele, não recarrega.
+            bridge.adoptedURL = nil
+            context.coordinator.lastLoadedURL = url
+            bridge.currentURL = url
+            return
+        }
         if context.coordinator.lastLoadedURL != url {
             // Só o #t= mudou (QR reescaneado): carregar a mesma URL seria troca de âncora, sem
             // recarregar. Um parâmetro de controle novo força o reload completo da página.
@@ -229,6 +242,7 @@ struct TerminalWebView: UIViewRepresentable {
 
     static func dismantleUIView(_ uiView: TermpadWKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadNotify")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadToken")
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, UIDocumentPickerDelegate {
@@ -255,6 +269,24 @@ struct TerminalWebView: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "termpadToken" {
+                let origin = message.frameInfo.securityOrigin
+                // O endereço carregado tem o servidor e o token atual (#t=).
+                guard let loadedURL = lastLoadedURL,
+                      let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
+                      let token = ConnectionConfig.tokenFromPageMessage(
+                        message.body,
+                        isMainFrame: message.frameInfo.isMainFrame,
+                        originScheme: origin.protocol,
+                        originHost: origin.host,
+                        originPort: origin.port,
+                        baseURL: loaded.baseURL,
+                        currentToken: loaded.token
+                      )
+                else { return }
+                Task { @MainActor in bridge.onPageToken?(token) }
+                return
+            }
             guard message.name == "termpadNotify",
                   let dict = message.body as? [String: Any],
                   let title = dict["title"] as? String,

@@ -82,6 +82,7 @@ struct ContentView: View {
         .onAppear {
             bridge.onOpenSettings = { showSettings = true }
             bridge.onRedeploy = { Task { await requestRedeploy() } }
+            bridge.onPageToken = { token in Task { await adoptPageToken(token) } }
             checkAppExpiry()
         }
         .task(id: vault.activeProfile.map { "\($0.baseURL)|\($0.token)" }) {
@@ -239,6 +240,28 @@ struct ContentView: View {
         }
     }
 
+    /// Item 8b: a página aceitou um token novo (tela de acesso ou link `#p=`). Confere no Mac
+    /// (GET /api/version com ele = 200) e só então troca o token do servidor ativo no Keychain,
+    /// sem recarregar a página (ela já usa o token novo). Recusado ou sem resposta = nada muda.
+    private func adoptPageToken(_ token: String) async {
+        guard let profile = vault.activeProfile, profile.token != token,
+              let url = ConnectionConfig.versionURL(baseURL: profile.baseURL)
+        else { return }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 8)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let (_, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse,
+              ConnectionConfig.tokenStatus(httpStatus: http.statusCode) == .valid,
+              vault.activeProfile?.id == profile.id
+        else { return }
+        var updated = profile
+        updated.token = token
+        bridge.adoptedURL = updated.launchURL
+        rejectedProfile = nil
+        vault.upsert(updated, activate: true)
+        persistVault()
+    }
+
     /// Verifica se a última reinstalação falhou no Mac e avisa o usuário ao reabrir o app.
     private func checkLastRedeployStatus(profile: ServerProfile) async {
         guard let url = ConnectionConfig.redeployStatusURL(baseURL: profile.baseURL) else { return }
@@ -341,7 +364,7 @@ private struct ServerManagerView: View {
                     TextField("Nome (ex.: Mac Casa, Trabalho, VPS)", text: $nameText)
                         .autocorrectionDisabled()
 
-                    TextField("http://100.x.x.x:7681/#t=...", text: $linkText)
+                    TextField("https://seu-mac.ts.net/#p=... ou #t=...", text: $linkText)
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
@@ -405,28 +428,19 @@ private struct ServerManagerView: View {
                 }
             }) {
                 QRScannerSheet { scanned in
-                    // QR antigo, com o token (#t=).
-                    if let parsed = ServerProfile.parse(name: nameText, rawLink: scanned, manualToken: "") {
+                    // QR antigo (#t=, com o token) ou novo (#p=, código de uso único trocado depois do "Conectar").
+                    switch AddServerInput.classify(name: nameText, rawLink: scanned) {
+                    case .token(let parsed):
                         errorMessage = nil
                         scannedPairCode = nil
                         scannedQRProfile = parsed
-                        return
-                    }
-                    // QR novo, com o código de uso único (#p=): o token vem do Mac depois do "Conectar".
-                    if let link = ConnectionConfig.parsePairingLink(scanned) {
-                        let cleanName = nameText.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let fallbackName = URLComponents(string: link.baseURL)?.host ?? "Meu Mac"
+                    case .pairing(let profile, let code):
                         errorMessage = nil
-                        scannedPairCode = link.code
-                        scannedQRProfile = ServerProfile(
-                            id: UUID(),
-                            name: cleanName.isEmpty ? fallbackName : String(cleanName.prefix(40)),
-                            baseURL: link.baseURL,
-                            token: ""
-                        )
-                        return
+                        scannedPairCode = code
+                        scannedQRProfile = profile
+                    case nil:
+                        errorMessage = "QR Code inválido. Escaneie o QR gerado por `npm run qr`."
                     }
-                    errorMessage = "QR Code inválido. Escaneie o QR gerado por `npm run qr`."
                 }
                 .preferredColorScheme(.dark)
             }
@@ -468,15 +482,17 @@ private struct ServerManagerView: View {
     }
 
     private func addServer() {
-        guard let profile = ServerProfile.parse(
-            name: nameText,
-            rawLink: linkText,
-            manualToken: tokenText
-        ) else {
-            errorMessage = "Link ou token inválido. Cole o link completo com #t=TOKEN."
-            return
+        switch AddServerInput.classify(name: nameText, rawLink: linkText, manualToken: tokenText) {
+        case .token(let profile):
+            saveAndActivate(profile)
+        case .pairing(let profile, let code):
+            // Link do QR novo (#p=) colado: o mesmo aviso de host do scanner antes de trocar o código.
+            errorMessage = nil
+            pendingPairCode = code
+            pendingQRProfile = profile
+        case nil:
+            errorMessage = "Link inválido. Cole o link do `npm run qr` (com #p=) ou o link completo com #t=TOKEN."
         }
-        saveAndActivate(profile)
     }
 
     /// Troca o código de uso único do QR pelo token do Mac e salva o servidor no Keychain.

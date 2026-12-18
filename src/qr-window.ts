@@ -28,17 +28,39 @@ export function isPairingLink(url: string): boolean {
   return /^https?:\/\/[^#\s]+\/#p=[A-Za-z0-9_-]{22}$/.test(url);
 }
 
-/** Abre a janela? Só no Mac, num Terminal de verdade, com link de pareamento e sem `--no-window`. */
-export function shouldOpenQrWindow(o: {
+type QrWindowCheck = {
   platform: string;
   isTTY: boolean;
   env: Record<string, string | undefined>;
   url: string | null;
   noWindow?: boolean;
-}): boolean {
-  if (o.platform !== "darwin" || !o.isTTY || o.noWindow) return false;
-  if (o.env.TERMPAD_QR_WINDOW === "0") return false;
-  return Boolean(o.url && isPairingLink(o.url));
+};
+
+/**
+ * Por que a janela NÃO abre (null = abre). Item 8b: antes ela era pulada em silêncio e não dava
+ * para saber o motivo quando "não abriu"; agora `npm run qr` diz qual foi.
+ */
+export function qrWindowSkipReason(o: QrWindowCheck): string | null {
+  if (o.platform !== "darwin") return "a janela só existe no Mac";
+  if (o.noWindow) return "pedido com --no-window";
+  if (o.env.TERMPAD_QR_WINDOW === "0") return "TERMPAD_QR_WINDOW=0 está ligado";
+  if (!o.isTTY) return "a saída não é um Terminal (serviço, agente ou saída redirecionada); rode npm run qr direto no app Terminal";
+  if (!o.url || !isPairingLink(o.url)) return "só abre com o código de uso único (#p=), nunca com o token";
+  return null;
+}
+
+/** Abre a janela? Só no Mac, num Terminal de verdade, com link de pareamento e sem `--no-window`. */
+export function shouldOpenQrWindow(o: QrWindowCheck): boolean {
+  return qrWindowSkipReason(o) === null;
+}
+
+/** Texto curto do erro ao abrir (sem caminho de arquivo nem link). */
+export function qrWindowErrorText(err: unknown): string {
+  const e = err as { code?: unknown; killed?: unknown; signal?: unknown } | null;
+  if (e?.killed || e?.signal === "SIGTERM") return "o comando open demorou mais de 10 s";
+  if (typeof e?.code === "number") return `o comando open falhou (código ${e.code})`;
+  if (typeof e?.code === "string") return `erro ${e.code.replace(/[^A-Z0-9_]/gi, "").slice(0, 20)}`;
+  return "erro desconhecido";
 }
 
 const esc = (s: string) =>
