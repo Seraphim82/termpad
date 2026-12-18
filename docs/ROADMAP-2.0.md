@@ -219,7 +219,7 @@ volta a pedir token ao reabrir; a janela do QR (`npm run qr`) não abriu no Mac.
 - Projeto salvo = abas, pastas e layout. Restaurar **não reexecuta** comandos sozinho.
 - Paleta (atalho a definir sem conflitar com os existentes) para ações, abas, snippets.
 
-### 9. Painel dos agentes — ✅ (branch `feat/painel-dos-agentes`; testado no Chrome do Mac em 2026-12-18; iPad físico PENDENTE)
+### 9. Painel dos agentes — ✅ (branch `feat/painel-dos-agentes`; testado no Chrome do Mac e no iPad físico pelo app nativo em 2026-12-18)
 Feito: estado de cada aba no Mac (`src/agent-state.ts`, só na memória): **rodando**, **pedindo aprovação**, **esperando você**,
 **terminou**. Vem dos avisos (`/api/notify`), dos pedidos de aprovação (permitido/negado/cancelado → rodando; vencido →
 esperando) e de um aviso novo, `start` (hook `UserPromptSubmit` do Claude Code e do Codex, confirmado na documentação oficial
@@ -247,6 +247,13 @@ aprovação: amarelo, selo +1; aprovar no cartão da aba volta a "Rodando"; (4) 
 passos; (5) agy numa aba nova: pedido → "Rodando"; pergunta (ask_question) → "Esperando você"; fim → "Terminou"; (6) com o
 Safari e o app ao mesmo tempo **não** (um cliente por vez); abrir uma aba no Mac pelo Chrome e conferir que ela aparece no painel
 do iPad e abre ao tocar; (7) bloquear o iPad durante uma tarefa e voltar: o painel está atualizado.
+Teste no iPad físico pelo app nativo (servidor de teste na porta 7682, `HOME` de teste), 2026-12-18: os 7 passos passaram.
+Claude: rodando, terminou com selo até abrir a aba, aprovação pelo cartão. Codex: idem; a aprovação veio pelo cartão na
+segunda sessão (a primeira não mostrou cartão; anotado no item 11, não reproduzido). agy: rodando, esperando você (só na
+pergunta com opções; pergunta em texto solto conta como resposta terminada) e terminou. Sessões abertas no Chrome do Mac
+aparecem no painel do iPad e abrem ao tocar, e o contrário também. iPad bloqueado durante uma tarefa: o painel voltou
+atualizado. Achado (item 11): o cartão de aprovação cobre a primeira linha do painel. No `HOME` de teste, o login do
+Claude só funcionou com `~/Library/Keychains` ligado ao `HOME` real: o `security` procura o Keychain pelo `HOME`.
 - Ver de relance quem está rodando, esperando aprovação ou terminou, por aba/projeto. Usa os avisos dos itens 2 e 3.
 
 ### 8b. Pares de abas divididas e bugs do app nativo — ✅ (branch `feat/pares-de-abas`; testado no iPad físico pelo Safari e pelo app nativo em 2026-12-18)
@@ -315,6 +322,16 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
 - **Rolagem por trackpad e por toque não funciona no app nativo:** falhou no zsh puro (`seq 1 500`), na tela inteira e na
   dividida. Falta o teste no Safari para separar app nativo (suspeito: `webView.scrollView.isScrollEnabled = false` em
   `ios/Termpad/TerminalWebView.swift`) de regressão da página (itens 8/8b).
+- **Cartão de aprovação cobre o painel dos agentes (app nativo, teste do item 9, passo 3):** com o painel 🤖 aberto, o
+  cartão "Claude pede aprovação" aparece por cima da primeira linha do painel e esconde o estado ("Pedindo aprovação") e a
+  pasta; só se vê o ponto amarelo e "Claude ·". Causa lida no CSS: `#approval` é `position: fixed` no topo com `z-index: 40`,
+  e `#agents` tem `z-index: 26`. Ideias: com o painel aberto, empurrar a lista para baixo da altura do cartão, ou mostrar o
+  cartão embaixo; conferir também a paleta e o navegador de arquivos, que usam a mesma camada.
+- **Aprovação do Codex sem cartão, uma vez (app nativo, teste do item 9, passo 4) — não reproduzida:** na primeira sessão
+  do Codex (`-s read-only -a on-request`), o pedido `require_escalated` (`mkdir`) apareceu só no terminal e não veio
+  cartão no iPad, embora o log do Codex mostre o hook `PermissionRequest` rodando por 17 s. Na segunda sessão, minutos
+  depois, o painel passou por "Pedindo aprovação", o cartão apareceu e aprovar por ele funcionou. Falta saber se o primeiro
+  pedido chegou ao `/api/approval`; o servidor não registra os pedidos de aprovação, então não dá para conferir depois.
 
 ## Fora do plano (e por quê)
 
