@@ -259,6 +259,23 @@ expect(ConnectionConfig.parsePairingLink("javascript:alert(1)#p=\\(pairCode)") =
 expect(ConnectionConfig.parsePairingLink("") == nil, "vazio")
 expect(ServerProfile.parse(name: "", rawLink: "https://mac.tail1234.ts.net/#p=\\(pairCode)") == nil, "QR novo não vira servidor sem trocar o código")
 expect(ConnectionConfig.pairURL(baseURL: "https://mac.tail1234.ts.net/")?.absoluteString == "https://mac.tail1234.ts.net/api/pair", "rota de pareamento")
+
+// Item 8b: colar o link do QR novo (#p=) no campo funciona igual ao scanner
+let fixedID = UUID()
+let pasted = AddServerInput.classify(id: fixedID, name: "  Mac Casa ", rawLink: "  https://mac.tail1234.ts.net/#p=\\(pairCode)\\n")
+expect(pasted == .pairing(ServerProfile(id: fixedID, name: "Mac Casa", baseURL: "https://mac.tail1234.ts.net/", token: ""), code: pairCode), "link #p= colado vira pareamento (com espaços e quebra de linha em volta)")
+if case .pairing(let p, _) = AddServerInput.classify(name: "", rawLink: "https://mac.tail1234.ts.net/#p=\\(pairCode)") {
+    expect(p.name == "mac.tail1234.ts.net" && p.token.isEmpty, "sem nome usa o host; token só depois de trocar o código")
+} else { expect(false, "deveria ser pareamento") }
+if case .token(let p) = AddServerInput.classify(name: "", rawLink: "http://100.64.0.10:7681/#t=tok123") {
+    expect(p.token == "tok123", "link #t= continua salvando direto")
+} else { expect(false, "deveria ser token") }
+if case .token(let p) = AddServerInput.classify(name: "", rawLink: "http://100.64.0.10:7681/", manualToken: "manual1") {
+    expect(p.token == "manual1", "token digitado no campo continua valendo")
+} else { expect(false, "deveria usar o token digitado") }
+expect(AddServerInput.classify(name: "", rawLink: "https://mac.tail1234.ts.net/#p=curto") == nil, "código ruim colado = inválido")
+expect(AddServerInput.classify(name: "", rawLink: "javascript:alert(1)#p=\\(pairCode)") == nil, "só http/https")
+expect(AddServerInput.classify(name: "", rawLink: "") == nil, "vazio")
 expect(ConnectionConfig.tokenFromPairResponse(Data(#"{"token":"abc123"}"#.utf8)) == "abc123", "lê o token da resposta")
 expect(ConnectionConfig.tokenFromPairResponse(Data(#"{"token":""}"#.utf8)) == nil, "token vazio é recusado")
 expect(ConnectionConfig.tokenFromPairResponse(Data("não é json".utf8)) == nil, "resposta inválida")

@@ -422,6 +422,30 @@ struct ServerProfile: Codable, Equatable, Identifiable {
     }
 }
 
+/// O que o campo de link (colado) ou o scanner recebeu: link com o token (`#t=`, QR antigo) ou
+/// link de pareamento com o código de uso único (`#p=`, QR novo: o token vem do Mac depois do
+/// "Conectar"). Colar e escanear passam pelo mesmo caminho.
+enum AddServerInput: Equatable {
+    case token(ServerProfile)
+    case pairing(ServerProfile, code: String)
+
+    static func classify(id: UUID = UUID(), name: String, rawLink: String, manualToken: String = "") -> AddServerInput? {
+        if let parsed = ServerProfile.parse(id: id, name: name, rawLink: rawLink, manualToken: manualToken) {
+            return .token(parsed)
+        }
+        guard let link = ConnectionConfig.parsePairingLink(rawLink) else { return nil }
+        let cleanName = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let fallbackName = URLComponents(string: link.baseURL)?.host ?? "Meu Mac"
+        let profile = ServerProfile(
+            id: id,
+            name: cleanName.isEmpty ? fallbackName : String(cleanName.prefix(40)),
+            baseURL: link.baseURL,
+            token: ""
+        )
+        return .pairing(profile, code: link.code)
+    }
+}
+
 /// Cofre com múltiplos servidores e o servidor ativo atual.
 struct ServerVault: Codable, Equatable {
     var profiles: [ServerProfile] = []
