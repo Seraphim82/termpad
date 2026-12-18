@@ -222,7 +222,7 @@ volta a pedir token ao reabrir; a janela do QR (`npm run qr`) não abriu no Mac.
 ### 9. Painel dos agentes — ⬜
 - Ver de relance quem está rodando, esperando aprovação ou terminou, por aba/projeto. Usa os avisos dos itens 2 e 3.
 
-### 8b. Pares de abas divididas e bugs do app nativo — ✅ (branch `feat/pares-de-abas`; testado no Chrome do Mac em 2026-12-18; iPad físico **PENDENTE**)
+### 8b. Pares de abas divididas e bugs do app nativo — ✅ (branch `feat/pares-de-abas`; testado no iPad físico pelo Safari e pelo app nativo em 2026-12-18)
 Achados no teste do item 8 no iPad físico (2026-12-18). Branch própria, depois do item 8 e antes do 9.
 Feito: `public/pairs.js` (módulo puro) troca o `splitTab` único por uma lista de pares `[esquerda, direita]`; o lado é
 decidido ao criar o par (a que vem antes na barra fica à esquerda) e fixado por coluna no CSS (`split-left`/`split-right`),
@@ -243,6 +243,11 @@ Para testar no iPad (servidor de teste na porta 7682, um cliente por vez): (1) �
 (7) salvar workspace: Enter (Sim) e, em outro, Não + desmarcar uma aba; restaurar os dois; (8) app nativo: colar o link
 do `npm run qr` (com `#p=`) no campo de servidor; (9) app nativo com token recusado: colar o código na tela de acesso da
 página, fechar e reabrir o app: não pede token de novo; (10) `npm run qr` no Terminal do Mac: a janela abre ou diz por quê.
+Teste no iPad físico (servidor de teste na porta 7682, `HOME` de teste), 2026-12-18: os 10 passos passaram. Os passos 1–7
+no cliente web; 8 e 9 no app nativo reinstalado com `npm run ios:deploy`; 10: a janela do QR abriu no Mac e a câmera leu.
+A primeira tentativa do passo 8 falhou por erro de instalação, não de código: o `ios/Config/Local.xcconfig` da cópia de
+desenvolvimento tinha um bundle antigo e o deploy criou um segundo app (o aberto era o antigo); corrigido o bundle,
+reinstalado no app certo e o duplicado removido. Antes de `ios:deploy`, conferir o bundle no `Local.xcconfig`.
 - **Pares de abas (proposta do usuário):** a divisão vira um **par de abas** que fica junto, em vez de uma
   configuração da tela. Hoje a divisão guarda uma única aba "secundária" fixa, e o lado de cada metade segue
   a ordem das abas na barra, por isso a linha verde e as abas "pulam" de lado.
