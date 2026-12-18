@@ -2935,12 +2935,11 @@ async function restoreWorkspace(name) {
   }
   const first = opened.get(plan.activeIndex) ?? opened.values().next().value;
   if (first) activateTab(first);
+  // O layout salvo vale inteiro: sem divisão no workspace = desliga a que estava aberta.
   const second = plan.splitIndex === null ? undefined : opened.get(plan.splitIndex);
-  if (second && second !== activeTab) {
-    splitTab = second;
-    syncSplitPanes();
-    fitActiveTab();
-  }
+  splitTab = second && second !== activeTab ? second : null;
+  syncSplitPanes();
+  fitActiveTab();
   renderTabs();
   flashStatus(
     plan.skipped > 0

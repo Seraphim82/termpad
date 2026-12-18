@@ -55,3 +55,8 @@ test("cwd só na aba nova e aviso quando o Mac recusa a pasta", () => {
   assert.match(app, /startCwd: sessionId \? null : extra\.cwd \?\? null/);
   assert.match(app, /const refused = refusedCwdNotice\(msg, tab\.startCwd\);[\s\S]{0,80}tab\.startCwd = null;/);
 });
+
+test("restaurar aplica a divisão salva e desliga a anterior quando o workspace não tem divisão", () => {
+  const restore = section.slice(section.indexOf("async function restoreWorkspace"), section.indexOf("paletteInput.addEventListener"));
+  assert.match(restore, /splitTab = second && second !== activeTab \? second : null;\s*syncSplitPanes\(\);/);
+});
