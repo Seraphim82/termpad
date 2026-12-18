@@ -309,7 +309,7 @@ estiver de pé, o item entra na fila normalmente; testes reais no mini PC ficam 
 - Serviço systemd de usuário no lugar do launchd; sem sudo para uso normal; detectar shell e Docker em vez de supor.
 - O código já separa o que é macOS (`process.platform === "darwin"`), então é acrescentar o caminho Linux.
 
-### 11. Correções achadas no caminho — ⬜
+### 11. Correções achadas no caminho — ✅ (branch `fix/correcoes-do-caminho`; testado no iPad físico pelo Safari e pelo app nativo em 2026-12-18)
 Proposta do usuário (2026-12-18): uma etapa só, no fim, para corrigir tudo o que for achado durante o resto do roteiro.
 Cada achado entra aqui na hora, sem perguntar, com o que se viu e o que já se sabe; a correção vem com teste, como sempre.
 Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é corrigido na hora.
@@ -332,6 +332,28 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   cartão no iPad, embora o log do Codex mostre o hook `PermissionRequest` rodando por 17 s. Na segunda sessão, minutos
   depois, o painel passou por "Pedindo aprovação", o cartão apareceu e aprovar por ele funcionou. Falta saber se o primeiro
   pedido chegou ao `/api/approval`; o servidor não registra os pedidos de aprovação, então não dá para conferir depois.
+Feito (2026-12-18), um commit por achado:
+- **Cartão sobre o painel:** com o cartão na tela, o `app.js` marca `body.approval-open` e `--approval-bottom` (acompanha a
+  altura com `ResizeObserver`), e os painéis de tela cheia (agentes, arquivos, git, portas, blocos, colagem, paleta) começam
+  abaixo dele. Um teste confere que todo painel de tela cheia abaixo do cartão entra na regra.
+- **Rolagem:** eram duas causas. (1) O xterm.js 6 não rola com o toque: `public/touch-scroll.js` (puro) conta as linhas
+  com folga de 8 px; no terminal normal rola o histórico (`scrollLines`), com programa que pega o mouse ou na tela
+  alternativa manda o mesmo evento de roda do trackpad. (2) No app nativo, `scrollView.isScrollEnabled = false` (desde a
+  v1.0.0) deixava o gesto do trackpad com o iPadOS (barra cinza, nada rolava): a rolagem ficou ligada, sem barra e sem
+  bounce, e o `Coordinator` prende a janela em zero (o teclado continua sem empurrar a tela). No Safari o trackpad já rolava.
+- **Copiar com o dedo:** o problema original (cópia pelo mouse não chegar) não se repetiu: mouse/trackpad copia ao soltar.
+  Faltava selecionar com o dedo: segurar 450 ms marca a palavra, arrastar estende, soltar copia. No app nativo a cópia vai
+  pelo canal `termpadCopy` (frame principal, mesma origem, até 200 mil caracteres) direto para o `UIPasteboard`, porque a
+  gravação pela página dizia "copiado" e o iPad ficava com o texto antigo. No Safari usa `navigator.clipboard` e, se o iOS
+  recusar (soltar o dedo não conta como toque), aparece o botão "Copiar". OSC 52 continua ignorado.
+- **Codex sem cartão:** não reproduzido. Agora o `server.log` tem uma linha por pedido de aprovação (agente, ferramenta,
+  resultado, incluindo `no-session` e `no-viewer`, espera, aparelhos com a aba aberta e push; nunca o comando, a sessão,
+  o token ou a chave). Se voltar a acontecer, a linha diz por quê.
+Teste no iPad físico (servidor de teste na porta 7682, `HOME` de teste), 2026-12-18: cartão abaixo do painel no app; dedo
+e trackpad rolando no Safari e no app (zsh, Claude Code, tela dividida: a roda rola a metade sob o cursor); teclado virtual
+sem empurrar a tela no app; segurar/arrastar/soltar copiando e colando na outra metade e no Notas (app) e pelo botão
+"Copiar" (Safari).
+
 
 ## Fora do plano (e por quê)
 
