@@ -654,7 +654,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
     // API autenticada de sessões (para listar, renomear e fechar abas no iPad).
     if (pathname === "/api/sessions" && req.method === "GET") {
       if (!checkHttpAuth(req, res)) return;
-      sendJson(res, 200, { sessions: sessions.list() });
+      // `max`: quantas abas o Mac aceita (restaurar workspace abre só o que couber).
+      sendJson(res, 200, { sessions: sessions.list(), max: maxSessions });
       return;
     }
 

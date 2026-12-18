@@ -48,9 +48,10 @@ export function ctrlFromKeyEvent(e) {
  *  - Ctrl+Shift+T → nova aba
  *  - Ctrl+Shift+W → fechar aba ativa
  *  - Ctrl+Shift+[ / Ctrl+Shift+] → aba anterior / próxima
+ *  - Ctrl+Shift+P → paleta de comandos (no app nativo: Cmd+Shift+P, pelo menu de teclas)
  *  - Alt+1..9 → ir direto para a aba 1..9
  *  - (No app nativo iPadOS) Cmd+1..9 → ir direto para a aba 1..9
- * @typedef {{ action: "new" | "close" | "prev" | "next" | "find" | "split" } | { action: "goto"; index: number }} TabShortcut
+ * @typedef {{ action: "new" | "close" | "prev" | "next" | "find" | "split" | "palette" } | { action: "goto"; index: number }} TabShortcut
  * @param {{key: string, code?: string, ctrlKey: boolean, shiftKey: boolean, altKey: boolean, metaKey: boolean}} e
  * @param {boolean} [allowMeta] true quando rodando dentro do app nativo iPadOS (WKWebView)
  * @returns {TabShortcut | null}
@@ -75,6 +76,7 @@ export function tabShortcutFromKeyEvent(e, allowMeta = false) {
     if (code === "Backslash" || k === "\\" || k === "|") return { action: "split" };
     if (code === "BracketLeft" || k === "[" || k === "{") return { action: "prev" };
     if (code === "BracketRight" || k === "]" || k === "}") return { action: "next" };
+    if (code === "KeyP" || k === "p") return { action: "palette" };
   }
   if (e.altKey && !e.ctrlKey && !e.shiftKey) {
     const fromCode = /^Digit([1-9])$/.exec(e.code ?? "")?.[1];
@@ -133,6 +135,21 @@ export function wsUrl(loc, p) {
     if (typeof p.from === "number" && Number.isSafeInteger(p.from) && p.from >= 0) q.set("from", String(p.from));
   }
   return `${scheme}//${loc.host}/ws?${q}`;
+}
+
+/**
+ * Acrescenta a pasta onde a aba NOVA nasce (workspaces, item 8). Só vale sem sessão na URL:
+ * reconectar numa sessão viva nunca leva `cwd`. O Mac confere a pasta dentro da raiz.
+ * @param {string} url resultado de `wsUrl`
+ * @param {string | null | undefined} cwd
+ * @returns {string}
+ */
+export function withStartCwd(url, cwd) {
+  if (typeof cwd !== "string" || !cwd) return url;
+  const u = new URL(url);
+  if (u.searchParams.has("session")) return url;
+  u.searchParams.set("cwd", cwd);
+  return u.toString();
 }
 
 /**

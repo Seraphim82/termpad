@@ -142,7 +142,7 @@ test("colagem libera o acento segurado antes", () => {
 
 // --- Ctrl+C do teclado físico (Magic Keyboard no iPad) ---
 // @ts-ignore: módulo JS do navegador.
-import { createIdleNotifier, ctrlFromKeyEvent, resolveClickableUrl, tabShortcutFromKeyEvent } from "../public/keys.js";
+import { createIdleNotifier, ctrlFromKeyEvent, resolveClickableUrl, tabShortcutFromKeyEvent, withStartCwd } from "../public/keys.js";
 
 const ev = (o: Partial<{ key: string; code: string; ctrlKey: boolean; shiftKey: boolean; altKey: boolean; metaKey: boolean }>) =>
   ({ key: "", code: "", ctrlKey: false, shiftKey: false, altKey: false, metaKey: false, ...o });
@@ -238,4 +238,27 @@ test("createIdleNotifier dispara após rajada real, respeita cooldown e cancela 
   notifier.onOutput("w".repeat(150));
   (scheduled as () => void)();
   assert.equal(notified, 2);
+});
+
+test("Ctrl+Shift+P abre a paleta (item 8) sem mexer nos outros atalhos", () => {
+  assert.deepEqual(tabShortcutFromKeyEvent(ev({ key: "P", code: "KeyP", ctrlKey: true, shiftKey: true })), { action: "palette" });
+  assert.deepEqual(tabShortcutFromKeyEvent(ev({ key: "p", ctrlKey: true, shiftKey: true })), { action: "palette" });
+  // Ctrl+P sozinho continua indo para o shell (histórico anterior no zsh).
+  assert.equal(tabShortcutFromKeyEvent(ev({ key: "p", code: "KeyP", ctrlKey: true })), null);
+  assert.equal(ctrlFromKeyEvent(ev({ key: "p", code: "KeyP", ctrlKey: true })), "\x10");
+  // Cmd+Shift+P no Safari não é nosso; no app nativo vem pelo menu de teclas (UIKeyCommand), não por aqui.
+  assert.equal(tabShortcutFromKeyEvent(ev({ key: "p", code: "KeyP", metaKey: true, shiftKey: true }), true), null);
+  assert.equal(tabShortcutFromKeyEvent(ev({ key: "p", code: "KeyP", ctrlKey: true, shiftKey: true, altKey: true })), null);
+});
+
+test("withStartCwd: cwd só vai para aba nova (sem sessão)", () => {
+  const loc = { protocol: "http:", host: "100.1.1.1:7681" };
+  const fresh = new URL(withStartCwd(wsUrl(loc, { token: "t", session: null, cols: 80, rows: 24 }), "~/proj sub"));
+  assert.equal(fresh.searchParams.get("cwd"), "~/proj sub");
+  assert.equal(fresh.searchParams.get("token"), "t");
+  const existingUrl = wsUrl(loc, { token: "t", session: "s1", cols: 80, rows: 24 });
+  assert.equal(withStartCwd(existingUrl, "~/proj"), existingUrl);
+  const plain = wsUrl(loc, { token: "t", session: null, cols: 80, rows: 24 });
+  assert.equal(withStartCwd(plain, ""), plain);
+  assert.equal(withStartCwd(plain, null), plain);
 });

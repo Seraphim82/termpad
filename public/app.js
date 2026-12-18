@@ -34,6 +34,7 @@ import {
   tabShortcutFromKeyEvent,
   tokenFromHash,
   wsUrl,
+  withStartCwd,
 } from "./keys.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
 import { addSnippet, mergeMissingSnippets, parseSnippets, removeSnippet, RESUME_SNIPPETS } from "./snippets.js?v=__VERSION__";
@@ -79,6 +80,15 @@ import {
   unreviewedPaths,
 } from "./git.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
+import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
+import {
+  buildSaveRequest,
+  DEFAULT_MAX_SESSIONS,
+  parseWorkspaceList,
+  planRestore,
+  refusedCwdNotice,
+  workspaceErrorMessage,
+} from "./workspaces.js?v=__VERSION__";
 import {
   blocksKey,
   blockSummary,
@@ -315,6 +325,8 @@ function applyFontSize(nextSize, announce = false) {
  * @property {ReturnType<typeof createBlockTracker<any>>} blocks blocos de comando da aba (item 7)
  * @property {string | null} blocksKey chave dos marcadores desta sessão (vem no { t: "s" })
  * @property {boolean} blocksSeen já chegou algum marcador válido (os blocos estão ligados no zsh)
+ * @property {string | null} startCwd pasta pedida para a aba nova (workspace); some no 1º { t: "s" }
+ * @property {string | null} pendingName nome do workspace a dar à aba quando o Mac disser o id dela
  */
 
 /** @type {Tab[]} */
@@ -656,7 +668,7 @@ function connectTab(tab) {
   // Pede só o que falta desde a última saída recebida. A posição só vale para a sessão dela.
   const requestedId = tab.sessionId;
   const from = requestedId ? tab.outSeq : null;
-  const sock = new WebSocket(wsUrl(location, { token, session: requestedId, cols, rows, from }));
+  const sock = new WebSocket(withStartCwd(wsUrl(location, { token, session: requestedId, cols, rows, from }), tab.startCwd));
   tab.ws = sock;
   syncConnIndicator();
   let opened = false;
@@ -696,6 +708,18 @@ function connectTab(tab) {
       // Blocos: chave desta sessão; tela apagada = blocos do zero (o histórico que vem os recria).
       tab.blocksKey = blocksKey(msg.bk);
       if (start.reset) resetBlocks(tab);
+      // Workspace: a pasta só vale no nascimento; se o Mac recusou, avisa (a aba está na padrão).
+      if (tab.startCwd !== null) {
+        const refused = refusedCwdNotice(msg, tab.startCwd);
+        if (refused) tab.term.write(refused);
+        tab.startCwd = null;
+      }
+      if (tab.pendingName) {
+        const wanted = tab.pendingName;
+        tab.pendingName = null;
+        tab.name = wanted;
+        void renameSession(tab, wanted);
+      }
       // (Re)conectou: os pedidos ainda abertos no Mac chegam logo em seguida; os velhos saem.
       if (approvals.some((a) => a.tab === tab)) {
         approvals = approvals.filter((a) => a.tab !== tab);
@@ -772,6 +796,8 @@ function runTabShortcut(shortcut) {
     openSearch();
   } else if (shortcut.action === "split") {
     toggleSplit();
+  } else if (shortcut.action === "palette") {
+    openPalette();
   }
 }
 
@@ -843,9 +869,10 @@ function runSearch(direction) {
  * @param {string | null} sessionId
  * @param {string | null} name
  * @param {boolean} activate
+ * @param {{ cwd?: string | null; rename?: string | null }} [extra] aba de workspace: pasta e nome
  * @returns {Tab}
  */
-function createTab(sessionId = null, name = null, activate = true) {
+function createTab(sessionId = null, name = null, activate = true, extra = {}) {
   const pane = document.createElement("div");
   pane.className = "pane";
   termHost.append(pane);
@@ -924,6 +951,8 @@ function createTab(sessionId = null, name = null, activate = true) {
     blocks: createBlockTracker(),
     blocksKey: null,
     blocksSeen: false,
+    startCwd: sessionId ? null : extra.cwd ?? null,
+    pendingName: extra.rename ?? null,
   };
 
   // Blocos de comando: OSC 133 só desenha cards; nunca executa, digita nem copia nada sozinho.
@@ -1104,23 +1133,27 @@ async function submitRename() {
   target.name = nextName;
   renderTabs();
   closeRename();
+  await renameSession(target, nextName);
+}
 
-  if (target.sessionId && token) {
-    try {
-      const res = await apiFetch(`/api/sessions/${encodeURIComponent(target.sessionId)}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name: nextName }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data?.session?.name) {
-          target.name = data.session.name;
-          renderTabs();
-        }
+/** Grava o nome da aba no Mac e usa o nome que ele aceitou. @param {Tab} target @param {string} nextName */
+async function renameSession(target, nextName) {
+  renderTabs();
+  if (!target.sessionId || !token) return;
+  try {
+    const res = await apiFetch(`/api/sessions/${encodeURIComponent(target.sessionId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name: nextName }),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.session?.name) {
+        target.name = data.session.name;
+        renderTabs();
       }
-    } catch {}
-  }
+    }
+  } catch {}
 }
 
 /** Renderiza a barra superior de abas. */
@@ -2649,6 +2682,314 @@ blocksEl.addEventListener("keydown", (ev) => {
 });
 // === fim dos blocos de comando ===
 
+// === Paleta de comandos e workspaces (item 8) ===
+// Nada roda sozinho: cada item só age com Enter ou toque. Restaurar workspace só abre abas novas
+// nas pastas guardadas (o Mac confere a pasta); nunca fecha abas nem digita comandos.
+const paletteEl = /** @type {HTMLElement} */ (document.getElementById("palette"));
+const paletteForm = /** @type {HTMLFormElement} */ (document.getElementById("palette-form"));
+const paletteInput = /** @type {HTMLInputElement} */ (document.getElementById("palette-input"));
+const palettePrompt = /** @type {HTMLElement} */ (document.getElementById("palette-prompt"));
+const paletteListEl = /** @type {HTMLElement} */ (document.getElementById("palette-list"));
+const paletteNoteEl = /** @type {HTMLElement} */ (document.getElementById("palette-note"));
+const paletteCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("palette-close"));
+const paletteBtn = /** @type {HTMLButtonElement} */ (document.getElementById("palette-btn"));
+const PALETTE_PLACEHOLDER = paletteInput.placeholder;
+
+/** Quantas abas o Mac aceita (vem no GET /api/sessions). */
+let macMaxSessions = DEFAULT_MAX_SESSIONS;
+/** @type {import("./workspaces.js").Workspace[]} */
+let workspaces = [];
+/** @type {import("./palette.js").PaletteItem[]} */
+let paletteResults = [];
+let paletteSel = -1;
+/** null = buscando; save = pedindo o nome; delete = confirmando. @type {null | { kind: "save" } | { kind: "delete"; name: string }} */
+let paletteMode = null;
+let paletteBusy = false;
+
+/** @param {string} text */
+function paletteNote(text) {
+  paletteNoteEl.textContent = text;
+}
+
+function openPalette() {
+  if (!paletteEl.hidden) return;
+  paletteEl.hidden = false;
+  activeTab?.term.blur();
+  setPaletteMode(null);
+  paletteNote("");
+  paletteInput.focus();
+  void loadWorkspaces();
+}
+
+function closePalette() {
+  if (paletteEl.hidden) return;
+  paletteEl.hidden = true;
+  setPaletteMode(null);
+  activeTab?.term.focus();
+}
+
+/** @param {typeof paletteMode} mode */
+function setPaletteMode(mode) {
+  paletteMode = mode;
+  paletteInput.value = "";
+  paletteInput.readOnly = mode?.kind === "delete";
+  palettePrompt.hidden = mode === null;
+  if (mode === null) {
+    palettePrompt.textContent = "";
+    paletteInput.placeholder = PALETTE_PLACEHOLDER;
+  } else if (mode.kind === "save") {
+    const n = Math.min(tabs.length, 9);
+    palettePrompt.textContent = `Salvar ${n === 1 ? "a aba aberta" : `as ${n} abas abertas`} (pastas e divisão; nenhum comando). Nome do workspace:`;
+    paletteInput.placeholder = "ex.: termpad";
+  } else {
+    palettePrompt.textContent = `Apagar o workspace "${mode.name}"? Enter apaga, Esc cancela.`;
+    paletteInput.placeholder = "";
+  }
+  renderPalette();
+}
+
+async function loadWorkspaces() {
+  try {
+    const res = await apiFetch("/api/workspaces");
+    if (!res.ok) return;
+    const data = await res.json();
+    workspaces = parseWorkspaceList(data);
+    if (data?.unreadable) paletteNote(workspaceErrorMessage(409, "unreadable"));
+    if (!paletteEl.hidden && paletteMode === null) renderPalette();
+  } catch {}
+}
+
+function renderPalette() {
+  paletteListEl.replaceChildren();
+  if (paletteMode !== null) {
+    paletteResults = [];
+    paletteSel = -1;
+    return;
+  }
+  const items = buildPaletteItems({
+    tabs: tabs.map((t) => ({ name: t.name, active: t === activeTab })),
+    snippets,
+    workspaces,
+  });
+  paletteResults = filterPalette(items, paletteInput.value);
+  paletteSel = paletteResults.length ? 0 : -1;
+  paletteResults.forEach((item, i) => {
+    const li = document.createElement("li");
+    li.role = "option";
+    li.id = `palette-opt-${i}`;
+    li.className = `palette-group-${item.group}`;
+    const label = document.createElement("span");
+    label.className = "palette-label";
+    label.textContent = item.label;
+    const hint = document.createElement("span");
+    hint.className = "palette-hint";
+    hint.textContent = item.hint;
+    li.append(label, hint);
+    li.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      void runPaletteItem(item.id);
+    });
+    paletteListEl.append(li);
+  });
+  syncPaletteSelection();
+}
+
+function syncPaletteSelection() {
+  const lis = paletteListEl.children;
+  for (let i = 0; i < lis.length; i++) lis[i].setAttribute("aria-selected", String(i === paletteSel));
+  if (paletteSel >= 0) {
+    paletteInput.setAttribute("aria-activedescendant", `palette-opt-${paletteSel}`);
+    lis[paletteSel]?.scrollIntoView({ block: "nearest" });
+  } else {
+    paletteInput.removeAttribute("aria-activedescendant");
+  }
+}
+
+/** Executa o item escolhido (Enter ou toque). @param {string} id */
+async function runPaletteItem(id) {
+  if (id === "action:ws-save") {
+    setPaletteMode({ kind: "save" });
+    return;
+  }
+  if (id.startsWith("ws-delete:")) {
+    setPaletteMode({ kind: "delete", name: id.slice("ws-delete:".length) });
+    return;
+  }
+  closePalette();
+  if (id.startsWith("tab:")) {
+    const target = tabs[Number(id.slice(4))];
+    if (target) activateTab(target);
+    return;
+  }
+  if (id.startsWith("snippet:")) {
+    const s = snippets[Number(id.slice(8))];
+    if (s && activeTab) send(activeTab, { t: "i", d: s.cmd });
+    return;
+  }
+  if (id.startsWith("ws-open:")) {
+    await restoreWorkspace(id.slice("ws-open:".length));
+    return;
+  }
+  switch (id) {
+    case "action:new-tab": createTab(null, null, true); break;
+    case "action:close-tab": if (activeTab) void closeTab(activeTab); break;
+    case "action:split": toggleSplit(); break;
+    case "action:find": openSearch(); break;
+    case "action:rename": if (activeTab) openRename(activeTab); break;
+    case "action:files": openFiles(); break;
+    case "action:git": openGit(); break;
+    case "action:ports": openPorts(); break;
+    case "action:blocks": openBlocks(); break;
+    case "action:snippets":
+      snippetsPanel.hidden = false;
+      snippetsBtn.classList.add("on");
+      renderSnippets();
+      relayout();
+      break;
+    case "action:upload": uploadInput.click(); break;
+    case "action:download":
+      downloadModal.hidden = false;
+      downloadPathInput.focus();
+      downloadPathInput.select();
+      break;
+    case "action:theme": applyTheme(nextTheme(currentTheme.id), true); break;
+    case "action:font-inc": applyFontSize(currentFontSize + 1, true); break;
+    case "action:font-dec": applyFontSize(currentFontSize - 1, true); break;
+  }
+}
+
+/** @param {string} name */
+async function saveWorkspace(name) {
+  if (paletteBusy) return;
+  if (!name.trim()) {
+    paletteNote("Dê um nome ao workspace.");
+    return;
+  }
+  const body = buildSaveRequest(
+    name,
+    tabs.map((t) => ({ sessionId: t.sessionId, name: t.name })),
+    activeTab ? tabs.indexOf(activeTab) : 0,
+    splitTab ? tabs.indexOf(splitTab) : -1,
+  );
+  paletteBusy = true;
+  try {
+    const res = await apiFetch("/api/workspaces", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      paletteNote(workspaceErrorMessage(res.status, data?.error));
+      return;
+    }
+    workspaces = parseWorkspaceList(data);
+    closePalette();
+    const skipped = tabs.length > 9 ? ` (só as 9 primeiras de ${tabs.length} abas)` : "";
+    flashStatus(`Workspace "${data?.workspace?.name ?? body.name}" salvo${skipped}.`);
+  } catch {
+    paletteNote(workspaceErrorMessage(0, undefined));
+  } finally {
+    paletteBusy = false;
+  }
+}
+
+/** @param {string} name */
+async function deleteWorkspace(name) {
+  if (paletteBusy) return;
+  paletteBusy = true;
+  try {
+    const res = await apiFetch(`/api/workspaces?name=${encodeURIComponent(name)}`, { method: "DELETE" });
+    const data = await res.json().catch(() => null);
+    if (!res.ok) {
+      paletteNote(workspaceErrorMessage(res.status, data?.error));
+      return;
+    }
+    workspaces = parseWorkspaceList(data);
+    setPaletteMode(null);
+    paletteNote(`Workspace "${name}" apagado.`);
+  } catch {
+    paletteNote(workspaceErrorMessage(0, undefined));
+  } finally {
+    paletteBusy = false;
+  }
+}
+
+/** Abre as abas do workspace ao lado das atuais. @param {string} name */
+async function restoreWorkspace(name) {
+  await loadWorkspaces();
+  const ws = workspaces.find((w) => w.name === name);
+  if (!ws) {
+    flashStatus(workspaceErrorMessage(404, "not_found"));
+    return;
+  }
+  const plan = planRestore(ws, tabs.length, macMaxSessions);
+  if (plan.open.length === 0) {
+    flashStatus(`Sem vaga para abrir "${ws.name}": o Mac aceita ${macMaxSessions} abas. Feche algumas e tente de novo.`);
+    return;
+  }
+  /** @type {Map<number, Tab>} */
+  const opened = new Map();
+  for (const t of plan.open) {
+    opened.set(t.index, createTab(null, t.name, false, { cwd: t.dir, rename: t.name }));
+  }
+  const first = opened.get(plan.activeIndex) ?? opened.values().next().value;
+  if (first) activateTab(first);
+  const second = plan.splitIndex === null ? undefined : opened.get(plan.splitIndex);
+  if (second && second !== activeTab) {
+    splitTab = second;
+    syncSplitPanes();
+    fitActiveTab();
+  }
+  renderTabs();
+  flashStatus(
+    plan.skipped > 0
+      ? `Workspace "${ws.name}": ${plan.open.length} abas abertas, ${plan.skipped} ficaram de fora (limite de ${macMaxSessions} abas no Mac).`
+      : `Workspace "${ws.name}" aberto (nenhum comando foi executado).`,
+  );
+}
+
+paletteInput.addEventListener("input", () => {
+  if (paletteMode === null) renderPalette();
+  else paletteNote("");
+});
+paletteInput.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    if (paletteMode !== null) setPaletteMode(null);
+    else closePalette();
+  } else if ((ev.key === "ArrowDown" || ev.key === "ArrowUp") && paletteMode === null) {
+    ev.preventDefault();
+    paletteSel = moveSelection(paletteSel, paletteResults.length, ev.key === "ArrowDown" ? 1 : -1);
+    syncPaletteSelection();
+  } else if (ev.ctrlKey && ev.shiftKey && (ev.code === "KeyP" || ev.key.toLowerCase() === "p")) {
+    ev.preventDefault();
+    closePalette();
+  }
+});
+paletteForm.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  if (paletteMode?.kind === "save") void saveWorkspace(paletteInput.value);
+  else if (paletteMode?.kind === "delete") void deleteWorkspace(paletteMode.name);
+  else {
+    const item = paletteResults[paletteSel];
+    if (item) void runPaletteItem(item.id);
+  }
+});
+onPress(paletteCloseBtn, closePalette);
+paletteEl.addEventListener("pointerdown", (ev) => {
+  if (ev.target === paletteEl) {
+    ev.preventDefault();
+    closePalette();
+  }
+});
+paletteBtn.addEventListener("pointerdown", (ev) => {
+  ev.preventDefault();
+  if (paletteEl.hidden) openPalette();
+  else closePalette();
+});
+// === fim da paleta ===
+
 tabAddBtn.addEventListener("pointerdown", (ev) => {
   ev.preventDefault();
   createTab(null, null, true);
@@ -2952,6 +3293,7 @@ for (const btn of document.querySelectorAll("#keys button")) {
 // Atalhos globais de teclado físico (quando o foco não estiver em um input de formulário).
 window.addEventListener("keydown", (ev) => {
   if (!loginForm.hidden || !renameForm.hidden || !downloadModal.hidden || !composerEl.hidden || !filesEl.hidden) return;
+  if (!paletteEl.hidden) return; // a paleta cuida das próprias teclas
   const tabShortcut = tabShortcutFromKeyEvent(ev, allowMetaShortcuts);
   if (!tabShortcut) return;
   ev.preventDefault();
@@ -3074,6 +3416,7 @@ async function initSessions() {
     }
     if (res.ok) {
       const data = await res.json();
+      if (Number.isInteger(data?.max) && data.max > 0) macMaxSessions = data.max;
       /** @type {Array<{ id: string; name: string }>} */
       const existing = Array.isArray(data?.sessions) ? data.sessions : [];
       if (existing.length > 0) {
@@ -3116,6 +3459,7 @@ g.termpadBridge = Object.freeze({
   cycleTheme: () => applyTheme(nextTheme(currentTheme.id), true),
   find: () => openSearch(),
   toggleSplit: () => toggleSplit(),
+  palette: () => openPalette(),
   /** @param {string} filename */
   onDownloadComplete: (filename) => {
     setStatus(`pronto para salvar: ${filename}`, true);
