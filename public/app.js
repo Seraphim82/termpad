@@ -2714,10 +2714,11 @@ function paletteNote(text) {
 function openPalette() {
   if (!paletteEl.hidden) return;
   paletteEl.hidden = false;
-  activeTab?.term.blur();
+  // Foco primeiro, ainda dentro do toque: no iPad o teclado virtual só abre assim.
+  paletteInput.focus();
   setPaletteMode(null);
   paletteNote("");
-  paletteInput.focus();
+  relayout();
   void loadWorkspaces();
 }
 
@@ -2982,8 +2983,10 @@ paletteEl.addEventListener("pointerdown", (ev) => {
     closePalette();
   }
 });
-paletteBtn.addEventListener("pointerdown", (ev) => {
-  ev.preventDefault();
+// pointerdown só segura o foco; abrir fica no click, o único toque em que o Safari do iPad
+// aceita focar um campo E mostrar o teclado virtual.
+paletteBtn.addEventListener("pointerdown", (ev) => ev.preventDefault());
+paletteBtn.addEventListener("click", () => {
   if (paletteEl.hidden) openPalette();
   else closePalette();
 });

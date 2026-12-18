@@ -60,3 +60,17 @@ test("restaurar aplica a divisão salva e desliga a anterior quando o workspace 
   const restore = section.slice(section.indexOf("async function restoreWorkspace"), section.indexOf("paletteInput.addEventListener"));
   assert.match(restore, /splitTab = second && second !== activeTab \? second : null;\s*syncSplitPanes\(\);/);
 });
+
+test("botão ⌘ abre no click (no iPad o teclado virtual só aparece com foco num toque completo) e o foco vem primeiro", () => {
+  assert.match(section, /paletteBtn\.addEventListener\("pointerdown", \(ev\) => ev\.preventDefault\(\)\);/);
+  assert.match(section, /paletteBtn\.addEventListener\("click", \(\) => \{\s*if \(paletteEl\.hidden\) openPalette\(\);/);
+  const open = section.slice(section.indexOf("function openPalette()"), section.indexOf("function closePalette()"));
+  assert.match(open, /paletteEl\.hidden = false;[\s\S]{0,120}paletteInput\.focus\(\);\s*setPaletteMode\(null\);/);
+});
+
+test("lista da paleta encolhe com o teclado (sem altura fixa em vh)", () => {
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
+  const list = css.slice(css.indexOf("#palette-list {"), css.indexOf("}", css.indexOf("#palette-list {")));
+  assert.doesNotMatch(list, /vh/);
+  assert.match(list, /min-height: 0;/);
+});

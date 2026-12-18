@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 // @ts-ignore: módulo JS do navegador.
-import { buildPaletteItems, filterPalette, foldText, MAX_PALETTE_RESULTS, moveSelection, PALETTE_ACTIONS, scoreMatch } from "../public/palette.js";
+import { buildPaletteItems, filterPalette, foldText, MAX_PALETTE_RESULTS, moveSelection, PALETTE_ACTIONS, PALETTE_WS_SAVE, scoreMatch } from "../public/palette.js";
 
 type Item = { id: string; group: string; label: string; hint: string };
 
@@ -29,9 +29,21 @@ test("catálogo: abas, ações, workspaces (abrir e apagar) e snippets, com ids 
   assert.equal(items.find((i) => i.id === "ws-delete:TermPad")!.hint, "pede confirmação");
 });
 
-test("catálogo vazio de abas/snippets/workspaces ainda tem as ações", () => {
+test("catálogo vazio de abas/snippets/workspaces ainda tem as ações e o Salvar workspace", () => {
   const items: Item[] = buildPaletteItems({ tabs: [], snippets: [], workspaces: [] });
-  assert.equal(items.length, PALETTE_ACTIONS.length);
+  assert.equal(items.length, PALETTE_ACTIONS.length + 1);
+  assert.equal(items[0]!.id, "action:ws-save", "sem abas, salvar é o primeiro item");
+});
+
+test("ordem: abas, abrir workspaces, Salvar workspace, ações, apagar workspaces, snippets (salvar à vista sem rolar)", () => {
+  const ids: string[] = buildPaletteItems(ctx).map((i: Item) => i.id);
+  assert.deepEqual(ids.slice(0, 5), ["tab:0", "tab:1", "ws-open:TermPad", "ws-open:Seraphim", "action:ws-save"]);
+  assert.equal(ids[5], PALETTE_ACTIONS[0].id);
+  const firstDelete = ids.indexOf("ws-delete:TermPad");
+  assert.ok(firstDelete > ids.indexOf(PALETTE_ACTIONS.at(-1).id));
+  assert.ok(ids.indexOf("snippet:0") > firstDelete);
+  assert.equal(PALETTE_ACTIONS.some((a: Item) => a.id === "action:ws-save"), false);
+  assert.equal(PALETTE_WS_SAVE.label, "Salvar workspace…");
 });
 
 test("foldText tira acento e caixa", () => {

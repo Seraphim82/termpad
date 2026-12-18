@@ -1103,6 +1103,7 @@ button.git-no { color: #7a8fa8; text-decoration: underline dotted; }
   color: #ddd;
   font: 15px -apple-system, system-ui, sans-serif;
   z-index: 30;
+  overflow: hidden;
 }
 #palette[hidden] { display: none; }
 #palette-form { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
@@ -1135,7 +1136,9 @@ button.git-no { color: #7a8fa8; text-decoration: underline dotted; }
   -webkit-overflow-scrolling: touch;
   border-radius: 10px;
   border: 1px solid #2a2a2a;
-  max-height: 70vh;
+  /* Encolhe junto com a área visível (o body acompanha o teclado): o fim da lista não some atrás dele. */
+  flex: 0 1 auto;
+  min-height: 0;
 }
 #palette-list:empty { display: none; }
 #palette-list li {

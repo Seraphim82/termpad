@@ -29,8 +29,12 @@ export const PALETTE_ACTIONS = Object.freeze([
   { id: "action:theme", group: "action", label: "Trocar tema", hint: "◐" },
   { id: "action:font-inc", group: "action", label: "Aumentar fonte", hint: "Cmd+=" },
   { id: "action:font-dec", group: "action", label: "Diminuir fonte", hint: "Cmd+-" },
-  { id: "action:ws-save", group: "workspace", label: "Salvar workspace…", hint: "abas, pastas e divisão" },
 ].map((a) => Object.freeze(/** @type {PaletteItem} */ (a))));
+
+/** Salvar workspace: logo depois das abas, à vista sem rolar (no iPad o teclado cobre o fim da lista). */
+export const PALETTE_WS_SAVE = Object.freeze(
+  /** @type {PaletteItem} */ ({ id: "action:ws-save", group: "workspace", label: "Salvar workspace…", hint: "abas, pastas e divisão" }),
+);
 
 /**
  * Monta a lista completa. Abas e snippets usam o índice no id (o app confere de novo ao executar).
@@ -47,11 +51,13 @@ export function buildPaletteItems(ctx) {
   ctx.tabs.forEach((t, i) => {
     items.push({ id: `tab:${i}`, group: "tab", label: `Ir para: ${t.name}`, hint: t.active ? "aba atual" : i < 9 ? `Cmd+${i + 1} · Alt+${i + 1}` : "" });
   });
-  items.push(...PALETTE_ACTIONS);
+  // Workspaces antes das ações: salvar e abrir ficam à vista sem rolar.
   for (const w of ctx.workspaces) {
     const n = w.tabs.length;
     items.push({ id: `ws-open:${w.name}`, group: "workspace", label: `Abrir workspace: ${w.name}`, hint: n === 1 ? "1 aba" : `${n} abas` });
   }
+  items.push(PALETTE_WS_SAVE);
+  items.push(...PALETTE_ACTIONS);
   for (const w of ctx.workspaces) {
     items.push({ id: `ws-delete:${w.name}`, group: "workspace", label: `Apagar workspace: ${w.name}`, hint: "pede confirmação" });
   }
