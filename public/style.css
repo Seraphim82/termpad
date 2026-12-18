@@ -601,6 +601,10 @@ body {
   z-index: 40;
 }
 #approval[hidden] { display: none; }
+/* Item 11: com o cartão na tela, os painéis de tela cheia começam abaixo dele (--approval-bottom vem do app.js). */
+body.approval-open :is(#composer, #files, #git, #ports, #blocks, #agents, #palette) {
+  padding-top: calc(var(--approval-bottom, 0px) + 8px);
+}
 #approval-head { display: flex; justify-content: space-between; gap: 8px; font-weight: 600; }
 #approval-timer { color: #e0a100; font-variant-numeric: tabular-nums; }
 #approval-tool { color: #aaa; font-size: 13px; }

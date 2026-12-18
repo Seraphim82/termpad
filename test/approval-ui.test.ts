@@ -74,3 +74,32 @@ test("só tecla de verdade esconde o aviso; mouse, foco e respostas automáticas
   for (const k of KEYS) assert.equal(isUserKeystroke(k), true, JSON.stringify(k));
   assert.match(app, /if \(noticeTab === tab && isUserKeystroke\(data\)\) hideNotice\(\);/);
 });
+
+test("item 11: com o cartão na tela, os painéis de tela cheia descem o conteúdo para baixo dele", () => {
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
+  const rule = css.match(/body\.approval-open :is\(([^)]*)\)\s*\{([^}]*)\}/);
+  assert.ok(rule, "regra body.approval-open no CSS");
+  const covered = rule[1]!.split(",").map((s) => s.trim());
+  assert.match(rule[2]!, /padding-top:\s*calc\(var\(--approval-bottom, 0px\) \+ 8px\)/);
+  // Todo painel de tela cheia (position: fixed; inset: 0) com padding de topo e abaixo do cartão entra na regra.
+  const approvalZ = Number(/#approval \{[^}]*z-index:\s*(\d+)/.exec(css)![1]);
+  for (const m of css.matchAll(/^(#[\w-]+) \{([^}]*)\}/gm)) {
+    const body = m[2]!;
+    if (!/position:\s*fixed/.test(body) || !/inset:\s*0/.test(body)) continue;
+    if (!/padding:\s*max\(16px, env\(safe-area-inset-top\)\)/.test(body)) continue;
+    const z = Number(/z-index:\s*(\d+)/.exec(body)?.[1] ?? 0);
+    if (z >= approvalZ) continue;
+    assert.ok(covered.includes(m[1]!), `${m[1]} fica sob o cartão e precisa descer`);
+  }
+  for (const id of ["#agents", "#files", "#palette"]) assert.ok(covered.includes(id), id);
+
+  // app.js liga/desliga junto com o cartão e acompanha a altura dele.
+  const render = app.slice(app.indexOf("function renderApproval"), app.indexOf("function tickApproval"));
+  assert.match(render, /approvalEl\.hidden = true;\s*syncApprovalSpace\(\);/);
+  assert.match(render, /approvalEl\.hidden = false;\s*syncApprovalSpace\(\);/);
+  const sync = app.slice(app.indexOf("function syncApprovalSpace"), app.indexOf("function tickApproval"));
+  assert.match(sync, /classList\.toggle\("approval-open", open\)/);
+  assert.match(sync, /getBoundingClientRect\(\)\.bottom/);
+  assert.match(sync, /removeProperty\("--approval-bottom"\)/);
+  assert.match(app, /new ResizeObserver\(\(\) => syncApprovalSpace\(\)\)\.observe\(approvalEl\)/);
+});

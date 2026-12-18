@@ -557,6 +557,7 @@ function renderApproval() {
   const cur = approvals[0];
   if (!cur) {
     approvalEl.hidden = true;
+    syncApprovalSpace();
     clearInterval(approvalTicker);
     approvalTicker = undefined;
     return;
@@ -570,8 +571,28 @@ function renderApproval() {
   approvalDenyBtn.disabled = cur.sent;
   tickApproval();
   approvalEl.hidden = false;
+  syncApprovalSpace();
   if (approvalTicker === undefined) approvalTicker = window.setInterval(tickApproval, 1000);
 }
+
+/**
+ * Item 11: o cartão fica por cima de tudo (z-index 40). Com ele na tela, os painéis de tela cheia
+ * (agentes, arquivos, git, portas, blocos, colagem, paleta) descem o conteúdo para baixo dele
+ * (`body.approval-open` + `--approval-bottom`), senão o cartão esconde o topo do painel.
+ */
+function syncApprovalSpace() {
+  const open = !approvalEl.hidden;
+  document.body.classList.toggle("approval-open", open);
+  if (open) {
+    const bottom = Math.ceil(approvalEl.getBoundingClientRect().bottom);
+    document.documentElement.style.setProperty("--approval-bottom", `${bottom}px`);
+  } else {
+    document.documentElement.style.removeProperty("--approval-bottom");
+  }
+}
+// O cartão muda de altura (fila, texto longo, girar o iPad): acompanha.
+if (typeof ResizeObserver === "function") new ResizeObserver(() => syncApprovalSpace()).observe(approvalEl);
+window.addEventListener("resize", () => syncApprovalSpace());
 
 function tickApproval() {
   const cur = approvals[0];
