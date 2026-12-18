@@ -82,6 +82,7 @@ import {
   unreviewedPaths,
 } from "./git.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
+import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
 import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
 import { addPair, appendPairs, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, pickPartner, prunePairs, removeTab, restorePairs, serializePairs } from "./pairs.js?v=__VERSION__";
 import {
@@ -120,6 +121,8 @@ const STORE = {
   activeSession: "termpad.session",
   /** Pares de abas divididas (item 8b), pelos ids das sessões: voltam ao reabrir o app. */
   pairs: "termpad.pairs",
+  /** Painel dos agentes (item 9): quando você viu cada aba, para "terminou" sair do selo. */
+  agentsSeen: "termpad.agents.seen",
   theme: "termpad.theme",
   fontSize: "termpad.fontSize",
   snippets: "termpad.snippets",
@@ -138,6 +141,12 @@ const store = {
   /** @param {string} k @param {string} v */ set: (k, v) => { try { localStorage.setItem(k, v); } catch {} },
   /** @param {string} k */ del: (k) => { try { localStorage.removeItem(k); } catch {} },
 };
+
+// Painel dos agentes (item 9): estado de cada aba do Mac e quando você viu cada uma. Aqui em cima
+// porque a barra de abas (renderTabs) e activateTab usam desde a primeira aba.
+/** @typedef {import("./agents.js").AgentRow} AgentRow */
+/** @type {Map<string, AgentRow>} */ const agentsById = new Map();
+/** @type {Record<string, number>} */ let agentsSeen = parseSeen(store.get(STORE.agentsSeen));
 
 /** sessionStorage pode falhar (aba privada): nunca deixe isso quebrar o terminal. */
 const sessionStore = {
@@ -741,6 +750,8 @@ function connectTab(tab) {
       // Aba nova de um par só ganha id agora: guarda o par de novo para ele voltar ao reabrir.
       if (pairOf(pairs, tab)) savePairs();
       renderTabs();
+    } else if (msg.t === "ag") {
+      updateAgents(msg.s);
     } else if (msg.t === "n") {
       showClaudeNotice(tab, msg.kind, msg.agent);
     } else if (msg.t === "a") {
@@ -1057,6 +1068,7 @@ function activateTab(tab) {
   activeTab = tab;
   tab.unread = false;
   tab.idleNotifier.reset();
+  markAgentsSeen([tab]);
   tab.pane.classList.add("active");
   syncConnIndicator();
   syncSplitPanes();
@@ -1202,8 +1214,11 @@ function renderTabs() {
     }
 
     const dot = document.createElement("span");
-    dot.className = "tab-dot";
+    // Item 9: o ponto mostra o estado da IA nesta aba (sem estado: o ponto azul de "novidade", como antes).
+    const agentState = tab.sessionId ? agentsById.get(tab.sessionId)?.state : null;
+    dot.className = `tab-dot ${dotClass(agentState)}`.trim();
     dot.setAttribute("aria-hidden", "true");
+    if (agentState) btn.title = btn.title ? `${btn.title} · ${agentStateLabel(agentState)}` : agentStateLabel(agentState);
 
     const label = document.createElement("span");
     label.className = "tab-label";
@@ -2503,6 +2518,168 @@ portsEl.addEventListener("keydown", (ev) => {
 });
 // === fim do painel de portas ===
 
+// === Painel dos agentes (item 9) ===
+// O Mac manda { t: "ag" } a cada mudança, para todo aparelho conectado: só tipo do estado e qual IA.
+// O painel nunca aprova nada: tocar abre a aba (o pedido de aprovação aparece lá, como sempre).
+const agentsEl = /** @type {HTMLElement} */ (document.getElementById("agents"));
+const agentsRefreshBtn = /** @type {HTMLButtonElement} */ (document.getElementById("agents-refresh"));
+const agentsCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("agents-close"));
+const agentsListEl = /** @type {HTMLElement} */ (document.getElementById("agents-list"));
+const agentsNoteEl = /** @type {HTMLElement} */ (document.getElementById("agents-note"));
+const agentsBadgeEl = /** @type {HTMLElement} */ (document.getElementById("agents-badge"));
+const agentsBtn = /** @type {HTMLButtonElement} */ (document.getElementById("agents-btn"));
+const agentsState = { load: 0 };
+/** @type {number | undefined} */ let agentsTicker;
+
+/** @param {import("./agents.js").AgentState} state */
+function agentStateLabel(state) {
+  return { permission: "Pedindo aprovação", waiting: "Esperando você", done: "Terminou", running: "Rodando" }[state];
+}
+
+/**
+ * Estado novo do Mac. A pasta só vem pelo GET (lsof custa): a lista do WebSocket mantém a que já havia.
+ * @param {unknown} raw @param {boolean} [withFolders]
+ */
+function updateAgents(raw, withFolders = false) {
+  const rows = parseAgentRows(raw, Date.now());
+  const old = new Map(agentsById);
+  agentsById.clear();
+  for (const r of rows) agentsById.set(r.id, withFolders ? r : { ...r, folder: old.get(r.id)?.folder ?? null });
+  // Abas que você está vendo agora contam como vistas.
+  if (!document.hidden) markAgentsSeen(visibleTabs(), false);
+  const pruned = pruneSeen(agentsSeen, agentsById.keys());
+  if (Object.keys(pruned).length !== Object.keys(agentsSeen).length) {
+    agentsSeen = pruned;
+    store.set(STORE.agentsSeen, JSON.stringify(agentsSeen));
+  }
+  renderAgentsBadge();
+  renderTabs();
+  if (!agentsEl.hidden) renderAgents();
+}
+
+/** Você viu estas abas agora ("terminou" sai do selo). @param {Tab[]} seenTabs @param {boolean} [render] */
+function markAgentsSeen(seenTabs, render = true) {
+  const now = Date.now();
+  let changed = false;
+  for (const t of seenTabs) {
+    if (!t?.sessionId) continue;
+    agentsSeen[t.sessionId] = now;
+    changed = true;
+  }
+  if (!changed) return;
+  store.set(STORE.agentsSeen, JSON.stringify(agentsSeen));
+  if (render) renderAgentsBadge();
+}
+
+function renderAgentsBadge() {
+  const n = badgeCount([...agentsById.values()], agentsSeen);
+  agentsBadgeEl.hidden = n === 0;
+  agentsBadgeEl.textContent = n > 9 ? "9+" : String(n);
+  agentsBtn.setAttribute("aria-label", n > 0 ? `Painel dos agentes: ${n} pedindo você` : "Painel dos agentes");
+}
+
+/** @param {string} text */
+function agentsNote(text) {
+  agentsNoteEl.textContent = text;
+}
+
+function openAgents() {
+  agentsEl.hidden = false;
+  activeTab?.term.blur();
+  agentsNote("");
+  renderAgents();
+  void loadAgents();
+  // "há 2 min" anda sozinho enquanto o painel está aberto.
+  clearInterval(agentsTicker);
+  agentsTicker = window.setInterval(renderAgents, 5000);
+  agentsEl.focus();
+}
+
+function closeAgents() {
+  clearInterval(agentsTicker);
+  agentsTicker = undefined;
+  agentsEl.hidden = true;
+  activeTab?.term.focus();
+}
+
+async function loadAgents() {
+  const mine = ++agentsState.load;
+  try {
+    const res = await apiFetch("/api/agents");
+    const data = await res.json().catch(() => null);
+    if (mine !== agentsState.load) return;
+    if (!res.ok) {
+      agentsNote(res.status === 401 ? "Acesso recusado: entre de novo." : "O Mac não respondeu à lista de agentes.");
+      return;
+    }
+    updateAgents(data?.agents, true);
+  } catch {
+    if (mine === agentsState.load) agentsNote("Erro de rede.");
+  }
+}
+
+function renderAgents() {
+  const now = Date.now();
+  const rows = sortAgentRows([...agentsById.values()]);
+  agentsListEl.replaceChildren();
+  if (rows.length === 0) {
+    const p = document.createElement("p");
+    p.className = "files-empty";
+    p.textContent = "Nenhuma aba aberta no Mac.";
+    agentsListEl.append(p);
+    return;
+  }
+  const ul = document.createElement("ul");
+  for (const row of rows) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = `agents-row${needsYou(row, agentsSeen) ? " needs-you" : ""}`;
+    const dot = document.createElement("span");
+    dot.className = `tab-dot ${dotClass(row.state)}`.trim();
+    dot.setAttribute("aria-hidden", "true");
+    const what = document.createElement("span");
+    what.className = "agents-what";
+    const name = document.createElement("strong");
+    name.textContent = row.name;
+    const small = document.createElement("small");
+    small.textContent = rowDetail(row, now);
+    what.append(name, small);
+    b.append(dot, what);
+    if (tabs.some((t) => t.sessionId === row.id)) {
+      const here = document.createElement("span");
+      here.className = "agents-here";
+      here.textContent = "neste aparelho";
+      b.append(here);
+    }
+    b.addEventListener("click", () => openAgentRow(row));
+    li.append(b);
+    ul.append(li);
+  }
+  agentsListEl.append(ul);
+}
+
+/** Abre a aba da linha: a deste aparelho, ou uma aba nova ligada à sessão do Mac. @param {AgentRow} row */
+function openAgentRow(row) {
+  closeAgents();
+  const existing = tabs.find((t) => t.sessionId === row.id && !t.closing);
+  if (existing) activateTab(existing);
+  else createTab(row.id, row.name, true);
+}
+
+onPress(agentsCloseBtn, closeAgents);
+onPress(agentsRefreshBtn, () => {
+  agentsNote("");
+  void loadAgents();
+});
+agentsEl.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closeAgents();
+  }
+});
+// === fim do painel dos agentes ===
+
 // === Blocos de comando (item 7) ===
 const blocksEl = /** @type {HTMLElement} */ (document.getElementById("blocks"));
 const blocksCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("blocks-close"));
@@ -2957,6 +3134,7 @@ async function runPaletteItem(id) {
     case "action:git": openGit(); break;
     case "action:ports": openPorts(); break;
     case "action:blocks": openBlocks(); break;
+    case "action:agents": openAgents(); break;
     case "action:snippets":
       snippetsPanel.hidden = false;
       snippetsBtn.classList.add("on");
@@ -3405,6 +3583,11 @@ for (const btn of document.querySelectorAll("#keys button")) {
     if (key === "blocks") {
       ev.preventDefault();
       openBlocks();
+      return;
+    }
+    if (key === "agents") {
+      ev.preventDefault();
+      openAgents();
       return;
     }
     if (key === "download") {
