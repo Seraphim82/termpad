@@ -3,8 +3,8 @@
  * ou pelo botão 🔔).
  *
  * Uso (a IA chama sozinha), com o JSON do evento na entrada padrão:
- *   Claude Code:  `node src/claude-hook.ts stop|approve|waiting` (hooks antigos: `permission`, `notification`)
- *   Codex:        `node src/claude-hook.ts stop|approve codex` (antigo: `permission codex`)
+ *   Claude Code:  `node src/claude-hook.ts stop|approve|waiting|start` (hooks antigos: `permission`, `notification`)
+ *   Codex:        `node src/claude-hook.ts stop|approve|start codex` (antigo: `permission codex`)
  *
  * - Só funciona dentro de um shell do termpad (lá existem TERMPAD_NOTIFY_URL/KEY e
  *   TERMPAD_SESSION). Fora dele, sai em silêncio: a IA no Terminal do Mac não é afetada.
@@ -21,7 +21,7 @@
  */
 import { fileURLToPath } from "node:url";
 import { APPROVAL_WAIT_MS, describeToolInput, sanitizeToolName } from "./approvals.ts";
-import { NOTIFY_AGENTS, type NotifyAgent, type NotifyKind } from "./notify.ts";
+import { type HookKind, NOTIFY_AGENTS, type NotifyAgent, type NotifyKind } from "./notify.ts";
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -32,15 +32,17 @@ export function parseHookAgent(arg: string | undefined): NotifyAgent {
 }
 
 /** Traduz o evento da IA no tipo de aviso do termpad (null = não avisar). */
-export function classifyHookEvent(event: string, payload: unknown): NotifyKind | null {
+export function classifyHookEvent(event: string, payload: unknown): HookKind | null {
   if (event === "stop") return "stop";
+  // UserPromptSubmit (item 9): só o painel dos agentes ("rodando"). O texto do pedido nunca é lido nem enviado.
+  if (event === "start") return "start";
   // PermissionRequest (Claude e Codex): já é o pedido de aprovação e chega NA HORA, antes de
   // outros hooks de PermissionRequest (ex.: NotchNook) decidirem ou esperarem minutos.
   if (event === "permission" || event === "approve") return "permission";
   // "waiting" = Notification do Claude com o PermissionRequest instalado: a aprovação já foi
   // avisada por ele, então aqui só "esperando por você" (evita aviso duplicado).
   if (event === "waiting") {
-    const kind = classifyHookEvent("notification", payload);
+    const kind = classifyHookEvent("notification", payload) as NotifyKind | null;
     return kind === "permission" ? null : kind;
   }
   if (event !== "notification") return null;
@@ -58,7 +60,7 @@ export function classifyHookEvent(event: string, payload: unknown): NotifyKind |
 /** Monta a chamada ao termpad a partir do ambiente do shell; null se não está num termpad. */
 export function buildHookRequest(
   env: Record<string, string | undefined>,
-  kind: NotifyKind,
+  kind: HookKind,
   agent: NotifyAgent = "claude",
 ): { url: string; headers: Record<string, string>; body: string } | null {
   const rawUrl = env.TERMPAD_NOTIFY_URL?.trim();
@@ -73,7 +75,7 @@ export function buildHookRequest(
   // Só o próprio termpad: http(s) e a rota de avisos, nada de outro destino.
   if ((u.protocol !== "http:" && u.protocol !== "https:") || u.pathname !== "/api/notify") return null;
   const session = env.TERMPAD_SESSION?.trim();
-  const body: { kind: NotifyKind; session?: string; agent?: NotifyAgent } = { kind };
+  const body: { kind: HookKind; session?: string; agent?: NotifyAgent } = { kind };
   if (session && SESSION_ID_RE.test(session)) body.session = session;
   if (agent !== "claude") body.agent = agent; // Claude sem `agent`: igual ao que sempre foi
   return {
@@ -190,7 +192,9 @@ async function main(): Promise<void> {
   const req = buildHookRequest(process.env, kind, agent);
   if (!req) return;
   try {
-    await fetch(req.url, { method: "POST", headers: req.headers, body: req.body, signal: AbortSignal.timeout(2_000) });
+    // O UserPromptSubmit segura o seu pedido até o hook sair: "start" espera no máximo 1 s.
+    const timeoutMs = kind === "start" ? 1_000 : 2_000;
+    await fetch(req.url, { method: "POST", headers: req.headers, body: req.body, signal: AbortSignal.timeout(timeoutMs) });
   } catch {
     // termpad fora do ar ou reiniciado: o aviso se perde, a IA segue normalmente.
   }

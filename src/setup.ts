@@ -65,8 +65,8 @@ export function evaluateSetupEnvironment(opts: {
 export type ClaudeNotifyResult = "installed" | "already" | "declined" | "no_claude" | "error";
 
 /**
- * Passo dos avisos do Claude Code no instalador: pergunta e instala os 3 hooks (Stop,
- * Notification e PermissionRequest) em ~/.claude/settings.json, com backup. Sem o Claude Code neste Mac, só explica.
+ * Passo dos avisos do Claude Code no instalador: pergunta e instala os 4 hooks (Stop,
+ * Notification, PermissionRequest e UserPromptSubmit) em ~/.claude/settings.json, com backup. Sem o Claude Code neste Mac, só explica.
  * Nunca derruba o instalador: um settings.json quebrado vira um aviso com o que fazer.
  */
 export async function setupClaudeNotify(opts: {
@@ -89,7 +89,7 @@ export async function setupClaudeNotify(opts: {
   }
   opts.log("   O iPad pode avisar quando o Claude terminar uma tarefa ou pedir sua aprovação,");
   opts.log("   mesmo bloqueado ou em outro app (só textos fixos, nunca o conteúdo da conversa).");
-  opts.log(`   Para isso o termpad acrescenta 3 hooks em ${settingsFile} (com backup; o resto fica igual).`);
+  opts.log(`   Para isso o termpad acrescenta 4 hooks em ${settingsFile} (com backup; o resto fica igual).`);
   opts.log("   Pedido de aprovação: o comando aparece só dentro do app, com Permitir uma vez / Negar.");
   opts.log("   Só aprova ou nega se você tocar; a pergunta também fica no terminal; sem resposta em 90 s, nada é aprovado.");
   if (!(await opts.confirm("   Ligar os avisos do Claude Code?"))) {
@@ -113,7 +113,7 @@ export async function setupClaudeNotify(opts: {
 
 /**
  * Passo dos avisos do Codex no instalador: só se o Codex estiver neste Mac (pasta ~/.codex).
- * Acrescenta 2 hooks (PermissionRequest e Stop) em hooks.json, com backup. O de aprovação só
+ * Acrescenta 3 hooks (PermissionRequest, Stop e UserPromptSubmit) em hooks.json, com backup. O de aprovação só
  * aprova ou nega se você tocar no iPad; a pergunta também fica no terminal; sem resposta em 90 s, nada é aprovado.
  * O Codex pede para você confiar neles uma vez.
  */
@@ -132,7 +132,7 @@ export async function setupCodexNotify(opts: {
     return "already";
   }
   opts.log("   O Codex também está neste Mac: ele pode avisar o iPad quando pedir aprovação ou terminar.");
-  opts.log(`   O termpad acrescenta 2 hooks em ${hooksFile} (com backup). Só aprovam ou negam se você tocar no iPad;`);
+  opts.log(`   O termpad acrescenta 3 hooks em ${hooksFile} (com backup). Só aprovam ou negam se você tocar no iPad;`);
   opts.log("   a pergunta também fica no terminal; sem resposta em 90 s, nada é aprovado. Nunca \"permitir sempre\".");
   if (!(await opts.confirm("   Ligar os avisos do Codex?"))) {
     opts.log("   Tudo bem. Dá para ligar depois pelo sino 🔕 no iPad ou com: npm run notify:setup");
