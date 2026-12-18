@@ -43,6 +43,8 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/ports.js": { path: join(publicDir, "ports.js"), type: "text/javascript; charset=utf-8" },
   // Blocos de comando (lógica pura; a tela fica em app.js).
   "/blocks.js": { path: join(publicDir, "blocks.js"), type: "text/javascript; charset=utf-8" },
+  // Painel dos agentes (lógica pura; a tela fica em app.js).
+  "/agents.js": { path: join(publicDir, "agents.js"), type: "text/javascript; charset=utf-8" },
   // Paleta de comandos e workspaces (lógica pura; a tela fica em app.js).
   "/palette.js": { path: join(publicDir, "palette.js"), type: "text/javascript; charset=utf-8" },
   "/workspaces.js": { path: join(publicDir, "workspaces.js"), type: "text/javascript; charset=utf-8" },

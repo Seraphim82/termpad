@@ -157,6 +157,16 @@
     <div id="ports-list" aria-label="Portas abertas"></div>
     <p id="ports-note" role="status" aria-live="polite"></p>
   </section>
+  <section id="agents" hidden tabindex="-1" role="dialog" aria-labelledby="agents-title">
+    <div id="agents-head">
+      <h2 id="agents-title">Agentes</h2>
+      <button type="button" id="agents-refresh" aria-label="Atualizar" title="Atualizar">↻</button>
+      <button type="button" id="agents-close" aria-label="Fechar agentes" title="Fechar (Esc)">×</button>
+    </div>
+    <p id="agents-info">Todas as abas do Mac e o que a IA está fazendo em cada uma. Tocar abre a aba.</p>
+    <div id="agents-list" aria-label="Abas e agentes"></div>
+    <p id="agents-note" role="status" aria-live="polite"></p>
+  </section>
   <section id="blocks" hidden tabindex="-1" role="dialog" aria-labelledby="blocks-title">
     <div id="blocks-head">
       <h2 id="blocks-title">Blocos de comando</h2>
@@ -228,6 +238,7 @@
     <button data-key="git" aria-label="Git" title="Git: revisar o que mudou, preparar, commit e push">🔀</button>
     <button data-key="ports" aria-label="Portas abertas no Mac" title="Portas: abrir no iPad o que está rodando no Mac">🔌</button>
     <button data-key="blocks" aria-label="Blocos de comando" title="Blocos: cada comando com código de saída e duração">📦</button>
+    <button data-key="agents" id="agents-btn" aria-label="Painel dos agentes" title="Agentes: quem está rodando, pedindo aprovação, esperando ou terminou">🤖<span id="agents-badge" hidden></span></button>
     <button data-key="esc">esc</button>
     <button data-key="tab">tab</button>
     <button data-key="shiftTab">⇧tab</button>

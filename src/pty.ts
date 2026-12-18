@@ -58,6 +58,10 @@ export function shellEnv(
   env.COLORTERM = "truecolor";
   env.LANG ??= "pt_BR.UTF-8";
   env.TERMPAD = "1";
+  // Painel dos agentes (item 9): o agy informa o estado pelo terminal (OSC 7501) sem precisar perguntar,
+  // e só o estado, sem o texto (comando pendente, pergunta). Quem já definiu as variáveis manda.
+  env.AGY_CLI_OSC7501 ??= "on";
+  env.AGY_CLI_OSC7501_MESSAGES ??= "brief";
   if (extra?.sessionId) env.TERMPAD_SESSION = extra.sessionId;
   // Só uma chave no formato certo vai para o shell (o script dos blocos confere de novo).
   if (extra?.blocksNonce && /^[0-9a-f]{32}$/.test(extra.blocksNonce)) env.TERMPAD_BLOCKS_NONCE = extra.blocksNonce;

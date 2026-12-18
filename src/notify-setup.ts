@@ -27,15 +27,27 @@ export const HOOK_MARKER = "claude-hook.ts";
  * decisão (Permitir uma vez / Negar). Sem resposta: nada na saída = "não decido", a pergunta
  * normal aparece no terminal. (Hooks antigos usavam "permission", que só avisava.)
  * Notification fica só com "esperando por você" ("waiting"), sem repetir a aprovação.
+ * UserPromptSubmit ("start", item 9): você mandou um pedido, o painel dos agentes mostra "rodando".
+ * Nunca vira aviso nem push, e o hook não imprime nada (no Claude, o que ele imprimisse iria para a conversa).
  */
-export const HOOK_EVENTS = { Stop: "stop", Notification: "waiting", PermissionRequest: "approve" } as const;
+export const HOOK_EVENTS = {
+  Stop: "stop",
+  Notification: "waiting",
+  PermissionRequest: "approve",
+  UserPromptSubmit: "start",
+} as const;
 
 /**
  * Eventos do Codex que o termpad escuta → argumentos do hook. Vão em ~/.codex/hooks.json
  * (mesmo formato do Claude). PermissionRequest igual ao do Claude: espera a decisão do iPad;
  * sem resposta, nada na saída = "não decido" e a pergunta normal aparece no terminal.
+ * UserPromptSubmit igual ao do Claude (documentação oficial do Codex: developers.openai.com/codex/hooks).
  */
-export const CODEX_HOOK_EVENTS = { PermissionRequest: "approve codex", Stop: "stop codex" } as const;
+export const CODEX_HOOK_EVENTS = {
+  PermissionRequest: "approve codex",
+  Stop: "stop codex",
+  UserPromptSubmit: "start codex",
+} as const;
 
 /** `timeout` (segundos) de cada hook do termpad; o de aprovação precisa durar a espera do iPad. */
 export const HOOK_TIMEOUTS: Readonly<Record<string, number>> = { PermissionRequest: APPROVAL_HOOK_TIMEOUT_S };
@@ -269,10 +281,11 @@ async function setup(yes: boolean): Promise<void> {
   const { settings, changed } = addTermpadHooks(data, commandFor);
 
   if (changed) {
-    console.log(`\nVou acrescentar (ou atualizar) 3 hooks em ${settingsFile}:`);
+    console.log(`\nVou acrescentar (ou atualizar) 4 hooks em ${settingsFile}:`);
     console.log(`  Stop              → ${commandFor(HOOK_EVENTS.Stop)}`);
     console.log(`  Notification      → ${commandFor(HOOK_EVENTS.Notification)}`);
     console.log(`  PermissionRequest → ${commandFor(HOOK_EVENTS.PermissionRequest)}  (mostra no iPad por até 90 s; a pergunta também fica no terminal)`);
+    console.log(`  UserPromptSubmit  → ${commandFor(HOOK_EVENTS.UserPromptSubmit)}  (só o painel dos agentes: "rodando"; nunca push)`);
     console.log("Seus outros hooks e configurações ficam como estão, e um backup é salvo antes.");
     if (!yes && !(await confirm("Continuar?"))) {
       console.log("Nada foi alterado.");
@@ -316,9 +329,10 @@ async function setupCodex(yes: boolean, commandFor: (arg: string) => string): Pr
     console.log("✅ Os hooks do termpad já estavam instalados no Codex.");
     return;
   }
-  console.log(`\nVou acrescentar (ou atualizar) 2 hooks em ${codexFile}:`);
+  console.log(`\nVou acrescentar (ou atualizar) 3 hooks em ${codexFile}:`);
   console.log(`  PermissionRequest → ${commandFor(CODEX_HOOK_EVENTS.PermissionRequest)}`);
   console.log(`  Stop              → ${commandFor(CODEX_HOOK_EVENTS.Stop)}`);
+  console.log(`  UserPromptSubmit  → ${commandFor(CODEX_HOOK_EVENTS.UserPromptSubmit)}  (só o painel dos agentes: "rodando"; nunca push)`);
   console.log("O de aprovação mostra o pedido no iPad e espera até 90 s: só aprova ou nega se você tocar.");
   console.log("A pergunta também fica no terminal; sem resposta, nada é aprovado. Backup antes.");
   if (!yes && !(await confirm("Ligar os avisos do Codex?"))) {

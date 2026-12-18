@@ -219,7 +219,41 @@ volta a pedir token ao reabrir; a janela do QR (`npm run qr`) não abriu no Mac.
 - Projeto salvo = abas, pastas e layout. Restaurar **não reexecuta** comandos sozinho.
 - Paleta (atalho a definir sem conflitar com os existentes) para ações, abas, snippets.
 
-### 9. Painel dos agentes — ⬜
+### 9. Painel dos agentes — ✅ (branch `feat/painel-dos-agentes`; testado no Chrome do Mac e no iPad físico pelo app nativo em 2026-12-18)
+Feito: estado de cada aba no Mac (`src/agent-state.ts`, só na memória): **rodando**, **pedindo aprovação**, **esperando você**,
+**terminou**. Vem dos avisos (`/api/notify`), dos pedidos de aprovação (permitido/negado/cancelado → rodando; vencido →
+esperando) e de um aviso novo, `start` (hook `UserPromptSubmit` do Claude Code e do Codex, confirmado na documentação oficial
+do Codex), que só muda o painel: nunca aviso nem push, não lê o texto do pedido e não imprime nada. O estado anda mesmo quando
+o aviso é segurado pelo limite. `GET /api/agents` (`checkHttpAuth`; a chave dos hooks não abre) lista todas as abas do Mac com a
+pasta (só o último nome, dentro da raiz). Mensagem `{ t: "ag" }` para todo aparelho conectado, ao conectar e a cada mudança
+(agrupadas em 150 ms). **agy:** não tem hook de aprovação nem de espera (os 6 eventos do `hooks.json` foram conferidos na
+documentação embutida), mas desde a 1.4 informa o estado pelo terminal (OSC 7501). Formato gravado de sessões reais do agy
+1.6.0: `ESC ] 7501 ; state=<idle|working|done|failed|blocked>[:kind=<question|permission|auth|…>]:app=antigravity[:msg=…] BEL`.
+`src/osc-status.ts` lê isso na saída de cada aba (inclusive cortado entre pedaços, com limite), só a lista fechada; o `msg`
+(texto do agy: título, pergunta, a própria resposta) é descartado. As abas ganham `AGY_CLI_OSC7501=on` e
+`AGY_CLI_OSC7501_MESSAGES=brief` (sem sobrescrever as do usuário). Qualquer programa que imprima a sequência muda só o que o
+painel mostra daquela aba; nada é aprovado. No iPad (`public/agents.js` + `app.js`): botão 🤖 com selo (aprovação e espera
+sempre; "terminou" até você abrir a aba, guardado em `termpad.agents.seen`), painel com o mais urgente primeiro, agente,
+estado, tempo e pasta; tocar abre a aba ou liga uma aba nova à sessão do Mac; paleta "Painel dos agentes"; ponto da aba na
+barra com a cor do estado. O painel nunca aprova, digita nem manda nada ao terminal.
+Teste no Chrome do Mac (porta 7683, `HOME` de teste), 2026-12-18: agy esperando pelo `printf` da sequência, Codex rodando e
+depois terminando pelo hook real, selo 1 → 2 → 1 ao abrir a aba que terminou, sessão aberta por "outro aparelho" (cliente
+WebSocket) aparecendo em primeiro como aprovação e abrindo numa aba nova, paleta, sem erro no console. Achado e corrigido: as
+cores dos pontos dentro do painel eram cobertas por uma regra de CSS.
+Para testar no iPad (servidor de teste na porta 7682, `npm run notify:setup` de novo na instalação de teste para ligar o
+`UserPromptSubmit`): (1) Claude Code numa aba: mandar um pedido → 🤖 mostra "Rodando" e ponto cinza pulsando; (2) ao terminar,
+ponto verde e selo +1 se você estiver em outra aba; abrir a aba tira do selo; (3) `claude --permission-mode default` pedindo
+aprovação: amarelo, selo +1; aprovar no cartão da aba volta a "Rodando"; (4) Codex (`codex -s read-only -a on-request`): os mesmos
+passos; (5) agy numa aba nova: pedido → "Rodando"; pergunta (ask_question) → "Esperando você"; fim → "Terminou"; (6) com o
+Safari e o app ao mesmo tempo **não** (um cliente por vez); abrir uma aba no Mac pelo Chrome e conferir que ela aparece no painel
+do iPad e abre ao tocar; (7) bloquear o iPad durante uma tarefa e voltar: o painel está atualizado.
+Teste no iPad físico pelo app nativo (servidor de teste na porta 7682, `HOME` de teste), 2026-12-18: os 7 passos passaram.
+Claude: rodando, terminou com selo até abrir a aba, aprovação pelo cartão. Codex: idem; a aprovação veio pelo cartão na
+segunda sessão (a primeira não mostrou cartão; anotado no item 11, não reproduzido). agy: rodando, esperando você (só na
+pergunta com opções; pergunta em texto solto conta como resposta terminada) e terminou. Sessões abertas no Chrome do Mac
+aparecem no painel do iPad e abrem ao tocar, e o contrário também. iPad bloqueado durante uma tarefa: o painel voltou
+atualizado. Achado (item 11): o cartão de aprovação cobre a primeira linha do painel. No `HOME` de teste, o login do
+Claude só funcionou com `~/Library/Keychains` ligado ao `HOME` real: o `security` procura o Keychain pelo `HOME`.
 - Ver de relance quem está rodando, esperando aprovação ou terminou, por aba/projeto. Usa os avisos dos itens 2 e 3.
 
 ### 8b. Pares de abas divididas e bugs do app nativo — ✅ (branch `feat/pares-de-abas`; testado no iPad físico pelo Safari e pelo app nativo em 2026-12-18)
@@ -274,6 +308,30 @@ Confirmado: o mini PC está sendo montado (aguardando o processador, dez/2026). 
 estiver de pé, o item entra na fila normalmente; testes reais no mini PC ficam PENDENTES até lá.
 - Serviço systemd de usuário no lugar do launchd; sem sudo para uso normal; detectar shell e Docker em vez de supor.
 - O código já separa o que é macOS (`process.platform === "darwin"`), então é acrescentar o caminho Linux.
+
+### 11. Correções achadas no caminho — ⬜
+Proposta do usuário (2026-12-18): uma etapa só, no fim, para corrigir tudo o que for achado durante o resto do roteiro.
+Cada achado entra aqui na hora, sem perguntar, com o que se viu e o que já se sabe; a correção vem com teste, como sempre.
+Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é corrigido na hora.
+- **Copiar numa aba e colar na outra (tela dividida, app nativo):** o texto selecionado na resposta do Claude Code não
+  chegou à área de transferência; a tela de colagem abriu com o texto antigo do Notas. Suspeitas lidas no código: (a) o
+  Claude Code seleciona sozinho e copia por OSC 52, que o termpad ignora (só o OSC 133 é tratado); (b) na tela dividida, a
+  seleção começa na metade que ainda não é a ativa e a cópia é conferida contra a outra. Falta saber se apareceu "copiado" e
+  qual aba estava ativa. Ideia: aceitar OSC 52 só para gravar (nunca responder leitura `?`), com limite, e um botão "Copiar"
+  (o Safari exige um toque para gravar na área de transferência); "Usar o último copiado do terminal" na tela de colagem.
+- **Rolagem por trackpad e por toque não funciona no app nativo:** falhou no zsh puro (`seq 1 500`), na tela inteira e na
+  dividida. Falta o teste no Safari para separar app nativo (suspeito: `webView.scrollView.isScrollEnabled = false` em
+  `ios/Termpad/TerminalWebView.swift`) de regressão da página (itens 8/8b).
+- **Cartão de aprovação cobre o painel dos agentes (app nativo, teste do item 9, passo 3):** com o painel 🤖 aberto, o
+  cartão "Claude pede aprovação" aparece por cima da primeira linha do painel e esconde o estado ("Pedindo aprovação") e a
+  pasta; só se vê o ponto amarelo e "Claude ·". Causa lida no CSS: `#approval` é `position: fixed` no topo com `z-index: 40`,
+  e `#agents` tem `z-index: 26`. Ideias: com o painel aberto, empurrar a lista para baixo da altura do cartão, ou mostrar o
+  cartão embaixo; conferir também a paleta e o navegador de arquivos, que usam a mesma camada.
+- **Aprovação do Codex sem cartão, uma vez (app nativo, teste do item 9, passo 4) — não reproduzida:** na primeira sessão
+  do Codex (`-s read-only -a on-request`), o pedido `require_escalated` (`mkdir`) apareceu só no terminal e não veio
+  cartão no iPad, embora o log do Codex mostre o hook `PermissionRequest` rodando por 17 s. Na segunda sessão, minutos
+  depois, o painel passou por "Pedindo aprovação", o cartão apareceu e aprovar por ele funcionou. Falta saber se o primeiro
+  pedido chegou ao `/api/approval`; o servidor não registra os pedidos de aprovação, então não dá para conferir depois.
 
 ## Fora do plano (e por quê)
 

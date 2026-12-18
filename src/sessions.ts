@@ -12,6 +12,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import type { ApprovalOutcome, ApprovalView } from "./approvals.ts";
 import type { NotifyAgent, NotifyKind } from "./notify.ts";
+import { type AgyStatus, createOscStatusReader } from "./osc-status.ts";
 
 /** Maior atraso que o setTimeout aceita (~24,8 dias); acima disso o Node dispara na hora. */
 export const MAX_TIMER_MS = 2_147_483_647;
@@ -85,6 +86,9 @@ export interface SessionInfo {
   createdAt: number;
   lastActivityAt: number;
 }
+
+/** O que mudou na lista de abas do Mac. */
+export type SessionChange = { type: "opened" | "closed" | "renamed"; id: string };
 
 export const MAX_SESSION_NAME_LEN = 40;
 
@@ -168,6 +172,9 @@ export class Session {
   private readonly pty: PtyLike;
   private readonly opts: SessionOptions;
   private readonly onDispose: (s: Session) => void;
+  /** Estado do agy achado na saída (OSC 7501); quem ouve é o painel dos agentes. */
+  onAgyStatus?: (status: AgyStatus) => void;
+  private readonly oscStatus = createOscStatusReader();
 
   constructor(
     pty: PtyLike,
@@ -186,6 +193,7 @@ export class Session {
     this.scrollback = new Scrollback(opts.scrollbackChars);
     pty.onData((data) => {
       this._lastActivityAt = Date.now();
+      if (this.onAgyStatus) for (const st of this.oscStatus.feed(data)) this.onAgyStatus(st);
       this.scrollback.push(data);
       const n = this.scrollback.end;
       for (const v of this.viewers) v.output(data, n);
@@ -329,10 +337,32 @@ export class SessionManager {
   private readonly sessions = new Map<string, Session>();
   private readonly spawn: SpawnPty;
   private readonly opts: SessionOptions;
+  private readonly listeners = new Set<(change: SessionChange) => void>();
+  private readonly agyListeners = new Set<(sessionId: string, status: AgyStatus) => void>();
 
   constructor(spawn: SpawnPty, opts: SessionOptions) {
     this.spawn = spawn;
     this.opts = opts;
+  }
+
+  /** Avisa quando uma aba abre, fecha ou muda de nome (painel dos agentes, item 9). */
+  onChange(listener: (change: SessionChange) => void): void {
+    this.listeners.add(listener);
+  }
+
+  /** Avisa o estado do agy (OSC 7501) achado na saída de qualquer aba. */
+  onAgyStatus(listener: (sessionId: string, status: AgyStatus) => void): void {
+    this.agyListeners.add(listener);
+  }
+
+  private emit(change: SessionChange): void {
+    for (const l of this.listeners) {
+      try {
+        l(change);
+      } catch {
+        // Um ouvinte com erro não impede a aba de abrir ou fechar.
+      }
+    }
   }
 
   /**
@@ -349,10 +379,20 @@ export class SessionManager {
     // O id nasce antes do shell para ir no ambiente dele (o hook do Claude avisa qual aba é).
     const newId = randomUUID();
     const nonce = newBlocksNonce();
-    const session = new Session(this.spawn(cols, rows, newId, nonce, cwd), this.opts, (s) =>
-      this.sessions.delete(s.id), name, newId, nonce,
-    );
+    const session = new Session(this.spawn(cols, rows, newId, nonce, cwd), this.opts, (s) => {
+      if (this.sessions.delete(s.id)) this.emit({ type: "closed", id: s.id });
+    }, name, newId, nonce);
+    session.onAgyStatus = (status) => {
+      for (const l of this.agyListeners) {
+        try {
+          l(session.id, status);
+        } catch {
+          // Um ouvinte com erro não atrapalha a saída do terminal.
+        }
+      }
+    };
     this.sessions.set(session.id, session);
+    this.emit({ type: "opened", id: session.id });
     return session;
   }
 
@@ -387,6 +427,7 @@ export class SessionManager {
   rename(id: string, name: string): SessionInfo | null {
     const s = this.sessions.get(id);
     if (!s || !s.setName(name)) return null;
+    this.emit({ type: "renamed", id: s.id });
     return s.info();
   }
 

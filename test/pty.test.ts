@@ -43,3 +43,12 @@ test("abre um shell real e executa um comando", async () => {
   pty.kill();
   assert.match(out, /termpad-42/);
 });
+
+test("shellEnv liga o estado do agy pelo terminal (OSC 7501), só o estado, sem sobrescrever o que você definiu", () => {
+  const env = shellEnv({});
+  assert.equal(env.AGY_CLI_OSC7501, "on");
+  assert.equal(env.AGY_CLI_OSC7501_MESSAGES, "brief");
+  const mine = shellEnv({ AGY_CLI_OSC7501: "off", AGY_CLI_OSC7501_MESSAGES: "full" });
+  assert.equal(mine.AGY_CLI_OSC7501, "off");
+  assert.equal(mine.AGY_CLI_OSC7501_MESSAGES, "full");
+});

@@ -37,6 +37,8 @@ import type { PushChannels } from "./push-channels.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
 import { APPROVAL_WAIT_MS, ApprovalStore, isUserKeystroke, parseApprovalRequest } from "./approvals.ts";
 import { createNotifyThrottle, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush } from "./notify.ts";
+import { AgentBoard, type AgentEvent } from "./agent-state.ts";
+import type { AgentsRow } from "./protocol.ts";
 
 export interface ServerOptions {
   token: string;
@@ -108,6 +110,8 @@ const SECURITY_HEADERS = {
 };
 
 const MAX_API_BODY_BYTES = 4096;
+/** Mudanças seguidas no painel dos agentes viram uma única mensagem `ag` (ms). */
+const AGENTS_BROADCAST_MS = 150;
 /** Salvar workspace: até 9 abas com nome e id de sessão (bem abaixo disto). */
 const MAX_WORKSPACE_BODY_BYTES = 16 * 1024;
 /** O pedido de aprovação leva o comando (até 2.000 caracteres, já escapados pelo JSON). */
@@ -293,6 +297,39 @@ export function createServer(opts: ServerOptions): TermpadServer {
     scrollbackChars: opts.scrollbackChars,
   });
 
+  // Painel dos agentes (item 9): estado de cada aba, para TODOS os aparelhos conectados.
+  let agentsTimer: NodeJS.Timeout | undefined;
+  const scheduleAgentsBroadcast = () => {
+    if (agentsTimer) return;
+    agentsTimer = setTimeout(() => {
+      agentsTimer = undefined;
+      const msg = encode({ t: "ag", s: agentRows() });
+      for (const client of wss.clients) if (client.readyState === WebSocket.OPEN) client.send(msg);
+    }, AGENTS_BROADCAST_MS);
+    agentsTimer.unref();
+  };
+  const agents = new AgentBoard({ onChange: scheduleAgentsBroadcast });
+  sessions.onChange((change) => {
+    if (change.type === "closed") agents.remove(change.id);
+    scheduleAgentsBroadcast();
+  });
+  // agy (OSC 7501 na saída da aba): só muda o painel. Nunca aviso, push nem aprovação.
+  sessions.onAgyStatus((id, status) => {
+    const type = status === "working" ? "start" : status === "done" || status === "failed" ? "stop" : status;
+    agents.apply(id, { type, agent: "agy" });
+  });
+
+  /** Todas as abas do Mac com o estado da IA (só tipo do estado e qual IA; nada do que ela escreveu). */
+  function agentRows(): AgentsRow[] {
+    return sessions.list().map((info) => {
+      const v = agents.view(info.id);
+      return v ? { id: info.id, name: info.name, agent: v.agent, state: v.state, ago: v.ago } : { id: info.id, name: info.name };
+    });
+  }
+
+  /** Evento do painel a partir de um aviso do hook. */
+  const hookEvent = (kind: NotifyKind | "start", agent: NotifyAgent): AgentEvent => ({ type: kind, agent });
+
   /** `extraSecret`: segredo adicional aceito só pela rota que o passar (ex.: chave de avisos). */
   function checkHttpAuth(req: IncomingMessage, res: ServerResponse, extraSecret?: string): boolean {
     const ip = clientIp(req);
@@ -364,15 +401,23 @@ export function createServer(opts: ServerOptions): TermpadServer {
             sendJson(res, 400, { error: "invalid_notify" });
             return;
           }
+          const session = parsed.session ? sessions.get(parsed.session) : undefined;
+          // "start" (você mandou um pedido à IA): só muda o painel dos agentes. Nunca aviso nem push.
+          if (parsed.kind === "start") {
+            if (session) agents.apply(session.id, hookEvent("start", parsed.agent));
+            sendJson(res, 202, { delivered: 0, push: false });
+            return;
+          }
+          // Terminou ou está esperando você: nenhuma pergunta daquela aba continua aberta.
+          if (session && parsed.kind !== "permission") approvals.cancelSession(session.id);
+          // O painel anda mesmo quando o aviso é segurado (o limite é contra excesso de avisos e push).
+          if (session) agents.apply(session.id, hookEvent(parsed.kind, parsed.agent));
           // Aprovações seguidas precisam chegar todas; só a duplicata imediata é segurada.
           const windowMs = parsed.kind === "permission" ? PERMISSION_REPEAT_MS : undefined;
           if (!notifyThrottle.allow(`${parsed.agent}|${parsed.kind}|${parsed.session ?? "-"}`, windowMs)) {
             sendJson(res, 429, { error: "too_many_notifications" });
             return;
           }
-          const session = parsed.session ? sessions.get(parsed.session) : undefined;
-          // Terminou ou está esperando você: nenhuma pergunta daquela aba continua aberta.
-          if (session && parsed.kind !== "permission") approvals.cancelSession(session.id);
           const delivered = session ? session.notify(parsed.kind, parsed.agent) : 0;
           const willPush = Boolean(opts.push) && shouldPush(parsed.kind, session?.visibleViewerCount ?? 0);
           if (willPush) void opts.push!(parsed.kind, parsed.agent).catch(() => {});
@@ -403,6 +448,14 @@ export function createServer(opts: ServerOptions): TermpadServer {
           let finished = false;
           const view = approvals.create(session.id, parsed, approvalWaitMs, (outcome) => {
             finished = true;
+            if (sessions.has(session.id)) {
+              agents.apply(session.id, {
+                type: "approval-done",
+                agent: parsed.agent,
+                outcome,
+                pendingLeft: approvals.pendingFor(session.id).length,
+              });
+            }
             sessions.get(session.id)?.approvalDone(view!.id, outcome);
             if (!res.headersSent && !res.destroyed) {
               sendJson(res, 200, { decision: outcome === "allow" || outcome === "deny" ? outcome : "none" });
@@ -416,6 +469,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
           res.on("close", () => {
             if (!finished) approvals.cancel(view.id);
           });
+          agents.apply(session.id, hookEvent("permission", parsed.agent));
           session.requestApproval(view);
           // Push só com o texto fixo de sempre ("precisa da sua aprovação"); nunca o comando.
           let push: PushResult = "disabled";
@@ -423,7 +477,12 @@ export function createServer(opts: ServerOptions): TermpadServer {
             push = await opts.push("permission", parsed.agent).catch((): PushResult => "failed");
           }
           // Ninguém vai ver o pedido (sem aba aberta e sem push): não faz a IA esperar à toa.
-          if (!finished && push !== "sent" && session.viewerCount === 0) approvals.cancel(view.id);
+          // A pergunta fica no terminal, então o painel mostra "esperando você".
+          if (!finished && push !== "sent" && session.viewerCount === 0 && approvals.cancel(view.id)) {
+            if (sessions.has(session.id) && approvals.pendingFor(session.id).length === 0) {
+              agents.apply(session.id, hookEvent("waiting", parsed.agent));
+            }
+          }
         })
         .catch(() => {
           if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
@@ -651,6 +710,19 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
 
+    // Painel dos agentes (item 9): todas as abas do Mac, estado da IA e a pasta (só o último nome,
+    // e só se estiver dentro da raiz dos arquivos). Nada do que a IA escreveu, nenhum comando.
+    if (pathname === "/api/agents" && req.method === "GET") {
+      if (!checkHttpAuth(req, res)) return;
+      const rows = agentRows();
+      void Promise.all(rows.map((r) => sessionCwd(r.id).then((cwd) => folderName(cwd))))
+        .then((folders) => sendJson(res, 200, { agents: rows.map((r, i) => ({ ...r, folder: folders[i] })) }))
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
+      return;
+    }
+
     // API autenticada de sessões (para listar, renomear e fechar abas no iPad).
     if (pathname === "/api/sessions" && req.method === "GET") {
       if (!checkHttpAuth(req, res)) return;
@@ -826,6 +898,16 @@ export function createServer(opts: ServerOptions): TermpadServer {
   function sessionCwd(sessionId: string | null): Promise<string | null> {
     const pid = sessionId ? sessions.get(sessionId)?.pid : undefined;
     return (pid ? findCwd(pid) : Promise.resolve(null)).catch(() => null);
+  }
+
+  /** Último nome da pasta da aba ("~" na raiz); null fora da raiz, protegida ou sem arquivos ligados. */
+  function folderName(cwd: string | null): string | null {
+    if (!cwd || !opts.filesDir) return null;
+    const r = resolveInsideRoot(opts.filesDir, cwd, { allowRoot: true });
+    if (!r.ok) return null;
+    if (r.rel === "") return "~";
+    const parts = displayPath(r.rel).split("/").filter(Boolean);
+    return parts[parts.length - 1] ?? null;
   }
 
   /** Pasta da aba relativa à raiz, só se estiver dentro dela (e fora dos itens protegidos). */
@@ -1138,6 +1220,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
     session.attach(viewer, resumable ? parseResumeFrom(url.searchParams.get("from")) : null);
     // Pedidos que chegaram com o iPad longe (tocou no push, desbloqueou): aparecem ao conectar.
     for (const a of approvals.pendingFor(session.id)) viewer.approval!(a);
+    // Painel dos agentes: o aparelho recebe o estado de todas as abas logo ao conectar.
+    send(encode({ t: "ag", s: agentRows() }));
 
     let alive = true;
     ws.on("pong", () => (alive = true));
@@ -1175,6 +1259,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
     close: async () => {
       const portsClosed = opts.ports?.close();
       await new Promise<void>((resolve) => {
+        clearTimeout(agentsTimer);
         approvals.cancelAll();
         for (const client of wss.clients) client.terminate();
         sessions.disposeAll();
