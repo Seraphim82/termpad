@@ -189,7 +189,7 @@ Para ligar no seu zsh: `npm run blocks:setup` e uma aba nova. Não testado: `.zs
 - Integração opcional com zsh (marcadores OSC 133): cada comando vira card com saída, código de saída e duração.
 - Marcador vindo da saída nunca dispara ação. Apps de tela cheia continuam no modo clássico. Instalar/remover sem estragar o `.zshrc` do usuário.
 
-### 8. Workspaces e paleta de comandos — 🟨 código pronto (branch `feat/workspaces-e-paleta`; testado no Chrome do Mac em 2026-12-17); iPad físico PENDENTE
+### 8. Workspaces e paleta de comandos — ✅ (branch `feat/workspaces-e-paleta`; testado no iPad físico pelo Safari e pelo app nativo em 2026-12-17/18)
 Feito: paleta (`public/palette.js` + `app.js`) pelo botão ⌘, `Ctrl+Shift+P` (web) e `Cmd+Shift+P` (app nativo, menu e
 `UIKeyCommand`); acha ações, abas, snippets e workspaces sem acento e por iniciais; setas, Enter, Esc. Nada roda sem
 Enter ou toque (snippet = mesmo efeito do chip ⚡). Workspaces no Mac (`src/workspaces.ts`, `~/.termpad/workspaces.json`,
@@ -205,7 +205,15 @@ Achado e corrigido: restaurar um workspace sem divisão deixava ligada a divisã
 Para testar no iPad (servidor de teste na porta 7682): (1) ⌘ abre a paleta e o teclado; (2) `Ctrl+Shift+P` no Magic Keyboard
 pelo Safari e `Cmd+Shift+P` no app nativo; (3) digitar `dvt` e Enter divide a tela; (4) salvar 2 abas em pastas diferentes;
 (5) fechar as abas e restaurar: pastas e divisão certas, nada executado; (6) restaurar com o iPad bloqueando no meio;
-(7) apagar pede confirmação. Não testado: iPad físico e o app nativo.
+(7) apagar pede confirmação.
+Teste no iPad físico (servidor de teste na porta 7682, `HOME` e raiz de teste), 2026-12-17/18: os 7 passos passaram, no
+Safari e no app nativo (reinstalado com `npm run ios:deploy`; `Cmd+Shift+P` abre a paleta). Achados e corrigidos na hora:
+(1) o ⌘ abria a paleta sem o teclado virtual (abrir no `pointerdown`; agora no `click`); (4) **Salvar workspace…** ficava no
+fim da lista, atrás do teclado (agora logo depois das abas, e a lista encolhe com o teclado); (6) restaurar ao lado de uma
+aba "zsh 1" aberta mostrava dois "zsh 1" (o nome automático `zsh N` não é mais imposto: o Mac dá o próximo número livre;
+nome escolhido volta igual). Fora do item 8, achados no app nativo e anotados para outra branch: colar um link `#p=` no
+campo do app não funciona (só o scanner entende); quando a página aceita um token novo, o app não atualiza o Keychain e
+volta a pedir token ao reabrir; a janela do QR (`npm run qr`) não abriu no Mac.
 - Projeto salvo = abas, pastas e layout. Restaurar **não reexecuta** comandos sozinho.
 - Paleta (atalho a definir sem conflitar com os existentes) para ações, abas, snippets.
 
