@@ -222,6 +222,24 @@ body {
   border-top-color: #3ddc84;
 }
 
+/* Item 11: botão "Copiar" da seleção feita com o dedo (aparece quando o iOS recusa a cópia sozinha). */
+#touch-copy {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 84px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 10px 22px;
+  border-radius: 18px;
+  border: 1px solid #2f6fed;
+  background: #2f6fed;
+  color: #fff;
+  font: 600 15px -apple-system, system-ui, sans-serif;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  touch-action: manipulation;
+  z-index: 35;
+}
+#touch-copy[hidden] { display: none; }
+
 #status {
   position: fixed;
   top: calc(env(safe-area-inset-top) + 46px);

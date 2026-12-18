@@ -84,7 +84,7 @@ import {
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
 import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
-import { moveTouchScroll, startTouchScroll, touchScrollMode } from "./touch-scroll.js?v=__VERSION__";
+import { cellAt, LONG_PRESS_MS, moveTouchScroll, selectionRange, startTouchScroll, touchScrollMode, wordBounds } from "./touch-scroll.js?v=__VERSION__";
 import { addPair, appendPairs, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, pickPartner, prunePairs, removeTab, restorePairs, serializePairs } from "./pairs.js?v=__VERSION__";
 import {
   buildSaveRequest,
@@ -1034,13 +1034,45 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
   // Item 11: arrastar um dedo rola o terminal (o xterm 6 só rola com roda e trackpad).
   // Terminal normal: o histórico (scrollLines). Programa com o mouse ou na tela alternativa: o
   // mesmo evento de roda do trackpad, que o xterm já entrega ao programa. Nunca digita nada.
+  // Segurar o dedo parado (LONG_PRESS_MS) seleciona: marca a palavra, arrastar estende, soltar copia.
   /** @type {import("./touch-scroll.js").TouchScrollState | null} */
   let touchScroll = null;
+  /** @type {number | undefined} */
+  let longPressTimer;
+  /** @type {{ start: { col: number, row: number }, end: { col: number, row: number } } | null} */
+  let touchAnchor = null;
+  const screenEl = () => /** @type {HTMLElement | null} */ (pane.querySelector(".xterm-screen"));
+  /** @param {number} x @param {number} y */
+  const touchCell = (x, y) => {
+    const screen = screenEl();
+    if (!screen) return null;
+    return cellAt(x, y, screen.getBoundingClientRect(), term.cols, term.rows, term.buffer.active.viewportY);
+  };
+  const cancelLongPress = () => {
+    clearTimeout(longPressTimer);
+    longPressTimer = undefined;
+  };
   pane.addEventListener(
     "touchstart",
     (ev) => {
+      cancelLongPress();
+      touchAnchor = null;
+      hideTouchCopy(); // nova seleção ou outro toque: o botão da anterior some
       touchScroll = ev.touches.length === 1 ? startTouchScroll(ev.touches[0].clientY) : null;
       debugLog("touchstart", [ev.touches.length, /** @type {Element} */ (ev.target)?.className?.toString().slice(0, 30)]);
+      if (!touchScroll) return;
+      const { clientX: x, clientY: y } = ev.touches[0];
+      longPressTimer = window.setTimeout(() => {
+        longPressTimer = undefined;
+        if (!touchScroll || touchScroll.active) return; // já virou rolagem
+        const c = touchCell(x, y);
+        if (!c) return;
+        const text = term.buffer.active.getLine(c.row)?.translateToString(true) ?? "";
+        const w = wordBounds(text, c.col);
+        touchAnchor = { start: { col: w.start, row: c.row }, end: { col: w.end, row: c.row } };
+        term.select(w.start, c.row, w.end - w.start + 1);
+        debugLog("touchselect", [c.col, c.row, w.end - w.start + 1]);
+      }, LONG_PRESS_MS);
     },
     { passive: true },
   );
@@ -1048,21 +1080,33 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     "touchmove",
     (ev) => {
       if (!touchScroll || ev.touches.length !== 1) {
+        cancelLongPress();
         touchScroll = null;
+        touchAnchor = null;
         return;
       }
-      const screen = /** @type {HTMLElement | null} */ (pane.querySelector(".xterm-screen"));
+      const t = ev.touches[0];
+      if (touchAnchor) {
+        ev.preventDefault(); // selecionando: nem rola nem a página balança
+        const c = touchCell(t.clientX, t.clientY);
+        if (c) {
+          const r = selectionRange(touchAnchor, c, term.cols);
+          term.select(r.col, r.row, r.length);
+        }
+        return;
+      }
+      const screen = screenEl();
       const cell = screen && term.rows > 0 ? screen.clientHeight / term.rows : 0;
-      const { state, lines } = moveTouchScroll(touchScroll, ev.touches[0].clientY, cell);
+      const { state, lines } = moveTouchScroll(touchScroll, t.clientY, cell);
       touchScroll = state;
       if (lines) debugLog("touchscroll", [Math.round(cell), lines, touchScrollMode(term.buffer.active.type, term.modes.mouseTrackingMode), term.buffer.active.viewportY, ev.defaultPrevented]);
       if (!state.active) return;
+      cancelLongPress(); // o dedo andou: é rolagem, não seleção
       ev.preventDefault(); // a página não balança nem seleciona enquanto rola
       if (!lines) return;
       if (touchScrollMode(term.buffer.active.type, term.modes.mouseTrackingMode) === "lines") {
         term.scrollLines(lines);
       } else if (screen) {
-        const t = ev.touches[0];
         screen.dispatchEvent(
           new WheelEvent("wheel", { deltaY: lines * cell, deltaMode: 0, clientX: t.clientX, clientY: t.clientY, bubbles: true, cancelable: true }),
         );
@@ -1071,10 +1115,19 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     { passive: false },
   );
   const endTouchScroll = () => {
+    cancelLongPress();
+    const selecting = touchAnchor !== null;
     touchScroll = null;
+    touchAnchor = null;
+    // Soltar o dedo depois de selecionar copia (o touchend conta como toque para a área de transferência).
+    if (selecting && term.hasSelection()) void copyTouchSelection(term.getSelection());
   };
   pane.addEventListener("touchend", endTouchScroll);
-  pane.addEventListener("touchcancel", endTouchScroll);
+  pane.addEventListener("touchcancel", () => {
+    cancelLongPress();
+    touchScroll = null;
+    touchAnchor = null;
+  });
 
   bindDebugEvents(tab);
 
@@ -1330,6 +1383,64 @@ const terminalClipboard = createTerminalClipboard({
   onCopied: () => flashStatus("copiado", 1500),
 });
 document.addEventListener("pointerdown", (ev) => terminalClipboard.pointerDown(ev), true);
+/**
+ * Item 11: cópia da seleção feita com o dedo. Tenta gravar direto; o iOS só aceita depois de um
+ * toque (soltar o dedo depois de segurar e arrastar não conta), então, se recusar, aparece o botão
+ * "Copiar": tocar nele é o toque que o iOS pede. Some sozinho, ao copiar ou ao tocar no terminal.
+ */
+const touchCopyBtn = /** @type {HTMLButtonElement} */ (document.getElementById("touch-copy"));
+/** Igual a ConnectionConfig.maxPageCopyChars no app (o app recusa acima disso). */
+const MAX_APP_COPY_CHARS = 200_000;
+let touchCopyText = "";
+/** @type {number | undefined} */
+let touchCopyTimer;
+function hideTouchCopy() {
+  touchCopyBtn.hidden = true;
+  touchCopyText = "";
+  clearTimeout(touchCopyTimer);
+}
+/** @param {string} text */
+async function copyTouchSelection(text) {
+  if (!text) return;
+  // App nativo: ele grava direto na área de transferência do iPad (a gravação pela página não chegava lá).
+  const appCopy = g.webkit?.messageHandlers?.termpadCopy;
+  if (appCopy && text.length <= MAX_APP_COPY_CHARS) {
+    try {
+      appCopy.postMessage({ text });
+      hideTouchCopy();
+      flashStatus("copiado", 1500);
+      return;
+    } catch {
+      // segue pelo caminho do navegador
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(text);
+    hideTouchCopy();
+    flashStatus("copiado", 1500);
+  } catch {
+    touchCopyText = text;
+    touchCopyBtn.hidden = false;
+    clearTimeout(touchCopyTimer);
+    touchCopyTimer = window.setTimeout(hideTouchCopy, 10_000);
+  }
+}
+// pointerdown só segura o foco (o teclado não fecha); copiar fica no click, o toque que o iOS aceita.
+touchCopyBtn.addEventListener("pointerdown", (ev) => ev.preventDefault());
+touchCopyBtn.addEventListener("click", () => {
+  const text = touchCopyText;
+  if (!text) return hideTouchCopy();
+  navigator.clipboard.writeText(text).then(
+    () => {
+      hideTouchCopy();
+      flashStatus("copiado", 1500);
+    },
+    () => {
+      hideTouchCopy();
+      flashStatus("não deu para copiar: use Editar › Copiar", 2500);
+    },
+  );
+});
 // Na janela (bolha): roda depois do mouseup do documento, onde o xterm fecha a seleção.
 window.addEventListener("mouseup", (ev) => void terminalClipboard.mouseUp(ev));
 document.addEventListener("copy", (ev) => terminalClipboard.copy(ev));

@@ -201,6 +201,7 @@ struct TerminalWebView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         config.userContentController.add(context.coordinator, name: "termpadNotify")
         config.userContentController.add(context.coordinator, name: "termpadToken")
+        config.userContentController.add(context.coordinator, name: "termpadCopy")
 
         let webView = TermpadWKWebView(frame: .zero, configuration: config)
         webView.bridge = bridge
@@ -249,6 +250,7 @@ struct TerminalWebView: UIViewRepresentable {
     static func dismantleUIView(_ uiView: TermpadWKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadNotify")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadToken")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadCopy")
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, UIDocumentPickerDelegate, UIScrollViewDelegate {
@@ -281,6 +283,23 @@ struct TerminalWebView: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "termpadCopy" {
+                // Item 11: seleção feita com o dedo vai direto para a área de transferência do iPad.
+                let origin = message.frameInfo.securityOrigin
+                guard let loadedURL = lastLoadedURL,
+                      let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
+                      let text = ConnectionConfig.copyTextFromPageMessage(
+                        message.body,
+                        isMainFrame: message.frameInfo.isMainFrame,
+                        originScheme: origin.protocol,
+                        originHost: origin.host,
+                        originPort: origin.port,
+                        baseURL: loaded.baseURL
+                      )
+                else { return }
+                Task { @MainActor in UIPasteboard.general.string = text }
+                return
+            }
             if message.name == "termpadToken" {
                 let origin = message.frameInfo.securityOrigin
                 // O endereço carregado tem o servidor e o token atual (#t=).

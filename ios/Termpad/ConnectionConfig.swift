@@ -218,6 +218,29 @@ struct ConnectionConfig: Codable, Equatable {
         return token
     }
 
+    /// Item 11: maior texto que a página pode pedir para o app copiar (seleção do terminal).
+    static let maxPageCopyChars = 200_000
+
+    /// Item 11: texto que a página pede para o app gravar na área de transferência do iPad (mensagem
+    /// `termpadCopy`, seleção feita com o dedo; dentro do app a gravação pela página não chegava ao
+    /// iPad). Só do frame principal, da mesma origem do servidor ativo, texto não vazio e com limite.
+    static func copyTextFromPageMessage(
+        _ body: Any,
+        isMainFrame: Bool,
+        originScheme: String,
+        originHost: String,
+        originPort: Int,
+        baseURL: String
+    ) -> String? {
+        guard isMainFrame,
+              isSameOrigin(scheme: originScheme, host: originHost, port: originPort, baseURL: baseURL),
+              let dict = body as? [String: Any],
+              let text = dict["text"] as? String,
+              !text.isEmpty, text.count <= maxPageCopyChars
+        else { return nil }
+        return text
+    }
+
     enum TokenStatus: Equatable { case valid, rejected, unknown }
 
     /// Só 401 significa token revogado (ex.: `npm run token:rotate`). 429, 5xx e 404
