@@ -13,6 +13,8 @@ import {
   openQrWindow,
   qrSvg,
   QR_WINDOW_CLEANUP_GRACE_MS,
+  qrWindowErrorText,
+  qrWindowSkipReason,
   shouldOpenQrWindow,
 } from "../src/qr-window.ts";
 
@@ -41,6 +43,33 @@ test("abre só no Mac, num Terminal de verdade, e dá para desligar", () => {
   assert.equal(shouldOpenQrWindow({ ...base, env: { TERMPAD_QR_WINDOW: "0" } }), false);
   assert.equal(shouldOpenQrWindow({ ...base, url: TOKEN_LINK }), false, "token permanente nunca");
   assert.equal(shouldOpenQrWindow({ ...base, url: null }), false);
+});
+
+test("item 8b: quando a janela não abre, diz o motivo (antes era silencioso)", () => {
+  const base = { platform: "darwin", isTTY: true, env: {}, url: LINK };
+  assert.equal(qrWindowSkipReason(base), null);
+  assert.match(qrWindowSkipReason({ ...base, isTTY: false })!, /não é um Terminal/);
+  assert.match(qrWindowSkipReason({ ...base, noWindow: true })!, /--no-window/);
+  assert.match(qrWindowSkipReason({ ...base, env: { TERMPAD_QR_WINDOW: "0" } })!, /TERMPAD_QR_WINDOW=0/);
+  assert.match(qrWindowSkipReason({ ...base, platform: "linux" })!, /só existe no Mac/);
+  assert.match(qrWindowSkipReason({ ...base, url: TOKEN_LINK })!, /#p=/);
+  for (const r of [qrWindowSkipReason({ ...base, url: TOKEN_LINK }), qrWindowSkipReason({ ...base, isTTY: false })]) {
+    assert.ok(!r!.includes("tok_segredo") && !r!.includes(CODE), "motivo nunca leva link, token ou código");
+  }
+});
+
+test("item 8b: erro ao abrir vira texto curto, sem caminho nem link", () => {
+  assert.match(qrWindowErrorText({ code: 1 }), /código 1/);
+  assert.match(qrWindowErrorText({ killed: true }), /10 s/);
+  assert.equal(qrWindowErrorText({ code: "ENOENT", message: "/Users/x/.termpad/qr/qr-1.html" }), "erro ENOENT");
+  assert.equal(qrWindowErrorText({ code: "E\x1b[31mX" }), "erro E31mX");
+  assert.equal(qrWindowErrorText(null), "erro desconhecido");
+});
+
+test("npm run qr mostra o motivo quando a janela foi pedida e não abriu", () => {
+  const qr = readFileSync(new URL("../src/qr.ts", import.meta.url), "utf8");
+  assert.match(qr, /console\.log\(`\(Não consegui abrir a janela do QR grande: \$\{qrWindowErrorText\(err\)\}\. Use o QR acima\.\)`\);/);
+  assert.match(qr, /console\.log\(`\(Janela do QR grande não aberta: \$\{skip \?\? /);
 });
 
 test("a página não carrega nada de fora, escapa o texto e esconde o QR quando vence", async () => {
