@@ -157,3 +157,59 @@ export function workspaceErrorMessage(status, error) {
   if (status === 503) return "Workspaces desligados neste Mac.";
   return "Não deu para falar com o Mac. Tente de novo.";
 }
+
+/**
+ * Item 8b: o que dá para marcar ao salvar ("Salvar todos os pares?" → Não): cada par (as duas abas
+ * juntas) e cada aba solta, entre as 9 primeiras, na ordem da barra.
+ * @param {string[]} names nomes das abas abertas
+ * @param {Array<[number, number]>} pairs pares como índices ([esquerda, direita])
+ * @returns {Array<{ key: string; label: string; indices: number[] }>}
+ */
+export function saveUnits(names, pairs) {
+  const count = Math.min(names.length, 9);
+  const valid = cleanPairs(pairs, count);
+  /** @type {Array<{ key: string; label: string; indices: number[] }>} */
+  const out = [];
+  /** @type {Set<number>} */
+  const done = new Set();
+  for (let i = 0; i < count; i++) {
+    if (done.has(i)) continue;
+    const p = valid.find(([l, r]) => l === i || r === i);
+    if (p) {
+      done.add(p[0]);
+      done.add(p[1]);
+      out.push({ key: `p:${p[0]}-${p[1]}`, label: `${names[p[0]]} + ${names[p[1]]}`, indices: [p[0], p[1]] });
+    } else {
+      done.add(i);
+      out.push({ key: `t:${i}`, label: names[i], indices: [i] });
+    }
+  }
+  return out;
+}
+
+/**
+ * Só as abas marcadas, na ordem da barra, com os pares e a ativa renumerados.
+ * `keys` null = tudo. A ativa que ficou de fora vira a primeira marcada. Nada marcado = null.
+ * @template T
+ * @param {T[]} tabs abas abertas (as 9 primeiras contam)
+ * @param {number} activeIndex
+ * @param {Array<[number, number]>} pairs
+ * @param {Set<string> | null} keys
+ * @returns {{ tabs: T[]; active: number; pairs: Array<[number, number]> } | null}
+ */
+export function selectForSave(tabs, activeIndex, pairs, keys) {
+  const limited = tabs.slice(0, 9);
+  const units = saveUnits(limited.map(() => ""), pairs);
+  const chosen = new Set(units.filter((u) => keys === null || keys.has(u.key)).flatMap((u) => u.indices));
+  if (chosen.size === 0) return null;
+  const kept = limited.map((_, i) => i).filter((i) => chosen.has(i));
+  const renumber = new Map(kept.map((old, i) => [old, i]));
+  /** @type {Array<[number, number]>} */
+  const outPairs = [];
+  for (const [l, r] of cleanPairs(pairs, limited.length)) {
+    const nl = renumber.get(l);
+    const nr = renumber.get(r);
+    if (nl !== undefined && nr !== undefined) outPairs.push([nl, nr]);
+  }
+  return { tabs: kept.map((i) => limited[i]), active: renumber.get(activeIndex) ?? 0, pairs: outPairs };
+}

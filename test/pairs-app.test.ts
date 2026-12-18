@@ -59,3 +59,29 @@ test("na barra, as duas abas do par têm a mesma cor (texto forte, fundo transpa
 test("trocar ou desfazer par redesenha a barra (as cores acompanham)", () => {
   assert.match(fn("toggleSplit"), /syncSplitPanes\(\);\s*renderTabs\(\);/);
 });
+
+test("salvar com pares pergunta \"Salvar todos os pares?\" com Sim já selecionado (Enter salva tudo)", () => {
+  assert.match(app, /setPaletteMode\(\{ kind: "save", units: saveUnits\(tabs\.map\(\(t\) => t\.name\), pairsToIndices\(pairs, tabs, 9\)\), pick: null \}\);/);
+  const choices = fn("renderSaveChoices");
+  assert.ok(choices.indexOf('"Sim — salvar todos os pares"') < choices.indexOf('"Não — escolher o que salvar"'), "Sim vem primeiro");
+  assert.match(choices, /label: "Sim — salvar todos os pares", hint: "Enter", run: \(\) => void saveWorkspace\(paletteInput\.value\)/);
+  assert.match(fn("setPaletteMode"), /mode\.kind === "save"\) \{\s*paletteSel = 0;/);
+  assert.match(app, /paletteMode\?\.kind === "save"\) \{[\s\S]{0,200}const row = paletteListEl\.children\.length > 0 \? saveChoiceRows\[paletteSel\] : null;\s*if \(row\) row\.run\(\);\s*else void saveWorkspace\(paletteInput\.value\);/);
+  assert.match(fn("setPaletteMode"), /Nome do workspace — e salvar todos os pares\?/);
+});
+
+test("Não abre caixinhas todas marcadas; tocar numa marca/desmarca e devolve a seleção ao Salvar", () => {
+  assert.match(fn("startSavePick"), /mode\.pick = new Set\(mode\.units\.map\(\(u\) => u\.key\)\);/);
+  assert.doesNotMatch(fn("startSavePick"), /paletteInput\.value = /, "o nome digitado continua no campo");
+  const choices = fn("renderSaveChoices");
+  assert.match(choices, /paletteSel = row\.checked === undefined \? i : 0;/);
+  assert.match(choices, /label\.textContent = /);
+  assert.doesNotMatch(choices, /innerHTML/);
+});
+
+test("salvar usa só o marcado; nada marcado não manda nada ao Mac", () => {
+  const save = app.slice(app.indexOf("async function saveWorkspace("), app.indexOf("async function deleteWorkspace("));
+  assert.match(save, /const chosen = selectForSave\(tabs, activeTab \? tabs\.indexOf\(activeTab\) : 0, pairsToIndices\(pairs, tabs, 9\), pick\);/);
+  assert.match(save, /if \(!chosen\) \{\s*paletteNote\("Marque pelo menos uma aba ou par\."\);\s*return;\s*\}/);
+  assert.ok(save.indexOf("if (!chosen)") < save.indexOf('apiFetch("/api/workspaces"'), "confere antes do PUT");
+});

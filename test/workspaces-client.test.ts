@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // @ts-ignore: módulo JS do navegador.
-import { buildSaveRequest, cleanPairs, parseWorkspaceList, planRestore, refusedCwdNotice, restoredTabName, workspaceErrorMessage } from "../public/workspaces.js";
+import { buildSaveRequest, cleanPairs, parseWorkspaceList, planRestore, saveUnits, selectForSave, refusedCwdNotice, restoredTabName, workspaceErrorMessage } from "../public/workspaces.js";
 
 const ws = {
   name: "p",
@@ -122,4 +122,26 @@ test("item 8b: lista do Mac antigo (split) vira um par; pares inválidos são de
   assert.deepEqual(list[1].pairs, [[1, 0]], "aba repetida e índice fora ficam de fora");
   assert.deepEqual(cleanPairs([[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]], 10).length, 4, "até 4 pares");
   assert.deepEqual(cleanPairs("x", 3), []);
+});
+
+test("item 8b: saveUnits lista cada par e cada aba solta, na ordem da barra, só entre as 9 primeiras", () => {
+  const names = ["a", "b", "c", "d", "e"];
+  assert.deepEqual(saveUnits(names, [[1, 3]]), [
+    { key: "t:0", label: "a", indices: [0] },
+    { key: "p:1-3", label: "b + d", indices: [1, 3] },
+    { key: "t:2", label: "c", indices: [2] },
+    { key: "t:4", label: "e", indices: [4] },
+  ]);
+  const twelve = Array.from({ length: 12 }, (_, i) => `t${i}`);
+  assert.equal(saveUnits(twelve, [[8, 10]]).length, 9, "par com aba fora das 9 não conta: a 9ª fica solta");
+});
+
+test("item 8b: selectForSave renumera abas, pares e a ativa; nada marcado = null", () => {
+  const tabs = ["a", "b", "c", "d", "e"];
+  const pairs: Array<[number, number]> = [[0, 1], [4, 2]];
+  assert.deepEqual(selectForSave(tabs, 3, pairs, null), { tabs, active: 3, pairs });
+  const r = selectForSave(tabs, 3, pairs, new Set(["p:4-2", "t:3"]));
+  assert.deepEqual(r, { tabs: ["c", "d", "e"], active: 1, pairs: [[2, 0]] }, "lado salvo preservado");
+  assert.equal(selectForSave(tabs, 3, pairs, new Set(["p:0-1"]))?.active, 0, "ativa desmarcada vira a primeira");
+  assert.equal(selectForSave(tabs, 0, pairs, new Set()), null);
 });

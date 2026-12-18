@@ -91,6 +91,8 @@ import {
   planRestore,
   refusedCwdNotice,
   restoredTabName,
+  saveUnits,
+  selectForSave,
   workspaceErrorMessage,
 } from "./workspaces.js?v=__VERSION__";
 import {
@@ -2725,9 +2727,16 @@ let workspaces = [];
 /** @type {import("./palette.js").PaletteItem[]} */
 let paletteResults = [];
 let paletteSel = -1;
-/** null = buscando; save = pedindo o nome; delete = confirmando. @type {null | { kind: "save" } | { kind: "delete"; name: string }} */
+/**
+ * null = buscando; save = pedindo o nome (e, com pares, "Salvar todos os pares?": `pick` null = a
+ * pergunta, Set = as caixinhas marcadas); delete = confirmando.
+ * @typedef {{ kind: "save"; units: ReturnType<typeof saveUnits>; pick: Set<string> | null }} PaletteSaveMode
+ * @type {null | PaletteSaveMode | { kind: "delete"; name: string }}
+ */
 let paletteMode = null;
 let paletteBusy = false;
+/** Linhas da pergunta/caixinhas na tela agora (Enter roda a selecionada). @type {Array<{ run: () => void }>} */
+let saveChoiceRows = [];
 
 /** @param {string} text */
 function paletteNote(text) {
@@ -2762,8 +2771,12 @@ function setPaletteMode(mode) {
     palettePrompt.textContent = "";
     paletteInput.placeholder = PALETTE_PLACEHOLDER;
   } else if (mode.kind === "save") {
+    paletteSel = 0;
     const n = Math.min(tabs.length, 9);
-    palettePrompt.textContent = `Salvar ${n === 1 ? "a aba aberta" : `as ${n} abas abertas`} (pastas e divisão; nenhum comando). Nome do workspace:`;
+    const withPairs = mode.units.some((u) => u.indices.length === 2);
+    palettePrompt.textContent = withPairs
+      ? `Salvar ${n === 1 ? "a aba aberta" : `as ${n} abas abertas`} (pastas e pares; nenhum comando). Nome do workspace — e salvar todos os pares?`
+      : `Salvar ${n === 1 ? "a aba aberta" : `as ${n} abas abertas`} (pastas; nenhum comando). Nome do workspace:`;
     paletteInput.placeholder = "ex.: termpad";
   } else {
     palettePrompt.textContent = `Apagar o workspace "${mode.name}"? Enter apaga, Esc cancela.`;
@@ -2785,6 +2798,10 @@ async function loadWorkspaces() {
 
 function renderPalette() {
   paletteListEl.replaceChildren();
+  if (paletteMode?.kind === "save" && paletteMode.units.some((u) => u.indices.length === 2)) {
+    renderSaveChoices(paletteMode);
+    return;
+  }
   if (paletteMode !== null) {
     paletteResults = [];
     paletteSel = -1;
@@ -2818,6 +2835,72 @@ function renderPalette() {
   syncPaletteSelection();
 }
 
+/**
+ * Item 8b: ao salvar com pares, "Salvar todos os pares?" (Sim já marcado: Enter salva tudo) ou,
+ * no Não, uma caixinha por par e por aba solta, todas marcadas. Só textContent.
+ * @param {PaletteSaveMode} mode
+ */
+function renderSaveChoices(mode) {
+  /** @type {Array<{ label: string; hint: string; checked?: boolean; run: () => void }>} */
+  const rows = mode.pick === null
+    ? [
+        { label: "Sim — salvar todos os pares", hint: "Enter", run: () => void saveWorkspace(paletteInput.value) },
+        { label: "Não — escolher o que salvar", hint: "abas e pares", run: () => startSavePick(mode) },
+      ]
+    : [
+        { label: "Salvar os marcados", hint: "Enter", run: () => void saveWorkspace(paletteInput.value) },
+        ...mode.units.map((u) => ({
+          label: u.label,
+          hint: u.indices.length === 2 ? "par" : "aba solta",
+          checked: /** @type {Set<string>} */ (mode.pick).has(u.key),
+          run: () => toggleSavePick(mode, u.key),
+        })),
+      ];
+  paletteResults = [];
+  if (paletteSel < 0 || paletteSel >= rows.length) paletteSel = 0;
+  rows.forEach((row, i) => {
+    const li = document.createElement("li");
+    li.role = "option";
+    li.id = `palette-opt-${i}`;
+    li.className = "palette-save-choice";
+    const label = document.createElement("span");
+    label.className = "palette-label";
+    label.textContent = row.checked === undefined ? row.label : `${row.checked ? "☑" : "☐"} ${row.label}`;
+    if (row.checked !== undefined) li.setAttribute("aria-checked", String(row.checked));
+    const hint = document.createElement("span");
+    hint.className = "palette-hint";
+    hint.textContent = row.hint;
+    li.append(label, hint);
+    li.addEventListener("pointerdown", (ev) => {
+      ev.preventDefault();
+      // Tocar numa caixinha marca/desmarca e devolve a seleção a "Salvar os marcados" (Enter salva).
+      paletteSel = row.checked === undefined ? i : 0;
+      row.run();
+    });
+    paletteListEl.append(li);
+  });
+  saveChoiceRows = rows;
+  syncPaletteSelection();
+}
+
+
+/** "Não": todas as caixinhas marcadas; o nome digitado continua no campo. @param {PaletteSaveMode} mode */
+function startSavePick(mode) {
+  mode.pick = new Set(mode.units.map((u) => u.key));
+  paletteSel = 0;
+  renderPalette();
+  paletteInput.focus();
+}
+
+/** @param {PaletteSaveMode} mode @param {string} key */
+function toggleSavePick(mode, key) {
+  if (!mode.pick) return;
+  if (mode.pick.has(key)) mode.pick.delete(key);
+  else mode.pick.add(key);
+  renderPalette();
+  paletteInput.focus();
+}
+
 function syncPaletteSelection() {
   const lis = paletteListEl.children;
   for (let i = 0; i < lis.length; i++) lis[i].setAttribute("aria-selected", String(i === paletteSel));
@@ -2832,7 +2915,7 @@ function syncPaletteSelection() {
 /** Executa o item escolhido (Enter ou toque). @param {string} id */
 async function runPaletteItem(id) {
   if (id === "action:ws-save") {
-    setPaletteMode({ kind: "save" });
+    setPaletteMode({ kind: "save", units: saveUnits(tabs.map((t) => t.name), pairsToIndices(pairs, tabs, 9)), pick: null });
     return;
   }
   if (id.startsWith("ws-delete:")) {
@@ -2889,11 +2972,18 @@ async function saveWorkspace(name) {
     paletteNote("Dê um nome ao workspace.");
     return;
   }
+  // Sim = tudo; Não = só os pares e abas soltas marcados (renumerados na ordem da barra).
+  const pick = paletteMode?.kind === "save" ? paletteMode.pick : null;
+  const chosen = selectForSave(tabs, activeTab ? tabs.indexOf(activeTab) : 0, pairsToIndices(pairs, tabs, 9), pick);
+  if (!chosen) {
+    paletteNote("Marque pelo menos uma aba ou par.");
+    return;
+  }
   const body = buildSaveRequest(
     name,
-    tabs.map((t) => ({ sessionId: t.sessionId, name: t.name })),
-    activeTab ? tabs.indexOf(activeTab) : 0,
-    pairsToIndices(pairs, tabs, 9),
+    chosen.tabs.map((t) => ({ sessionId: t.sessionId, name: t.name })),
+    chosen.active,
+    chosen.pairs,
   );
   paletteBusy = true;
   try {
@@ -2909,7 +2999,7 @@ async function saveWorkspace(name) {
     }
     workspaces = parseWorkspaceList(data);
     closePalette();
-    const skipped = tabs.length > 9 ? ` (só as 9 primeiras de ${tabs.length} abas)` : "";
+    const skipped = pick ? ` (${chosen.tabs.length} de ${tabs.length} abas)` : tabs.length > 9 ? ` (só as 9 primeiras de ${tabs.length} abas)` : "";
     flashStatus(`Workspace "${data?.workspace?.name ?? body.name}" salvo${skipped}.`);
   } catch {
     paletteNote(workspaceErrorMessage(0, undefined));
@@ -2987,6 +3077,10 @@ paletteInput.addEventListener("keydown", (ev) => {
     ev.preventDefault();
     paletteSel = moveSelection(paletteSel, paletteResults.length, ev.key === "ArrowDown" ? 1 : -1);
     syncPaletteSelection();
+  } else if ((ev.key === "ArrowDown" || ev.key === "ArrowUp") && paletteMode?.kind === "save" && paletteListEl.children.length > 0) {
+    ev.preventDefault();
+    paletteSel = moveSelection(paletteSel, paletteListEl.children.length, ev.key === "ArrowDown" ? 1 : -1);
+    syncPaletteSelection();
   } else if (ev.ctrlKey && ev.shiftKey && (ev.code === "KeyP" || ev.key.toLowerCase() === "p")) {
     ev.preventDefault();
     closePalette();
@@ -2994,7 +3088,12 @@ paletteInput.addEventListener("keydown", (ev) => {
 });
 paletteForm.addEventListener("submit", (ev) => {
   ev.preventDefault();
-  if (paletteMode?.kind === "save") void saveWorkspace(paletteInput.value);
+  if (paletteMode?.kind === "save") {
+    // Com pares: Enter roda a linha selecionada (Sim já vem marcado = salva tudo, como antes).
+    const row = paletteListEl.children.length > 0 ? saveChoiceRows[paletteSel] : null;
+    if (row) row.run();
+    else void saveWorkspace(paletteInput.value);
+  }
   else if (paletteMode?.kind === "delete") void deleteWorkspace(paletteMode.name);
   else {
     const item = paletteResults[paletteSel];
