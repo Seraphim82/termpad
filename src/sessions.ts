@@ -86,6 +86,9 @@ export interface SessionInfo {
   lastActivityAt: number;
 }
 
+/** O que mudou na lista de abas do Mac. */
+export type SessionChange = { type: "opened" | "closed" | "renamed"; id: string };
+
 export const MAX_SESSION_NAME_LEN = 40;
 
 /** Limpa caracteres de controle/ANSI e limita o nome de uma sessão; retorna null se ficar vazio. */
@@ -329,10 +332,26 @@ export class SessionManager {
   private readonly sessions = new Map<string, Session>();
   private readonly spawn: SpawnPty;
   private readonly opts: SessionOptions;
+  private readonly listeners = new Set<(change: SessionChange) => void>();
 
   constructor(spawn: SpawnPty, opts: SessionOptions) {
     this.spawn = spawn;
     this.opts = opts;
+  }
+
+  /** Avisa quando uma aba abre, fecha ou muda de nome (painel dos agentes, item 9). */
+  onChange(listener: (change: SessionChange) => void): void {
+    this.listeners.add(listener);
+  }
+
+  private emit(change: SessionChange): void {
+    for (const l of this.listeners) {
+      try {
+        l(change);
+      } catch {
+        // Um ouvinte com erro não impede a aba de abrir ou fechar.
+      }
+    }
   }
 
   /**
@@ -349,10 +368,11 @@ export class SessionManager {
     // O id nasce antes do shell para ir no ambiente dele (o hook do Claude avisa qual aba é).
     const newId = randomUUID();
     const nonce = newBlocksNonce();
-    const session = new Session(this.spawn(cols, rows, newId, nonce, cwd), this.opts, (s) =>
-      this.sessions.delete(s.id), name, newId, nonce,
-    );
+    const session = new Session(this.spawn(cols, rows, newId, nonce, cwd), this.opts, (s) => {
+      if (this.sessions.delete(s.id)) this.emit({ type: "closed", id: s.id });
+    }, name, newId, nonce);
     this.sessions.set(session.id, session);
+    this.emit({ type: "opened", id: session.id });
     return session;
   }
 
@@ -387,6 +407,7 @@ export class SessionManager {
   rename(id: string, name: string): SessionInfo | null {
     const s = this.sessions.get(id);
     if (!s || !s.setName(name)) return null;
+    this.emit({ type: "renamed", id: s.id });
     return s.info();
   }
 

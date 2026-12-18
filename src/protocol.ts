@@ -33,8 +33,15 @@
  *                                            (ms = quanto falta; detail = comando/arquivo)
  *   { t: "ad", id, r }                       o pedido terminou: allow | deny | expired |
  *                                            cancelled | invalid (decisão recusada)
+ *   { t: "ag", s: [{ id, name, agent?, state?, ago? }] }
+ *                                            painel dos agentes (item 9): TODAS as abas do Mac, vai
+ *                                            a todo aparelho conectado ao conectar e a cada mudança.
+ *                                            state: running | permission | waiting | done (ausente =
+ *                                            nenhum aviso de IA nesta aba); ago = ms desde a mudança.
+ *                                            Nunca leva texto da IA, comando nem caminho. App antigo ignora.
  */
 
+import type { AgentState } from "./agent-state.ts";
 import type { ApprovalDecision, ApprovalOutcome } from "./approvals.ts";
 import type { NotifyAgent, NotifyKind } from "./notify.ts";
 
@@ -50,7 +57,17 @@ export type ServerMessage =
   | { t: "x"; code: number }
   | { t: "n"; kind: NotifyKind; agent?: NotifyAgent }
   | { t: "a"; id: string; agent: NotifyAgent; tool: string; detail: string; ms: number }
-  | { t: "ad"; id: string; r: ApprovalOutcome | "invalid" };
+  | { t: "ad"; id: string; r: ApprovalOutcome | "invalid" }
+  | { t: "ag"; s: AgentsRow[] };
+
+/** Uma aba do Mac no painel dos agentes. Sem `state` = nenhum aviso de IA nesta aba. */
+export interface AgentsRow {
+  id: string;
+  name: string;
+  agent?: NotifyAgent;
+  state?: AgentState;
+  ago?: number;
+}
 
 /** Limites de tamanho de tela aceitos (evita valores absurdos que travem o pty). */
 export const MIN_DIM = 2;

@@ -17,6 +17,14 @@ export type NotifyKind = "stop" | "permission" | "waiting";
 
 export const NOTIFY_KINDS: readonly NotifyKind[] = ["stop", "permission", "waiting"];
 
+/**
+ * O que o hook pode mandar a `POST /api/notify`: os avisos e "start" (item 9, `UserPromptSubmit`:
+ * você mandou um pedido à IA). "start" só muda o painel dos agentes: nunca vira aviso nem push.
+ */
+export type HookKind = NotifyKind | "start";
+
+export const HOOK_KINDS: readonly HookKind[] = [...NOTIFY_KINDS, "start"];
+
 /** Qual IA mandou o aviso (lista fechada: o nome só sai do Mac como um destes textos fixos). */
 export type NotifyAgent = "claude" | "codex";
 
@@ -57,10 +65,10 @@ const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
  */
 export function parseNotifyRequest(
   body: unknown,
-): { kind: NotifyKind; session: string | null; agent: NotifyAgent } | null {
+): { kind: HookKind; session: string | null; agent: NotifyAgent } | null {
   if (typeof body !== "object" || body === null) return null;
   const b = body as Record<string, unknown>;
-  if (typeof b.kind !== "string" || !(NOTIFY_KINDS as readonly string[]).includes(b.kind)) return null;
+  if (typeof b.kind !== "string" || !(HOOK_KINDS as readonly string[]).includes(b.kind)) return null;
   let session: string | null = null;
   if (b.session !== undefined && b.session !== null && b.session !== "") {
     if (typeof b.session !== "string" || !SESSION_ID_RE.test(b.session)) return null;
@@ -71,7 +79,7 @@ export function parseNotifyRequest(
     if (typeof b.agent !== "string" || !(NOTIFY_AGENTS as readonly string[]).includes(b.agent)) return null;
     agent = b.agent as NotifyAgent;
   }
-  return { kind: b.kind as NotifyKind, session, agent };
+  return { kind: b.kind as HookKind, session, agent };
 }
 
 /**
