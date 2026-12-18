@@ -222,6 +222,26 @@ volta a pedir token ao reabrir; a janela do QR (`npm run qr`) não abriu no Mac.
 ### 9. Painel dos agentes — ⬜
 - Ver de relance quem está rodando, esperando aprovação ou terminou, por aba/projeto. Usa os avisos dos itens 2 e 3.
 
+### 8b. Pares de abas divididas e bugs do app nativo — ⬜
+Achados no teste do item 8 no iPad físico (2026-12-18). Branch própria, depois do item 8 e antes do 9.
+- **Pares de abas (proposta do usuário):** a divisão vira um **par de abas** que fica junto, em vez de uma
+  configuração da tela. Hoje a divisão guarda uma única aba "secundária" fixa, e o lado de cada metade segue
+  a ordem das abas na barra, por isso a linha verde e as abas "pulam" de lado.
+  - Abrir qualquer aba de um par mostra as duas lado a lado, cada uma sempre no mesmo lado.
+  - Aba sem par ocupa a tela toda; os pares continuam existindo em segundo plano e voltam como estavam.
+  - Pode haver vários pares (ex.: 4 abas = pares 1+2 e 3+4).
+  - `Cmd+\` (e o botão de dividir) numa aba sem par: faz par com uma aba **solta que já existe**, se houver;
+    se não houver, cria uma aba nova já dividindo a tela.
+  - Fechar uma aba do par: a outra fica sozinha, na tela toda.
+  - Na barra, as duas abas de um par têm **a mesma cor**: texto na cor forte (legível) e o fundo da aba na
+    mesma cor, transparente. Cada par, uma cor.
+  - Workspaces salvam e restauram todos os pares (o formato hoje guarda um único `split`).
+- **Bugs antigos do app nativo:** colar um link `#p=` no campo do app não funciona (só o scanner entende);
+  quando a página aceita um token novo, o app não atualiza o Keychain e volta a pedir token ao reabrir;
+  a janela do QR (`npm run qr`) não abriu no Mac.
+- Lição de teste: usar um cliente por vez (Safari **ou** app) no mesmo servidor de teste; as sessões do Mac
+  aparecem nos dois, e uma aba aberta no outro parece "fantasma".
+
 ### 10. Host Linux (mini PC) — ⬜
 Confirmado: o mini PC está sendo montado (aguardando o processador, dez/2026). Quando o hardware
 estiver de pé, o item entra na fila normalmente; testes reais no mini PC ficam PENDENTES até lá.
