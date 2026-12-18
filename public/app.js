@@ -84,6 +84,7 @@ import {
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
 import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
+import { moveTouchScroll, startTouchScroll, touchScrollMode } from "./touch-scroll.js?v=__VERSION__";
 import { addPair, appendPairs, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, pickPartner, prunePairs, removeTab, restorePairs, serializePairs } from "./pairs.js?v=__VERSION__";
 import {
   buildSaveRequest,
@@ -1029,6 +1030,51 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
   pane.addEventListener("pointerdown", () => {
     if (tab !== activeTab && visibleTabs().includes(tab)) activateTab(tab);
   });
+
+  // Item 11: arrastar um dedo rola o terminal (o xterm 6 só rola com roda e trackpad).
+  // Terminal normal: o histórico (scrollLines). Programa com o mouse ou na tela alternativa: o
+  // mesmo evento de roda do trackpad, que o xterm já entrega ao programa. Nunca digita nada.
+  /** @type {import("./touch-scroll.js").TouchScrollState | null} */
+  let touchScroll = null;
+  pane.addEventListener(
+    "touchstart",
+    (ev) => {
+      touchScroll = ev.touches.length === 1 ? startTouchScroll(ev.touches[0].clientY) : null;
+      debugLog("touchstart", [ev.touches.length, /** @type {Element} */ (ev.target)?.className?.toString().slice(0, 30)]);
+    },
+    { passive: true },
+  );
+  pane.addEventListener(
+    "touchmove",
+    (ev) => {
+      if (!touchScroll || ev.touches.length !== 1) {
+        touchScroll = null;
+        return;
+      }
+      const screen = /** @type {HTMLElement | null} */ (pane.querySelector(".xterm-screen"));
+      const cell = screen && term.rows > 0 ? screen.clientHeight / term.rows : 0;
+      const { state, lines } = moveTouchScroll(touchScroll, ev.touches[0].clientY, cell);
+      touchScroll = state;
+      if (lines) debugLog("touchscroll", [Math.round(cell), lines, touchScrollMode(term.buffer.active.type, term.modes.mouseTrackingMode), term.buffer.active.viewportY, ev.defaultPrevented]);
+      if (!state.active) return;
+      ev.preventDefault(); // a página não balança nem seleciona enquanto rola
+      if (!lines) return;
+      if (touchScrollMode(term.buffer.active.type, term.modes.mouseTrackingMode) === "lines") {
+        term.scrollLines(lines);
+      } else if (screen) {
+        const t = ev.touches[0];
+        screen.dispatchEvent(
+          new WheelEvent("wheel", { deltaY: lines * cell, deltaMode: 0, clientX: t.clientX, clientY: t.clientY, bubbles: true, cancelable: true }),
+        );
+      }
+    },
+    { passive: false },
+  );
+  const endTouchScroll = () => {
+    touchScroll = null;
+  };
+  pane.addEventListener("touchend", endTouchScroll);
+  pane.addEventListener("touchcancel", endTouchScroll);
 
   bindDebugEvents(tab);
 
