@@ -74,3 +74,14 @@ test("Cmd+Shift+P abre a paleta no app nativo (item 8): menu, UIKeyCommand e pon
   const app = readFileSync(join(ROOT, "public", "app.js"), "utf8");
   assert.match(app, /palette: \(\) => openPalette\(\),/);
 });
+
+test("item 11: WebView com rolagem ligada (o trackpad chega à página), janela presa em zero e sem barra", () => {
+  const web = readFileSync(join(ROOT, "ios", "Termpad", "TerminalWebView.swift"), "utf8");
+  assert.match(web, /webView\.scrollView\.isScrollEnabled = true/);
+  assert.doesNotMatch(web, /isScrollEnabled = false/);
+  assert.match(web, /webView\.scrollView\.bounces = false/);
+  assert.match(web, /showsVerticalScrollIndicator = false/);
+  assert.match(web, /webView\.scrollView\.delegate = context\.coordinator/);
+  assert.match(web, /UIScrollViewDelegate \{/);
+  assert.match(web, /func scrollViewDidScroll\(_ scrollView: UIScrollView\) \{\s*if scrollView\.contentOffset != \.zero \{ scrollView\.contentOffset = \.zero \}/);
+});

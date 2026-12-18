@@ -209,7 +209,13 @@ struct TerminalWebView: UIViewRepresentable {
         webView.backgroundColor = .black
         webView.scrollView.backgroundColor = .black
         webView.scrollView.bounces = false
-        webView.scrollView.isScrollEnabled = false
+        // Rolagem ligada: com ela desligada, o iPadOS fica com o gesto do trackpad (aparecia a
+        // barra cinza e nada rolava) e o WebKit não entrega a roda à página, que é quem rola o
+        // terminal (item 11). A janela em si nunca sai do lugar: o delegate a prende em zero.
+        webView.scrollView.isScrollEnabled = true
+        webView.scrollView.showsVerticalScrollIndicator = false
+        webView.scrollView.showsHorizontalScrollIndicator = false
+        webView.scrollView.delegate = context.coordinator
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.allowsBackForwardNavigationGestures = false
         webView.navigationDelegate = context.coordinator
@@ -245,7 +251,7 @@ struct TerminalWebView: UIViewRepresentable {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadToken")
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, UIDocumentPickerDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, UIDocumentPickerDelegate, UIScrollViewDelegate {
         let bridge: TerminalBridge
         var lastLoadedURL: URL?
         private var downloadDestinations: [ObjectIdentifier: URL] = [:]
@@ -255,6 +261,12 @@ struct TerminalWebView: UIViewRepresentable {
             self.bridge = bridge
             super.init()
             Self.cleanupStaleDownloads()
+        }
+
+        /// A página ocupa a tela inteira e rola por dentro (xterm). A janela do WebView fica sempre
+        /// em zero: nem o trackpad nem o teclado abrindo a empurram (item 11).
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            if scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
         }
 
         private static func cleanupStaleDownloads() {
