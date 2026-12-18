@@ -7,7 +7,7 @@
  *  - os hooks do termpad no Claude Code e no Codex (com backup; o resto fica igual);
  *  - as instruções do termpad nos agentes (`npm run agents:setup`; com backup);
  *  - o bloco dos blocos de comando no .zshrc (`npm run blocks:setup`; com backup);
- *  - ~/.termpad (token, código de pareamento, chaves de push, inscrições, logs).
+ *  - ~/.termpad (token, código de pareamento, chaves de push, inscrições, workspaces, logs).
  *    Sem o token, nenhum iPad pareado antes consegue entrar de novo.
  *
  * NÃO apaga: seus arquivos enviados (~/termpad-uploads), os atalhos de drives
@@ -93,7 +93,7 @@ export const STEP_TEXT: Readonly<Record<UninstallStep, string>> = {
   hooks: "tirar os avisos do termpad do Claude Code e do Codex (backup de cada arquivo antes)",
   agents: "tirar as instruções do termpad do Claude Code, do Codex e do agy (backup de cada arquivo antes)",
   blocks: "tirar os blocos de comando do .zshrc (só o bloco do termpad; backup antes)",
-  state: "apagar ~/.termpad (token, pareamento, chaves de aviso e logs): iPads pareados perdem o acesso",
+  state: "apagar ~/.termpad (token, pareamento, chaves de aviso, workspaces e logs): iPads pareados perdem o acesso",
 };
 
 /** Tira só os hooks do termpad; devolve se mudou algo. Nunca mexe em um settings.json quebrado. */
