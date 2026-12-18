@@ -37,7 +37,7 @@ Dor real (a-Shell): colar script multilinha executava linhas soltas.
 - Em app de tela cheia (vim, agentes) colagem literal, sem transformar o texto.
 - Aceite: script Python de 30 linhas salvo byte a byte; nenhuma linha roda antes de Executar.
 
-### 2. Aprovar ou negar agente pelo iPad — 🟨 fase A ✅ (branch `feat/aprovar-pelo-ipad`; testada no iPad físico em 2026-12-16: Claude Code e Codex, pelo ícone da Tela de Início); fases B e C esperando decisão; D em outra janela
+### 2. Aprovar ou negar agente pelo iPad — 🟨 fase A ✅ (branch `feat/aprovar-pelo-ipad`; testada no iPad físico em 2026-12-16: Claude Code e Codex, pelo ícone da Tela de Início); fases B e C feitas na branch `feat/aprovar-agy-gemini` (2026-12-18), esperando teste no iPad; D em outra janela
 Antes, o aviso chegava na hora (hook `PermissionRequest`, `src/claude-hook.ts`), mas o hook **nunca decidia**.
 Fase A feita: hook `approve` + `POST /api/approval` + painel no iPad, espera de 90 s (escolha do usuário), botão "Sempre" removido.
 Teste no iPad achou e corrigiu: (1) a pergunta também aparece no terminal na hora, e responder lá não encerrava o pedido
@@ -45,16 +45,26 @@ no iPad; agora uma tecla de verdade na aba (ou "terminou"/"esperando") encerra; 
 (3) respostas automáticas do terminal às consultas do Claude Code (ESC [ c) contavam como tecla. Codex só chama o hook se ele
 estiver ligado em `/hooks` (o do NotchNook segue desligado). Para testar, o Claude precisa estar fora do modo automático
 (`claude --permission-mode default`) e o Codex sem escrita (`codex -s read-only -a on-request`).
-Fases B e C (documentação conferida em 2026-12-16): agy 1.5.x tem `~/.gemini/config/hooks.json`, mas nenhum evento só para
-"vai pedir aprovação" (só `PreToolUse`, que roda em TODA ferramenta e falha aberto); Gemini CLI foi substituído pelo agy e o
-evento `Notification`/`ToolPermission` só observa, não decide; OpenCode e Cursor CLI não estão neste Mac e a documentação
-deles não foi confirmada.
-- Fase A — Claude Code e Codex: o hook espera a decisão do iPad por tempo curto; botões **Permitir uma vez** / **Negar** / **Abrir aba**. Sem resposta = a pergunta normal aparece no terminal.
-- O que está sendo aprovado (comando/arquivo) aparece só no app, nunca no push.
-- Decisão vale uma vez, ligada ao pedido (ID único); repetida ou expirada é rejeitada.
-- Sem botão "permitir tudo".
-- Fase B — Antigravity (agy): hoje **não avisa nada**. Confirmar na documentação se tem hooks; se tiver, igual à fase A.
-- Fase C — Gemini CLI, OpenCode, Cursor CLI e outros com hook de aprovação (confirmar cada um na documentação da versão atual).
+
+Fases B e C (perguntas feitas aos próprios agentes em `docs/prompts-item2-agentes.md`; documentação conferida em 2026-12-18):
+agy 1.6.0 e Gemini CLI 0.74.0 não têm hook que espera a decisão e devolve "permitido" sem perguntar de novo. Por isso o
+cartão responde à pergunta que **já está no terminal**, digitando a tecla dela na aba (`ANSWER_KEYS`, `src/approvals.ts`).
+Prazo vencido, tecla sua na aba ou agente que já saiu da pergunta = nada é digitado. Nunca Enter.
+- Fase B — agy: o `PreToolUse` (`matcher: "*"`, em `~/.gemini/config/hooks.json`, grupo `termpad-approval`) só conta ao
+  termpad qual ferramenta vem a seguir (`POST /api/agent-prompt`, guardada 3 s só na memória) e devolve `{}` na hora. Quem
+  abre o cartão é o próprio agy, quando mostra a pergunta (OSC 7501 `blocked:permission`). Permitir uma vez = `1`
+  ("1. Yes, run command"), Negar = Esc ("Interrupted"): conferido num pedido real do agy 1.6.0, com o hook de verdade
+  (a pergunta chega ~20 ms depois da ferramenta). Sem a ferramenta do hook (hook não instalado, "confiar nesta pasta",
+  OSC impresso por um `cat`): só o aviso "esperando você", sem cartão.
+- Fase C — Gemini CLI: a Notification `ToolPermission` (em `~/.gemini/settings.json`, `timeout` em ms) dispara com a
+  pergunta na tela. O Gemini não deixa hook aprovar, então o cartão só tem **Negar** (Esc) e **Abrir aba**. ⚠️ Não testado:
+  o Gemini CLI 0.74.0 recusa a conta pessoal ("no longer supported for Gemini Code Assist for individuals… migrate to the
+  Antigravity suite"); só funciona com conta Google Cloud/Enterprise.
+- Instalação: `npm run notify:setup` (mostra, pergunta e faz backup de cada arquivo; `notify:remove` tira só o do termpad).
+  O botão 🔔 do app continua ligando só Claude Code e Codex.
+- OpenCode e Cursor CLI: fora, por decisão do usuário (2026-12-18).
+- O que está sendo aprovado (comando/arquivo) aparece só no app, nunca no push. Decisão vale uma vez, ligada ao pedido (ID
+  único); repetida ou expirada é rejeitada. Sem botão "permitir tudo".
 - Fase D — modo genérico para agentes sem hook (ex.: Aider): botão que digita a resposta na aba, mostrando antes o trecho atual da tela para confirmar.
 
 ### 3. Reconexão sem perda — ✅ (branch `feat/reconexao-sem-perda`; testado no iPad físico pelo Safari em 2026-12-16)
