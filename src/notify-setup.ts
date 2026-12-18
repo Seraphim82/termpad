@@ -1,5 +1,5 @@
 /**
- * Liga/desliga os avisos do Claude Code no iPad.
+ * Liga/desliga os avisos do Claude Code no iPad (e, se estiverem no Mac, Codex, agy e Gemini CLI).
  *
  *   npm run notify:setup    cria o canal do ntfy, instala os hooks no Claude Code e manda um teste
  *   npm run notify:test     manda um push de teste
@@ -52,6 +52,55 @@ export const CODEX_HOOK_EVENTS = {
 /** `timeout` (segundos) de cada hook do termpad; o de aprovação precisa durar a espera do iPad. */
 export const HOOK_TIMEOUTS: Readonly<Record<string, number>> = { PermissionRequest: APPROVAL_HOOK_TIMEOUT_S };
 const DEFAULT_HOOK_TIMEOUT_S = 5;
+
+/**
+ * Gemini CLI (item 2, fase C), em ~/.gemini/settings.json (mesmo formato do Claude, mas `timeout`
+ * em MILISSEGUNDOS). A Notification `ToolPermission` dispara com a pergunta já na tela; o hook só
+ * avisa o termpad e sai. O Gemini não deixa hook aprovar: no iPad, o cartão só tem Negar (Esc na aba).
+ */
+export const GEMINI_HOOK_EVENTS = { Notification: "prompt gemini" } as const;
+export const GEMINI_HOOK_TIMEOUT_MS = 5_000;
+
+/** Arquivo de configuração do Gemini CLI do usuário. */
+export function geminiSettingsFile(home: string): string {
+  return join(home, ".gemini", "settings.json");
+}
+
+/**
+ * agy (item 2, fase B), em ~/.gemini/config/hooks.json. Formato diferente: cada chave de topo é um
+ * grupo com nome. O PreToolUse roda antes de TODA ferramenta (`matcher: "*"`, para a ferramenta
+ * contada ser sempre a última antes da pergunta), o hook só conta qual é e devolve `{}` na hora.
+ * `timeout` em segundos.
+ */
+export const AGY_HOOK_GROUP = "termpad-approval";
+export const AGY_HOOK_ARG = "candidate agy";
+export const AGY_HOOK_TIMEOUT_S = 5;
+
+/** Arquivo de hooks do agy do usuário. */
+export function agyHooksFile(home: string): string {
+  return join(home, ".gemini", "config", "hooks.json");
+}
+
+/** O grupo do termpad no hooks.json do agy (idempotente; os outros grupos ficam como estão). */
+export function addAgyHooks(settings: unknown, commandFor: (arg: string) => string): { settings: Record<string, unknown>; changed: boolean } {
+  const out = asSettingsObject(settings);
+  const want = {
+    enabled: true,
+    PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: commandFor(AGY_HOOK_ARG), timeout: AGY_HOOK_TIMEOUT_S }] }],
+  };
+  const changed = JSON.stringify(out[AGY_HOOK_GROUP]) !== JSON.stringify(want);
+  out[AGY_HOOK_GROUP] = want;
+  return { settings: out, changed };
+}
+
+/** Tira só o grupo do termpad do hooks.json do agy (e só se for mesmo nosso: tem o hook do termpad). */
+export function removeAgyHooks(settings: unknown): { settings: Record<string, unknown>; changed: boolean } {
+  const out = asSettingsObject(settings);
+  const group = out[AGY_HOOK_GROUP];
+  if (group === undefined || !JSON.stringify(group).includes(HOOK_MARKER)) return { settings: out, changed: false };
+  delete out[AGY_HOOK_GROUP];
+  return { settings: out, changed: true };
+}
 
 /** Pasta do Codex (CODEX_HOME ou ~/.codex). */
 export function codexHome(env: Record<string, string | undefined>, home: string): string {
@@ -113,6 +162,7 @@ export function addTermpadHooks(
   settings: unknown,
   commandFor: (arg: string) => string,
   events: Readonly<Record<string, string>> = HOOK_EVENTS,
+  timeoutFor: (event: string) => number = (event) => HOOK_TIMEOUTS[event] ?? DEFAULT_HOOK_TIMEOUT_S,
 ): { settings: Record<string, unknown>; changed: boolean } {
   const out = asSettingsObject(settings);
   if (out.hooks !== undefined && (typeof out.hooks !== "object" || out.hooks === null || Array.isArray(out.hooks))) {
@@ -122,7 +172,7 @@ export function addTermpadHooks(
   let changed = false;
   for (const [event, arg] of Object.entries(events)) {
     const want = commandFor(arg);
-    const timeout = HOOK_TIMEOUTS[event] ?? DEFAULT_HOOK_TIMEOUT_S;
+    const timeout = timeoutFor(event);
     const groups = hooks[event] ?? [];
     if (!Array.isArray(groups)) throw new SettingsFormatError(`"hooks.${event}" não é uma lista`);
     let found = false;
@@ -219,6 +269,11 @@ export function writeClaudeSettings(settingsFile: string, data: unknown, existed
   return backup;
 }
 
+/** Gemini: mesmo formato do Claude, com `timeout` em milissegundos. */
+export function addGeminiHooks(settings: unknown, commandFor: (arg: string) => string): { settings: Record<string, unknown>; changed: boolean } {
+  return addTermpadHooks(settings, commandFor, GEMINI_HOOK_EVENTS, () => GEMINI_HOOK_TIMEOUT_MS);
+}
+
 /** Os hooks do termpad já estão no arquivo (com o caminho atual)? false se o arquivo for estranho. */
 export function termpadHooksInstalled(
   settingsFile: string,
@@ -250,6 +305,8 @@ const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const home = homedir();
 const settingsFile = join(home, ".claude", "settings.json");
 const codexFile = codexHooksFile(process.env, home);
+const agyFile = agyHooksFile(home);
+const geminiFile = geminiSettingsFile(home);
 const topicFile = join(home, ".termpad", "ntfy-topic");
 
 async function confirm(question: string): Promise<boolean> {
@@ -298,6 +355,8 @@ async function setup(yes: boolean): Promise<void> {
   }
 
   await setupCodex(yes, commandFor);
+  await setupAgy(yes, commandFor);
+  await setupGemini(yes, commandFor);
 
   const topic = createNtfyTopic(topicFile);
   const server = ntfyServer(process.env) ?? "https://ntfy.sh";
@@ -344,6 +403,55 @@ async function setupCodex(yes: boolean, commandFor: (arg: string) => string): Pr
   console.log(`👉 ${CODEX_TRUST_HINT}`);
 }
 
+/** agy: só se ele estiver neste Mac (pasta ~/.gemini/config). Mostra, pergunta, backup. */
+async function setupAgy(yes: boolean, commandFor: (arg: string) => string): Promise<void> {
+  if (!existsSync(dirname(agyFile))) {
+    console.log("\n(agy não encontrado neste Mac. Instalou depois? Rode de novo.)");
+    return;
+  }
+  const { data, existed } = readClaudeSettings(agyFile);
+  const { settings, changed } = addAgyHooks(data, commandFor);
+  if (!changed) {
+    console.log("✅ O hook do termpad já estava instalado no agy.");
+    return;
+  }
+  console.log(`\nVou acrescentar (ou atualizar) o grupo "${AGY_HOOK_GROUP}" em ${agyFile}:`);
+  console.log(`  PreToolUse (todas as ferramentas) → ${commandFor(AGY_HOOK_ARG)}`);
+  console.log("Ele só conta ao termpad qual ferramenta vem a seguir e devolve {} na hora: nunca aprova nem nega.");
+  console.log('Quando o agy perguntar no terminal, o iPad mostra o cartão; "Permitir uma vez" digita 1 e "Negar" digita Esc na aba.');
+  console.log("Os outros grupos do arquivo ficam como estão, e um backup é salvo antes.");
+  if (!yes && !(await confirm("Ligar a aprovação pelo iPad no agy?"))) {
+    console.log("agy: nada foi alterado.");
+    return;
+  }
+  const backup = writeClaudeSettings(agyFile, settings, existed);
+  console.log(`✅ Hook instalado no agy.${backup ? ` Backup: ${backup}` : ""}`);
+}
+
+/** Gemini CLI: só se ele estiver neste Mac (pasta ~/.gemini com settings.json). Mostra, pergunta, backup. */
+async function setupGemini(yes: boolean, commandFor: (arg: string) => string): Promise<void> {
+  if (!existsSync(geminiFile)) {
+    console.log("\n(Gemini CLI não encontrado neste Mac. Instalou depois? Rode de novo.)");
+    return;
+  }
+  const { data, existed } = readClaudeSettings(geminiFile);
+  const { settings, changed } = addGeminiHooks(data, commandFor);
+  if (!changed) {
+    console.log("✅ O hook do termpad já estava instalado no Gemini CLI.");
+    return;
+  }
+  console.log(`\nVou acrescentar (ou atualizar) 1 hook em ${geminiFile}:`);
+  console.log(`  Notification → ${commandFor(GEMINI_HOOK_EVENTS.Notification)}`);
+  console.log('Quando o Gemini pedir permissão, o iPad mostra o cartão só com "Negar" (digita Esc na aba) e "Abrir aba".');
+  console.log("O Gemini não deixa hook aprovar: para permitir, responda no terminal. Backup antes.");
+  if (!yes && !(await confirm("Ligar o aviso de aprovação no Gemini CLI?"))) {
+    console.log("Gemini: nada foi alterado.");
+    return;
+  }
+  const backup = writeClaudeSettings(geminiFile, settings, existed);
+  console.log(`✅ Hook instalado no Gemini CLI.${backup ? ` Backup: ${backup}` : ""}`);
+}
+
 async function remove(yes: boolean): Promise<void> {
   const { data, existed } = readClaudeSettings(settingsFile);
   const { settings, changed } = removeTermpadHooks(data);
@@ -363,6 +471,22 @@ async function remove(yes: boolean): Promise<void> {
     if (r.changed && (yes || (await confirm(`Tirar os hooks do termpad de ${codexFile}?`)))) {
       const backup = writeClaudeSettings(codexFile, r.settings, codex.existed);
       console.log(`✅ Hooks do termpad removidos do Codex.${backup ? ` Backup: ${backup}` : ""}`);
+    }
+  }
+  if (existsSync(agyFile)) {
+    const agy = readClaudeSettings(agyFile);
+    const r = removeAgyHooks(agy.data);
+    if (r.changed && (yes || (await confirm(`Tirar o hook do termpad de ${agyFile}?`)))) {
+      const backup = writeClaudeSettings(agyFile, r.settings, agy.existed);
+      console.log(`✅ Hook do termpad removido do agy.${backup ? ` Backup: ${backup}` : ""}`);
+    }
+  }
+  if (existsSync(geminiFile)) {
+    const gemini = readClaudeSettings(geminiFile);
+    const r = removeTermpadHooks(gemini.data);
+    if (r.changed && (yes || (await confirm(`Tirar o hook do termpad de ${geminiFile}?`)))) {
+      const backup = writeClaudeSettings(geminiFile, r.settings, gemini.existed);
+      console.log(`✅ Hook do termpad removido do Gemini CLI.${backup ? ` Backup: ${backup}` : ""}`);
     }
   }
   if (existsSync(topicFile)) {

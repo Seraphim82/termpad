@@ -244,7 +244,7 @@ test("muitas mudanças seguidas viram poucas mensagens 'ag' (agrupadas)", async 
   a.ws.close();
 });
 
-test("agy pelo OSC 7501 na saída da aba: rodando → aprovação → esperando → terminou → idle some; nunca push", async () => {
+test("agy pelo OSC 7501 sem a ferramenta do hook: rodando → aprovação → esperando → terminou → idle some; só o aviso 'esperando você', sem cartão", async () => {
   const a = await openTab();
   const pty = ptys[ptys.length - 1]!;
   pushes.length = 0;
@@ -262,8 +262,12 @@ test("agy pelo OSC 7501 na saída da aba: rodando → aprovação → esperando 
   await a.waitFor((m) => rowOf(m, a.id)?.state === "done");
   pty.emit(seq("state=idle"));
   await a.waitFor((m) => rowOf(m, a.id) !== undefined && rowOf(m, a.id)!.state === undefined);
-  assert.deepEqual(pushes, [], "agy nunca manda push");
-  assert.ok(!a.msgs.some((m) => m.t === "n"), "nem aviso { t: 'n' }");
+  // Item 2, fase B: sem a ferramenta do PreToolUse (hook não instalado, "confiar nesta pasta", OSC
+  // impresso por um `cat`) a pergunta só vira o aviso "esperando você": nada de cartão nem tecla.
+  assert.deepEqual(pushes, ["agy|waiting"], "um push, com o texto fixo de espera");
+  assert.deepEqual(a.msgs.filter((m) => m.t === "n"), [{ t: "n", kind: "waiting", agent: "agy" }]);
+  assert.ok(!a.msgs.some((m) => m.t === "a"), "sem cartão de aprovação");
+  assert.ok(!pty.written.some((w) => w === "1" || w === "\x1b"), "nada digitado na aba");
   // O texto do msg (base64 de "SEGREDO") não vai para o painel.
   for (const m of a.msgs.filter((x) => x.t === "ag")) assert.ok(!/U0VHUkVETw|SEGREDO/.test(JSON.stringify(m)));
   a.ws.close();

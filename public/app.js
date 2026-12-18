@@ -10,6 +10,7 @@ import {
   backoff,
   createIdleNotifier,
   approvalButtons,
+  knownAgent,
   approvalCard,
   approvalOutcome,
   isUserKeystroke,
@@ -472,7 +473,7 @@ const noticeTextEl = /** @type {HTMLButtonElement} */ (document.getElementById("
 const noticeCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("notice-close"));
 /** @type {Tab | null} */
 let noticeTab = null;
-/** Qual IA mandou o aviso na tela (decide as teclas dos botões de aprovação). @type {"claude" | "codex"} */
+/** Qual IA mandou o aviso na tela (decide as teclas dos botões de aprovação). @type {"claude" | "codex" | "agy" | "gemini"} */
 let noticeAgent = "claude";
 /** @type {number | undefined} */
 let noticeTimer;
@@ -489,7 +490,7 @@ function hideNotice() {
  * aba, notificação local. @param {Tab} tab @param {string} kind @param {unknown} [agent]
  */
 function showClaudeNotice(tab, kind, agent) {
-  const who = agent === "codex" ? "codex" : "claude"; // lista fechada: qualquer outra coisa = Claude
+  const who = knownAgent(agent); // lista fechada: qualquer outra coisa = Claude
   const n = claudeNotice(kind, tab.name, who);
   if (!n) return;
   tab.claudeHooks = true;
@@ -499,7 +500,10 @@ function showClaudeNotice(tab, kind, agent) {
   const { labels } = approvalButtons(who);
   for (const btn of noticeEl.querySelectorAll("[data-answer]")) {
     const a = /** @type {HTMLElement} */ (btn).dataset.answer;
-    if (a === "yes" || a === "esc") btn.textContent = labels[a];
+    if (a === "yes" || a === "esc") {
+      btn.textContent = labels[a];
+      /** @type {HTMLElement} */ (btn).hidden = !labels[a]; // Gemini: sem "Sim"
+    }
   }
   noticeEl.className = kind === "permission" ? "permission" : "";
   noticeTextEl.textContent = n.text;
@@ -528,7 +532,7 @@ for (const btn of noticeEl.querySelectorAll("[data-answer]")) {
     const { keys } = approvalButtons(noticeAgent); // teclas da IA que pediu (Claude 1/2, Codex y/a)
     const answer = /** @type {keyof typeof keys} */ (/** @type {HTMLElement} */ (btn).dataset.answer);
     hideNotice();
-    if (!tab || !tabs.includes(tab) || tab.closing || !(answer in keys)) return;
+    if (!tab || !tabs.includes(tab) || tab.closing || !(answer in keys) || !keys[answer]) return;
     activateTab(tab); // a resposta vai para a aba que pediu, e você vê o resultado
     send(tab, { t: "i", d: keys[answer] });
   });
@@ -568,6 +572,7 @@ function renderApproval() {
   approvalDetailEl.textContent = cur.card.detail;
   approvalMoreEl.hidden = approvals.length < 2;
   approvalMoreEl.textContent = approvals.length > 1 ? `+${approvals.length - 1} pedido(s) na fila` : "";
+  approvalAllowBtn.hidden = !cur.card.allow; // Gemini: só Negar e Abrir aba
   approvalAllowBtn.disabled = cur.sent;
   approvalDenyBtn.disabled = cur.sent;
   tickApproval();
@@ -649,6 +654,7 @@ function finishApproval(tab, id, r) {
 function answerApproval(decision) {
   const cur = approvals[0];
   if (!cur || cur.sent || cur.deadline <= Date.now()) return;
+  if (decision === "allow" && !cur.card.allow) return;
   if (cur.tab.ws?.readyState !== WebSocket.OPEN) {
     flashStatus("Sem conexão com o Mac: nada foi enviado", 3000);
     return;

@@ -19,6 +19,7 @@ test("approvalCard: só campos conhecidos, com limites; ID inválido = ignorado"
     tool: "Bash",
     detail: "ls",
     ms: 90_000,
+    allow: true,
   });
   const c = approvalCard({ id: ID, agent: "outro", tool: "<img src=x>", detail: 5, ms: -3 }, "")!;
   assert.equal(c.agent, "claude", "IA desconhecida = Claude");

@@ -11,7 +11,8 @@ import { WebSocketServer, WebSocket } from "ws";
 import { verifyToken } from "./auth.ts";
 import { clampDim, encode, parseClientMessage, parseResumeFrom, MAX_INPUT_CHARS } from "./protocol.ts";
 import { localAddresses } from "./qr.ts";
-import { SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from "./sessions.ts";
+import { type Session, SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from "./sessions.ts";
+import type { AgyStatus } from "./osc-status.ts";
 import { applyVersion, assetVersion, resolveRoute } from "./static.ts";
 import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
@@ -35,7 +36,18 @@ import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
-import { APPROVAL_WAIT_MS, type ApprovalLogInfo, approvalLogLine, ApprovalStore, isUserKeystroke, parseApprovalRequest } from "./approvals.ts";
+import {
+  AGENT_PROMPT_CANDIDATE_MS,
+  ANSWER_KEYS,
+  APPROVAL_WAIT_MS,
+  type ApprovalLogInfo,
+  approvalLogLine,
+  type ApprovalRequestBody,
+  ApprovalStore,
+  isUserKeystroke,
+  parseAgentPromptRequest,
+  parseApprovalRequest,
+} from "./approvals.ts";
 import { createNotifyThrottle, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush } from "./notify.ts";
 import { AgentBoard, type AgentEvent } from "./agent-state.ts";
 import type { AgentsRow } from "./protocol.ts";
@@ -315,11 +327,74 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (change.type === "closed") agents.remove(change.id);
     scheduleAgentsBroadcast();
   });
-  // agy (OSC 7501 na saída da aba): só muda o painel. Nunca aviso, push nem aprovação.
+  // agy (item 2, fase B): o PreToolUse conta qual ferramenta vem a seguir (só na memória, por 3 s)
+  // e o OSC 7501 `blocked:permission` diz quando o próprio agy parou para perguntar.
+  const agyCandidates = new Map<string, { tool: string; detail: string; at: number }>();
+  const agyStatus = new Map<string, AgyStatus>();
+  sessions.onChange((change) => {
+    if (change.type === "closed") {
+      agyCandidates.delete(change.id);
+      agyStatus.delete(change.id);
+    }
+  });
   sessions.onAgyStatus((id, status) => {
+    const prev = agyStatus.get(id);
+    agyStatus.set(id, status);
     const type = status === "working" ? "start" : status === "done" || status === "failed" ? "stop" : status;
     agents.apply(id, { type, agent: "agy" });
+    // Saiu da pergunta (respondeu no terminal, o agy seguiu): o cartão perde o sentido e nada é digitado.
+    if (prev === "permission" && status !== "permission") approvals.cancelSession(id);
+    if (status !== "permission" || prev === "permission") return;
+    const session = sessions.get(id);
+    if (!session || approvals.pendingFor(id).length > 0) return;
+    const cand = agyCandidates.get(id);
+    agyCandidates.delete(id);
+    if (cand && Date.now() - cand.at <= AGENT_PROMPT_CANDIDATE_MS) {
+      void openKeyApproval(session, { session: id, agent: "agy", tool: cand.tool, detail: cand.detail });
+      return;
+    }
+    // Sem a ferramenta do hook (hook não instalado, pergunta de "confiar nesta pasta" ou um OSC
+    // impresso por qualquer programa): só o aviso "esperando você", sem botões que digitam.
+    deliverNotice(session, "waiting", "agy");
   });
+
+  /** Aviso na aba + push (textos fixos), com o mesmo limite de excesso dos hooks. */
+  function deliverNotice(session: Session, kind: NotifyKind, agent: NotifyAgent): void {
+    if (!notifyThrottle.allow(`${agent}|${kind}|${session.id}`)) return;
+    session.notify(kind, agent);
+    if (opts.push && shouldPush(kind, session.visibleViewerCount)) void opts.push(kind, agent).catch(() => {});
+  }
+
+  /**
+   * agy e Gemini: a pergunta já está no terminal. Abre o cartão no iPad e, se você decidir lá, digita
+   * a tecla da própria pergunta (ANSWER_KEYS) na aba. Prazo vencido, pedido cancelado (tecla sua na
+   * aba, a aba fechou) ou o agy que já saiu da pergunta = nada é digitado.
+   */
+  async function openKeyApproval(session: Session, req: ApprovalRequestBody): Promise<void> {
+    const keys = ANSWER_KEYS[req.agent];
+    if (!keys) return;
+    const startedAt = Date.now();
+    const viewers = session.viewerCount;
+    let push: PushResult | "throttled" | "-" = "-";
+    const view = approvals.create(session.id, { ...req, noAllow: keys.allow === null }, approvalWaitMs, (outcome) => {
+      opts.log?.(approvalLogLine({ agent: req.agent, tool: req.tool, outcome, waitedMs: Date.now() - startedAt, viewers, push }));
+      const live = sessions.get(session.id);
+      if (live) {
+        agents.apply(session.id, { type: "approval-done", agent: req.agent, outcome, pendingLeft: approvals.pendingFor(session.id).length });
+        live.approvalDone(view!.id, outcome);
+        const key = outcome === "allow" ? keys.allow : outcome === "deny" ? keys.deny : null;
+        const stillAsking = req.agent !== "agy" || agyStatus.get(session.id) === "permission";
+        if (key && stillAsking) live.write(key);
+      }
+    });
+    if (!view) return;
+    agents.apply(session.id, hookEvent("permission", req.agent));
+    session.requestApproval(view);
+    if (!opts.push) push = "disabled";
+    else if (notifyThrottle.allow(`${req.agent}|permission|${session.id}`, PERMISSION_REPEAT_MS)) {
+      push = await opts.push("permission", req.agent).catch((): PushResult => "failed");
+    } else push = "throttled";
+  }
 
   /** Todas as abas do Mac com o estado da IA (só tipo do estado e qual IA; nada do que ela escreveu). */
   function agentRows(): AgentsRow[] {
@@ -438,7 +513,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
       void readJsonBody(req, MAX_APPROVAL_BODY_BYTES)
         .then(async (body) => {
           const parsed = parseApprovalRequest(body);
-          if (!parsed) {
+          // agy e Gemini não têm hook que espera: vão por /api/agent-prompt (resposta com tecla).
+          if (!parsed || ANSWER_KEYS[parsed.agent]) {
             sendJson(res, 400, { error: "invalid_approval" });
             return;
           }
@@ -498,6 +574,37 @@ export function createServer(opts: ServerOptions): TermpadServer {
               agents.apply(session.id, hookEvent("waiting", parsed.agent));
             }
           }
+        })
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
+      return;
+    }
+
+    // agy (PreToolUse: a ferramenta que vem a seguir) ou Gemini (Notification: a pergunta já está no
+    // terminal). Nunca espera a decisão: responde na hora. Quem decide é a tecla na aba.
+    if (pathname === "/api/agent-prompt" && req.method === "POST") {
+      if (!checkHttpAuth(req, res, opts.notifyKey)) return;
+      void readJsonBody(req, MAX_APPROVAL_BODY_BYTES)
+        .then((body) => {
+          const parsed = parseAgentPromptRequest(body);
+          if (!parsed) {
+            sendJson(res, 400, { error: "invalid_agent_prompt" });
+            return;
+          }
+          const session = sessions.get(parsed.session);
+          if (!session) {
+            sendJson(res, 202, { shown: false });
+            return;
+          }
+          if (parsed.agent === "agy") {
+            agyCandidates.set(session.id, { tool: parsed.tool, detail: parsed.detail, at: Date.now() });
+            sendJson(res, 202, { shown: false });
+            return;
+          }
+          const fresh = approvals.pendingFor(session.id).length === 0;
+          if (fresh) void openKeyApproval(session, parsed);
+          sendJson(res, 202, { shown: fresh });
         })
         .catch(() => {
           if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
@@ -1225,7 +1332,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
       },
       // Claude sem `agent` (como sempre foi); Codex leva o nome para o iPad usar as teclas certas.
       notify: (kind, agent) => send(encode(agent === "claude" ? { t: "n", kind } : { t: "n", kind, agent })),
-      approval: (a) => send(encode({ t: "a", id: a.id, agent: a.agent, tool: a.tool, detail: a.detail, ms: a.ms })),
+      approval: (a) =>
+        send(encode({ t: "a", id: a.id, agent: a.agent, tool: a.tool, detail: a.detail, ms: a.ms, ...(a.noAllow ? { noAllow: true as const } : {}) })),
       approvalDone: (id, r) => send(encode({ t: "ad", id, r })),
     };
 

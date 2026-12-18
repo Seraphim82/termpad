@@ -61,7 +61,7 @@ test("AgentBoard: aplica, avisa só quando muda, view com ago, remove ao fechar 
 test("AgentBoard: IA fora da lista fechada é ignorada; ago nunca negativo (relógio voltou)", () => {
   let t = 5_000;
   const board = new AgentBoard({ now: () => t });
-  assert.equal(board.apply(S, { type: "start", agent: "gemini" as never }), false);
+  assert.equal(board.apply(S, { type: "start", agent: "aider" as never }), false);
   assert.equal(board.size, 0);
   board.apply(S, { type: "stop", agent: "claude" });
   t = 1_000;

@@ -5,6 +5,8 @@
  * Uso (a IA chama sozinha), com o JSON do evento na entrada padrão:
  *   Claude Code:  `node src/claude-hook.ts stop|approve|waiting|start` (hooks antigos: `permission`, `notification`)
  *   Codex:        `node src/claude-hook.ts stop|approve|start codex` (antigo: `permission codex`)
+ *   agy:          `node src/claude-hook.ts candidate agy`   (PreToolUse; sempre imprime `{}`)
+ *   Gemini CLI:   `node src/claude-hook.ts prompt gemini`   (Notification `ToolPermission`)
  *
  * - Só funciona dentro de um shell do termpad (lá existem TERMPAD_NOTIFY_URL/KEY e
  *   TERMPAD_SESSION). Fora dele, sai em silêncio: a IA no Terminal do Mac não é afetada.
@@ -18,9 +20,16 @@
  * resposta, termpad fora do ar ou qualquer erro = saída vazia = "não decido": a pergunta normal
  * aparece no terminal. Aqui o comando/arquivo do pedido vai para o termpad (só o app mostra;
  * nunca vai para push nem log); o transcript e o resto do evento continuam sem sair.
+ *
+ * `candidate agy` (item 2, fase B): o PreToolUse do agy roda antes de TODA ferramenta e não diz se
+ * ela vai precisar de aprovação. O hook só conta ao termpad qual ferramenta e qual comando/arquivo
+ * vêm a seguir (o servidor guarda por 3 s) e devolve `{}` na hora ("não decido"). Quem abre o
+ * cartão é o próprio agy, quando mostra a pergunta (OSC 7501 `blocked:permission`).
+ * `prompt gemini` (fase C): a Notification `ToolPermission` dispara com a pergunta já na tela; o
+ * hook só conta ao termpad e sai. O Gemini não deixa o hook aprovar: o cartão só tem Negar.
  */
 import { fileURLToPath } from "node:url";
-import { APPROVAL_WAIT_MS, describeToolInput, sanitizeToolName } from "./approvals.ts";
+import { APPROVAL_WAIT_MS, describeToolInput, sanitizeApprovalText, sanitizeToolName } from "./approvals.ts";
 import { type HookKind, NOTIFY_AGENTS, type NotifyAgent, type NotifyKind } from "./notify.ts";
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -106,6 +115,60 @@ export function buildApprovalRequest(
   return { url: u.toString(), headers: notify.headers, body: JSON.stringify(body) };
 }
 
+/** Ferramenta e comando/arquivo do PreToolUse do agy (`toolCall.name`, `toolCall.args`). */
+export function describeAgyToolCall(payload: unknown): { tool: string; detail: string } {
+  const p = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
+  const tc = (typeof p.toolCall === "object" && p.toolCall !== null ? p.toolCall : {}) as Record<string, unknown>;
+  return { tool: sanitizeToolName(tc.name), detail: describeToolInput(tc.args) };
+}
+
+/**
+ * Ferramenta e comando/arquivo da Notification `ToolPermission` do Gemini CLI (`details.type`:
+ * exec = comando, edit = arquivo, mcp = ferramenta de um servidor MCP, info = URLs). O diff e o
+ * conteúdo do arquivo nunca são lidos.
+ */
+export function describeGeminiPermission(payload: unknown): { tool: string; detail: string } | null {
+  const p = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
+  if (p.notification_type !== "ToolPermission") return null;
+  const d = (typeof p.details === "object" && p.details !== null ? p.details : {}) as Record<string, unknown>;
+  const str = (v: unknown) => (typeof v === "string" ? v : "");
+  switch (d.type) {
+    case "exec":
+      return { tool: "shell", detail: sanitizeApprovalText(str(d.command)) };
+    case "edit":
+      return { tool: "edit", detail: sanitizeApprovalText(str(d.filePath) || str(d.fileName)) };
+    case "mcp":
+      return { tool: sanitizeToolName(`mcp:${str(d.serverName)}:${str(d.toolName)}`), detail: "" };
+    case "info": {
+      const urls = Array.isArray(d.urls) ? d.urls.filter((u): u is string => typeof u === "string") : [];
+      return { tool: "web", detail: sanitizeApprovalText(urls.join("\n")) };
+    }
+    default:
+      return { tool: "ferramenta", detail: "" };
+  }
+}
+
+/**
+ * Monta o aviso "a pergunta está no terminal" (`POST /api/agent-prompt`) do agy ou do Gemini.
+ * null = fora do termpad, sem a aba ou evento que não é pedido de permissão.
+ */
+export function buildAgentPromptRequest(
+  env: Record<string, string | undefined>,
+  payload: unknown,
+  agent: NotifyAgent,
+): { url: string; headers: Record<string, string>; body: string } | null {
+  if (agent !== "agy" && agent !== "gemini") return null;
+  const what = agent === "agy" ? describeAgyToolCall(payload) : describeGeminiPermission(payload);
+  if (!what) return null;
+  const notify = buildHookRequest(env, "permission", agent);
+  if (!notify) return null;
+  const session = env.TERMPAD_SESSION?.trim();
+  if (!session || !SESSION_ID_RE.test(session)) return null;
+  const u = new URL(notify.url);
+  u.pathname = "/api/agent-prompt";
+  return { url: u.toString(), headers: notify.headers, body: JSON.stringify({ session, agent, ...what }) };
+}
+
 /**
  * O que o hook imprime para a IA. Claude Code e Codex usam o mesmo formato. "none" = nada
  * (a pergunta normal aparece). Nunca devolve updatedInput/updatedPermissions ("permitir sempre").
@@ -176,6 +239,20 @@ async function main(): Promise<void> {
     payload = raw ? JSON.parse(raw) : {};
   } catch {
     payload = {};
+  }
+  if ((event === "candidate" && agent === "agy") || (event === "prompt" && agent === "gemini")) {
+    const req = buildAgentPromptRequest(process.env, payload, agent);
+    if (req) {
+      try {
+        // O agy espera o PreToolUse antes de cada ferramenta: no máximo 800 ms, e nunca decide.
+        await fetch(req.url, { method: "POST", headers: req.headers, body: req.body, signal: AbortSignal.timeout(800) });
+      } catch {
+        // termpad fora do ar: o agente segue normalmente e a pergunta fica no terminal.
+      }
+    }
+    // `{}` = "não decido" (agy: segue a própria política; Gemini: só observa).
+    await new Promise<void>((resolve) => process.stdout.write("{}\n", () => resolve()));
+    return;
   }
   if (event === "approve") {
     const approval = buildApprovalRequest(process.env, payload, agent);

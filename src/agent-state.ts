@@ -15,12 +15,12 @@ import type { ApprovalOutcome } from "./approvals.ts";
 import { NOTIFY_AGENTS, type NotifyAgent } from "./notify.ts";
 
 /**
- * Quem aparece no painel: as IAs dos avisos (Claude, Codex) e o agy, que informa o estado pelo
- * terminal (OSC 7501, src/osc-status.ts) e por enquanto nunca vira aviso nem push.
+ * Quem aparece no painel: as IAs dos avisos (Claude, Codex, Gemini) e o agy, que informa o estado
+ * pelo terminal (OSC 7501, src/osc-status.ts).
  */
-export type PanelAgent = NotifyAgent | "agy";
+export type PanelAgent = NotifyAgent;
 
-export const PANEL_AGENTS: readonly PanelAgent[] = [...NOTIFY_AGENTS, "agy"];
+export const PANEL_AGENTS: readonly PanelAgent[] = NOTIFY_AGENTS;
 
 export type AgentState = "running" | "permission" | "waiting" | "done";
 
