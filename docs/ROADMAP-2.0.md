@@ -302,6 +302,19 @@ estiver de pé, o item entra na fila normalmente; testes reais no mini PC ficam 
 - Serviço systemd de usuário no lugar do launchd; sem sudo para uso normal; detectar shell e Docker em vez de supor.
 - O código já separa o que é macOS (`process.platform === "darwin"`), então é acrescentar o caminho Linux.
 
+### 11. Correções achadas no caminho — ⬜
+Proposta do usuário (2026-12-18): uma etapa só, no fim, para corrigir tudo o que for achado durante o resto do roteiro.
+Cada achado entra aqui na hora, com o que se viu e o que já se sabe; a correção vem com teste, como sempre.
+- **Copiar numa aba e colar na outra (tela dividida, app nativo):** o texto selecionado na resposta do Claude Code não
+  chegou à área de transferência; a tela de colagem abriu com o texto antigo do Notas. Suspeitas lidas no código: (a) o
+  Claude Code seleciona sozinho e copia por OSC 52, que o termpad ignora (só o OSC 133 é tratado); (b) na tela dividida, a
+  seleção começa na metade que ainda não é a ativa e a cópia é conferida contra a outra. Falta saber se apareceu "copiado" e
+  qual aba estava ativa. Ideia: aceitar OSC 52 só para gravar (nunca responder leitura `?`), com limite, e um botão "Copiar"
+  (o Safari exige um toque para gravar na área de transferência); "Usar o último copiado do terminal" na tela de colagem.
+- **Rolagem por trackpad e por toque não funciona no app nativo:** falhou no zsh puro (`seq 1 500`), na tela inteira e na
+  dividida. Falta o teste no Safari para separar app nativo (suspeito: `webView.scrollView.isScrollEnabled = false` em
+  `ios/Termpad/TerminalWebView.swift`) de regressão da página (itens 8/8b).
+
 ## Fora do plano (e por quê)
 
 | Ideia | Motivo |
