@@ -201,6 +201,7 @@ struct TerminalWebView: UIViewRepresentable {
         config.allowsInlineMediaPlayback = true
         config.userContentController.add(context.coordinator, name: "termpadNotify")
         config.userContentController.add(context.coordinator, name: "termpadToken")
+        config.userContentController.add(context.coordinator, name: "termpadCopy")
 
         let webView = TermpadWKWebView(frame: .zero, configuration: config)
         webView.bridge = bridge
@@ -209,7 +210,13 @@ struct TerminalWebView: UIViewRepresentable {
         webView.backgroundColor = .black
         webView.scrollView.backgroundColor = .black
         webView.scrollView.bounces = false
-        webView.scrollView.isScrollEnabled = false
+        // Rolagem ligada: com ela desligada, o iPadOS fica com o gesto do trackpad (aparecia a
+        // barra cinza e nada rolava) e o WebKit não entrega a roda à página, que é quem rola o
+        // terminal (item 11). A janela em si nunca sai do lugar: o delegate a prende em zero.
+        webView.scrollView.isScrollEnabled = true
+        webView.scrollView.showsVerticalScrollIndicator = false
+        webView.scrollView.showsHorizontalScrollIndicator = false
+        webView.scrollView.delegate = context.coordinator
         webView.scrollView.contentInsetAdjustmentBehavior = .never
         webView.allowsBackForwardNavigationGestures = false
         webView.navigationDelegate = context.coordinator
@@ -243,9 +250,10 @@ struct TerminalWebView: UIViewRepresentable {
     static func dismantleUIView(_ uiView: TermpadWKWebView, coordinator: Coordinator) {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadNotify")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadToken")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadCopy")
     }
 
-    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, UIDocumentPickerDelegate {
+    final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, UIDocumentPickerDelegate, UIScrollViewDelegate {
         let bridge: TerminalBridge
         var lastLoadedURL: URL?
         private var downloadDestinations: [ObjectIdentifier: URL] = [:]
@@ -255,6 +263,12 @@ struct TerminalWebView: UIViewRepresentable {
             self.bridge = bridge
             super.init()
             Self.cleanupStaleDownloads()
+        }
+
+        /// A página ocupa a tela inteira e rola por dentro (xterm). A janela do WebView fica sempre
+        /// em zero: nem o trackpad nem o teclado abrindo a empurram (item 11).
+        func scrollViewDidScroll(_ scrollView: UIScrollView) {
+            if scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
         }
 
         private static func cleanupStaleDownloads() {
@@ -269,6 +283,23 @@ struct TerminalWebView: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "termpadCopy" {
+                // Item 11: seleção feita com o dedo vai direto para a área de transferência do iPad.
+                let origin = message.frameInfo.securityOrigin
+                guard let loadedURL = lastLoadedURL,
+                      let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
+                      let text = ConnectionConfig.copyTextFromPageMessage(
+                        message.body,
+                        isMainFrame: message.frameInfo.isMainFrame,
+                        originScheme: origin.protocol,
+                        originHost: origin.host,
+                        originPort: origin.port,
+                        baseURL: loaded.baseURL
+                      )
+                else { return }
+                Task { @MainActor in UIPasteboard.general.string = text }
+                return
+            }
             if message.name == "termpadToken" {
                 let origin = message.frameInfo.securityOrigin
                 // O endereço carregado tem o servidor e o token atual (#t=).

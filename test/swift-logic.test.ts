@@ -290,6 +290,18 @@ func pageToken(_ body: Any, main: Bool = true, host: String = "mac.tail1234.ts.n
 }
 expect(pageToken(["token": "novoToken_123-abc"]) == "novoToken_123-abc", "token novo da página aceito")
 expect(pageToken(["token": "novoToken_123-abc"], main: false) == nil, "iframe não vale")
+// Item 11: texto que a página pede para o app copiar (seleção com o dedo)
+func pageCopy(_ body: Any, main: Bool = true, host: String = "mac.tail1234.ts.net") -> String? {
+    ConnectionConfig.copyTextFromPageMessage(body, isMainFrame: main, originScheme: "https", originHost: host, originPort: 0, baseURL: tsBase)
+}
+expect(pageCopy(["text": "git status\\nok"]) == "git status\\nok", "seleção da página copiada como veio")
+expect(pageCopy(["text": "x"], main: false) == nil, "copiar: iframe não vale")
+expect(pageCopy(["text": "x"], host: "outro.ts.net") == nil, "copiar: outra origem não vale")
+expect(pageCopy(["text": ""]) == nil, "copiar: vazio não")
+expect(pageCopy(["text": 42]) == nil, "copiar: só texto")
+expect(pageCopy("solto") == nil, "copiar: só objeto { text }")
+expect(pageCopy(["text": String(repeating: "a", count: ConnectionConfig.maxPageCopyChars)]) != nil, "copiar: no limite passa")
+expect(pageCopy(["text": String(repeating: "a", count: ConnectionConfig.maxPageCopyChars + 1)]) == nil, "copiar: acima do limite não")
 expect(pageToken(["token": "novoToken_123-abc"], host: "evil.example") == nil, "outra origem não vale")
 expect(pageToken(["token": "antigo123"]) == nil, "igual ao salvo: nada a fazer")
 expect(pageToken(["token": ""]) == nil, "vazio")

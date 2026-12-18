@@ -145,6 +145,31 @@ export function parseApprovalRequest(body: unknown): ApprovalRequestBody | null 
   };
 }
 
+/** O que aconteceu com um pedido de aprovação, para uma linha no log do servidor. */
+export interface ApprovalLogInfo {
+  agent: NotifyAgent;
+  /** Já passado por sanitizeToolName (só caracteres simples). */
+  tool: string;
+  /** "no-session" = a aba do pedido não existe mais; "no-viewer" = ninguém via a aba e o push não foi. */
+  outcome: ApprovalOutcome | "no-session" | "no-viewer";
+  waitedMs: number;
+  /** Aparelhos com a aba aberta quando o pedido chegou. */
+  viewers: number;
+  push: "sent" | "disabled" | "failed" | "throttled" | "-";
+}
+
+/**
+ * Linha do log de um pedido de aprovação (item 11: saber depois por que um cartão não apareceu).
+ * Nunca leva o comando, o texto do pedido, a sessão nem chave alguma: só agente, ferramenta,
+ * resultado, espera, aparelhos e push.
+ */
+export function approvalLogLine(i: ApprovalLogInfo): string {
+  const tool = sanitizeToolName(i.tool);
+  const secs = (Math.max(0, i.waitedMs) / 1000).toFixed(1);
+  const viewers = Number.isFinite(i.viewers) ? Math.max(0, Math.floor(i.viewers)) : 0;
+  return `aprovação: ${i.agent} ${tool} → ${i.outcome} em ${secs}s (aparelhos na aba: ${viewers}, push: ${i.push})`;
+}
+
 /** O que o app recebe de um pedido (nada além disso sai do servidor). */
 export interface ApprovalView {
   id: string;
