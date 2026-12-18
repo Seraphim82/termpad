@@ -85,3 +85,14 @@ test("salvar usa só o marcado; nada marcado não manda nada ao Mac", () => {
   assert.match(save, /if \(!chosen\) \{\s*paletteNote\("Marque pelo menos uma aba ou par\."\);\s*return;\s*\}/);
   assert.ok(save.indexOf("if (!chosen)") < save.indexOf('apiFetch("/api/workspaces"'), "confere antes do PUT");
 });
+
+test("os pares voltam ao reabrir: guardados por id de sessão, lidos antes de abrir as abas", () => {
+  assert.match(app, /pairs: "termpad\.pairs",/);
+  assert.match(fn("savePairs"), /store\.set\(STORE\.pairs, serializePairs\(pairs, \(t\) => t\.sessionId\)\);/);
+  assert.match(fn("syncSplitPanes"), /pairs = prunePairs\(pairs, tabs\);\s*savePairs\(\);/);
+  assert.match(app, /if \(pairOf\(pairs, tab\)\) savePairs\(\);/, "aba nova do par guarda de novo ao ganhar id");
+  const start = app.indexOf("const savedPairs = store.get(STORE.pairs);");
+  const firstTab = app.indexOf("createTab(s.id, s.name, s.id === savedActive);");
+  assert.ok(start !== -1 && start < firstTab, "lido antes de ativar a primeira aba (que regrava os pares)");
+  assert.match(app, /pairs = restorePairs\(savedPairs, \(id\) => tabs\.find\(\(t\) => t\.sessionId === id\)\);\s*syncSplitPanes\(\);/);
+});

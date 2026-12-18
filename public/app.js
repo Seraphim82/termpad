@@ -83,7 +83,7 @@ import {
 } from "./git.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
-import { addPair, appendPairs, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, pickPartner, prunePairs, removeTab } from "./pairs.js?v=__VERSION__";
+import { addPair, appendPairs, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, pickPartner, prunePairs, removeTab, restorePairs, serializePairs } from "./pairs.js?v=__VERSION__";
 import {
   buildSaveRequest,
   DEFAULT_MAX_SESSIONS,
@@ -118,6 +118,8 @@ const allowMetaShortcuts = isNativeApp || !/Safari\//.test(navigator.userAgent);
 const STORE = {
   token: "termpad.token",
   activeSession: "termpad.session",
+  /** Pares de abas divididas (item 8b), pelos ids das sessões: voltam ao reabrir o app. */
+  pairs: "termpad.pairs",
   theme: "termpad.theme",
   fontSize: "termpad.fontSize",
   snippets: "termpad.snippets",
@@ -736,6 +738,8 @@ function connectTab(tab) {
         renderApproval();
       }
       if (tab === activeTab) store.set(STORE.activeSession, msg.id);
+      // Aba nova de um par só ganha id agora: guarda o par de novo para ele voltar ao reabrir.
+      if (pairOf(pairs, tab)) savePairs();
       renderTabs();
     } else if (msg.t === "n") {
       showClaudeNotice(tab, msg.kind, msg.agent);
@@ -811,6 +815,11 @@ function runTabShortcut(shortcut) {
   }
 }
 
+/** Guarda os pares no aparelho (só ids de sessão e cor; nada de conteúdo). */
+function savePairs() {
+  store.set(STORE.pairs, serializePairs(pairs, (t) => t.sessionId));
+}
+
 /** Abas na tela agora: a ativa e, se ela tem par, a outra do par. */
 function visibleTabs() {
   const layout = layoutFor(pairs, activeTab);
@@ -823,6 +832,7 @@ function visibleTabs() {
  */
 function syncSplitPanes() {
   pairs = prunePairs(pairs, tabs);
+  savePairs();
   const layout = layoutFor(pairs, activeTab);
   for (const t of tabs) {
     t.pane.classList.toggle("split-left", layout?.left === t);
@@ -3533,6 +3543,8 @@ async function initSessions() {
   activeTab = null;
 
   const savedActive = store.get(STORE.activeSession);
+  // Lido antes de abrir as abas: ativar uma aba regrava os pares (ainda vazios).
+  const savedPairs = store.get(STORE.pairs);
   try {
     const res = await apiFetch("/api/sessions");
     if (res.status === 401) {
@@ -3550,6 +3562,11 @@ async function initSessions() {
           createTab(s.id, s.name, s.id === savedActive);
         }
         if (!activeTab && tabs[0]) activateTab(tabs[0]);
+        // Os pares voltam como estavam (só os das sessões que ainda existem no Mac).
+        pairs = restorePairs(savedPairs, (id) => tabs.find((t) => t.sessionId === id));
+        syncSplitPanes();
+        renderTabs();
+        fitActiveTab();
         return;
       }
       // Nenhuma viva no Mac: pede a última salva mesmo assim, para o Mac responder

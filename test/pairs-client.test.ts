@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // @ts-ignore: módulo JS do navegador.
-import { addPair, appendPairs, freeColor, layoutFor, looseTabs, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, partnerOf, pickPartner, prunePairs, removeTab } from "../public/pairs.js";
+import { addPair, appendPairs, freeColor, layoutFor, looseTabs, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, partnerOf, pickPartner, prunePairs, removeTab, restorePairs, serializePairs } from "../public/pairs.js";
 
 type P = { left: string; right: string; color: number };
 const tabs = ["a", "b", "c", "d", "e"];
@@ -114,4 +114,24 @@ test("appendPairs mantém o lado salvo, dá cor livre e ignora par com aba já p
   const out = appendPairs(cur, [{ left: "d", right: "c", color: 0 }, { left: "b", right: "e", color: 0 }, { left: "e", right: "e", color: 0 }]);
   assert.deepEqual(out, [{ left: "a", right: "b", color: 0 }, { left: "d", right: "c", color: 1 }]);
   assert.deepEqual(cur, [{ left: "a", right: "b", color: 0 }], "não altera a lista recebida");
+});
+
+test("serializePairs/restorePairs: os pares voltam ao reabrir, com lado e cor, pelos ids das sessões", () => {
+  const pairs = addPair(addPair([], tabs, "a", "b"), tabs, "d", "c");
+  const ids: Record<string, string | null> = { a: "id-a", b: "id-b", c: "id-c", d: "id-d", e: null };
+  const text = serializePairs(pairs, (t: string) => ids[t]);
+  const byId = (id: string) => Object.keys(ids).find((k) => ids[k] === id);
+  assert.deepEqual(restorePairs(text, byId), pairs);
+  assert.equal(serializePairs(addPair([], tabs, "a", "e"), (t: string) => ids[t]), "[]", "aba sem id não entra");
+});
+
+test("restorePairs ignora lixo, aba que sumiu, aba repetida e cor inválida (nunca quebra)", () => {
+  const byId = (id: string) => (["x", "y", "z"].includes(id) ? id : undefined);
+  for (const bad of [null, "", "{", "{}", '"x"', "[1]", '[["x"]]', '[["x","x",0]]', '[["x","sumiu",0]]', '[[1,2,0]]']) {
+    assert.deepEqual(restorePairs(bad, byId), [], String(bad));
+  }
+  const r = restorePairs('[["x","y",99],["y","z",1],["z","x",0]]', byId);
+  assert.deepEqual(r, [{ left: "x", right: "y", color: 0 }], "cor inválida vira livre; aba já pareada fica de fora");
+  const many = JSON.stringify(Array.from({ length: 6 }, (_, i) => [`l${i}`, `r${i}`, i]));
+  assert.equal(restorePairs(many, (id: string) => id).length, MAX_PAIRS);
 });

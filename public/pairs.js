@@ -213,3 +213,55 @@ export function appendPairs(pairs, extra) {
   }
   return out;
 }
+
+/**
+ * Pares para guardar no aparelho (localStorage), pelos ids das sessões do Mac: assim eles voltam
+ * quando o app ou a página reabre. Aba ainda sem id não entra.
+ * @template T
+ * @param {ReadonlyArray<Pair<T>>} pairs
+ * @param {(tab: T) => string | null} idOf
+ * @returns {string}
+ */
+export function serializePairs(pairs, idOf) {
+  /** @type {Array<[string, string, number]>} */
+  const out = [];
+  for (const p of pairs) {
+    const l = idOf(p.left);
+    const r = idOf(p.right);
+    if (l && r) out.push([l, r, p.color]);
+  }
+  return JSON.stringify(out);
+}
+
+/**
+ * Pares guardados de volta, para as abas que ainda existem. Texto ilegível, item malformado, aba
+ * que não existe mais ou aba repetida = ignorado (nunca quebra a abertura do app).
+ * @template T
+ * @param {string | null} text
+ * @param {(id: string) => T | undefined} byId
+ * @returns {Pair<T>[]}
+ */
+export function restorePairs(text, byId) {
+  if (!text) return [];
+  /** @type {unknown} */
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(data)) return [];
+  /** @type {Pair<T>[]} */
+  const out = [];
+  for (const item of data) {
+    if (out.length >= MAX_PAIRS) break;
+    if (!Array.isArray(item) || item.length !== 3 || typeof item[0] !== "string" || typeof item[1] !== "string") continue;
+    const left = byId(item[0]);
+    const right = byId(item[1]);
+    if (left === undefined || right === undefined || left === right || pairOf(out, left) || pairOf(out, right)) continue;
+    const c = item[2];
+    const color = Number.isInteger(c) && c >= 0 && c < PAIR_COLORS.length && !out.some((p) => p.color === c) ? c : freeColor(out);
+    out.push({ left, right, color });
+  }
+  return out;
+}
