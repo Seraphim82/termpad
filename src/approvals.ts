@@ -1,11 +1,15 @@
 /**
- * Aprovar ou negar pelo iPad um pedido de permissão do Claude Code ou do Codex.
+ * Aprovar ou negar pelo iPad um pedido de permissão do Claude Code, do Codex, do agy ou do Gemini.
  *
  * Fluxo: o hook `PermissionRequest` (src/claude-hook.ts, argumento `approve`) chama
  * `POST /api/approval` e fica esperando. O servidor cria um pedido com ID aleatório, mostra-o
  * nas abas abertas no iPad (WebSocket autenticado) e, quando o iPad decide, responde ao hook,
  * que devolve a decisão à IA. Sem resposta no prazo = nada aprovado: a pergunta normal aparece
  * no terminal (fail-closed).
+ *
+ * agy e Gemini CLI (item 2, fases B e C) não têm hook que espera a decisão: a pergunta já está no
+ * terminal, e a decisão do iPad vira a tecla da própria pergunta, digitada pelo servidor na aba
+ * (`ANSWER_KEYS`). Prazo vencido ou pedido cancelado = nada é digitado.
  *
  * Regras:
  * - Cada decisão vale UMA vez e só para o pedido (ID de 128 bits) da própria aba; repetida,
@@ -20,6 +24,20 @@ import { NOTIFY_AGENTS, type NotifyAgent } from "./notify.ts";
 export type ApprovalDecision = "allow" | "deny";
 /** Como o pedido terminou: decidido no iPad, prazo vencido ou cancelado (hook saiu, aba fechou). */
 export type ApprovalOutcome = ApprovalDecision | "expired" | "cancelled";
+
+/**
+ * Teclas que o servidor digita na aba para responder à pergunta que já está no terminal (agy e
+ * Gemini). Lista fechada. `allow: null` = o iPad não mostra "Permitir" (no Gemini, o hook não
+ * consegue aprovar e a tecla de "permitir uma vez" não foi conferida). Nunca Enter: se a aba já
+ * tiver voltado ao shell, um Enter rodaria a linha digitada.
+ * - agy 1.6.0 (conferido num pedido real em 2026-12-18): "1" = "1. Yes, run command" (uma vez);
+ *   Esc = cancela ("Interrupted · What should Antigravity CLI do instead?").
+ * - Gemini CLI: Esc cancela a confirmação.
+ */
+export const ANSWER_KEYS: Readonly<Partial<Record<NotifyAgent, { allow: string | null; deny: string }>>> = {
+  agy: { allow: "1", deny: "\x1b" },
+  gemini: { allow: null, deny: "\x1b" },
+};
 
 /** Quanto o hook espera a resposta do iPad (escolhido pelo usuário: 90 s). */
 export const APPROVAL_WAIT_MS = 90_000;
@@ -89,7 +107,21 @@ export function sanitizeApprovalText(raw: unknown, max = MAX_APPROVAL_DETAIL): s
 export function describeToolInput(input: unknown): string {
   if (typeof input !== "object" || input === null) return "";
   const i = input as Record<string, unknown>;
-  for (const key of ["command", "file_path", "notebook_path", "path", "url", "pattern"]) {
+  // snake_case: Claude, Codex e Gemini. PascalCase: agy (`CommandLine`, `Path`...).
+  for (const key of [
+    "command",
+    "CommandLine",
+    "file_path",
+    "notebook_path",
+    "path",
+    "Path",
+    "AbsolutePath",
+    "TargetFile",
+    "DirectoryPath",
+    "url",
+    "Url",
+    "pattern",
+  ]) {
     const v = i[key];
     if (typeof v === "string" && v) return sanitizeApprovalText(v);
     if (key === "command" && Array.isArray(v) && v.every((x) => typeof x === "string")) {
@@ -145,6 +177,19 @@ export function parseApprovalRequest(body: unknown): ApprovalRequestBody | null 
   };
 }
 
+/**
+ * Quanto vale a ferramenta contada pelo PreToolUse do agy: a pergunta (OSC 7501) chega logo depois.
+ * Mais velha que isso, o cartão não abre (a ferramenta pode ser outra).
+ */
+export const AGENT_PROMPT_CANDIDATE_MS = 3_000;
+
+/** Valida o corpo de `POST /api/agent-prompt` (só agy e Gemini). null = inválido (400). */
+export function parseAgentPromptRequest(body: unknown): ApprovalRequestBody | null {
+  const parsed = parseApprovalRequest(body);
+  if (!parsed || !ANSWER_KEYS[parsed.agent]) return null;
+  return parsed;
+}
+
 /** O que aconteceu com um pedido de aprovação, para uma linha no log do servidor. */
 export interface ApprovalLogInfo {
   agent: NotifyAgent;
@@ -178,6 +223,8 @@ export interface ApprovalView {
   detail: string;
   /** Milissegundos que faltam (o relógio do iPad pode estar diferente do Mac). */
   ms: number;
+  /** true = sem botão "Permitir" (Gemini). Ausente = os dois botões. */
+  noAllow?: boolean;
 }
 
 interface Pending {
@@ -186,6 +233,7 @@ interface Pending {
   agent: NotifyAgent;
   tool: string;
   detail: string;
+  noAllow?: boolean;
   expiresAt: number;
   timer: NodeJS.Timeout;
   onSettle: (outcome: ApprovalOutcome) => void;
@@ -212,7 +260,7 @@ export class ApprovalStore {
    */
   create(
     sessionId: string,
-    req: { agent: NotifyAgent; tool: string; detail: string },
+    req: { agent: NotifyAgent; tool: string; detail: string; noAllow?: boolean },
     ttlMs: number,
     onSettle: (outcome: ApprovalOutcome) => void,
   ): ApprovalView | null {
@@ -236,6 +284,7 @@ export class ApprovalStore {
     if (decision !== "allow" && decision !== "deny") return false;
     const p = this.pending.get(id);
     if (!p || p.sessionId !== sessionId) return false;
+    if (decision === "allow" && p.noAllow) return false; // cartão sem "Permitir": nada é aprovado
     if (this.now() >= p.expiresAt) {
       this.settle(id, "expired");
       return false;
@@ -270,7 +319,9 @@ export class ApprovalStore {
   }
 
   private view(p: Pending): ApprovalView {
-    return { id: p.id, agent: p.agent, tool: p.tool, detail: p.detail, ms: Math.max(0, p.expiresAt - this.now()) };
+    const v: ApprovalView = { id: p.id, agent: p.agent, tool: p.tool, detail: p.detail, ms: Math.max(0, p.expiresAt - this.now()) };
+    if (p.noAllow) v.noAllow = true;
+    return v;
   }
 
   private settle(id: string, outcome: ApprovalOutcome): boolean {

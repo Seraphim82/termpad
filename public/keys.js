@@ -406,12 +406,45 @@ export const APPROVAL_KEYS = Object.freeze({ yes: "1", esc: "\x1b" });
 export const CODEX_APPROVAL_KEYS = Object.freeze({ yes: "y", esc: "\x1b" });
 
 /**
+ * agy 1.6.0 (conferido num pedido real): 1 = "Yes, run command" (uma vez), Esc = cancelar. Sem
+ * "2"/"3" ("sempre"), pelo mesmo motivo do Claude. Mesmas teclas de `ANSWER_KEYS` no servidor.
+ */
+export const AGY_APPROVAL_KEYS = Object.freeze({ yes: "1", esc: "\x1b" });
+
+/**
+ * Gemini CLI: só Esc (cancelar). A tecla de "permitir uma vez" não foi conferida, então o botão
+ * "Sim" não aparece (`yes: ""`).
+ */
+export const GEMINI_APPROVAL_KEYS = Object.freeze({ yes: "", esc: "\x1b" });
+
+/** IAs conhecidas (lista fechada; qualquer outra coisa = Claude). */
+const AGENT_NAMES = Object.freeze({ claude: "Claude", codex: "Codex", agy: "agy", gemini: "Gemini" });
+
+/**
+ * Normaliza o nome da IA vindo do Mac.
+ * @param {unknown} agent
+ * @returns {"claude" | "codex" | "agy" | "gemini"}
+ */
+export function knownAgent(agent) {
+  return agent === "codex" || agent === "agy" || agent === "gemini" ? agent : "claude";
+}
+
+/** Nome mostrado da IA. @param {unknown} agent */
+export function agentName(agent) {
+  return AGENT_NAMES[knownAgent(agent)];
+}
+
+/**
  * Teclas e rótulos dos botões de aprovação para a IA do aviso (desconhecida = Claude).
+ * `yes: ""` = sem botão "Sim" (Gemini).
  * @param {unknown} agent
  * @returns {{ keys: Readonly<{ yes: string, esc: string }>, labels: { yes: string, esc: string } }}
  */
 export function approvalButtons(agent) {
-  if (agent === "codex") return { keys: CODEX_APPROVAL_KEYS, labels: { yes: "y · Sim", esc: "Esc" } };
+  const a = knownAgent(agent);
+  if (a === "codex") return { keys: CODEX_APPROVAL_KEYS, labels: { yes: "y · Sim", esc: "Esc" } };
+  if (a === "agy") return { keys: AGY_APPROVAL_KEYS, labels: { yes: "1 · Sim", esc: "Esc" } };
+  if (a === "gemini") return { keys: GEMINI_APPROVAL_KEYS, labels: { yes: "", esc: "Esc" } };
   return { keys: APPROVAL_KEYS, labels: { yes: "1 · Sim", esc: "Esc" } };
 }
 
@@ -436,19 +469,20 @@ export const MAX_APPROVAL_DETAIL = 2000;
  * limites. null = mensagem inválida (ignorada). O texto vai para a tela por textContent.
  * @param {unknown} msg
  * @param {string} tabName
- * @returns {{ id: string, agent: "claude" | "codex", title: string, tool: string, detail: string, ms: number } | null}
+ * `allow: false` = cartão sem "Permitir" (Gemini: o Mac só aceita Negar).
+ * @returns {{ id: string, agent: "claude" | "codex" | "agy" | "gemini", title: string, tool: string, detail: string, ms: number, allow: boolean } | null}
  */
 export function approvalCard(msg, tabName) {
   if (typeof msg !== "object" || msg === null) return null;
   const m = /** @type {Record<string, unknown>} */ (msg);
   if (typeof m.id !== "string" || !/^[0-9a-f]{32}$/.test(m.id)) return null;
-  const agent = m.agent === "codex" ? "codex" : "claude";
-  const who = agent === "codex" ? "Codex" : "Claude";
+  const agent = knownAgent(m.agent);
+  const who = agentName(agent);
   const name = String(tabName || "aba").slice(0, 40);
   const tool = typeof m.tool === "string" && /^[A-Za-z0-9_.:-]{1,80}$/.test(m.tool) ? m.tool : "ferramenta";
   const detail = typeof m.detail === "string" ? m.detail.slice(0, MAX_APPROVAL_DETAIL) : "";
   const ms = typeof m.ms === "number" && Number.isFinite(m.ms) ? Math.min(Math.max(0, m.ms), 10 * 60_000) : 0;
-  return { id: m.id, agent, title: `${who} pede aprovação · ${name}`, tool, detail, ms };
+  return { id: m.id, agent, title: `${who} pede aprovação · ${name}`, tool, detail, ms, allow: m.noAllow !== true };
 }
 
 /**
@@ -471,12 +505,12 @@ export function approvalOutcome(r) {
  * push usa só textos fixos).
  * @param {string} kind "stop" | "permission" | "waiting"
  * @param {string} tabName
- * @param {unknown} [agent] "claude" (padrão) | "codex"
+ * @param {unknown} [agent] "claude" (padrão) | "codex" | "agy" | "gemini"
  * @returns {{ text: string, approval: boolean, autoHideMs: number } | null}
  */
 export function claudeNotice(kind, tabName, agent) {
   const name = String(tabName || "aba").slice(0, 40);
-  const who = agent === "codex" ? "Codex" : "Claude";
+  const who = agentName(agent);
   if (kind === "permission") return { text: `${who} precisa da sua aprovação · ${name}`, approval: true, autoHideMs: 0 };
   if (kind === "waiting") return { text: `${who} está esperando você · ${name}`, approval: false, autoHideMs: 0 };
   if (kind === "stop") return { text: `${who} terminou · ${name}`, approval: false, autoHideMs: 8000 };

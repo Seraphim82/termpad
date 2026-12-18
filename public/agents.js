@@ -7,7 +7,7 @@
  */
 
 /**
- * @typedef {"claude" | "codex" | "agy"} PanelAgent
+ * @typedef {"claude" | "codex" | "agy" | "gemini"} PanelAgent
  * @typedef {"permission" | "waiting" | "done" | "running"} AgentState
  * @typedef {{ id: string, name: string, agent: PanelAgent | null, state: AgentState | null,
  *   since: number | null, folder: string | null }} AgentRow
@@ -15,7 +15,7 @@
  */
 
 /** @type {Readonly<Record<PanelAgent, string>>} */
-export const AGENT_LABELS = { claude: "Claude", codex: "Codex", agy: "agy" };
+export const AGENT_LABELS = { claude: "Claude", codex: "Codex", agy: "agy", gemini: "Gemini" };
 
 /** Ordem de urgência e rótulo de cada estado; sem estado vai por último. */
 /** @type {Readonly<Record<AgentState, { label: string, order: number }>>} */

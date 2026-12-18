@@ -28,9 +28,10 @@
  *                                            logo depois deste trecho (app antigo ignora)
  *   { t: "x", code: 0 }                      o shell terminou
  *   { t: "n", kind: "stop", agent: "codex" } aviso da IA nesta aba (stop | permission | waiting;
- *                                            agent: claude | codex, ausente = claude)
+ *                                            agent: claude | codex | agy | gemini, ausente = claude)
  *   { t: "a", id, agent, tool, detail, ms }  pedido de aprovação desta aba esperando o iPad
- *                                            (ms = quanto falta; detail = comando/arquivo)
+ *                                            (ms = quanto falta; detail = comando/arquivo;
+ *                                            noAllow: true = sem "Permitir", só Negar: Gemini)
  *   { t: "ad", id, r }                       o pedido terminou: allow | deny | expired |
  *                                            cancelled | invalid (decisão recusada)
  *   { t: "ag", s: [{ id, name, agent?, state?, ago? }] }
@@ -57,7 +58,7 @@ export type ServerMessage =
   | { t: "o"; d: string; n?: number }
   | { t: "x"; code: number }
   | { t: "n"; kind: NotifyKind; agent?: NotifyAgent }
-  | { t: "a"; id: string; agent: NotifyAgent; tool: string; detail: string; ms: number }
+  | { t: "a"; id: string; agent: NotifyAgent; tool: string; detail: string; ms: number; noAllow?: true }
   | { t: "ad"; id: string; r: ApprovalOutcome | "invalid" }
   | { t: "ag"; s: AgentsRow[] };
 

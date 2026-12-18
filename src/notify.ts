@@ -25,13 +25,16 @@ export type HookKind = NotifyKind | "start";
 
 export const HOOK_KINDS: readonly HookKind[] = [...NOTIFY_KINDS, "start"];
 
-/** Qual IA mandou o aviso (lista fechada: o nome só sai do Mac como um destes textos fixos). */
-export type NotifyAgent = "claude" | "codex";
+/**
+ * Qual IA mandou o aviso (lista fechada: o nome só sai do Mac como um destes textos fixos).
+ * agy e Gemini (item 2, fases B e C) só entram pelos pedidos de aprovação respondidos com tecla.
+ */
+export type NotifyAgent = "claude" | "codex" | "agy" | "gemini";
 
-export const NOTIFY_AGENTS: readonly NotifyAgent[] = ["claude", "codex"];
+export const NOTIFY_AGENTS: readonly NotifyAgent[] = ["claude", "codex", "agy", "gemini"];
 
 /** Nome mostrado nos avisos. */
-export const AGENT_LABEL: Readonly<Record<NotifyAgent, string>> = { claude: "Claude", codex: "Codex" };
+export const AGENT_LABEL: Readonly<Record<NotifyAgent, string>> = { claude: "Claude", codex: "Codex", agy: "agy", gemini: "Gemini" };
 
 type FixedText = { title: string; message: string; priority: number; tags: string[] };
 
@@ -47,6 +50,8 @@ function textsFor(agent: NotifyAgent): Readonly<Record<NotifyKind, FixedText>> {
 const TEXTS: Readonly<Record<NotifyAgent, Readonly<Record<NotifyKind, FixedText>>>> = {
   claude: textsFor("claude"),
   codex: textsFor("codex"),
+  agy: textsFor("agy"),
+  gemini: textsFor("gemini"),
 };
 
 /** Textos fixos de cada aviso do Claude (os únicos que saem do Mac). */
