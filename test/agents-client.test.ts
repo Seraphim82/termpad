@@ -114,3 +114,10 @@ test("painel nunca aprova nem digita nada e não usa innerHTML", () => {
   assert.ok(!/t:\s*"i"/.test(panel), "nunca digita na aba");
   assert.ok(!/\bsend\(/.test(panel), "nada vai para o terminal");
 });
+
+test("ponto do painel: a cor do estado não é coberta pelo cinza de 'sem estado'", () => {
+  // Achado no teste no Chrome: `.agents-row .tab-dot { background }` vinha depois e apagava as cores.
+  const rule = /\.agents-row \.tab-dot\s*\{([^}]*)\}/.exec(css)?.[1] ?? "";
+  assert.ok(!/background/.test(rule), "a regra geral do ponto do painel não define cor");
+  assert.match(css, /\.agents-row \.tab-dot:not\(\[class\*="agent-"\]\) \{ background: #333; \}/);
+});

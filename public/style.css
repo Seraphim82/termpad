@@ -1230,7 +1230,9 @@ button.git-no { color: #7a8fa8; text-decoration: underline dotted; }
   text-align: left;
   touch-action: manipulation;
 }
-.agents-row .tab-dot { display: inline-block; width: 10px; height: 10px; background: #333; }
+.agents-row .tab-dot { display: inline-block; width: 10px; height: 10px; }
+/* Sem estado: ponto apagado (com estado, a cor vem de .tab-dot.agent-*, que esta regra não pode cobrir). */
+.agents-row .tab-dot:not([class*="agent-"]) { background: #333; }
 .agents-what { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .agents-what strong { color: #fff; font-weight: 600; }
 .agents-what small { display: block; color: #999; font-size: 13px; }
