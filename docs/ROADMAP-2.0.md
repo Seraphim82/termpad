@@ -355,6 +355,24 @@ sem empurrar a tela no app; segurar/arrastar/soltar copiando e colando na outra 
 "Copiar" (Safari).
 
 
+### 12. Instalador fácil (Mac pelo GitHub, iPad pelo TestFlight) — ⬜
+Proposta do usuário (2026-12-18): instalar sem Terminal, no estilo "avançar, avançar, aceitar", baixando pelo GitHub.
+Hoje já existem `install.sh` (1 linha no Terminal, sem sudo), `npm run setup` (instalador guiado) e `npm run uninstall:all`.
+Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as fases B e C só depois dos testes pendentes
+(agy fora do modo automático, item 2).
+- Fase A — iPad pelo TestFlight: depende da conta Apple Developer paga (99 dólares por ano, decisão do usuário). App com
+  validade de 1 ano em vez de 7 dias, instalação por link público (até 10 mil testadores; builds valem 90 dias; a Apple faz
+  uma revisão de beta mais leve que a da App Store). A assinatura pessoal continua fora do Git (`ios/Config/Local.xcconfig`;
+  `test/ios-signing.test.ts`). Conferir na documentação atual da Apple o que a revisão de beta pede para um app que só
+  funciona com o servidor do próprio usuário (sem servidor de demonstração aberto na internet).
+- Fase B — Mac: instalador `.pkg` (assistente padrão do macOS) nas Releases do GitHub, levando o próprio Node (sem Homebrew)
+  e o `node-pty` já compilado (arm64 e x86_64), instalando por usuário (sem sudo, em `~/termpad`) e abrindo o `npm run setup`
+  e o QR no fim. Sem assinatura, o Gatekeeper bloqueia o arquivo baixado ("não é possível verificar o desenvolvedor"):
+  documentar como liberar em Ajustes do Sistema. O Tailscale continua sendo instalado à parte (o setup confere e explica).
+- Fase C — assinar e autenticar (Developer ID + notarização) o `.pkg`, para abrir sem aviso. Mesma conta paga da fase A.
+- Não entra: App Store (exigiria servidor de demonstração aberto na internet para a revisão, risco de recusa por "app que só
+  embrulha um site" e suporte público; decisão de 2026-12-18).
+
 ## Fora do plano (e por quê)
 
 | Ideia | Motivo |
