@@ -222,8 +222,27 @@ volta a pedir token ao reabrir; a janela do QR (`npm run qr`) não abriu no Mac.
 ### 9. Painel dos agentes — ⬜
 - Ver de relance quem está rodando, esperando aprovação ou terminou, por aba/projeto. Usa os avisos dos itens 2 e 3.
 
-### 8b. Pares de abas divididas e bugs do app nativo — ⬜
+### 8b. Pares de abas divididas e bugs do app nativo — ✅ (branch `feat/pares-de-abas`; testado no Chrome do Mac em 2026-12-18; iPad físico **PENDENTE**)
 Achados no teste do item 8 no iPad físico (2026-12-18). Branch própria, depois do item 8 e antes do 9.
+Feito: `public/pairs.js` (módulo puro) troca o `splitTab` único por uma lista de pares `[esquerda, direita]`; o lado é
+decidido ao criar o par (a que vem antes na barra fica à esquerda) e fixado por coluna no CSS (`split-left`/`split-right`),
+então nada "pula" de lado. `Cmd+\`/◫ numa aba solta faz par com a solta mais próxima (direita, senão esquerda) ou abre
+uma aba nova; numa aba com par, desfaz o par. Até 4 pares. Fechar uma aba do par deixa a outra sozinha e ativa. Cada par
+tem uma cor na barra (texto forte, fundo transparente). Os pares ficam guardados no aparelho (`termpad.pairs`, só ids de
+sessão e cor) e voltam ao recarregar a página ou reabrir o app. Workspaces guardam `pairs: [[i, j], …]`; o formato antigo
+(`split`) ainda é lido (vira um par) e é regravado no novo no próximo salvar. Salvar com pares pergunta **"Salvar todos os
+pares?"** (Sim selecionado: Enter salva tudo); no Não, caixinhas todas marcadas por par e por aba solta (o nome digitado
+fica; tocar numa caixinha devolve a seleção ao **Salvar os marcados**). App nativo: colar o link `#p=` no campo passa pelo
+mesmo caminho do scanner (`AddServerInput`); quando a página aceita um token novo, ela avisa o app (`termpadToken`), que
+só aceita do frame principal e da mesma origem, confere o token no Mac e grava no Keychain sem recarregar a página.
+Janela do QR: **não reproduzida** (no Mac, pelo Terminal com TTY, ela abriu); agora `npm run qr` diz por que não abriu
+(sem Terminal, `--no-window`, `TERMPAD_QR_WINDOW=0`, ou o erro do `open`). Se voltar a falhar, a mensagem mostra a causa.
+Para testar no iPad (servidor de teste na porta 7682, um cliente por vez): (1) ◫ numa aba: par com a vizinha, mesma cor;
+(2) tocar na outra aba do par: as duas ficam nos mesmos lados; (3) abrir uma aba solta: tela toda; voltar ao par: ele volta;
+(4) segundo par com outra cor; (5) fechar uma aba do par: a outra fica sozinha; (6) reabrir o app: os pares voltam;
+(7) salvar workspace: Enter (Sim) e, em outro, Não + desmarcar uma aba; restaurar os dois; (8) app nativo: colar o link
+do `npm run qr` (com `#p=`) no campo de servidor; (9) app nativo com token recusado: colar o código na tela de acesso da
+página, fechar e reabrir o app: não pede token de novo; (10) `npm run qr` no Terminal do Mac: a janela abre ou diz por quê.
 - **Pares de abas (proposta do usuário):** a divisão vira um **par de abas** que fica junto, em vez de uma
   configuração da tela. Hoje a divisão guarda uma única aba "secundária" fixa, e o lado de cada metade segue
   a ordem das abas na barra, por isso a linha verde e as abas "pulam" de lado.
