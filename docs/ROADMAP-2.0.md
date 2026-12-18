@@ -189,7 +189,23 @@ Para ligar no seu zsh: `npm run blocks:setup` e uma aba nova. Não testado: `.zs
 - Integração opcional com zsh (marcadores OSC 133): cada comando vira card com saída, código de saída e duração.
 - Marcador vindo da saída nunca dispara ação. Apps de tela cheia continuam no modo clássico. Instalar/remover sem estragar o `.zshrc` do usuário.
 
-### 8. Workspaces e paleta de comandos — ⬜
+### 8. Workspaces e paleta de comandos — 🟨 código pronto (branch `feat/workspaces-e-paleta`; testado no Chrome do Mac em 2026-12-17); iPad físico PENDENTE
+Feito: paleta (`public/palette.js` + `app.js`) pelo botão ⌘, `Ctrl+Shift+P` (web) e `Cmd+Shift+P` (app nativo, menu e
+`UIKeyCommand`); acha ações, abas, snippets e workspaces sem acento e por iniciais; setas, Enter, Esc. Nada roda sem
+Enter ou toque (snippet = mesmo efeito do chip ⚡). Workspaces no Mac (`src/workspaces.ts`, `~/.termpad/workspaces.json`,
+0600, troca atômica; até 20, 9 abas cada): nome + pasta de cada aba (`~/…`, lida do shell no Mac na hora de salvar), ativa
+e divisão. **Sem campo de comando.** Arquivo ilegível: lista vazia com aviso e nada gravado por cima (409). Rotas
+`GET`/`PUT`/`DELETE /api/workspaces` com `checkHttpAuth`. Restaurar abre abas novas (não fecha nenhuma) com `cwd` no `/ws`
+só para sessão nova (`src/session-cwd.ts`: dentro da raiz, realpath, itens protegidos fora); pasta recusada = pasta padrão +
+aviso no terminal (`cw: "refused"`). Respeita o limite de abas do Mac (`max` no `GET /api/sessions`): a ativa e a da divisão
+entram primeiro. Apagar pede confirmação. Atalho escolhido: `Cmd+Shift+P`/`Ctrl+Shift+P` (o `Cmd+K` já limpa a tela).
+Teste no Chrome do Mac (porta 7683, `HOME` e raiz de teste): salvar 2 abas com divisão, fechar tudo, restaurar (cada aba na
+sua pasta, divisão de volta, nenhum comando), pasta por symlink para fora e pasta apagada com aviso, apagar com confirmação.
+Achado e corrigido: restaurar um workspace sem divisão deixava ligada a divisão anterior.
+Para testar no iPad (servidor de teste na porta 7682): (1) ⌘ abre a paleta e o teclado; (2) `Ctrl+Shift+P` no Magic Keyboard
+pelo Safari e `Cmd+Shift+P` no app nativo; (3) digitar `dvt` e Enter divide a tela; (4) salvar 2 abas em pastas diferentes;
+(5) fechar as abas e restaurar: pastas e divisão certas, nada executado; (6) restaurar com o iPad bloqueando no meio;
+(7) apagar pede confirmação. Não testado: iPad físico e o app nativo.
 - Projeto salvo = abas, pastas e layout. Restaurar **não reexecuta** comandos sozinho.
 - Paleta (atalho a definir sem conflitar com os existentes) para ações, abas, snippets.
 
