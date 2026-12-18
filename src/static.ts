@@ -46,6 +46,7 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   // Paleta de comandos e workspaces (lógica pura; a tela fica em app.js).
   "/palette.js": { path: join(publicDir, "palette.js"), type: "text/javascript; charset=utf-8" },
   "/workspaces.js": { path: join(publicDir, "workspaces.js"), type: "text/javascript; charset=utf-8" },
+  "/pairs.js": { path: join(publicDir, "pairs.js"), type: "text/javascript; charset=utf-8" },
   "/themes.js": { path: join(publicDir, "themes.js"), type: "text/javascript; charset=utf-8" },
   "/app.js": { path: join(publicDir, "app.js"), type: "text/javascript; charset=utf-8", template: true },
   "/style.css": { path: join(publicDir, "style.css"), type: "text/css; charset=utf-8" },
