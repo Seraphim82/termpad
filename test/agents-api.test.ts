@@ -243,3 +243,37 @@ test("muitas mudanças seguidas viram poucas mensagens 'ag' (agrupadas)", async 
   assert.ok(sent >= 1 && sent < 20, `agrupou (${sent} mensagens para 20 mudanças)`);
   a.ws.close();
 });
+
+test("agy pelo OSC 7501 na saída da aba: rodando → aprovação → esperando → terminou → idle some; nunca push", async () => {
+  const a = await openTab();
+  const pty = ptys[ptys.length - 1]!;
+  pushes.length = 0;
+  const seq = (body: string) => `\x1b]7501;${body}:app=antigravity\x07`;
+  pty.emit(`tela ${seq("state=working")}`);
+  await a.waitFor((m) => rowOf(m, a.id)?.state === "running" && rowOf(m, a.id)?.agent === "agy");
+  pty.emit(seq("state=blocked:kind=permission"));
+  await a.waitFor((m) => rowOf(m, a.id)?.state === "permission");
+  // Cortada entre dois pedaços da saída.
+  const q = seq("state=blocked:kind=question");
+  pty.emit(q.slice(0, 9));
+  pty.emit(q.slice(9));
+  await a.waitFor((m) => rowOf(m, a.id)?.state === "waiting");
+  pty.emit(seq("state=done") + "\x1b]7501;state=done:app=antigravity:msg=U0VHUkVETw==\x07");
+  await a.waitFor((m) => rowOf(m, a.id)?.state === "done");
+  pty.emit(seq("state=idle"));
+  await a.waitFor((m) => rowOf(m, a.id) !== undefined && rowOf(m, a.id)!.state === undefined);
+  assert.deepEqual(pushes, [], "agy nunca manda push");
+  assert.ok(!a.msgs.some((m) => m.t === "n"), "nem aviso { t: 'n' }");
+  // O texto do msg (base64 de "SEGREDO") não vai para o painel.
+  for (const m of a.msgs.filter((x) => x.t === "ag")) assert.ok(!/U0VHUkVETw|SEGREDO/.test(JSON.stringify(m)));
+  a.ws.close();
+});
+
+test("agy: sequência inválida (sem app, estado desconhecido) não muda nada", async () => {
+  const a = await openTab();
+  const pty = ptys[ptys.length - 1]!;
+  pty.emit("\x1b]7501;state=working\x07\x1b]7501;state=voando:app=antigravity\x07\x1b]7501;?\x07");
+  await sleep(250);
+  assert.equal(rowOf(a.msgs, a.id)?.state, undefined);
+  a.ws.close();
+});

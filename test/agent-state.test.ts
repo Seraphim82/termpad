@@ -61,9 +61,22 @@ test("AgentBoard: aplica, avisa só quando muda, view com ago, remove ao fechar 
 test("AgentBoard: IA fora da lista fechada é ignorada; ago nunca negativo (relógio voltou)", () => {
   let t = 5_000;
   const board = new AgentBoard({ now: () => t });
-  assert.equal(board.apply(S, { type: "start", agent: "agy" as never }), false);
+  assert.equal(board.apply(S, { type: "start", agent: "gemini" as never }), false);
   assert.equal(board.size, 0);
   board.apply(S, { type: "stop", agent: "claude" });
   t = 1_000;
   assert.equal(board.view(S)?.ago, 0);
+});
+
+test("agy entra no painel; idle tira o estado da aba (e avisa só se havia estado)", () => {
+  let changes = 0;
+  const board = new AgentBoard({ onChange: () => changes++ });
+  assert.equal(board.apply(S, { type: "idle", agent: "agy" }), false, "idle sem estado: nada muda");
+  assert.equal(changes, 0);
+  assert.equal(board.apply(S, { type: "start", agent: "agy" }), true);
+  assert.equal(board.get(S)?.agent, "agy");
+  assert.equal(board.apply(S, { type: "idle", agent: "agy" }), true);
+  assert.equal(board.get(S), null);
+  assert.equal(changes, 2);
+  assert.equal(nextAgentStatus({ agent: "agy", state: "done", since: 1 }, { type: "idle", agent: "agy" }, 2), null);
 });

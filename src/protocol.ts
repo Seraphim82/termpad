@@ -36,12 +36,13 @@
  *   { t: "ag", s: [{ id, name, agent?, state?, ago? }] }
  *                                            painel dos agentes (item 9): TODAS as abas do Mac, vai
  *                                            a todo aparelho conectado ao conectar e a cada mudança.
+ *                                            agent: claude | codex | agy (o agy pelo OSC 7501);
  *                                            state: running | permission | waiting | done (ausente =
  *                                            nenhum aviso de IA nesta aba); ago = ms desde a mudança.
  *                                            Nunca leva texto da IA, comando nem caminho. App antigo ignora.
  */
 
-import type { AgentState } from "./agent-state.ts";
+import type { AgentState, PanelAgent } from "./agent-state.ts";
 import type { ApprovalDecision, ApprovalOutcome } from "./approvals.ts";
 import type { NotifyAgent, NotifyKind } from "./notify.ts";
 
@@ -64,7 +65,7 @@ export type ServerMessage =
 export interface AgentsRow {
   id: string;
   name: string;
-  agent?: NotifyAgent;
+  agent?: PanelAgent;
   state?: AgentState;
   ago?: number;
 }

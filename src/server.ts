@@ -313,6 +313,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (change.type === "closed") agents.remove(change.id);
     scheduleAgentsBroadcast();
   });
+  // agy (OSC 7501 na saída da aba): só muda o painel. Nunca aviso, push nem aprovação.
+  sessions.onAgyStatus((id, status) => {
+    const type = status === "working" ? "start" : status === "done" || status === "failed" ? "stop" : status;
+    agents.apply(id, { type, agent: "agy" });
+  });
 
   /** Todas as abas do Mac com o estado da IA (só tipo do estado e qual IA; nada do que ela escreveu). */
   function agentRows(): AgentsRow[] {

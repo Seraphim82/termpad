@@ -14,12 +14,20 @@
 import type { ApprovalOutcome } from "./approvals.ts";
 import { NOTIFY_AGENTS, type NotifyAgent } from "./notify.ts";
 
+/**
+ * Quem aparece no painel: as IAs dos avisos (Claude, Codex) e o agy, que informa o estado pelo
+ * terminal (OSC 7501, src/osc-status.ts) e por enquanto nunca vira aviso nem push.
+ */
+export type PanelAgent = NotifyAgent | "agy";
+
+export const PANEL_AGENTS: readonly PanelAgent[] = [...NOTIFY_AGENTS, "agy"];
+
 export type AgentState = "running" | "permission" | "waiting" | "done";
 
 export const AGENT_STATES: readonly AgentState[] = ["running", "permission", "waiting", "done"];
 
 export interface AgentStatus {
-  agent: NotifyAgent;
+  agent: PanelAgent;
   state: AgentState;
   /** Quando entrou neste estado (relógio do Mac, ms). */
   since: number;
@@ -27,11 +35,13 @@ export interface AgentStatus {
 
 /** O que muda o estado de uma aba. */
 export type AgentEvent =
-  | { type: "start"; agent: NotifyAgent }
-  | { type: "stop"; agent: NotifyAgent }
-  | { type: "waiting"; agent: NotifyAgent }
+  | { type: "start"; agent: PanelAgent }
+  | { type: "stop"; agent: PanelAgent }
+  | { type: "waiting"; agent: PanelAgent }
   /** Aviso de aprovação (hook antigo `permission`, que só avisa) ou pedido de aprovação criado. */
-  | { type: "permission"; agent: NotifyAgent }
+  | { type: "permission"; agent: PanelAgent }
+  /** O agy está parado sem nada para mostrar (OSC 7501 `idle`): a aba fica sem estado. */
+  | { type: "idle"; agent: PanelAgent }
   /** Um pedido de aprovação terminou; `pendingLeft` = quantos pedidos da aba continuam abertos. */
   | { type: "approval-done"; agent: NotifyAgent; outcome: ApprovalOutcome; pendingLeft: number };
 
@@ -60,6 +70,8 @@ export function nextAgentStatus(prev: AgentStatus | null, ev: AgentEvent, now: n
     case "permission":
       state = "permission";
       break;
+    case "idle":
+      return null;
     case "approval-done":
       if (ev.pendingLeft > 0) state = "permission";
       else if (ev.outcome === "expired") state = "waiting";
@@ -78,7 +90,7 @@ export function nextAgentStatus(prev: AgentStatus | null, ev: AgentEvent, now: n
 
 /** Estado de uma aba como vai para o iPad: `ago` em ms (o relógio do iPad pode ser outro). */
 export interface AgentStatusView {
-  agent: NotifyAgent;
+  agent: PanelAgent;
   state: AgentState;
   ago: number;
 }
@@ -96,10 +108,11 @@ export class AgentBoard {
 
   /** Aplica um evento à aba `sessionId`; devolve se o estado mudou. */
   apply(sessionId: string, ev: AgentEvent): boolean {
-    if (!(NOTIFY_AGENTS as readonly string[]).includes(ev.agent)) return false;
+    if (!(PANEL_AGENTS as readonly string[]).includes(ev.agent)) return false;
     const prev = this.byId.get(sessionId) ?? null;
     const next = nextAgentStatus(prev, ev, this.now());
-    if (next === prev || next === null) return false;
+    if (next === prev) return false;
+    if (next === null) return this.remove(sessionId);
     this.byId.set(sessionId, next);
     this.onChange();
     return true;
