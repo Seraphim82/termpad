@@ -236,6 +236,9 @@ Achados no teste do item 8 no iPad físico (2026-12-18). Branch própria, depois
   - Na barra, as duas abas de um par têm **a mesma cor**: texto na cor forte (legível) e o fundo da aba na
     mesma cor, transparente. Cada par, uma cor.
   - Workspaces salvam e restauram todos os pares (o formato hoje guarda um único `split`).
+  - Ao salvar um workspace, a paleta pergunta **"Salvar todos os pares?"**, com **Sim** já marcado (Enter salva
+    tudo, rápido como hoje). No **Não**, abre uma lista com caixinhas, todas marcadas, com cada par e cada aba
+    solta; você desmarca o que não quer e salva o resto.
 - **Bugs antigos do app nativo:** colar um link `#p=` no campo do app não funciona (só o scanner entende);
   quando a página aceita um token novo, o app não atualiza o Keychain e volta a pedir token ao reabrir;
   a janela do QR (`npm run qr`) não abriu no Mac.
