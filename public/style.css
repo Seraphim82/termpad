@@ -74,6 +74,20 @@ body {
   color: #fff;
 }
 
+/* Item 8b: as duas abas de um par com a mesma cor — texto forte e fundo transparente. */
+.tab.paired {
+  color: rgb(var(--pair-rgb));
+  background: rgba(var(--pair-rgb), 0.16);
+  border-color: rgba(var(--pair-rgb), 0.35);
+}
+.tab.paired.active {
+  color: #fff;
+  background: rgba(var(--pair-rgb), 0.38);
+  border-color: rgb(var(--pair-rgb));
+}
+.tab.paired .tab-close { color: rgb(var(--pair-rgb)); }
+.tab.paired.active .tab-close { color: #fff; }
+
 .tab-label {
   overflow: hidden;
   text-overflow: ellipsis;

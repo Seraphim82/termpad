@@ -1181,6 +1181,13 @@ function renderTabs() {
     btn.className = `tab${isActive ? " active" : ""}${tab.unread ? " unread" : ""}`;
     btn.setAttribute("role", "tab");
     btn.setAttribute("aria-selected", String(isActive));
+    // Par de abas (item 8b): as duas com a mesma cor (texto forte, fundo transparente). Cor = constante.
+    const pair = pairOf(pairs, tab);
+    if (pair) {
+      btn.classList.add("paired");
+      btn.style.setProperty("--pair-rgb", PAIR_COLORS[pair.color].join(", "));
+      btn.title = `Par com ${(pair.left === tab ? pair.right : pair.left).name}`;
+    }
 
     const dot = document.createElement("span");
     dot.className = "tab-dot";

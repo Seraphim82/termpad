@@ -47,3 +47,15 @@ test("tocar na outra metade passa o foco sem trocar os lados; ajuste de tamanho 
   assert.match(fn("fitActiveTab"), /const visible = visibleTabs\(\);/);
   assert.doesNotMatch(fn("activateTab"), /pairs/, "ativar uma aba não mexe nos pares");
 });
+
+test("na barra, as duas abas do par têm a mesma cor (texto forte, fundo transparente), sem innerHTML", () => {
+  const render = fn("renderTabs");
+  assert.match(render, /const pair = pairOf\(pairs, tab\);/);
+  assert.match(render, /btn\.style\.setProperty\("--pair-rgb", PAIR_COLORS\[pair\.color\]\.join\(", "\)\);/);
+  assert.doesNotMatch(render, /innerHTML/);
+  assert.match(css, /\.tab\.paired \{\s*color: rgb\(var\(--pair-rgb\)\);\s*background: rgba\(var\(--pair-rgb\), 0\.\d+\);/);
+});
+
+test("trocar ou desfazer par redesenha a barra (as cores acompanham)", () => {
+  assert.match(fn("toggleSplit"), /syncSplitPanes\(\);\s*renderTabs\(\);/);
+});
