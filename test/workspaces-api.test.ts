@@ -92,7 +92,7 @@ test("sem arquivo configurado as rotas dão 503", async () => {
   }
 });
 
-test("salvar guarda nome, pasta de cada aba (relativa à raiz), ativa e split; listar devolve; apagar tira", async () => {
+test("salvar guarda nome, pasta de cada aba (relativa à raiz), ativa e pares; listar devolve; apagar tira", async () => {
   const s = await start();
   try {
     assert.deepEqual(await (await fetch(`${s.url}/api/workspaces`, { headers: auth })).json(), { workspaces: [] });
@@ -103,7 +103,7 @@ test("salvar guarda nome, pasta de cada aba (relativa à raiz), ativa e split; l
       name: "Meu projeto",
       tabs: [{ session: a, name: "app" }, { session: b, name: "raiz" }, { session: c, name: "sem pasta" }],
       active: 0,
-      split: 1,
+      pairs: [[1, 0]],
     });
     assert.equal(r.status, 200);
     const expected = {
@@ -114,7 +114,7 @@ test("salvar guarda nome, pasta de cada aba (relativa à raiz), ativa e split; l
         { name: "sem pasta", dir: null },
       ],
       active: 0,
-      split: 1,
+      pairs: [[1, 0]],
     };
     assert.deepEqual((await r.json()).workspace, expected);
     assert.deepEqual(await (await fetch(`${s.url}/api/workspaces`, { headers: auth })).json(), { workspaces: [expected] });

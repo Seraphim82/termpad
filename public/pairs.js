@@ -195,3 +195,21 @@ export function pairsFromIndices(indices, byIndex) {
   }
   return out;
 }
+
+/**
+ * Acrescenta pares prontos (workspace restaurado) mantendo o lado de cada aba como foi salvo.
+ * Cada um ganha uma cor livre; par com aba que já tem par, ou acima do limite, fica de fora.
+ * @template T
+ * @param {ReadonlyArray<Pair<T>>} pairs
+ * @param {ReadonlyArray<Pair<T>>} extra
+ * @returns {Pair<T>[]}
+ */
+export function appendPairs(pairs, extra) {
+  /** @type {Pair<T>[]} */
+  const out = [...pairs];
+  for (const p of extra) {
+    if (out.length >= MAX_PAIRS || p.left === p.right || pairOf(out, p.left) || pairOf(out, p.right)) continue;
+    out.push({ left: p.left, right: p.right, color: freeColor(out) });
+  }
+  return out;
+}

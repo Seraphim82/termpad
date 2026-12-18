@@ -3,26 +3,27 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // @ts-ignore: módulo JS do navegador.
-import { buildSaveRequest, parseWorkspaceList, planRestore, refusedCwdNotice, restoredTabName, workspaceErrorMessage } from "../public/workspaces.js";
+import { buildSaveRequest, cleanPairs, parseWorkspaceList, planRestore, refusedCwdNotice, restoredTabName, workspaceErrorMessage } from "../public/workspaces.js";
 
 const ws = {
   name: "p",
   tabs: [{ name: "a", dir: "~/a" }, { name: "b", dir: null }, { name: "c", dir: "~/c" }, { name: "d", dir: "~" }],
   active: 2,
-  split: 0,
+  pairs: [[0, 2]],
 };
 
-test("buildSaveRequest: corta em 9 abas, ativa fora do intervalo vira 0, split igual à ativa some", () => {
+test("buildSaveRequest: corta em 9 abas, ativa fora do intervalo vira 0, par inválido ou fora das 9 some", () => {
   const tabs = Array.from({ length: 12 }, (_, i) => ({ sessionId: `s${i}`, name: `t${i}` }));
-  const r = buildSaveRequest("  meu  ", tabs, 3, 5);
+  const r = buildSaveRequest("  meu  ", tabs, 3, [[3, 5], [1, 0]]);
   assert.equal(r.name, "meu");
   assert.equal(r.tabs.length, 9);
   assert.deepEqual(r.tabs[0], { session: "s0", name: "t0" });
   assert.equal(r.active, 3);
-  assert.equal(r.split, 5);
-  assert.equal(buildSaveRequest("x", tabs, 10, -1).active, 0);
-  assert.equal(buildSaveRequest("x", tabs, 2, 2).split, null);
-  assert.equal(buildSaveRequest("x", tabs, 2, 11).split, null);
+  assert.deepEqual(r.pairs, [[3, 5], [1, 0]], "lado de cada aba preservado");
+  assert.equal(buildSaveRequest("x", tabs, 10, []).active, 0);
+  assert.deepEqual(buildSaveRequest("x", tabs, 2, [[2, 2]]).pairs, []);
+  assert.deepEqual(buildSaveRequest("x", tabs, 2, [[2, 11]]).pairs, [], "aba fora das 9 salvas");
+  assert.ok(!("split" in r), "formato novo: só pairs");
   assert.ok(!("cmd" in r) && r.tabs.every((t: object) => !("cmd" in t)), "nunca leva comando");
 });
 
@@ -33,13 +34,13 @@ test("parseWorkspaceList descarta itens inválidos e corrige índices", () => {
       { name: "", tabs: [{ name: "a", dir: null }] },
       { name: "sem abas", tabs: [] },
       { name: "aba ruim", tabs: [{ name: "a", dir: 3 }] },
-      { name: "indices", tabs: [{ name: "a", dir: null }], active: 7, split: 0 },
+      { name: "indices", tabs: [{ name: "a", dir: null }], active: 7, pairs: [[0, 0]] },
       null,
     ],
   });
   assert.deepEqual(list.map((w: { name: string }) => w.name), ["p", "indices"]);
   assert.equal(list[1].active, 0);
-  assert.equal(list[1].split, null);
+  assert.deepEqual(list[1].pairs, []);
   assert.deepEqual(parseWorkspaceList(null), []);
   assert.deepEqual(parseWorkspaceList({ workspaces: "x" }), []);
 });
@@ -49,18 +50,18 @@ test("planRestore: com vaga abre tudo na ordem original", () => {
   assert.deepEqual(p.open.map((t: { index: number }) => t.index), [0, 1, 2, 3]);
   assert.equal(p.skipped, 0);
   assert.equal(p.activeIndex, 2);
-  assert.equal(p.splitIndex, 0);
+  assert.deepEqual(p.pairs, [[0, 2]]);
 });
 
-test("planRestore: sem vaga para todas, a ativa e a do split entram primeiro e o resto fica de fora", () => {
+test("planRestore: sem vaga para todas, a ativa e a parceira dela entram primeiro e o resto fica de fora", () => {
   const p = planRestore(ws, 18, 20);
   assert.deepEqual(p.open.map((t: { index: number }) => t.index), [0, 2]);
   assert.equal(p.skipped, 2);
   assert.equal(p.activeIndex, 2);
-  assert.equal(p.splitIndex, 0);
+  assert.deepEqual(p.pairs, [[0, 2]]);
   const one = planRestore(ws, 19, 20);
   assert.deepEqual(one.open.map((t: { index: number }) => t.index), [2]);
-  assert.equal(one.splitIndex, null);
+  assert.deepEqual(one.pairs, [], "par com aba de fora não volta");
   const none = planRestore(ws, 20, 20);
   assert.deepEqual(none.open, []);
   assert.equal(none.skipped, 4);
@@ -100,4 +101,25 @@ test("restoredTabName: nome automático (zsh N) fica com o número livre do Mac;
   for (const own of ["servidor", "api", "zsh", "zsh 0", "zsh 01", "zsh 1 api", "Zsh 1", "zsh 1234567"]) {
     assert.equal(restoredTabName(own), own, own);
   }
+});
+
+test("item 8b: vários pares; o par inteiro entra antes das soltas quando falta vaga", () => {
+  const six = { name: "s", tabs: Array.from({ length: 6 }, (_, i) => ({ name: `t${i}`, dir: null })), active: 5, pairs: [[0, 1], [3, 2]] as Array<[number, number]> };
+  assert.deepEqual(planRestore(six, 0, 20).pairs, [[0, 1], [3, 2]]);
+  const p = planRestore(six, 16, 20); // 4 vagas: ativa (solta) + par 0+1 + 1 vaga que não cabe o par 3+2
+  assert.deepEqual(p.open.map((t: { index: number }) => t.index), [0, 1, 2, 5]);
+  assert.deepEqual(p.pairs, [[0, 1]]);
+});
+
+test("item 8b: lista do Mac antigo (split) vira um par; pares inválidos são descartados", () => {
+  const list = parseWorkspaceList({
+    workspaces: [
+      { name: "velho", tabs: [{ name: "a", dir: null }, { name: "b", dir: null }, { name: "c", dir: null }], active: 2, split: 0 },
+      { name: "novo", tabs: [{ name: "a", dir: null }, { name: "b", dir: null }, { name: "c", dir: null }], active: 0, pairs: [[1, 0], [1, 2], [2, 9]] },
+    ],
+  });
+  assert.deepEqual(list[0].pairs, [[0, 2]]);
+  assert.deepEqual(list[1].pairs, [[1, 0]], "aba repetida e índice fora ficam de fora");
+  assert.deepEqual(cleanPairs([[0, 1], [2, 3], [4, 5], [6, 7], [8, 9]], 10).length, 4, "até 4 pares");
+  assert.deepEqual(cleanPairs("x", 3), []);
 });

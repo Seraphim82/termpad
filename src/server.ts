@@ -792,7 +792,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
             name: save.name,
             tabs: save.tabs.map((t, i) => ({ name: t.name, dir: dirs[i] ?? null })),
             active: save.active,
-            split: save.split,
+            pairs: save.pairs,
           };
           // Ler e gravar no mesmo passo síncrono: dois "salvar" juntos não se atropelam.
           const r = loadWorkspaces(file);

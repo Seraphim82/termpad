@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // @ts-ignore: módulo JS do navegador.
-import { addPair, freeColor, layoutFor, looseTabs, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, partnerOf, pickPartner, prunePairs, removeTab } from "../public/pairs.js";
+import { addPair, appendPairs, freeColor, layoutFor, looseTabs, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, partnerOf, pickPartner, prunePairs, removeTab } from "../public/pairs.js";
 
 type P = { left: string; right: string; color: number };
 const tabs = ["a", "b", "c", "d", "e"];
@@ -107,4 +107,11 @@ test("pairs.js é módulo puro: não toca no DOM nem executa nada", () => {
 test("pairs.js está na lista fechada de arquivos estáticos", async () => {
   const { ROUTES } = await import("../src/static.ts");
   assert.match(ROUTES["/pairs.js"]!.type, /javascript/);
+});
+
+test("appendPairs mantém o lado salvo, dá cor livre e ignora par com aba já pareada", () => {
+  const cur = addPair([], tabs, "a", "b");
+  const out = appendPairs(cur, [{ left: "d", right: "c", color: 0 }, { left: "b", right: "e", color: 0 }, { left: "e", right: "e", color: 0 }]);
+  assert.deepEqual(out, [{ left: "a", right: "b", color: 0 }, { left: "d", right: "c", color: 1 }]);
+  assert.deepEqual(cur, [{ left: "a", right: "b", color: 0 }], "não altera a lista recebida");
 });

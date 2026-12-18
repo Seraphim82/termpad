@@ -1,5 +1,6 @@
 /**
- * Workspaces (item 8): um projeto salvo = abas (nome + pasta), qual está ativa e qual fica no split.
+ * Workspaces (item 8): um projeto salvo = abas (nome + pasta), qual está ativa e os pares de abas
+ * divididas (item 8b; o formato antigo, com um único `split`, ainda é lido e vira um par).
  *
  * Não existe campo de comando: restaurar só abre shells nas pastas, nunca reexecuta nada.
  * Guardado no Mac (`~/.termpad/workspaces.json`, 0600, troca atômica) para o Safari e o app nativo
@@ -14,6 +15,8 @@ import { sanitizeSessionName } from "./sessions.ts";
 export const MAX_WORKSPACES = 20;
 export const MAX_WORKSPACE_TABS = 9;
 export const MAX_WORKSPACE_DIR_CHARS = 512;
+/** Pares por workspace (9 abas = 4 pares e uma solta; igual ao app). */
+export const MAX_WORKSPACE_PAIRS = 4;
 /** Arquivo maior que isto não é lido (20 × 9 abas cabem com folga). */
 export const MAX_WORKSPACES_FILE_BYTES = 256 * 1024;
 
@@ -28,8 +31,8 @@ export interface Workspace {
   tabs: WorkspaceTab[];
   /** Índice da aba ativa. */
   active: number;
-  /** Índice da aba do split (nunca igual a `active`); null = sem split. */
-  split: number | null;
+  /** Pares de abas divididas: [esquerda, direita], índices distintos, cada aba em no máximo um par. */
+  pairs: Array<[number, number]>;
 }
 
 /** Nome de workspace: mesma regra do nome de aba (sem controle/ANSI, até 40 caracteres). */
@@ -50,6 +53,38 @@ function isIndex(n: unknown, len: number): n is number {
   return typeof n === "number" && Number.isInteger(n) && n >= 0 && n < len;
 }
 
+/** Pares válidos: até 4, cada um com 2 índices distintos e nenhuma aba em dois pares. Inválido = null. */
+export function parsePairs(raw: unknown, len: number): Array<[number, number]> | null {
+  if (!Array.isArray(raw) || raw.length > MAX_WORKSPACE_PAIRS) return null;
+  const used = new Set<number>();
+  const out: Array<[number, number]> = [];
+  for (const p of raw) {
+    if (!Array.isArray(p) || p.length !== 2) return null;
+    const [l, r] = p as unknown[];
+    if (!isIndex(l, len) || !isIndex(r, len) || l === r || used.has(l) || used.has(r)) return null;
+    used.add(l);
+    used.add(r);
+    out.push([l, r]);
+  }
+  return out;
+}
+
+/**
+ * Pares a partir do que veio: `pairs` (formato do item 8b) ou o `split` antigo (item 8), que vira
+ * um par com a ativa (a que vem antes na barra à esquerda, como o app faz). Os dois juntos,
+ * nenhum dos dois quando `requireOne`, ou valor inválido = null.
+ */
+function pairsFrom(r: Record<string, unknown>, active: number, len: number, requireOne: boolean): Array<[number, number]> | null {
+  const hasPairs = r.pairs !== undefined;
+  const hasSplit = r.split !== undefined;
+  if (hasPairs && hasSplit) return null;
+  if (hasPairs) return parsePairs(r.pairs, len);
+  if (!hasSplit) return requireOne ? null : [];
+  if (r.split === null) return [];
+  if (!isIndex(r.split, len) || r.split === active) return null;
+  return [[Math.min(active, r.split), Math.max(active, r.split)]];
+}
+
 /** Valida um workspace vindo do disco. Qualquer campo errado = null (o arquivo inteiro vira ilegível). */
 export function parseWorkspace(raw: unknown): Workspace | null {
   if (!raw || typeof raw !== "object") return null;
@@ -67,8 +102,9 @@ export function parseWorkspace(raw: unknown): Workspace | null {
     tabs.push({ name: tabName, dir: tt.dir as string | null });
   }
   if (!isIndex(r.active, tabs.length)) return null;
-  if (r.split !== null && (!isIndex(r.split, tabs.length) || r.split === r.active)) return null;
-  return { name, tabs, active: r.active, split: r.split as number | null };
+  const pairs = pairsFrom(r, r.active, tabs.length, true);
+  if (!pairs) return null;
+  return { name, tabs, active: r.active, pairs };
 }
 
 export type StoreRead = { ok: true; workspaces: Workspace[] } | { ok: false };
@@ -137,12 +173,12 @@ export function removeWorkspace(list: Workspace[], name: string): Workspace[] | 
   return next.length === list.length ? null : next;
 }
 
-/** O que o app manda para salvar: as abas abertas (sessão + nome), a ativa e a do split. */
+/** O que o app manda para salvar: as abas abertas (sessão + nome), a ativa e os pares (ou o `split` antigo). */
 export interface SaveRequest {
   name: string;
   tabs: Array<{ session: string | null; name: string }>;
   active: number;
-  split: number | null;
+  pairs: Array<[number, number]>;
 }
 
 const SESSION_ID_RE = /^[0-9a-f-]{36}$/i;
@@ -168,7 +204,7 @@ export function parseSaveRequest(raw: unknown): SaveRequest | null {
     tabs.push({ session, name: tabName });
   }
   if (!isIndex(r.active, tabs.length)) return null;
-  const split = r.split ?? null;
-  if (split !== null && (!isIndex(split, tabs.length) || split === r.active)) return null;
-  return { name, tabs, active: r.active, split };
+  const pairs = pairsFrom(r, r.active, tabs.length, false);
+  if (!pairs) return null;
+  return { name, tabs, active: r.active, pairs };
 }

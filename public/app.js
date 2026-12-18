@@ -83,7 +83,7 @@ import {
 } from "./git.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
-import { addPair, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pickPartner, prunePairs, removeTab } from "./pairs.js?v=__VERSION__";
+import { addPair, appendPairs, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, pickPartner, prunePairs, removeTab } from "./pairs.js?v=__VERSION__";
 import {
   buildSaveRequest,
   DEFAULT_MAX_SESSIONS,
@@ -2893,11 +2893,7 @@ async function saveWorkspace(name) {
     name,
     tabs.map((t) => ({ sessionId: t.sessionId, name: t.name })),
     activeTab ? tabs.indexOf(activeTab) : 0,
-    (() => {
-      const layout = layoutFor(pairs, activeTab);
-      const other = layout ? (layout.left === activeTab ? layout.right : layout.left) : null;
-      return other ? tabs.indexOf(other) : -1;
-    })(),
+    pairsToIndices(pairs, tabs, 9),
   );
   paletteBusy = true;
   try {
@@ -2967,10 +2963,7 @@ async function restoreWorkspace(name) {
   if (first) activateTab(first);
   // Os pares salvos voltam junto com as abas; a ativa restaurada sem par ocupa a tela toda
   // (os pares das abas que já estavam abertas continuam guardados).
-  const restoredPairs = plan.splitIndex === null ? [] : [[plan.activeIndex, plan.splitIndex]];
-  for (const p of pairsFromIndices(/** @type {Array<[number, number]>} */ (restoredPairs), (i) => opened.get(i))) {
-    pairs = addPair(pairs, tabs, p.left, p.right);
-  }
+  pairs = appendPairs(pairs, pairsFromIndices(plan.pairs, (i) => opened.get(i)));
   syncSplitPanes();
   fitActiveTab();
   renderTabs();

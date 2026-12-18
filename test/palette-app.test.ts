@@ -59,7 +59,7 @@ test("cwd só na aba nova e aviso quando o Mac recusa a pasta", () => {
 test("restaurar aplica os pares salvos; a ativa restaurada sem par ocupa a tela toda (item 8b)", () => {
   const restore = section.slice(section.indexOf("async function restoreWorkspace"), section.indexOf("paletteInput.addEventListener"));
   // A ativa restaurada é ativada antes de montar os pares: a tela mostra o par dela, ou só ela.
-  assert.match(restore, /if \(first\) activateTab\(first\);[\s\S]*pairsFromIndices\([\s\S]*\(i\) => opened\.get\(i\)\)\) \{\s*pairs = addPair\(pairs, tabs, p\.left, p\.right\);\s*\}\s*syncSplitPanes\(\);/);
+  assert.match(restore, /if \(first\) activateTab\(first\);[\s\S]*pairs = appendPairs\(pairs, pairsFromIndices\(plan\.pairs, \(i\) => opened\.get\(i\)\)\);\s*syncSplitPanes\(\);/);
   assert.doesNotMatch(restore, /pairs = \[\]/, "restaurar não desfaz os pares das abas que já estavam abertas");
 });
 
