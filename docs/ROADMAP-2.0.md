@@ -373,6 +373,36 @@ Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as
 - Não entra: App Store (exigiria servidor de demonstração aberto na internet para a revisão, risco de recusa por "app que só
   embrulha um site" e suporte público; decisão de 2026-12-18).
 
+### 13. Mini-diff no cartão de aprovação — ⬜
+Origem dos itens 13 a 16: ideias do agy discutidas e aprovadas pelo usuário em 2026-12-19 (aprovada a entrada no roteiro; o
+plano de cada item ainda é proposto e aprovado na janela dele).
+Hoje o cartão de uma edição mostra só o caminho do arquivo (`describeToolInput`, `src/approvals.ts`): aprova-se sem ver a mudança.
+- Mostrar as linhas que saem e as que entram, com limite de tamanho e aviso claro quando houver corte (nunca cortar em silêncio).
+- O diff aparece só dentro do app, por canal autenticado: nunca no push nem no `server.log`. Sempre `textContent`.
+- Aviso quando o arquivo já tem alteração sem commit; avaliar no teste se aparece demais.
+- Começar pelo Claude Code. Codex: o `apply_patch` já chega como texto, falta colorir. agy: conferir antes o que o hook entrega.
+- Não entra: ponto de retorno e "reverter" (reverter pode apagar trabalho feito depois; `git stash create` não guarda arquivo
+  novo ainda fora do Git).
+
+### 14. Cartão "Enquanto você saiu" — ⬜
+- Ao voltar ao iPad: quem terminou, quem espera você e quais pedidos de aprovação venceram, com horário. Sem IA.
+- O painel dos agentes (item 9) guarda só o estado atual; falta um histórico curto, com limite e sem texto do agente.
+- O cartão só informa e abre a aba ao tocar; nunca aprova nem digita.
+- Segunda etapa, se fizer falta: arquivos alterados e resultado do último comando.
+
+### 15. Rabisco com Apple Pencil — ⬜
+- Versão simples: a partir de uma captura de tela, rabiscar e mandar a imagem para a aba; o caminho entra na linha do agente,
+  **sem Enter**. Reaproveita o envio de arquivos (`src/uploads.ts`).
+- Decidir no plano: rabiscar com a ferramenta do próprio iPadOS ou numa tela do TermPad.
+- Não entra: desenhar direto sobre o preview da porta (o navegador não deixa uma página capturar a imagem de outra origem).
+
+### 16. Divulgação: README em inglês e GIF — ⬜
+Só depois do item 13, que é a melhor cena da demonstração.
+- README em inglês; o texto atual vai para `README.pt-BR.md`.
+- GIF de 20 a 30 s: o cartão aparece no iPad, o diff é lido, toque em Permitir. Conferir que não mostra token, IP nem dado pessoal.
+- Nenhuma afirmação sobre concorrentes sem fonte conferida. Publicar em Show HN ou Reddit é decisão e ação do usuário.
+
+
 ## Fora do plano (e por quê)
 
 | Ideia | Motivo |
