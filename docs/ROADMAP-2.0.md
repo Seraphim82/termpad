@@ -335,8 +335,8 @@ Teste no iPad físico pelo Safari (servidor na VM), 2026-12-23: os passos passar
 verde e vermelha e a lista do 📦; abrir, mudar e salvar um arquivo pelo 🗂; bloquear por um minuto e voltar. A VM foi reiniciada
 e o serviço subiu sozinho em 7 s.
 Guia `INSTALL-LINUX.md` seguido pelo usuário numa conta nova da VM (sem sudo), 2026-12-23: `install-linux.sh` baixou o Node, setup,
-serviço, QR, blocos no bash, HTTPS, ícone na Tela de Início e aviso com o iPad bloqueado passaram. Achado e corrigido: o passo do PATH do Node estava escondido no fim.
-PENDENTE: o app nativo ligado ao Linux; liberar porta pelo 🔌 (pede o operador do Tailscale); desinstalar pelo guia; o comando de 1 linha (`curl`), que só vale depois do merge;
+serviço, QR, blocos no bash, HTTPS, ícone na Tela de Início, aviso com o iPad bloqueado, `update` e `uninstall:all` passaram. Achado e corrigido: o passo do PATH do Node estava escondido no fim.
+PENDENTE: o app nativo ligado ao Linux; liberar porta pelo 🔌 (pede o operador do Tailscale); o comando de 1 linha (`curl`), que só vale depois do merge;
 Fedora e Arch.
 Achado, não corrigido: o nome automático da aba é "zsh N" mesmo quando o shell é o bash.
 
