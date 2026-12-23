@@ -49,6 +49,7 @@ export interface NotifyEndpoint {
 export function shellEnv(
   base: NodeJS.ProcessEnv,
   extra?: { sessionId?: string; notify?: NotifyEndpoint; blocksNonce?: string },
+  platform: NodeJS.Platform = process.platform,
 ): Record<string, string> {
   const env: Record<string, string> = {};
   for (const [k, v] of Object.entries(base)) {
@@ -56,7 +57,8 @@ export function shellEnv(
   }
   env.TERM = "xterm-256color";
   env.COLORTERM = "truecolor";
-  env.LANG ??= "pt_BR.UTF-8";
+  // No Linux o pt_BR pode não estar instalado, e aí os acentos quebram; o C.UTF-8 sempre existe.
+  env.LANG ??= platform === "linux" ? "C.UTF-8" : "pt_BR.UTF-8";
   env.TERMPAD = "1";
   // Painel dos agentes (item 9): o agy informa o estado pelo terminal (OSC 7501) sem precisar perguntar,
   // e só o estado, sem o texto (comando pendente, pergunta). Quem já definiu as variáveis manda.

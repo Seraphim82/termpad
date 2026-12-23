@@ -404,3 +404,24 @@ test("Serve desligado na conta: erro próprio, sem repassar o link de login, e n
     await svc.close();
   }
 });
+
+test("Linux: conta sem permissão no Tailscale tem erro próprio, com o que fazer", async () => {
+  const { spawn } = await import("node:child_process");
+  const e = entry(41004);
+  const denied = "sending serve config: Access denied: serve config denied\n\nTo not require root, use 'sudo tailscale set --operator=$USER' once.";
+  const svc = new PortShares({
+    list: async () => [e],
+    probe: async () => true,
+    serveState: async () => ({ rules: [], taken: new Set(), funnel: new Set() }),
+    spawn: () => spawn(process.execPath, ["-e", `console.error(${JSON.stringify(denied)}); setTimeout(() => process.exit(1), 100)`]),
+    readyTimeoutMs: 1_500,
+  });
+  try {
+    assert.deepEqual(await svc.share(41004, e.id), { ok: false, status: 502, error: "serve_denied" });
+    // @ts-ignore: módulo JS do navegador.
+    const ports = await import("../public/ports.js");
+    assert.match(ports.portsErrorMessage(502, "serve_denied"), /tailscale set --operator/);
+  } finally {
+    await svc.close();
+  }
+});

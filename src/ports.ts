@@ -1,7 +1,7 @@
 /**
  * Portas TCP abertas pelos processos do usuário (TermPad 2.0, item 6). Só leitura.
  * macOS: `lsof` por caminho fixo, com argumentos separados (sem `sh -c`) e só do próprio usuário.
- * Linux fica para o item 10 do roteiro (o main.ts só liga isto no macOS).
+ * Linux: src/ports-linux.ts (lê o /proc) e listOwnPorts() escolhe.
  */
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
@@ -27,7 +27,7 @@ export interface PortEntry {
   localHost: "127.0.0.1" | "[::1]" | null;
 }
 
-interface RawListener {
+export interface RawListener {
   pid: number;
   command: string;
   host: string;

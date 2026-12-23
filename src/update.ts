@@ -1,6 +1,6 @@
 /**
  * Atualização segura em 1 comando (`npm run update`):
- * faz `git pull --ff-only`, `npm ci` e reinicia o serviço launchd no macOS se estiver instalado.
+ * faz `git pull --ff-only`, `npm ci` e reinicia o serviço (launchd no macOS, systemd no Linux) se estiver instalado.
  * Em caso de erro, explica o que fazer (sem stack trace) e lembra o `ios:deploy` se a versão mudou.
  */
 import { execFileSync } from "node:child_process";
@@ -9,6 +9,7 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { plistPathForHome } from "./launchd.ts";
+import { unitPathForHome } from "./systemd.ts";
 
 export type UpdateStepKey = "pull" | "ci" | "service";
 
@@ -23,6 +24,8 @@ export interface UpdateStep {
 export function buildUpdatePlan(opts: {
   isMac: boolean;
   hasServicePlist: boolean;
+  /** Linux: a unit do systemd existe. */
+  hasSystemdUnit?: boolean;
   nodePath?: string;
   projectDir?: string;
 }): UpdateStep[] {
@@ -32,10 +35,10 @@ export function buildUpdatePlan(opts: {
     { key: "pull", label: "Baixando atualizações (git pull --ff-only)", command: "git", args: ["pull", "--ff-only"] },
     { key: "ci", label: "Sincronizando dependências (npm ci)", command: "npm", args: ["ci"] },
   ];
-  if (opts.isMac && opts.hasServicePlist) {
+  if ((opts.isMac && opts.hasServicePlist) || (!opts.isMac && opts.hasSystemdUnit)) {
     steps.push({
       key: "service",
-      label: "Reiniciando serviço launchd",
+      label: opts.isMac ? "Reiniciando serviço launchd" : "Reiniciando serviço systemd",
       command: nodePath,
       args: [join(projectDir, "src", "service.ts"), "install"],
     });
@@ -44,7 +47,7 @@ export function buildUpdatePlan(opts: {
 }
 
 /** O que fazer quando um passo falha (mensagem para pessoas, não stack trace). */
-export function updateFailureHint(step: UpdateStepKey): string {
+export function updateFailureHint(step: UpdateStepKey, platform: NodeJS.Platform = process.platform): string {
   switch (step) {
     case "pull":
       return [
@@ -58,6 +61,7 @@ export function updateFailureHint(step: UpdateStepKey): string {
       return [
         "As atualizações foram baixadas, mas a instalação das dependências falhou (npm ci).",
         "Confira a internet e o Node (node -v precisa ser >= 23.6) e rode de novo: npm ci",
+        ...(platform === "linux" ? ["No Linux o node-pty é compilado aqui: precisa de python3, make e g++ (Ubuntu/Debian: sudo apt install build-essential)."] : []),
         "Depois reinicie o serviço com: npm run service:install",
       ].join("\n");
     case "service":
@@ -90,7 +94,8 @@ function runUpdate(): void {
   const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
   const isMac = process.platform === "darwin";
   const hasServicePlist = isMac && existsSync(plistPathForHome(homedir()));
-  const steps = buildUpdatePlan({ isMac, hasServicePlist, projectDir });
+  const hasSystemdUnit = process.platform === "linux" && existsSync(unitPathForHome(homedir()));
+  const steps = buildUpdatePlan({ isMac, hasServicePlist, hasSystemdUnit, projectDir });
   const before = readVersion(projectDir);
 
   for (const step of steps) {
@@ -103,7 +108,7 @@ function runUpdate(): void {
     }
   }
   console.log("\n✅ termpad atualizado com sucesso!");
-  if (!hasServicePlist) {
+  if (!hasServicePlist && !hasSystemdUnit) {
     console.log("   (Se o servidor estiver rodando manualmente com `npm start`, reinicie-o.)");
   }
   const hint = versionChangeHint(before, readVersion(projectDir));

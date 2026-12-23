@@ -67,8 +67,7 @@ const server = createServer({
   filesDir: config.filesDir,
   backupDir: config.backupDir,
   workspacesFile: join(dirname(config.tokenFile), "workspaces.json"),
-  // Linux: item 10 do roteiro.
-  ports: process.platform === "darwin" ? new PortShares() : undefined,
+  ports: process.platform === "darwin" || process.platform === "linux" ? new PortShares() : undefined,
   allowedHosts: config.allowedHosts,
   trustLoopbackProxy: Boolean(config.publicUrl),
 });
@@ -81,7 +80,7 @@ function startListening(): void {
   server.http.listen(config.port, config.host, () => {
     const bindWarning = insecureBindWarning(config.host);
     if (bindWarning) console.warn(bindWarning);
-    // No modo daemon (launchd), nunca grava o token em texto puro no arquivo server.log.
+    // No modo daemon (launchd/systemd), nunca grava o token em texto puro no arquivo server.log.
     if (process.env.TERMPAD_DAEMON === "1") {
       console.log(`termpad rodando em ${config.host}:${config.port} (use 'npm run qr' para ver o link/QR Code).`);
       return;

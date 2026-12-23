@@ -1,6 +1,6 @@
 /**
  * Rotaciona o token do termpad (`npm run token:rotate`):
- * gera novo token 0600, reinicia o serviço launchd (se instalado) e exibe o novo QR Code.
+ * gera novo token 0600, reinicia o serviço (launchd ou systemd, se instalado) e exibe o novo QR Code.
  */
 import { pairingFileFor } from "./pairing.ts";
 import { execFileSync } from "node:child_process";
@@ -10,15 +10,20 @@ import { rotateToken } from "./auth.ts";
 import { loadConfig } from "./config.ts";
 import { plistHasFixedToken, plistPathForHome, SERVICE_LABEL } from "./launchd.ts";
 import { printConnectionInfo } from "./qr.ts";
+import { runCommand } from "./service-linux.ts";
+import { SYSTEMCTL, SYSTEMD_UNIT, unitHasFixedToken, unitPathForHome } from "./systemd.ts";
 
 const config = loadConfig();
 const plistPath = process.platform === "darwin" ? plistPathForHome(homedir()) : null;
 const hasPlist = plistPath !== null && existsSync(plistPath);
 const fixedInEnv = Boolean(process.env.TERMPAD_TOKEN?.trim());
-const fixedInPlist = hasPlist && plistHasFixedToken(readFileSync(plistPath, "utf8"));
+const unitPath = process.platform === "linux" ? unitPathForHome(homedir()) : null;
+const hasUnit = unitPath !== null && existsSync(unitPath);
+const fixedInPlist =
+  (hasPlist && plistHasFixedToken(readFileSync(plistPath, "utf8"))) || (hasUnit && unitHasFixedToken(readFileSync(unitPath, "utf8")));
 
 if (fixedInEnv || fixedInPlist) {
-  console.error("⚠️  ATENÇÃO: TERMPAD_TOKEN está fixo no ambiente ou no plist do launchd.");
+  console.error("⚠️  ATENÇÃO: TERMPAD_TOKEN está fixo no ambiente ou na configuração do serviço.");
   console.error("   Enquanto TERMPAD_TOKEN estiver definido, o servidor ignora ~/.termpad/token e a rotação não tem efeito.");
   console.error("   Remova TERMPAD_TOKEN (e rode `npm run service:install` se usar serviço) antes de rotacionar.");
   process.exit(1);
@@ -38,6 +43,14 @@ if (hasPlist) {
   } catch {
     console.log(`Aviso: reinicie o serviço manualmente com 'npm run service:install'.`);
   }
+}
+if (hasUnit) {
+  restartedService = runCommand(SYSTEMCTL, ["--user", "restart", SYSTEMD_UNIT]).ok;
+  console.log(
+    restartedService
+      ? `Serviço ${SYSTEMD_UNIT} reiniciado com o novo token (todas as abas abertas foram encerradas).`
+      : "Aviso: reinicie o serviço manualmente com 'npm run service:install'.",
+  );
 }
 
 if (restartedService) {

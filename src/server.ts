@@ -13,7 +13,7 @@ import { clampDim, encode, parseClientMessage, parseResumeFrom, MAX_INPUT_CHARS 
 import { localAddresses } from "./qr.ts";
 import { type Session, SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from "./sessions.ts";
 import type { AgyStatus } from "./osc-status.ts";
-import { applyVersion, assetVersion, resolveRoute } from "./static.ts";
+import { applyHostName, hasHostTexts, applyVersion, assetVersion, resolveRoute } from "./static.ts";
 import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
 import { displayPath, listDir, MAX_TEXT_BYTES, readText, undoLastSave, writeTextAtomic, type FileError } from "./files.ts";
@@ -903,8 +903,9 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
     res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": file.type });
-    if (file.template) {
-      res.end(applyVersion(readFileSync(file.path, "utf8"), assetVersion()));
+    if (file.template || (process.platform === "linux" && hasHostTexts(file))) {
+      const text = applyHostName(readFileSync(file.path, "utf8"));
+      res.end(file.template ? applyVersion(text, assetVersion()) : text);
       return;
     }
     createReadStream(file.path)

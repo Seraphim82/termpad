@@ -339,7 +339,9 @@ test("app nativo é reconhecido pela ponte termpadNotify, nunca pelo user agent 
 /** Par P-256 cuja chave privada começa com o byte zero: o OpenSSL devolve só 31 bytes. */
 function shortKeyPair() {
   const ecdh = createECDH("prime256v1");
-  ecdh.setPrivateKey(Buffer.concat([Buffer.from([0]), randomBytes(31)]));
+  const rest = randomBytes(31);
+  rest[0]! |= 1; // só UM zero à esquerda: com dois (1 em 256) a chave sairia com 30 bytes
+  ecdh.setPrivateKey(Buffer.concat([Buffer.from([0]), rest]));
   assert.equal(ecdh.getPrivateKey().length, 31, "o teste precisa de uma chave curta de verdade");
   return ecdh;
 }

@@ -317,11 +317,28 @@ reinstalado no app certo e o duplicado removido. Antes de `ios:deploy`, conferir
 - Lição de teste: usar um cliente por vez (Safari **ou** app) no mesmo servidor de teste; as sessões do Mac
   aparecem nos dois, e uma aba aberta no outro parece "fantasma".
 
-### 10. Host Linux (mini PC) — ⬜
-Confirmado: o mini PC está sendo montado (aguardando o processador, dez/2026). Quando o hardware
-estiver de pé, o item entra na fila normalmente; testes reais no mini PC ficam PENDENTES até lá.
-- Serviço systemd de usuário no lugar do launchd; sem sudo para uso normal; detectar shell e Docker em vez de supor.
-- O código já separa o que é macOS (`process.platform === "darwin"`), então é acrescentar o caminho Linux.
+### 10. Host Linux (mini PC) — ✅ (branch `feat/host-linux`; testado numa VM do mini PC e no iPad físico pelo Safari em 2026-12-23)
+Feito (2026-12-23), sem mudar o que o Mac faz:
+- **Serviço:** `src/systemd.ts` e `src/service-linux.ts` criam a unit da própria conta (`~/.config/systemd/user/termpad.service`,
+  0600), sem sudo, e ligam o "linger" para subir no boot. `service:*`, `update`, `token:rotate` e `uninstall:all` funcionam.
+  `OOMPolicy=continue`: um build que estoura a memória numa aba não derruba o servidor.
+- **Portas:** `src/ports-linux.ts` lê o `/proc` (sem depender de `lsof`/`ss`), só dos processos da conta.
+- **Blocos no bash 5+:** `shell/termpad-blocks.bash` (PS0 + PROMPT_COMMAND, sem `trap DEBUG`). Comando que o bash não grava no
+  histórico (repetido em seguida ou começado por espaço, com o `ignoreboth` do Ubuntu) vira card sem o texto.
+- **Instalação:** `install-linux.sh` (o `install.sh` segue só para o Mac) e `npm run setup` detectando shell, systemd e Docker.
+  O `node-pty` não traz binário para Linux: compila na hora (python3, make, g++).
+- **Guia:** `INSTALL-LINUX.md`, passo a passo do zero (separado do `INSTALL.md`, que é do Mac).
+- **Textos:** no Linux a tela diz "servidor" onde dizia "Mac" (troca ao servir, `applyHostName`). CI ganhou um job em Ubuntu.
+Testado na VM (Ubuntu 26.04, conta sem sudo): suíte e e2e; aba real, blocos e lista de portas pelo Tailscale; `kill -9` no
+servidor (voltou sozinho); desinstalar e reinstalar o serviço.
+Teste no iPad físico pelo Safari (servidor na VM), 2026-12-23: os passos passaram: entrar pelo QR; `ls` e `false` com as marcas
+verde e vermelha e a lista do 📦; abrir, mudar e salvar um arquivo pelo 🗂; bloquear por um minuto e voltar. A VM foi reiniciada
+e o serviço subiu sozinho em 7 s.
+Guia `INSTALL-LINUX.md` seguido pelo usuário numa conta nova da VM (sem sudo), 2026-12-23: `install-linux.sh` baixou o Node, setup,
+serviço, QR, blocos no bash, HTTPS, ícone na Tela de Início, aviso com o iPad bloqueado, `update` e `uninstall:all` passaram. Achado e corrigido: o passo do PATH do Node estava escondido no fim.
+PENDENTE: o app nativo ligado ao Linux; liberar porta pelo 🔌 (pede o operador do Tailscale); o comando de 1 linha (`curl`), que só vale depois do merge;
+Fedora e Arch.
+Achado, não corrigido: o nome automático da aba é "zsh N" mesmo quando o shell é o bash.
 
 ### 11. Correções achadas no caminho — ✅ (branch `fix/correcoes-do-caminho`; testado no iPad físico pelo Safari e pelo app nativo em 2026-12-18)
 Proposta do usuário (2026-12-18): uma etapa só, no fim, para corrigir tudo o que for achado durante o resto do roteiro.

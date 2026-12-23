@@ -11,7 +11,8 @@ import { execFile, spawn, type ChildProcess } from "node:child_process";
 import { request } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { listPorts, type PortEntry } from "./ports.ts";
+import type { PortEntry } from "./ports.ts";
+import { listOwnPorts } from "./ports-linux.ts";
 import { findTailscaleBinary, findTailscaleCli } from "./tailscale-serve.ts";
 
 export const SHARE_TTL_MS = 8 * 60 * 60_000;
@@ -200,7 +201,7 @@ export class PortShares {
 
   constructor(deps: Partial<PortShareDeps> = {}) {
     this.deps = {
-      list: () => listPorts(),
+      list: () => listOwnPorts(),
       serveState: () => readServeState(),
       probe: (port, host) => probeHttp(port, host),
       spawn: spawnGuard,
@@ -296,6 +297,7 @@ export class PortShares {
     if (!rule) {
       await this.stop(child);
       // A CLI imprime um link de login quando o HTTPS/Serve está desligado na conta: só o tipo do erro sai daqui.
+      if (/serve config denied|--operator=/i.test(output)) return fail(502, "serve_denied"); // Linux: conta sem permissão no Tailscale
       return /login\.tailscale\.com|not enabled/i.test(output) ? fail(502, "serve_disabled") : fail(502, "share_failed");
     }
     // O programa pode ter sido trocado enquanto a regra subia.
