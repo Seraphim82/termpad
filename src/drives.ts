@@ -85,7 +85,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const linksDir = join(home, "termpad-drives");
   const drives = linkCloudDrives(home, linksDir);
   if (drives.length === 0) {
-    console.log("Nenhum drive em nuvem detectado neste Mac (iCloud Drive, Google Drive, OneDrive ou Dropbox).");
+    console.log("Nenhum drive em nuvem detectado neste computador (iCloud Drive, Google Drive, OneDrive ou Dropbox).");
     console.log("Você ainda pode enviar qualquer arquivo do iPad usando o botão 📎 na barra do Termpad!");
   } else {
     console.log(`Drives vinculados em ${linksDir}:\n`);

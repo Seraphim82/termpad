@@ -78,7 +78,7 @@ export function resolveConnectionUrls(opts: {
       primaryUrl: null,
       primaryLabel: null,
       warning:
-        "O servidor só aceita conexões deste Mac (127.0.0.1). Para conectar do iPad, ative o Tailscale/HTTPS com `npm run setup`.",
+        "O servidor só aceita conexões deste computador (127.0.0.1). Para conectar do iPad, ative o Tailscale/HTTPS com `npm run setup`.",
     };
   }
   const hosts = opts.host === "0.0.0.0" ? opts.addresses : [opts.host];

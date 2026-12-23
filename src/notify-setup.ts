@@ -328,7 +328,7 @@ async function sendTest(topic: string): Promise<boolean> {
   }
   const r = await sendNtfy({ server, topic, text: NOTIFY_TEST_TEXT });
   if (r.result === "sent") console.log("📨 Push de teste enviado. Ele deve aparecer no iPad em alguns segundos.");
-  else console.error(`⚠️  O push de teste não foi entregue (${r.reason}). Confira a internet do Mac.`);
+  else console.error(`⚠️  O push de teste não foi entregue (${r.reason}). Confira a internet do computador.`);
   return r.result === "sent";
 }
 
@@ -379,7 +379,7 @@ async function setup(yes: boolean): Promise<void> {
 /** Codex: só se ele estiver neste Mac (pasta ~/.codex). Mesmo cuidado: mostra, pergunta, backup. */
 async function setupCodex(yes: boolean, commandFor: (arg: string) => string): Promise<void> {
   if (!existsSync(dirname(codexFile))) {
-    console.log("\n(Codex não encontrado neste Mac: só o Claude Code avisa. Instalou depois? Rode de novo.)");
+    console.log("\n(Codex não encontrado neste computador: só o Claude Code avisa. Instalou depois? Rode de novo.)");
     return;
   }
   const { data, existed } = readClaudeSettings(codexFile);
@@ -406,7 +406,7 @@ async function setupCodex(yes: boolean, commandFor: (arg: string) => string): Pr
 /** agy: só se ele estiver neste Mac (pasta ~/.gemini/config). Mostra, pergunta, backup. */
 async function setupAgy(yes: boolean, commandFor: (arg: string) => string): Promise<void> {
   if (!existsSync(dirname(agyFile))) {
-    console.log("\n(agy não encontrado neste Mac. Instalou depois? Rode de novo.)");
+    console.log("\n(agy não encontrado neste computador. Instalou depois? Rode de novo.)");
     return;
   }
   const { data, existed } = readClaudeSettings(agyFile);
@@ -431,7 +431,7 @@ async function setupAgy(yes: boolean, commandFor: (arg: string) => string): Prom
 /** Gemini CLI: só se ele estiver neste Mac (pasta ~/.gemini com settings.json). Mostra, pergunta, backup. */
 async function setupGemini(yes: boolean, commandFor: (arg: string) => string): Promise<void> {
   if (!existsSync(geminiFile)) {
-    console.log("\n(Gemini CLI não encontrado neste Mac. Instalou depois? Rode de novo.)");
+    console.log("\n(Gemini CLI não encontrado neste computador. Instalou depois? Rode de novo.)");
     return;
   }
   const { data, existed } = readClaudeSettings(geminiFile);
@@ -491,7 +491,7 @@ async function remove(yes: boolean): Promise<void> {
   }
   if (existsSync(topicFile)) {
     unlinkSync(topicFile);
-    console.log("✅ Canal do ntfy apagado: o Mac não manda mais push. Pode remover a assinatura no app ntfy.");
+    console.log("✅ Canal do ntfy apagado: o termpad não manda mais push. Pode remover a assinatura no app ntfy.");
   }
 }
 

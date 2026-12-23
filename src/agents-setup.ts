@@ -301,7 +301,7 @@ export async function setupAgents(o: CliOptions): Promise<number> {
   const block = instructionsBlock(checkCommand(o.projectDir, o.nodePath));
   const targets = installTargets(o.env, o.home);
   if (targets.length === 0) {
-    o.log("Nenhum agente encontrado neste Mac (Claude Code, Codex ou agy). Nada foi alterado.");
+    o.log("Nenhum agente encontrado neste computador (Claude Code, Codex ou agy). Nada foi alterado.");
     return 0;
   }
   let code = 0;

@@ -127,3 +127,11 @@ test("a CI também roda os testes num Linux", () => {
   const ci = readFileSync(join(root, ".github/workflows/ci.yml"), "utf8");
   assert.match(ci, /runs-on: ubuntu-latest[^]*npm run check[^]*npm run e2e/);
 });
+
+test("mensagens do terminal que saem nos dois sistemas não chamam o Linux de Mac", () => {
+  for (const name of ["agents-setup", "drives", "notify-setup", "qr"]) {
+    const code = readFileSync(join(root, "src", `${name}.ts`), "utf8").replace(/\/\*[^]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    assert.doesNotMatch(code, /["'`][^"'`\n]*\bMac\b[^"'`\n]*["'`]/, name);
+  }
+  assert.doesNotMatch(readFileSync(join(root, "src", "setup.ts"), "utf8"), /opts\.log\([^\n]*\bMac\b/, "setup: avisos do Claude Code e do Codex");
+});

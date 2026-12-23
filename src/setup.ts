@@ -79,7 +79,7 @@ export async function setupClaudeNotify(opts: {
   const settingsFile = join(opts.claudeDir, "settings.json");
   const commandFor = termpadHookCommandFor(opts.projectDir, opts.nodePath);
   if (!existsSync(opts.claudeDir)) {
-    opts.log("   Claude Code não encontrado neste Mac. Depois de instalar e abrir o Claude Code uma vez,");
+    opts.log("   Claude Code não encontrado neste computador. Depois de instalar e abrir o Claude Code uma vez,");
     opts.log("   ligue os avisos pelo sino 🔕 no iPad ou rode: npm run notify:setup");
     return "no_claude";
   }
@@ -131,7 +131,7 @@ export async function setupCodexNotify(opts: {
     opts.log("   ✅ Os avisos já estavam ligados no Codex.");
     return "already";
   }
-  opts.log("   O Codex também está neste Mac: ele pode avisar o iPad quando pedir aprovação ou terminar.");
+  opts.log("   O Codex também está neste computador: ele pode avisar o iPad quando pedir aprovação ou terminar.");
   opts.log(`   O termpad acrescenta 3 hooks em ${hooksFile} (com backup). Só aprovam ou negam se você tocar no iPad;`);
   opts.log("   a pergunta também fica no terminal; sem resposta em 90 s, nada é aprovado. Nunca \"permitir sempre\".");
   if (!(await opts.confirm("   Ligar os avisos do Codex?"))) {
