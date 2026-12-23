@@ -158,6 +158,12 @@ test("E2E colagem segura com zsh real: Inserir não roda nenhuma linha; só Exec
   // Sempre zsh (o shell do TermPad no Mac). Na CI o SHELL do runner é bash 3.2, que não liga o
   // bracketed paste: lá o editor só deixaria Executar/Salvar, e este teste não provaria o Inserir.
   const cfg = loadConfig({ HOME: root, SHELL: "/bin/zsh", TERMPAD_CWD: root }, { addresses: [] });
+  // Conta sem .zshrc (comum no Linux): o zsh abriria o assistente de primeiro uso no lugar do prompt.
+  const previousZdotdir = process.env.ZDOTDIR;
+  if (process.platform === "linux") {
+    writeFileSync(join(root, ".zshrc"), "");
+    process.env.ZDOTDIR = root;
+  }
   const srv = createServer({ token: TOKEN, spawn: createSpawner(cfg), sessionTtlMs: 60_000, scrollbackChars: 50_000 });
   await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
   const port = (srv.http.address() as AddressInfo).port;
@@ -224,6 +230,8 @@ test("E2E colagem segura com zsh real: Inserir não roda nenhuma linha; só Exec
     assert.equal(readFileSync(join(root, "linha2"), "utf8"), "aspas 'simples' e emoji 🚀\n");
     assert.equal(readFileSync(join(root, "linha3"), "utf8"), "\tconteúdo com tab e $HOME sem expandir\n");
   } finally {
+    if (previousZdotdir === undefined) delete process.env.ZDOTDIR;
+    else process.env.ZDOTDIR = previousZdotdir;
     ws.close();
     await srv.close();
     rmSync(root, { recursive: true, force: true });
