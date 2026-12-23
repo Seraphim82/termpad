@@ -70,8 +70,8 @@ test("app: ports.js na lista fechada; botão 🔌; painel só com textContent; l
   assert.match(panel, /if \(!b\.classList\.contains\("armed"\)\) \{[\s\S]*?return;\n  \}\n  clearTimeout\(shareArmTimer\);\n  void changeShare\(row, true\);/);
 });
 
-test("main.ts só liga o painel no macOS; nenhum código usa funnel nem --bg para liberar", () => {
-  assert.match(read("../src/main.ts"), /ports: process\.platform === "darwin" \? new PortShares\(\) : undefined/);
+test("main.ts só liga o painel no macOS e no Linux (item 10); nenhum código usa funnel nem --bg para liberar", () => {
+  assert.match(read("../src/main.ts"), /ports: process\.platform === "darwin" \|\| process\.platform === "linux" \? new PortShares\(\) : undefined/);
   for (const f of ["../src/port-share.ts", "../src/port-share-guard.ts"]) {
     assert.doesNotMatch(read(f), /\["funnel"|"--bg"/, f);
   }
