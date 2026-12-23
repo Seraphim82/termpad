@@ -317,7 +317,7 @@ reinstalado no app certo e o duplicado removido. Antes de `ios:deploy`, conferir
 - Lição de teste: usar um cliente por vez (Safari **ou** app) no mesmo servidor de teste; as sessões do Mac
   aparecem nos dois, e uma aba aberta no outro parece "fantasma".
 
-### 10. Host Linux (mini PC) — 🟨 feito (branch `feat/host-linux`), testado numa VM do mini PC; falta o teste no iPad físico
+### 10. Host Linux (mini PC) — ✅ (branch `feat/host-linux`; testado numa VM do mini PC e no iPad físico pelo Safari em 2026-12-23)
 Feito (2026-12-23), sem mudar o que o Mac faz:
 - **Serviço:** `src/systemd.ts` e `src/service-linux.ts` criam a unit da própria conta (`~/.config/systemd/user/termpad.service`,
   0600), sem sudo, e ligam o "linger" para subir no boot. `service:*`, `update`, `token:rotate` e `uninstall:all` funcionam.
@@ -330,7 +330,10 @@ Feito (2026-12-23), sem mudar o que o Mac faz:
 - **Textos:** no Linux a tela diz "servidor" onde dizia "Mac" (troca ao servir, `applyHostName`). CI ganhou um job em Ubuntu.
 Testado na VM (Ubuntu 26.04, conta sem sudo): suíte e e2e; aba real, blocos e lista de portas pelo Tailscale; `kill -9` no
 servidor (voltou sozinho); desinstalar e reinstalar o serviço.
-PENDENTE: iPad físico; reiniciar a VM; o assistente `npm run setup` e o `install-linux.sh` de verdade (só com comandos falsos);
+Teste no iPad físico pelo Safari (servidor na VM), 2026-12-23: os passos passaram: entrar pelo QR; `ls` e `false` com as marcas
+verde e vermelha e a lista do 📦; abrir, mudar e salvar um arquivo pelo 🗂; bloquear por um minuto e voltar. A VM foi reiniciada
+e o serviço subiu sozinho em 7 s.
+PENDENTE: o app nativo ligado ao Linux; o assistente `npm run setup` e o `install-linux.sh` de verdade (só com comandos falsos);
 liberar porta e HTTPS, que pedem uma vez `sudo tailscale set --operator=<conta>`.
 Achado, não corrigido: o nome automático da aba é "zsh N" mesmo quando o shell é o bash.
 
