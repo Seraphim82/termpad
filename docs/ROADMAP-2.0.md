@@ -327,6 +327,7 @@ Feito (2026-12-23), sem mudar o que o Mac faz:
   histórico (repetido em seguida ou começado por espaço, com o `ignoreboth` do Ubuntu) vira card sem o texto.
 - **Instalação:** `install-linux.sh` (o `install.sh` segue só para o Mac) e `npm run setup` detectando shell, systemd e Docker.
   O `node-pty` não traz binário para Linux: compila na hora (python3, make, g++).
+- **Guia:** `INSTALL-LINUX.md`, passo a passo do zero (separado do `INSTALL.md`, que é do Mac).
 - **Textos:** no Linux a tela diz "servidor" onde dizia "Mac" (troca ao servir, `applyHostName`). CI ganhou um job em Ubuntu.
 Testado na VM (Ubuntu 26.04, conta sem sudo): suíte e e2e; aba real, blocos e lista de portas pelo Tailscale; `kill -9` no
 servidor (voltou sozinho); desinstalar e reinstalar o serviço.

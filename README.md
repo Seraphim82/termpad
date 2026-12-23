@@ -71,13 +71,15 @@ Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de
 
 ### Servidor no Linux
 
+> Passo a passo do zero: **[INSTALL-LINUX.md](./INSTALL-LINUX.md)**
+
 Serve qualquer Linux com systemd (testado no Ubuntu 26.04). Na máquina, com a sua conta (nunca root):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install-linux.sh | bash
 ```
 
-- Precisa de `git`, `python3`, `make` e `g++`, porque o `node-pty` é compilado na hora (Ubuntu/Debian: `sudo apt install git python3 build-essential`). O instalador nunca usa sudo: mostra o comando e para.
+- Precisa de `curl`, `git`, `python3`, `make` e `g++`, porque o `node-pty` é compilado na hora (Ubuntu/Debian: `sudo apt install curl git python3 build-essential`). O instalador nunca usa sudo: mostra o comando e para.
 - Sem Node.js 23.6+, ele oferece baixar o oficial só para a sua conta (`~/.local/share/termpad-node`), conferindo o SHA-256.
 - `npm run service:install` cria um serviço do systemd **da sua conta** (`~/.config/systemd/user/termpad.service`), que sobe junto com a máquina. `service:status`, `service:uninstall`, `update`, `token:rotate` e `uninstall:all` funcionam como no Mac.
 - HTTPS do Tailscale e liberar portas pelo `🔌` pedem permissão uma vez: `sudo tailscale set --operator=$USER`. Isso dá à sua conta o controle do Tailscale dessa máquina.

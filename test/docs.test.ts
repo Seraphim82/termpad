@@ -65,3 +65,16 @@ test("guia-completo: Keychain, versão em Ajuda e renovação de 7 dias aparecem
   assert.doesNotMatch(html, /Tokens no iPad ficam criptografados no Keychain/);
   assert.match(html, /Modo 1 · Recomendado/, "o ícone da Tela de Início é o caminho principal");
 });
+
+// Guia do Linux (item 10): o que ele manda colar precisa existir.
+test("INSTALL-LINUX.md: comando do instalador igual ao README, scripts npm existentes e links entre os guias", () => {
+  const guide = read("INSTALL-LINUX.md");
+  const oneLiner = "curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install-linux.sh | bash";
+  for (const text of [guide, readme, read("install-linux.sh")]) assert.ok(text.includes(oneLiner));
+  const scripts = JSON.parse(read("package.json")).scripts as Record<string, string>;
+  const cited = [...guide.matchAll(/npm run ([\w:-]+)/g)].map((m) => m[1]!);
+  assert.ok(cited.length > 5);
+  for (const name of cited) assert.ok(scripts[name], `npm run ${name} não existe`);
+  assert.ok(readme.includes("(./INSTALL-LINUX.md)") && read("INSTALL.md").includes("(./INSTALL-LINUX.md)"));
+  assert.ok(read("install-linux.sh").includes(".local/share}/termpad-node"), "pasta do Node citada no guia");
+});

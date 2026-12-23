@@ -2,7 +2,7 @@
 
 Este guia ensina do zero como instalar o **Termpad** no seu Mac e usar no iPad — tanto no modo **PWA (sem Xcode e sem expirar)** quanto no modo **App Nativo iPadOS (com atalhos `Cmd+T`, `Cmd+1..9`, QR scanner e notificações)**.
 
-> Servidor num Linux (mini PC, por exemplo)? Veja [Servidor no Linux](./README.md#servidor-no-linux) no README.
+> Servidor num Linux (mini PC, por exemplo)? Siga o [INSTALL-LINUX.md](./INSTALL-LINUX.md).
 
 ---
 
