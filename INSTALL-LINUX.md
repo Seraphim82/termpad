@@ -47,6 +47,8 @@ O Tailscale cria um caminho criptografado entre o iPad e o Linux, que funciona t
    ```bash
    sudo tailscale set --operator=$USER
    ```
+   > A sua conta não pode usar `sudo`? Peça ao administrador para rodar `sudo tailscale set --operator=NOME`, com o nome da sua conta.
+
    > Isso dá à sua conta o controle do Tailscale **desta máquina**. Se outras pessoas usam a mesma conta do Linux, pense antes de ligar.
 
 ---
@@ -69,7 +71,7 @@ O instalador guiado abre sozinho. **Enter** aceita a opção em letra maiúscula
 
 | Pergunta | O que responder |
 |---|---|
-| **Ativar HTTPS automático…** | **Enter**. Se falhar, confira o item 4 do passo 2 |
+| **Ativar HTTPS automático…** | **Enter**. Tem que aparecer `✅ HTTPS ativo`. Apareceu `⚠️`? Falta o item 4 do passo 2: termine, faça o item 4 e rode `npm run setup` de novo |
 | **Restringir o termpad APENAS ao Tailscale…** (só aparece sem HTTPS) | **Enter**. Assim ele não aparece para outras pessoas no Wi-Fi |
 | **Tailscale não detectado. Expor na rede Wi-Fi…** | **Enter** (não). Volte ao passo 2 e depois rode `npm run setup` de novo |
 | **Criar atalhos rápidos em ~/termpad-drives/…** (só com drives em nuvem) | Como preferir |
@@ -92,7 +94,24 @@ No fim aparece um **QR Code** no terminal.
 2. Toque em **Compartilhar** → **Adicionar à Tela de Início** → **Adicionar**.
 3. Abra o ícone em até 3 minutos e toque em **Ativar avisos**.
 
-O QR venceu? Gere outro com `npm run qr` (veja abaixo).
+O QR venceu? Gere outro com `npm run qr` (depois do passo 6).
+
+---
+
+## Passo 6 — Liberar os comandos do Termpad
+
+Só é preciso se o instalador **baixou o Node.js** no passo 3. Sem isto, o terminal responde `npm: command not found`. Cole uma vez:
+
+```bash
+echo 'export PATH="$HOME/.local/share/termpad-node/bin:$PATH"' >> ~/.profile
+```
+
+Depois **saia da sua conta e entre de novo** (por SSH, basta desconectar e conectar). Confira:
+
+```bash
+cd ~/termpad
+npm run service:status
+```
 
 ---
 
@@ -119,10 +138,7 @@ cd ~/termpad
 ## Se algo der errado
 
 **`npm: command not found`**
-O Node.js foi baixado só para a sua conta e o terminal ainda não sabe onde ele está. Cole uma vez, feche o terminal e abra de novo (se não bastar, saia da sua conta e entre outra vez):
-```bash
-echo 'export PATH="$HOME/.local/share/termpad-node/bin:$PATH"' >> ~/.profile
-```
+Faça o passo 6. Se já fez, saia da sua conta e entre de novo.
 
 **"Não foi possível ativar tailscale serve"**
 1. Faça o item 4 do passo 2.

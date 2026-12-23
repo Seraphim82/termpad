@@ -334,8 +334,10 @@ servidor (voltou sozinho); desinstalar e reinstalar o serviço.
 Teste no iPad físico pelo Safari (servidor na VM), 2026-12-23: os passos passaram: entrar pelo QR; `ls` e `false` com as marcas
 verde e vermelha e a lista do 📦; abrir, mudar e salvar um arquivo pelo 🗂; bloquear por um minuto e voltar. A VM foi reiniciada
 e o serviço subiu sozinho em 7 s.
-PENDENTE: o app nativo ligado ao Linux; o assistente `npm run setup` e o `install-linux.sh` de verdade (só com comandos falsos);
-liberar porta e HTTPS, que pedem uma vez `sudo tailscale set --operator=<conta>`.
+Guia `INSTALL-LINUX.md` seguido pelo usuário numa conta nova da VM (sem sudo), 2026-12-23: `install-linux.sh` baixou o Node, setup,
+serviço, QR e blocos no bash passaram. Achado e corrigido: o passo do PATH do Node estava escondido no fim.
+PENDENTE: o app nativo ligado ao Linux; HTTPS, ícone com avisos e liberar porta pelo 🔌 (pedem o operador do Tailscale); o comando de 1 linha (`curl`), que só vale depois do merge;
+Fedora e Arch.
 Achado, não corrigido: o nome automático da aba é "zsh N" mesmo quando o shell é o bash.
 
 ### 11. Correções achadas no caminho — ✅ (branch `fix/correcoes-do-caminho`; testado no iPad físico pelo Safari e pelo app nativo em 2026-12-18)
