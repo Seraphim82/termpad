@@ -67,7 +67,7 @@ main() {
   say "=== Instalador do termpad ==="
   say ""
 
-  [ "$(uname -s)" = "Darwin" ] || fail "Este instalador é para macOS. Em outro sistema, siga o README (git clone + npm ci + npm run setup)."
+  [ "$(uname -s)" = "Darwin" ] || fail "Este instalador é para macOS. No Linux, use o install-linux.sh (veja o README)."
   [ "$(id -u)" -ne 0 ] || fail "Não rode como administrador (sudo/root). Rode de novo sem sudo: o termpad vive na sua conta."
 
   # 1) git (vem nas Ferramentas de Linha de Comando da Apple)

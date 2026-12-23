@@ -1,12 +1,12 @@
 /**
  * Instalador guiado e interativo do termpad (`npm run setup`).
- * Verifica ambiente, configura serviço launchd + Tailscale + drives em nuvem
+ * Verifica ambiente, configura serviço (launchd no Mac, systemd no Linux) + Tailscale + drives em nuvem
  * e exibe o QR Code pronto para parear o iPad.
  */
 import { pairingFileFor } from "./pairing.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
@@ -191,6 +191,27 @@ function isTailscaleInstalledOnMac(): boolean {
   );
 }
 
+/** O que o instalador mostra no Linux: detectado, nunca suposto. */
+export function linuxHostLines(shell: string, exists: (p: string) => boolean = existsSync): string[] {
+  const docker = ["/usr/bin/docker", "/usr/local/bin/docker", "/snap/bin/docker"].some(exists);
+  const systemd = exists("/run/systemd/system");
+  return [
+    `   - Shell:     ${shell}`,
+    `   - Serviço:   ${systemd ? "systemd ✅" : "sem systemd ⚠️ (o termpad precisará ser iniciado à mão: npm start)"}`,
+    `   - Docker:    ${docker ? "encontrado (opcional)" : "não encontrado (opcional, o termpad não precisa dele)"}`,
+  ];
+}
+
+/** Tailscale no Linux: instalar e conectar pedem administrador, então só mostramos os comandos. */
+export function linuxTailscaleHint(state: TailscaleState): string[] {
+  if (state === "connected") return [];
+  if (state === "installed_disconnected") return ["   O Tailscale está instalado, mas desconectado. Conecte com:", "     sudo tailscale up"];
+  return [
+    "   O Tailscale cria um túnel criptografado entre esta máquina e o iPad (funciona até no 4G/5G).",
+    "   Instale seguindo https://tailscale.com/download/linux e depois rode: sudo tailscale up",
+  ];
+}
+
 async function runWizard(): Promise<void> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const askYesNo = async (question: string, defaultYes = true): Promise<boolean> => {
@@ -203,18 +224,19 @@ async function runWizard(): Promise<void> {
   try {
     console.log("\n=== Instalador Guiado do termpad ===\n");
     const addresses = localAddresses();
+    const isLinux = process.platform === "linux";
     const brewPath = findExecutable(["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]);
     const check = evaluateSetupEnvironment({
       nodeVersion: process.version,
       platform: process.platform,
       addresses,
-      tailscaleInstalled: process.platform === "darwin" ? isTailscaleInstalledOnMac() : false,
+      tailscaleInstalled: process.platform === "darwin" ? isTailscaleInstalledOnMac() : findTailscaleCli() !== null,
       hasBrew: brewPath !== null,
     });
 
     console.log(`1) Ambiente detectado:`);
     console.log(`   - Node.js:   ${process.version} ${check.nodeOk ? "✅" : "⚠️ (recomendado >= 23.6)"}`);
-    console.log(`   - Sistema:   ${process.platform} ${check.isMac ? "(macOS ✅)" : "(sem launchd)"}`);
+    console.log(`   - Sistema:   ${process.platform} ${check.isMac ? "(macOS ✅)" : isLinux ? "✅" : "(sem serviço automático)"}`);
     const tsStatus =
       check.tailscaleState === "connected"
         ? `conectado (${check.tailscaleIp}) ✅`
@@ -222,9 +244,10 @@ async function runWizard(): Promise<void> {
           ? "instalado, mas desconectado ⚠️"
           : "não instalado ⚠️";
     console.log(`   - Tailscale: ${tsStatus}`);
+    if (isLinux) for (const line of linuxHostLines(loadConfig().shell)) console.log(line);
 
     if (!check.nodeOk) {
-      console.error("\nAtualize o Node.js para >= 23.6 (ex.: `brew install node`) e rode `npm run setup` novamente.");
+      console.error(`\nAtualize o Node.js para >= 23.6 (${isLinux ? "https://nodejs.org/en/download" : "ex.: brew install node"}) e rode npm run setup novamente.`);
       process.exit(1);
     }
 
@@ -258,6 +281,12 @@ async function runWizard(): Promise<void> {
       }
     }
 
+    if (!tailscaleIp && isLinux) {
+      console.log(`\n${linuxTailscaleHint(check.tailscaleState).join("\n")}`);
+      await rl.question("   Aperte Enter depois de conectar (ou para continuar sem o Tailscale)… ");
+      tailscaleIp = findTailscaleIp(localAddresses());
+    }
+
     let chosenHost = "127.0.0.1";
     let httpsDnsName: string | null = null;
     if (tailscaleIp) {
@@ -275,6 +304,10 @@ async function runWizard(): Promise<void> {
             console.log(`   ✅ HTTPS ativo em https://${httpsDnsName} (proxying 127.0.0.1:${port})`);
           } else {
             console.log(`   ⚠️ Não foi possível ativar tailscale serve automaticamente: ${res.reason}`);
+            if (isLinux) {
+              console.log("      No Linux, a sua conta precisa de permissão para mexer no Tailscale. Se for esse o caso, rode e tente de novo:");
+              console.log(`      sudo tailscale set --operator=${userInfo().username}`);
+            }
           }
         }
       }
@@ -318,9 +351,11 @@ async function runWizard(): Promise<void> {
       log: (line) => console.log(line),
     });
 
-    if (check.isMac) {
+    if (check.isMac || (isLinux && existsSync("/run/systemd/system"))) {
       const installSvc = await askYesNo(
-        "\n5) Instalar serviço automático (launchd + caffeinate) para o termpad ligar sozinho com o Mac?",
+        check.isMac
+          ? "\n5) Instalar serviço automático (launchd + caffeinate) para o termpad ligar sozinho com o Mac?"
+          : "\n5) Instalar serviço automático (systemd da sua conta, sem sudo) para o termpad ligar sozinho com a máquina?",
         true,
       );
       if (installSvc) {

@@ -90,3 +90,18 @@ export function assetVersion(): string {
 export function applyVersion(content: string, version: string): string {
   return content.replaceAll("__VERSION__", version);
 }
+
+/**
+ * Os textos da tela falam "no Mac". Num host Linux o mesmo texto sai como "no servidor": também é
+ * masculino, então "do Mac", "neste Mac" e "O Mac" continuam certos. Vale só para os arquivos do
+ * termpad (nunca vendor/) e só para a palavra solta: "Macintosh" (detecção do iPad) não muda.
+ */
+export function applyHostName(content: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform !== "linux") return content;
+  return content.replace(/(^|["'`>])Mac\b/gm, "$1Servidor").replace(/\bMac\b/g, "servidor");
+}
+
+/** Arquivo com textos do termpad para a tela? */
+export function hasHostTexts(file: StaticFile): boolean {
+  return file.path.startsWith(publicDir) && /^text\/(html|javascript)/.test(file.type);
+}

@@ -69,6 +69,21 @@ Escaneie o **QR Code** no iPad e pronto. O QR leva um **código de pareamento de
 
 **Primeira vez no iPad:** ao abrir pelo Safari, o termpad mostra uma tela de boas-vindas que ensina a pô-lo na **Tela de Início**. O botão **Preparar ícone** gera um código novo de uso único (3 minutos) e o deixa no endereço, então o ícone já abre **conectado**, sem QR nem token. Se o ícone pedir acesso, toque nele em **📷 Ler QR Code** e leia o QR do `npm run qr` (a câmera abre dentro do próprio termpad; o leitor jsQR é servido pelo Mac, sem internet), ou toque em **Copiar código** no Safari e cole lá. Na primeira abertura pelo ícone, ele oferece **Ativar avisos** (o iPad pergunta "Permitir notificações?"). Cada tela aparece uma vez só; o guia volta pelo botão 🔕 no Safari.
 
+### Servidor no Linux
+
+Serve qualquer Linux com systemd (testado no Ubuntu 26.04). Na máquina, com a sua conta (nunca root):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install-linux.sh | bash
+```
+
+- Precisa de `git`, `python3`, `make` e `g++`, porque o `node-pty` é compilado na hora (Ubuntu/Debian: `sudo apt install git python3 build-essential`). O instalador nunca usa sudo: mostra o comando e para.
+- Sem Node.js 23.6+, ele oferece baixar o oficial só para a sua conta (`~/.local/share/termpad-node`), conferindo o SHA-256.
+- `npm run service:install` cria um serviço do systemd **da sua conta** (`~/.config/systemd/user/termpad.service`), que sobe junto com a máquina. `service:status`, `service:uninstall`, `update`, `token:rotate` e `uninstall:all` funcionam como no Mac.
+- HTTPS do Tailscale e liberar portas pelo `🔌` pedem permissão uma vez: `sudo tailscale set --operator=$USER`. Isso dá à sua conta o controle do Tailscale dessa máquina.
+- Os blocos de comando (`📦`) funcionam no zsh e no bash 5+. No bash, um comando repetido em seguida ou começado por espaço não vai para o histórico (`HISTCONTROL=ignoreboth`, padrão do Ubuntu) e o card aparece sem o texto dele.
+- Só no Mac: `caffeinate` (o termpad não impede o Linux de dormir), instalar o app do iPad (`ios:deploy`) e a janela do QR Code (no Linux ele sai no terminal).
+
 ## Comandos
 
 | Comando | Descrição |
