@@ -30,7 +30,7 @@ function startZsh(env: Record<string, string>, rc = USER_RC + "\n" + zshrcBlock(
     cols: 100,
     rows: 30,
     cwd: home,
-    env: { HOME: home, ZDOTDIR: home, PATH: process.env.PATH ?? "/usr/bin:/bin", TERM: "xterm-256color", LANG: "en_US.UTF-8", ...env },
+    env: { HOME: home, ZDOTDIR: home, PATH: process.env.PATH ?? "/usr/bin:/bin", TERM: "xterm-256color", LANG: process.platform === "darwin" ? "en_US.UTF-8" : "C.UTF-8", ...env },
   });
   let out = "";
   pty.onData((d) => (out += d));

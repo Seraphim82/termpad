@@ -2,7 +2,7 @@
  * Desinstala o termpad deste Mac (`npm run uninstall:all`), para recomeçar do zero ou parar de usar.
  *
  * Remove, depois de confirmar:
- *  - o serviço em segundo plano (launchd);
+ *  - o serviço em segundo plano (launchd no Mac, systemd no Linux);
  *  - o HTTPS do Tailscale, só se a porta 443 for usada apenas pelo termpad (senão fica ligado);
  *  - os hooks do termpad no Claude Code e no Codex (com backup; o resto fica igual);
  *  - as instruções do termpad nos agentes (`npm run agents:setup`; com backup);
@@ -20,10 +20,11 @@ import { dirname, join } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { packInstalled, removeAgents } from "./agents-setup.ts";
-import { blocksInstalled, removeBlocksCli, zshrcPath } from "./blocks-setup.ts";
+import { bashrcPath, blocksInstalled, removeBlocksCli, zshrcPath } from "./blocks-setup.ts";
 import { loadConfig } from "./config.ts";
 import { plistPathForHome } from "./launchd.ts";
 import { codexHooksFile, readClaudeSettings, removeTermpadHooks, SettingsFormatError, writeClaudeSettings } from "./notify-setup.ts";
+import { unitPathForHome } from "./systemd.ts";
 import { findTailscaleCli } from "./tailscale-serve.ts";
 
 /**
@@ -71,6 +72,8 @@ export type UninstallStep = "service" | "tailscale" | "hooks" | "agents" | "bloc
 export function buildUninstallPlan(s: {
   isMac: boolean;
   hasServicePlist: boolean;
+  /** Linux: a unit do systemd existe. */
+  hasSystemdUnit?: boolean;
   tailscaleServeUrl: string | null;
   hooksInstalled: boolean;
   agentsInstalled?: boolean;
@@ -78,7 +81,7 @@ export function buildUninstallPlan(s: {
   stateDirExists: boolean;
 }): UninstallStep[] {
   const plan: UninstallStep[] = [];
-  if (s.isMac && s.hasServicePlist) plan.push("service");
+  if ((s.isMac && s.hasServicePlist) || (!s.isMac && s.hasSystemdUnit)) plan.push("service");
   if (s.tailscaleServeUrl) plan.push("tailscale");
   if (s.hooksInstalled) plan.push("hooks");
   if (s.agentsInstalled) plan.push("agents");
@@ -88,11 +91,11 @@ export function buildUninstallPlan(s: {
 }
 
 export const STEP_TEXT: Readonly<Record<UninstallStep, string>> = {
-  service: "parar e remover o serviço em segundo plano (launchd)",
+  service: "parar e remover o serviço em segundo plano (launchd ou systemd)",
   tailscale: "desligar o HTTPS do Tailscale (porta 443, usada só pelo termpad)",
   hooks: "tirar os avisos do termpad do Claude Code e do Codex (backup de cada arquivo antes)",
   agents: "tirar as instruções do termpad do Claude Code, do Codex e do agy (backup de cada arquivo antes)",
-  blocks: "tirar os blocos de comando do .zshrc (só o bloco do termpad; backup antes)",
+  blocks: "tirar os blocos de comando do .zshrc ou .bashrc (só o bloco do termpad; backup antes)",
   state: "apagar ~/.termpad (token, pareamento, chaves de aviso, workspaces e logs): iPads pareados perdem o acesso",
 };
 
@@ -132,21 +135,23 @@ async function main(yes: boolean): Promise<void> {
   const plistPath = plistPathForHome(home);
   const isMac = process.platform === "darwin";
   const port = loadConfig({ ...process.env }).port;
-  const httpsOwnership = isMac ? tailscaleOwnership(port) : "none";
+  const isLinux = process.platform === "linux";
+  const httpsOwnership = isMac || isLinux ? tailscaleOwnership(port) : "none";
 
   const plan = buildUninstallPlan({
     isMac,
     hasServicePlist: existsSync(plistPath),
+    hasSystemdUnit: isLinux && existsSync(unitPathForHome(home)),
     tailscaleServeUrl: httpsOwnership === "only" ? "termpad" : null,
     hooksInstalled: hooksPresent(settingsFile) || hooksPresent(codexFile),
     agentsInstalled: packInstalled(process.env, home),
-    blocksInstalled: blocksInstalled(zshrcPath(process.env, home)),
+    blocksInstalled: blocksInstalled(zshrcPath(process.env, home)) || blocksInstalled(bashrcPath(home)),
     stateDirExists: existsSync(stateDir),
   });
 
   console.log("\n=== Desinstalar o termpad ===\n");
   if (plan.length === 0) {
-    console.log("Nada do termpad instalado neste Mac (serviço, avisos e ~/.termpad já não existem).");
+    console.log("Nada do termpad instalado nesta máquina (serviço, avisos e ~/.termpad já não existem).");
   } else {
     console.log("Vou:");
     for (const step of plan) console.log(`  • ${STEP_TEXT[step]}`);

@@ -2,7 +2,7 @@
  * Configuração do termpad, lida de variáveis de ambiente.
  * Tudo tem um padrão seguro; nada é obrigatório.
  */
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { join } from "node:path";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses } from "./qr.ts";
@@ -74,6 +74,18 @@ export function parseFilesDir(value: string | undefined, home: string): string |
   return v;
 }
 
+/** Shell quando nada foi informado: o do cadastro do usuário no Linux (o /bin/zsh pode nem existir). */
+export function defaultShell(platform: NodeJS.Platform = process.platform, loginShell: () => string | null = () => userInfo().shell): string {
+  if (platform !== "linux") return "/bin/zsh";
+  try {
+    const shell = loginShell();
+    if (shell?.startsWith("/") && !/\/(nologin|false)$/.test(shell)) return shell;
+  } catch {
+    // usuário sem cadastro (container)
+  }
+  return "/bin/bash";
+}
+
 /** Monta a configuração a partir do ambiente. Função pura quando `addresses` é fornecido. */
 export function loadConfig(env: Env = process.env, opts?: { addresses?: string[] }): Config {
   const home = env.HOME ?? homedir();
@@ -91,7 +103,7 @@ export function loadConfig(env: Env = process.env, opts?: { addresses?: string[]
   return {
     host: explicitHost || defaultHost,
     port,
-    shell: env.TERMPAD_SHELL ?? env.SHELL ?? "/bin/zsh",
+    shell: env.TERMPAD_SHELL ?? env.SHELL ?? defaultShell(),
     shellArgs: ["-l"],
     cwd: env.TERMPAD_CWD ?? home,
     token: env.TERMPAD_TOKEN || undefined,

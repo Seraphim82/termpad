@@ -1,5 +1,6 @@
 /**
- * CLI para instalar, remover e verificar o serviço em segundo plano no macOS (launchd).
+ * CLI para instalar, remover e verificar o serviço em segundo plano: launchd no macOS (aqui) e
+ * systemd de usuário no Linux (service-linux.ts).
  * Uso:
  *   npm run service:install
  *   npm run service:uninstall
@@ -26,6 +27,7 @@ import {
 import { findTailscaleIp } from "./net.ts";
 import { detectActiveTailscaleHttpsUrl } from "./tailscale-serve.ts";
 import { localAddresses, printConnectionInfo } from "./qr.ts";
+import { installLinux, statusLinux, uninstallLinux } from "./service-linux.ts";
 
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const entryPath = join(projectDir, "src", "main.ts");
@@ -57,7 +59,7 @@ function tryLaunchctl(args: string[]): LaunchctlResult {
 
 async function install(): Promise<void> {
   if (process.platform !== "darwin") {
-    console.error("O serviço launchd só funciona no macOS.");
+    console.error("O serviço em segundo plano só existe no macOS (launchd) e no Linux (systemd).");
     process.exit(1);
   }
   const addresses = localAddresses();
@@ -110,7 +112,7 @@ async function install(): Promise<void> {
 
 function uninstall(): void {
   if (process.platform !== "darwin") {
-    console.error("O serviço launchd só funciona no macOS.");
+    console.error("O serviço em segundo plano só existe no macOS (launchd) e no Linux (systemd).");
     process.exit(1);
   }
   runLaunchctl(["bootout", target], true);
@@ -132,7 +134,7 @@ function warnIfNodeMissing(): void {
 
 function status(): void {
   if (process.platform !== "darwin") {
-    console.error("O serviço launchd só funciona no macOS.");
+    console.error("O serviço em segundo plano só existe no macOS (launchd) e no Linux (systemd).");
     process.exit(1);
   }
   const out = runLaunchctl(["print", target], true);
@@ -152,9 +154,10 @@ function status(): void {
 }
 
 const cmd = process.argv[2];
-if (cmd === "install") await install();
-else if (cmd === "uninstall") uninstall();
-else if (cmd === "status") status();
+const linux = process.platform === "linux";
+if (cmd === "install") await (linux ? installLinux() : install());
+else if (cmd === "uninstall") linux ? uninstallLinux() : uninstall();
+else if (cmd === "status") linux ? statusLinux() : status();
 else {
   console.error("Uso: node src/service.ts <install|uninstall|status>");
   process.exit(1);
