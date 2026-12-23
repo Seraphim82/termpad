@@ -25,6 +25,8 @@ function startZsh(env: Record<string, string>, rc = USER_RC + "\n" + zshrcBlock(
   const home = mkdtempSync(join(realpathSync(tmpdir()), "termpad-blocos-zsh-"));
   dirs.push(home);
   writeFileSync(join(home, ".zshrc"), rc);
+  // O /etc/zsh/zshrc do Ubuntu roda o compinit, que para numa pergunta se achar pastas "inseguras" (como na CI do GitHub).
+  writeFileSync(join(home, ".zshenv"), "skip_global_compinit=1\n");
   const pty = spawn("/bin/zsh", ["-i"], {
     name: "xterm-256color",
     cols: 100,

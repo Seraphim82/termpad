@@ -162,6 +162,7 @@ test("E2E colagem segura com zsh real: Inserir não roda nenhuma linha; só Exec
   const previousZdotdir = process.env.ZDOTDIR;
   if (process.platform === "linux") {
     writeFileSync(join(root, ".zshrc"), "");
+    writeFileSync(join(root, ".zshenv"), "skip_global_compinit=1\n"); // Ubuntu: ver blocks-zsh.test.ts
     process.env.ZDOTDIR = root;
   }
   const srv = createServer({ token: TOKEN, spawn: createSpawner(cfg), sessionTtlMs: 60_000, scrollbackChars: 50_000 });
@@ -243,6 +244,7 @@ test("E2E blocos de comando (item 7): zsh real com o bloco instalado, chave do {
   const zdot = join(root, "zdot");
   mkdirSync(zdot);
   writeFileSync(join(zdot, ".zshrc"), `PS1='blocos> '\n\n${zshrcBlock(blocksScript(join(import.meta.dirname, "..")))}`);
+  writeFileSync(join(zdot, ".zshenv"), "skip_global_compinit=1\n"); // Ubuntu: ver blocks-zsh.test.ts
   // O shell herda o ambiente do servidor (como no launchd): o ZDOTDIR de teste vai por ele.
   const previous = process.env.ZDOTDIR;
   process.env.ZDOTDIR = zdot;
