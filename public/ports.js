@@ -82,6 +82,7 @@ const MESSAGES = /** @type {Record<string, string>} */ ({
   not_http: "Essa porta não respondeu como página web (HTTP). Nada foi liberado.",
   tailscale_unavailable: "O Tailscale do Mac não respondeu. Nada foi liberado.",
   serve_disabled: "O HTTPS/Serve está desligado na sua conta do Tailscale. Ligue com `npm run setup` no Mac.",
+  serve_denied: "O Tailscale desta máquina não aceita ordens da sua conta. Rode nela, uma vez: sudo tailscale set --operator=$USER",
   share_failed: "O Tailscale não conseguiu liberar a porta.",
   unshare_failed: "Não deu para confirmar que a porta fechou. Atualize a lista e tente de novo.",
   not_shared: "Essa porta já não estava liberada.",

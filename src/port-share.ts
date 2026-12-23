@@ -297,6 +297,7 @@ export class PortShares {
     if (!rule) {
       await this.stop(child);
       // A CLI imprime um link de login quando o HTTPS/Serve está desligado na conta: só o tipo do erro sai daqui.
+      if (/serve config denied|--operator=/i.test(output)) return fail(502, "serve_denied"); // Linux: conta sem permissão no Tailscale
       return /login\.tailscale\.com|not enabled/i.test(output) ? fail(502, "serve_disabled") : fail(502, "share_failed");
     }
     // O programa pode ter sido trocado enquanto a regra subia.
