@@ -135,3 +135,14 @@ test("mensagens do terminal que saem nos dois sistemas não chamam o Linux de Ma
   }
   assert.doesNotMatch(readFileSync(join(root, "src", "setup.ts"), "utf8"), /opts\.log\([^\n]*\bMac\b/, "setup: avisos do Claude Code e do Codex");
 });
+
+test("notify:test sem ntfy: explica que o teste do ícone é outro, sem parecer que os avisos falharam", () => {
+  const home = mkdtempSync(join(tmpdir(), "termpad-notify-"));
+  try {
+    const r = spawnSync(process.execPath, [join(root, "src", "notify-setup.ts"), "test"], { encoding: "utf8", env: { PATH: process.env.PATH, HOME: home } });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /só para quem recebe avisos pelo app ntfy[^]*Tela de Início[^]*npm run notify:setup/);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
+});

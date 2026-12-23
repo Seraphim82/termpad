@@ -95,7 +95,7 @@ curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install-lin
 | `npm run qr` | Exibe um QR Code de pareamento novo (uso único, vale 3 minutos) no Terminal e numa janela grande do navegador (`-- --no-window` para não abrir) |
 | `npm run token:rotate` | Gera um novo token (`0600`), reinicia o serviço e exibe o novo QR Code |
 | `npm run notify:setup` | Liga os avisos do Claude Code e do Codex no iPad (hooks + push pelo ntfy) e manda um teste |
-| `npm run notify:test` | Manda um push de teste para o iPad |
+| `npm run notify:test` | Manda um push de teste pelo app ntfy (pelo ícone da Tela de Início, o teste chega ao ativar os avisos) |
 | `npm run notify:remove` | Desliga os avisos: tira os hooks do termpad do Claude Code e do Codex e apaga o canal do ntfy |
 | `npm run agents:setup` | Ensina o Claude Code, o Codex e o agy a usar a checagem de commit do TermPad (instruções globais; mostra o texto e pergunta antes) |
 | `npm run agents:remove` | Tira essas instruções dos três agentes; o resto dos seus arquivos fica igual |

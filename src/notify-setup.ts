@@ -498,7 +498,9 @@ async function remove(yes: boolean): Promise<void> {
 async function test(): Promise<void> {
   const topic = loadNtfyTopic(topicFile);
   if (!topic) {
-    console.error("Os avisos ainda não foram configurados. Rode: npm run notify:setup");
+    console.error("Este teste é só para quem recebe avisos pelo app ntfy, e o ntfy não está ligado aqui.");
+    console.error("Ativou os avisos pelo ícone da Tela de Início? O teste chega sozinho ao tocar em “Ativar avisos” (ou no 🔔).");
+    console.error("Para usar o ntfy, rode: npm run notify:setup");
     process.exit(1);
   }
   if (!(await sendTest(topic))) process.exit(1);
