@@ -409,6 +409,12 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
 - **A checagem de sintaxe só cobre o `public/app.js` (auditoria de 2026-12-23):** `npm run check` roda `node --check` em 1 dos
   17 arquivos `.js` de `public/`. Os 17 passam hoje, então não há defeito, só falta de cobertura. Ideia: o `check` conferir
   todos, com um teste que falhe se um arquivo novo ficar de fora, e atualizar a linha correspondente do `AGENTS.md`.
+- **Reinstalar o app pela notificação pareceu dar certo, mas não chegou ao iPad (2026-12-23, 14:22):** o `deploy.log` só tem a
+  linha do pedido, sem "Dispositivo encontrado", compilação nem "✅ Termpad instalado", e o Mac não falou com o iPad naquele dia
+  (última conexão no `devicectl`: 18/12). Causa não confirmada; suspeita: a busca pelo iPad travou, porque não tem limite de tempo nem
+  escreve nada antes. Em 24/12 a mesma busca respondeu em 1 s. O estado só fica na memória do serviço, e o Mac reiniciou às 18:24.
+  Registro guardado em `~/.termpad/backups/deploy-2026-12-23.log`. Ideia: limite de tempo na busca, cada etapa com horário no
+  registro, resultado final salvo em arquivo e o app dizendo "instalado, vale até tal dia" ou "falhou".
 
 
 ## Fora do plano (e por quê)
