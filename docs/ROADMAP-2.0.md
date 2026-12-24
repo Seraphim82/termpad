@@ -446,6 +446,11 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   escreve nada antes. Em 24/12 a mesma busca respondeu em 1 s. O estado só fica na memória do serviço, e o Mac reiniciou às 18:24.
   Registro guardado em `~/.termpad/backups/deploy-2026-12-23.log`. Ideia: limite de tempo na busca, cada etapa com horário no
   registro, resultado final salvo em arquivo e o app dizendo "instalado, vale até tal dia" ou "falhou".
+- **`npm run update` com o Tailscale desligado tira o acesso do iPad (2026-12-24):** a atualização recria o plist, e o
+  `collectServiceEnv` (`src/launchd.ts`) só acha o endereço HTTPS se o `tailscale serve` responder na hora. Desligado, o plist novo
+  sai sem `TERMPAD_PUBLIC_URL`, e ligar o Tailscale depois não o traz de volta: é preciso reinstalar o serviço. O aviso aparece,
+  mas o final diz "✅ atualizado com sucesso". Reproduzir: desligar o Tailscale e rodar `npm run update`. Contorno: ligar o
+  Tailscale e rodar `npm run service:install` de novo. Ideia: sem detecção, manter os valores do plist anterior e avisar no fim.
 
 
 ## Fora do plano (e por quê)
