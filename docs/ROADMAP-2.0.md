@@ -402,6 +402,14 @@ Só depois do item 13, que é a melhor cena da demonstração.
 - GIF de 20 a 30 s: o cartão aparece no iPad, o diff é lido, toque em Permitir. Conferir que não mostra token, IP nem dado pessoal.
 - Nenhuma afirmação sobre concorrentes sem fonte conferida. Publicar em Show HN ou Reddit é decisão e ação do usuário.
 
+### 17. Correções, 2ª rodada — ⬜
+Continua o item 11, que está encerrado. Mesma regra do usuário: cada achado entra aqui na hora, sem perguntar, com o que se
+viu, o que já se sabe e como reproduzir; a correção vem com teste, numa etapa só, no fim do roteiro.
+Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é corrigido na hora.
+- **A checagem de sintaxe só cobre o `public/app.js` (auditoria de 2026-12-23):** `npm run check` roda `node --check` em 1 dos
+  17 arquivos `.js` de `public/`. Os 17 passam hoje, então não há defeito, só falta de cobertura. Ideia: o `check` conferir
+  todos, com um teste que falhe se um arquivo novo ficar de fora, e atualizar a linha correspondente do `AGENTS.md`.
+
 
 ## Fora do plano (e por quê)
 
