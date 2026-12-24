@@ -451,6 +451,12 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   sai sem `TERMPAD_PUBLIC_URL`, e ligar o Tailscale depois não o traz de volta: é preciso reinstalar o serviço. O aviso aparece,
   mas o final diz "✅ atualizado com sucesso". Reproduzir: desligar o Tailscale e rodar `npm run update`. Contorno: ligar o
   Tailscale e rodar `npm run service:install` de novo. Ideia: sem detecção, manter os valores do plist anterior e avisar no fim.
+- **"Reinstalar agora" antes do vencimento reinstala, mas não renova (2026-12-24, 01:21):** acompanhado ao vivo, o pedido do iPad
+  funcionou inteiro em 12 s (achou o iPad, compilou, instalou), então a falha de 23/12 não se repetiu e segue sem causa. Só que o
+  Xcode reaproveitou o perfil ainda válido (criado em 18/12, vence 24/12 às 23:40): o registro diz "✅ instalado/renovado" e, logo
+  abaixo, "vence em 24/12 (faltam 0 dias)", e o aviso do app promete "mais 7 dias". Registro em
+  `~/.termpad/backups/deploy-2026-12-24-ok.log`. Ideia: comparar a validade antes e depois, só dizer "renovado" se ela mudou e
+  estudar como forçar um perfil novo na véspera.
 
 
 ## Fora do plano (e por quê)
