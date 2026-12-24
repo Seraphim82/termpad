@@ -6,7 +6,7 @@ Estas regras valem para **qualquer implementação, correção ou refatoração*
 - **O código passa no teste — nunca o teste no código:** se um teste quebrar, **corrija o código**, jamais afrouxe ou reescreva um teste rigoroso para "fazer passar".
 - **Toda nova funcionalidade ou correção de bug** deve vir acompanhada de **novos testes automatizados** em `test/` cobrindo casos felizes, bordas e possíveis regressões.
 - **Antes de concluir qualquer alteração**, sempre rodar e garantir 100% verde:
-  - `npm test` (`node --test test/`)
+  - `npm test` (`node --test test/*.test.ts`)
   - `npm run typecheck` (`tsc --noEmit`)
   - `node --check public/app.js` (quando mexer no cliente web)
   - `xcodebuild -project ios/Termpad.xcodeproj -target Termpad -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build` (quando mexer em `ios/`)
@@ -24,4 +24,4 @@ Estas regras valem para **qualquer implementação, correção ou refatoração*
 ## 3. Arquitetura & Fluxo (Jornada IA: Vibe Coding)
 - Planejar em microetapas pequenas e verificáveis antes de alterar vários arquivos.
 - Manter o projeto enxuto: Node 23.6+ com TypeScript nativo (zero-build) e dependências mínimas.
-- Commitar no Git a cada microetapa validada.
+- Commitar no Git a cada microetapa validada: o commit local na branch do item está autorizado; push e PR só quando o usuário pedir.
