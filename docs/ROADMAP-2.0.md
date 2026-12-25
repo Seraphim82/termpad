@@ -419,8 +419,9 @@ ou alterado); o leitor segue o formato documentado do patch e, se não reconhece
 Teste no iPad físico pelo app nativo (servidor de teste na porta 7682, `HOME` de teste), 2026-12-25: passaram o diff com cores,
 números e linha comprida quebrada; o aviso de alteração sem commit; o `.env` sem conteúdo; e um pedido real do Claude Code
 2.1.358, permitido no cartão e gravado no arquivo.
-PENDENTE: o usuário confirmar no arquivo de 640 linhas a rolagem com o dedo e os dois toques, e se 90 s bastam; Safari; um pedido
-real do Codex e um do agy.
+O arquivo de 640 linhas (diff cortado, dois toques) também passou, segundo o usuário. As quatro respostas levaram de 24 a 33 s,
+capturas inclusas: os 90 s ficam.
+PENDENTE: Safari; um pedido real do Codex e um do agy.
 Origem dos itens 13 a 16: ideias do agy discutidas e aprovadas pelo usuário em 2026-12-19 (aprovada a entrada no roteiro; o
 plano de cada item ainda é proposto e aprovado na janela dele).
 Hoje o cartão de uma edição mostra só o caminho do arquivo (`describeToolInput`, `src/approvals.ts`): aprova-se sem ver a mudança.
