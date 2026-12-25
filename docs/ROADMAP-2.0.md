@@ -462,6 +462,8 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   Causa não confirmada. O Tailscale do Mac estava desligado às 11:29 (o Mac reiniciou às 11:27) e ligado às 11:31; falta saber
   o que apareceu no iPad. `npm run ios:deploy` no Mac funcionou às 11:32 e, com o perfil anterior já vencido, o Xcode criou um
   novo: validade de 7 dias, até 01/01/2027. Reproduzir: deixar vencer e pedir a renovação pelo iPad, com o Tailscale ligado.
+  Depois da reinstalação o app abriu e conectou, mas o iPad pediu para confiar de novo no desenvolvedor (Ajustes → Geral → VPN e
+  Gerenciamento de Dispositivo): a mensagem final do `ios:deploy` e o guia devem avisar desse passo.
 
 ## Fora do plano (e por quê)
 
