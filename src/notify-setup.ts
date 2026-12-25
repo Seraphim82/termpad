@@ -376,6 +376,9 @@ async function setup(yes: boolean): Promise<void> {
   console.log("\nOs avisos valem para abas do termpad abertas a partir de agora (abas antigas: feche e abra de novo).");
 }
 
+/** Desde a 0.179 o Codex roda os hooks num processo de fundo que não conhece a aba (shell/termpad-codex.sh). */
+const CODEX_SHELL_HINT = "Para o cartão do Codex chegar à aba certa, rode uma vez: npm run codex:setup";
+
 /** Codex: só se ele estiver neste Mac (pasta ~/.codex). Mesmo cuidado: mostra, pergunta, backup. */
 async function setupCodex(yes: boolean, commandFor: (arg: string) => string): Promise<void> {
   if (!existsSync(dirname(codexFile))) {
@@ -386,6 +389,7 @@ async function setupCodex(yes: boolean, commandFor: (arg: string) => string): Pr
   const { settings, changed } = addTermpadHooks(data, commandFor, CODEX_HOOK_EVENTS);
   if (!changed) {
     console.log("✅ Os hooks do termpad já estavam instalados no Codex.");
+    console.log(`👉 ${CODEX_SHELL_HINT}`);
     return;
   }
   console.log(`\nVou acrescentar (ou atualizar) 3 hooks em ${codexFile}:`);
@@ -401,6 +405,7 @@ async function setupCodex(yes: boolean, commandFor: (arg: string) => string): Pr
   const backup = writeClaudeSettings(codexFile, settings, existed);
   console.log(`✅ Hooks instalados no Codex.${backup ? ` Backup: ${backup}` : ""}`);
   console.log(`👉 ${CODEX_TRUST_HINT}`);
+  console.log(`👉 ${CODEX_SHELL_HINT}`);
 }
 
 /** agy: só se ele estiver neste Mac (pasta ~/.gemini/config). Mostra, pergunta, backup. */

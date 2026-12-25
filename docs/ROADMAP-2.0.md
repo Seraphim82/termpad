@@ -404,7 +404,7 @@ Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as
 - Não entra: App Store (exigiria servidor de demonstração aberto na internet para a revisão, risco de recusa por "app que só
   embrulha um site" e suporte público; decisão de 2026-12-18).
 
-### 13. Mini-diff no cartão de aprovação — 🟨 código pronto (branch `feat/mini-diff`; testado no Chrome do Mac em 2026-12-25); falta o iPad físico
+### 13. Mini-diff no cartão de aprovação — 🟨 em uso desde 2026-12-25 (PR #43; testado no Chrome do Mac e no iPad físico pelo app nativo, com pedidos reais do Claude Code e do Codex no servidor do dia a dia; o Codex só com `--no-daemon`, ver item 17); faltam pedidos reais do agy e no Linux (a VM não tem nenhum agente instalado), e o cartão no Safari do iPad e num navegador do Windows
 Feito: `src/approval-diff.ts` monta o diff dentro do hook, comparando o pedido com o arquivo atual (linhas inteiras, número e 3 de
 contexto), para Claude Code (Edit, Write, NotebookEdit), Codex (`apply_patch`) e agy (`edit_file`, `write_file`). Vai só pelo canal
 autenticado; push e log seguem sem conteúdo. Até 200 linhas, 400 caracteres por linha e 24 mil no total, sempre com aviso de corte.
@@ -485,6 +485,33 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   de "Update(nota.txt)" e a pausa antes de "manual mode on" aparecem como quadrado azul e encostam na primeira letra. Suspeita, não
   conferida: o iPadOS desenha ⏺ e ⏸ como emoji, mais largo que a única coluna que o terminal reserva. Reproduzir: abrir o Claude
   Code numa aba do app e pedir uma edição. Ideia: forçar o desenho como texto (fonte própria ou seletor U+FE0E na tela).
+- **App preso num servidor desligado, sem indicar a saída (2026-12-25):** depois de o servidor de teste (porta 7682) ser desligado, o
+  usuário relatou que o app não funcionava, enquanto o Safari conectou normalmente ao servidor de sempre. O app voltou com o servidor
+  de sempre selecionado. Causa provável, não confirmada: o de teste seguia como ativo. No código, o app não troca de servidor sozinho.
+  Na lista, apagar só existe deslizando a linha (nada na tela diz isso), tocar nela conecta, e o usuário apagou outro servidor por
+  engano. Reproduzir: parear com um segundo servidor, desligá-lo e reabrir o app. Ideia: botão de apagar visível com confirmação,
+  marcar quais servidores respondem e, na tela de erro, oferecer os outros servidores salvos. Junto: `saveVault` devolve falso se não
+  conseguir salvar, e `persistVault` ignora isso; avisar.
+- **A notificação cobre por alguns instantes o topo do cartão de aprovação — prioridade baixa (2026-12-25, capturas do usuário no app nativo):** com o TermPad aberto na
+  frente, o aviso "Claude precisa da sua aprovação" aparece por cima do cartão e esconde o título e parte do contador. As linhas do
+  diff e os botões ficam visíveis, e o aviso some sozinho (confirmado pelo usuário). Reproduzir: Claude Code em modo manual numa aba do app, pedir uma edição. Causa provável,
+  não confirmada: o texto "from termpad" indica o Web Push do ícone da Tela de Início (Safari), que é outro app para o iPadOS e não
+  sabe que o nativo está na frente; o servidor registrou `push: sent` com 1 aparelho na aba. Ideia: atrasar ou não mandar o push
+  quando um aparelho está com a aba visível, sem perder o aviso se ele não responder.
+- **✅ corrigido na branch `fix/codex-segundo-plano`, falta o iPad — Codex: o cartão de aprovação não aparece, a pergunta fica só no terminal (2026-12-25, reproduzido no iPad pelo usuário):** o Codex
+  0.179/0.180 liga sozinho um processo de fundo (`daemon_auto_start`) que atende todas as abas, e os hooks rodam nele com o ambiente
+  de quem o iniciou. Conferido: o processo tinha `TERMPAD_SESSION` e `TERMPAD_NOTIFY_URL` de um teste de captura do item 13 feito de
+  manhã (porta já fechada), e não os da aba; o hook rodou e nada chegou ao servidor. Ligado por outra aba, o cartão iria para a aba
+  errada; ligado pelo Terminal do Mac, não haveria cartão. Afeta também "terminou" e "Rodando" no painel. Contorno confirmado no
+  iPad: `codex --no-daemon` (o cartão veio com as linhas e o "permitir" chegou ao Codex). O modo de permissão escolhido em
+  `/permissions` não passou para a sessão seguinte: o Codex voltou para a revisão automática (relatado pelo usuário). Reproduzir: abrir o Codex numa aba, sair, abrir em outra e pedir edição fora da pasta aberta. Correção:
+  `npm run codex:setup` põe um bloco no `~/.zshrc` (ou `~/.bashrc`) e o `codex` das abas abre com `--no-daemon` e
+  `approvals_reviewer=user` (`shell/termpad-codex.sh`); a escolha do usuário na linha de comando ou no `config.toml` vence. Conferido
+  no Mac com o Codex 0.180 de verdade e o processo de fundo antigo ligado: o pedido chegou à aba certa e o "negar" voltou.
+  Não vale para o Codex aberto por script. Pendente: rodar o `codex:setup` no Mac do usuário e testar no iPad digitando só `codex`.
+- **Faltam as teclas F1 a F12 no iPad (2026-12-25, relatado pelo usuário):** o Codex pede "f2 to view" para mostrar um aviso, e o
+  teclado do iPad não tem essa tecla. Reproduzir: abrir o Codex com um aviso pendente. Ideia: teclas F num menu da barra de baixo ou
+  na paleta de comandos.
 
 ## Fora do plano (e por quê)
 

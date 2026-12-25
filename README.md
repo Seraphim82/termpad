@@ -101,6 +101,7 @@ curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install-lin
 | `npm run agents:remove` | Tira essas instruções dos três agentes; o resto dos seus arquivos fica igual |
 | `npm run blocks:setup` | Liga os blocos de comando: põe um bloco marcado no fim do `~/.zshrc` (ou `$ZDOTDIR/.zshrc`), só ativo dentro do termpad; mostra o texto e pergunta antes, com backup |
 | `npm run blocks:remove` | Tira esse bloco; o resto do `.zshrc` fica igual |
+| `npm run codex:setup` | Faz o `codex` das abas do termpad mandar os pedidos de aprovação para a aba certa e perguntar a você (bloco marcado no `~/.zshrc` ou `~/.bashrc`; com backup). `npm run codex:remove` tira |
 | `npm run drives:setup` | Vincula iCloud Drive, Google Drive, OneDrive e Dropbox em `~/termpad-drives/` |
 | `npm run service:install` | Instala e inicia o serviço em segundo plano (`launchd` + `caffeinate -s`) |
 | `npm run service:status` | Verifica status do serviço e IP do Tailscale |
@@ -173,6 +174,7 @@ Privacidade e segurança:
 src/
   auth.ts         geração e validação de token em tempo constante
   blocks-setup.ts liga/desliga os blocos de comando no .zshrc (npm run blocks:setup)
+  codex-setup.ts  liga/desliga o ajuste do Codex nas abas (npm run codex:setup)
   config.ts       leitura tipada de variáveis de ambiente
   drives.ts       detecção e vínculo de drives em nuvem (~/termpad-drives)
   ios-deploy.ts   build e instalação do app nativo no iPad via USB/Wi-Fi

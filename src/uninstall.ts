@@ -7,6 +7,7 @@
  *  - os hooks do termpad no Claude Code e no Codex (com backup; o resto fica igual);
  *  - as instruções do termpad nos agentes (`npm run agents:setup`; com backup);
  *  - o bloco dos blocos de comando no .zshrc (`npm run blocks:setup`; com backup);
+ *  - o ajuste do Codex no .zshrc (`npm run codex:setup`; com backup);
  *  - ~/.termpad (token, código de pareamento, chaves de push, inscrições, workspaces, logs).
  *    Sem o token, nenhum iPad pareado antes consegue entrar de novo.
  *
@@ -21,6 +22,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { packInstalled, removeAgents } from "./agents-setup.ts";
 import { bashrcPath, blocksInstalled, removeBlocksCli, zshrcPath } from "./blocks-setup.ts";
+import { codexBlockInstalled, removeCodexShell } from "./codex-setup.ts";
 import { loadConfig } from "./config.ts";
 import { plistPathForHome } from "./launchd.ts";
 import { codexHooksFile, readClaudeSettings, removeTermpadHooks, SettingsFormatError, writeClaudeSettings } from "./notify-setup.ts";
@@ -66,7 +68,7 @@ function tailscaleOwnership(port: number): "only" | "shared" | "none" {
   }
 }
 
-export type UninstallStep = "service" | "tailscale" | "hooks" | "agents" | "blocks" | "state";
+export type UninstallStep = "service" | "tailscale" | "hooks" | "agents" | "blocks" | "codex" | "state";
 
 /** O que há para remover (função pura, testável). */
 export function buildUninstallPlan(s: {
@@ -78,6 +80,7 @@ export function buildUninstallPlan(s: {
   hooksInstalled: boolean;
   agentsInstalled?: boolean;
   blocksInstalled?: boolean;
+  codexShellInstalled?: boolean;
   stateDirExists: boolean;
 }): UninstallStep[] {
   const plan: UninstallStep[] = [];
@@ -86,6 +89,7 @@ export function buildUninstallPlan(s: {
   if (s.hooksInstalled) plan.push("hooks");
   if (s.agentsInstalled) plan.push("agents");
   if (s.blocksInstalled) plan.push("blocks");
+  if (s.codexShellInstalled) plan.push("codex");
   if (s.stateDirExists) plan.push("state");
   return plan;
 }
@@ -96,6 +100,7 @@ export const STEP_TEXT: Readonly<Record<UninstallStep, string>> = {
   hooks: "tirar os avisos do termpad do Claude Code e do Codex (backup de cada arquivo antes)",
   agents: "tirar as instruções do termpad do Claude Code, do Codex e do agy (backup de cada arquivo antes)",
   blocks: "tirar os blocos de comando do .zshrc ou .bashrc (só o bloco do termpad; backup antes)",
+  codex: "tirar o ajuste do Codex do .zshrc ou .bashrc (só o bloco do termpad; backup antes)",
   state: "apagar ~/.termpad (token, pareamento, chaves de aviso, workspaces e logs): iPads pareados perdem o acesso",
 };
 
@@ -146,6 +151,7 @@ async function main(yes: boolean): Promise<void> {
     hooksInstalled: hooksPresent(settingsFile) || hooksPresent(codexFile),
     agentsInstalled: packInstalled(process.env, home),
     blocksInstalled: blocksInstalled(zshrcPath(process.env, home)) || blocksInstalled(bashrcPath(home)),
+    codexShellInstalled: codexBlockInstalled(zshrcPath(process.env, home)) || codexBlockInstalled(bashrcPath(home)),
     stateDirExists: existsSync(stateDir),
   });
 
@@ -189,6 +195,9 @@ async function main(yes: boolean): Promise<void> {
         if (code !== 0) process.exitCode = 1;
       } else if (step === "blocks") {
         const code = await removeBlocksCli({ env: process.env, home, yes: true, confirm: async () => true, log: (l) => console.log(l) });
+        if (code !== 0) process.exitCode = 1;
+      } else if (step === "codex") {
+        const code = await removeCodexShell({ env: process.env, home, yes: true, confirm: async () => true, log: (l) => console.log(l) });
         if (code !== 0) process.exitCode = 1;
       } else if (step === "state") {
         rmSync(stateDir, { recursive: true, force: true });
