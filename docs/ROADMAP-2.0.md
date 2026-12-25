@@ -404,7 +404,7 @@ Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as
 - Não entra: App Store (exigiria servidor de demonstração aberto na internet para a revisão, risco de recusa por "app que só
   embrulha um site" e suporte público; decisão de 2026-12-18).
 
-### 13. Mini-diff no cartão de aprovação — 🟨 em uso desde 2026-12-25 (PR #43; testado no Chrome do Mac e no iPad físico pelo app nativo, com pedidos reais do Claude Code e do Codex no servidor do dia a dia; o Codex só com `--no-daemon`, ver item 17); faltam pedidos reais do agy e no Linux (a VM não tem nenhum agente instalado), e o cartão no Safari do iPad e num navegador do Windows
+### 13. Mini-diff no cartão de aprovação — 🟨 em uso desde 2026-12-25 (PR #43; testado no Chrome do Mac e no iPad físico pelo app nativo, com pedidos reais do Claude Code e do Codex no servidor do dia a dia; o Codex precisa do `npm run codex:setup`, ver item 17); faltam pedidos reais do agy e no Linux (a VM não tem nenhum agente instalado), e o cartão no Safari do iPad e num navegador do Windows
 Feito: `src/approval-diff.ts` monta o diff dentro do hook, comparando o pedido com o arquivo atual (linhas inteiras, número e 3 de
 contexto), para Claude Code (Edit, Write, NotebookEdit), Codex (`apply_patch`) e agy (`edit_file`, `write_file`). Vai só pelo canal
 autenticado; push e log seguem sem conteúdo. Até 200 linhas, 400 caracteres por linha e 24 mil no total, sempre com aviso de corte.
@@ -498,7 +498,7 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   não confirmada: o texto "from termpad" indica o Web Push do ícone da Tela de Início (Safari), que é outro app para o iPadOS e não
   sabe que o nativo está na frente; o servidor registrou `push: sent` com 1 aparelho na aba. Ideia: atrasar ou não mandar o push
   quando um aparelho está com a aba visível, sem perder o aviso se ele não responder.
-- **✅ corrigido na branch `fix/codex-segundo-plano`, falta o iPad — Codex: o cartão de aprovação não aparece, a pergunta fica só no terminal (2026-12-25, reproduzido no iPad pelo usuário):** o Codex
+- **✅ corrigido (PR #44), com o cartão conferido no iPad em 2026-12-25 — Codex: o cartão de aprovação não aparece, a pergunta fica só no terminal (2026-12-25, reproduzido no iPad pelo usuário):** o Codex
   0.179/0.180 liga sozinho um processo de fundo (`daemon_auto_start`) que atende todas as abas, e os hooks rodam nele com o ambiente
   de quem o iniciou. Conferido: o processo tinha `TERMPAD_SESSION` e `TERMPAD_NOTIFY_URL` de um teste de captura do item 13 feito de
   manhã (porta já fechada), e não os da aba; o hook rodou e nada chegou ao servidor. Ligado por outra aba, o cartão iria para a aba
@@ -508,7 +508,9 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   `npm run codex:setup` põe um bloco no `~/.zshrc` (ou `~/.bashrc`) e o `codex` das abas abre com `--no-daemon` e
   `approvals_reviewer=user` (`shell/termpad-codex.sh`); a escolha do usuário na linha de comando ou no `config.toml` vence. Conferido
   no Mac com o Codex 0.180 de verdade e o processo de fundo antigo ligado: o pedido chegou à aba certa e o "negar" voltou.
-  Não vale para o Codex aberto por script. Pendente: rodar o `codex:setup` no Mac do usuário e testar no iPad digitando só `codex`.
+  Não vale para o Codex aberto por script. No iPad, digitando só `codex`, o cartão veio com a linha antiga e a nova.
+  Sobrou: o Codex 0.180 mostra o aviso "-c/--config is deprecated for approvals_reviewer" a cada abertura. Hoje só avisa; se uma
+  versão futura tirar o `-c`, trocar por outra forma que não mude o Codex fora do TermPad.
 - **Faltam as teclas F1 a F12 no iPad (2026-12-25, relatado pelo usuário):** o Codex pede "f2 to view" para mostrar um aviso, e o
   teclado do iPad não tem essa tecla. Reproduzir: abrir o Codex com um aviso pendente. Ideia: teclas F num menu da barra de baixo ou
   na paleta de comandos.
