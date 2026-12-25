@@ -498,6 +498,13 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   não confirmada: o texto "from termpad" indica o Web Push do ícone da Tela de Início (Safari), que é outro app para o iPadOS e não
   sabe que o nativo está na frente; o servidor registrou `push: sent` com 1 aparelho na aba. Ideia: atrasar ou não mandar o push
   quando um aparelho está com a aba visível, sem perder o aviso se ele não responder.
+- **Codex: o cartão de aprovação não aparece, a pergunta fica só no terminal (2026-12-25, reproduzido no iPad pelo usuário):** o Codex
+  0.179/0.180 liga sozinho um processo de fundo (`daemon_auto_start`) que atende todas as abas, e os hooks rodam nele com o ambiente
+  de quem o iniciou. Conferido: o processo tinha `TERMPAD_SESSION` e `TERMPAD_NOTIFY_URL` de um teste de captura do item 13 feito de
+  manhã (porta já fechada), e não os da aba; o hook rodou e nada chegou ao servidor. Ligado por outra aba, o cartão iria para a aba
+  errada; ligado pelo Terminal do Mac, não haveria cartão. Afeta também "terminou" e "Rodando" no painel. Contorno a testar:
+  `codex --no-daemon`. Reproduzir: abrir o Codex numa aba, sair, abrir em outra e pedir edição fora da pasta aberta. Ideia: abrir o
+  Codex sem o processo de fundo nas abas do TermPad, ou o hook descobrir a aba certa sem depender do ambiente.
 
 ## Fora do plano (e por quê)
 
