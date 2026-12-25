@@ -464,13 +464,83 @@ export function isUserKeystroke(data) {
 /** Tamanho máximo do trecho do pedido mostrado no iPad (igual ao do servidor). */
 export const MAX_APPROVAL_DETAIL = 2000;
 
+/** Limites do mini-diff, iguais aos do servidor (src/approval-diff.ts). */
+export const MAX_APPROVAL_DIFF_LINES = 200;
+export const MAX_APPROVAL_DIFF_LINE_CHARS = 400;
+
+/** Avisos que pedem dois toques em Permitir: a mudança não aparece inteira. */
+const DIFF_CONFIRM = ["truncated", "protected", "unavailable", "partial"];
+
+/**
+ * Mini-diff de uma edição (item 13), só com campos conhecidos. null = pedido sem diff.
+ * Diff ilegível = aviso "não deu para montar" (com dois toques), nunca silêncio.
+ * @param {unknown} raw
+ * @returns {{ lines: { kind: "add" | "del" | "ctx" | "hunk" | "file", no: string, text: string }[], summary: string, notes: string[], confirm: boolean } | null}
+ */
+export function approvalDiff(raw) {
+  if (raw === undefined) return null;
+  /** @type {Record<string, "add" | "del" | "ctx" | "hunk" | "file">} */
+  const kinds = { "+": "add", "-": "del", " ": "ctx", "@": "hunk", f: "file" };
+  const d = /** @type {Record<string, unknown>} */ (typeof raw === "object" && raw !== null ? raw : {});
+  const count = (/** @type {unknown} */ v) => (typeof v === "number" && Number.isSafeInteger(v) && v >= 0 ? v : -1);
+  const rows = Array.isArray(d.lines) ? d.lines : null;
+  const codes = new Set(Array.isArray(d.notes) ? d.notes : []);
+  const total = count(d.total);
+  const valid =
+    rows !== null &&
+    Array.isArray(d.notes) &&
+    total >= 0 &&
+    count(d.add) >= 0 &&
+    count(d.del) >= 0 &&
+    rows.every((l) => Array.isArray(l) && typeof l[0] === "string" && Object.hasOwn(kinds, l[0]) && count(l[1]) >= 0 && typeof l[2] === "string");
+  if (!valid) codes.clear(), codes.add("unavailable");
+  const lines = (valid ? rows : []).slice(0, MAX_APPROVAL_DIFF_LINES).map((l) => ({
+    kind: /** @type {"add"} */ (kinds[l[0]]),
+    no: l[1] > 0 ? String(l[1]) : "",
+    text: l[2].slice(0, MAX_APPROVAL_DIFF_LINE_CHARS),
+  }));
+  if (valid && (rows.length > lines.length || rows.some((l) => l[2].length > MAX_APPROVAL_DIFF_LINE_CHARS))) codes.add("truncated");
+  const shown = lines.filter((l) => l.kind !== "hunk").length;
+  const notes = [];
+  if (codes.has("protected")) notes.push("Arquivo protegido: o conteúdo não aparece aqui. Confira no computador.");
+  if (codes.has("unavailable")) notes.push("Não deu para montar o diff deste pedido.");
+  if (codes.has("truncated")) {
+    notes.push(shown < total ? `Diff cortado: mostrando ${shown} de ${total} linhas.` : "Diff cortado: há linhas longas demais para mostrar inteiras.");
+  }
+  if (codes.has("partial")) notes.push("Mostra só o texto novo; o que sai não aparece.");
+  if (codes.has("binary")) notes.push("O arquivo atual não é texto ou é grande demais para comparar.");
+  if (codes.has("fragment")) notes.push("Trecho não localizado no arquivo: mostra só o que o pedido trouxe.");
+  if (codes.has("new")) notes.push("Arquivo novo.");
+  if (codes.has("eol")) notes.push("Muda também as quebras de linha ou o fim do arquivo.");
+  if (codes.has("dirty")) notes.push("Este arquivo já tem alteração sem commit.");
+  if (codes.has("unchecked")) notes.push("Não deu para conferir se este arquivo já tem alteração sem commit.");
+  if (valid && total === 0 && !codes.has("protected") && !codes.has("unavailable") && !codes.has("eol")) notes.push("Nenhuma linha muda.");
+  return { lines, summary: valid && total > 0 ? `+${d.add} −${d.del}` : "", notes, confirm: DIFF_CONFIRM.some((c) => codes.has(c)) };
+}
+
+/** Quanto o primeiro toque em Permitir vale, e o intervalo mínimo (um toque duplo sem querer não aprova). */
+export const APPROVAL_ARM_MS = 5000;
+export const APPROVAL_ARM_MIN_MS = 500;
+
+/**
+ * O que um toque em Permitir faz quando o diff não aparece inteiro: "arm" = primeiro toque,
+ * "wait" = rápido demais, "send" = confirma.
+ * @param {boolean} confirm @param {number} armedAt 0 = não armado @param {number} now
+ * @returns {"arm" | "wait" | "send"}
+ */
+export function allowStep(confirm, armedAt, now) {
+  if (!confirm) return "send";
+  if (!armedAt || now - armedAt > APPROVAL_ARM_MS) return "arm";
+  return now - armedAt < APPROVAL_ARM_MIN_MS ? "wait" : "send";
+}
+
 /**
  * Cartão de um pedido de aprovação `{ t: "a" }` vindo do Mac: só campos conhecidos, com
  * limites. null = mensagem inválida (ignorada). O texto vai para a tela por textContent.
  * @param {unknown} msg
  * @param {string} tabName
  * `allow: false` = cartão sem "Permitir" (Gemini: o Mac só aceita Negar).
- * @returns {{ id: string, agent: "claude" | "codex" | "agy" | "gemini", title: string, tool: string, detail: string, ms: number, allow: boolean } | null}
+ * @returns {{ id: string, agent: "claude" | "codex" | "agy" | "gemini", title: string, tool: string, detail: string, ms: number, allow: boolean, diff?: NonNullable<ReturnType<typeof approvalDiff>> } | null}
  */
 export function approvalCard(msg, tabName) {
   if (typeof msg !== "object" || msg === null) return null;
@@ -482,7 +552,8 @@ export function approvalCard(msg, tabName) {
   const tool = typeof m.tool === "string" && /^[A-Za-z0-9_.:-]{1,80}$/.test(m.tool) ? m.tool : "ferramenta";
   const detail = typeof m.detail === "string" ? m.detail.slice(0, MAX_APPROVAL_DETAIL) : "";
   const ms = typeof m.ms === "number" && Number.isFinite(m.ms) ? Math.min(Math.max(0, m.ms), 10 * 60_000) : 0;
-  return { id: m.id, agent, title: `${who} pede aprovação · ${name}`, tool, detail, ms, allow: m.noAllow !== true };
+  const diff = approvalDiff(m.diff);
+  return { id: m.id, agent, title: `${who} pede aprovação · ${name}`, tool, detail, ms, allow: m.noAllow !== true, ...(diff ? { diff } : {}) };
 }
 
 /**

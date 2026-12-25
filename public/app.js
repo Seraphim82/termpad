@@ -9,6 +9,8 @@ import {
   applyCtrl,
   backoff,
   createIdleNotifier,
+  allowStep,
+  APPROVAL_ARM_MS,
   approvalButtons,
   knownAgent,
   approvalCard,
@@ -544,6 +546,8 @@ const approvalTitleEl = /** @type {HTMLElement} */ (document.getElementById("app
 const approvalTimerEl = /** @type {HTMLElement} */ (document.getElementById("approval-timer"));
 const approvalToolEl = /** @type {HTMLElement} */ (document.getElementById("approval-tool"));
 const approvalDetailEl = /** @type {HTMLElement} */ (document.getElementById("approval-detail"));
+const approvalNotesEl = /** @type {HTMLElement} */ (document.getElementById("approval-notes"));
+const approvalDiffEl = /** @type {HTMLElement} */ (document.getElementById("approval-diff"));
 const approvalMoreEl = /** @type {HTMLElement} */ (document.getElementById("approval-more"));
 const approvalAllowBtn = /** @type {HTMLButtonElement} */ (document.getElementById("approval-allow"));
 const approvalDenyBtn = /** @type {HTMLButtonElement} */ (document.getElementById("approval-deny"));
@@ -556,6 +560,53 @@ const approvalOpenBtn = /** @type {HTMLButtonElement} */ (document.getElementByI
 let approvals = [];
 /** @type {number | undefined} */
 let approvalTicker;
+/** Pedido cujo diff está desenhado (redesenhar perderia a rolagem). */
+let approvalDiffId = "";
+/** Primeiro toque em Permitir (0 = não armado) e de qual pedido. */
+let approvalArmedAt = 0;
+let approvalArmedId = "";
+/** @type {number | undefined} */
+let approvalArmTimer;
+
+/** Linhas e avisos do mini-diff (item 13). Só textContent. @param {typeof approvals[number]["card"]} card */
+function renderApprovalDiff(card) {
+  if (approvalDiffId === card.id) return;
+  approvalDiffId = card.id;
+  const frag = document.createDocumentFragment();
+  for (const l of card.diff?.lines ?? []) {
+    const row = document.createElement("div");
+    row.className = `ap-line ap-${l.kind}`;
+    const no = document.createElement("span");
+    no.className = "ap-no";
+    no.textContent = l.no;
+    const sign = document.createElement("span");
+    sign.className = "ap-sign";
+    sign.textContent = l.kind === "add" ? "+" : l.kind === "del" ? "−" : l.kind === "hunk" ? "⋯" : "";
+    const text = document.createElement("span");
+    text.className = "ap-text";
+    text.textContent = l.text;
+    row.append(no, sign, text);
+    frag.append(row);
+  }
+  approvalDiffEl.replaceChildren(frag);
+  approvalDiffEl.hidden = !card.diff || card.diff.lines.length === 0;
+  approvalDiffEl.scrollTop = 0;
+  const notes = document.createDocumentFragment();
+  for (const n of card.diff?.notes ?? []) {
+    const p = document.createElement("div");
+    p.textContent = n;
+    notes.append(p);
+  }
+  approvalNotesEl.replaceChildren(notes);
+  approvalNotesEl.classList.toggle("warn", Boolean(card.diff?.confirm));
+  approvalNotesEl.hidden = !card.diff || card.diff.notes.length === 0;
+}
+
+function disarmApproval() {
+  clearTimeout(approvalArmTimer);
+  approvalArmedAt = 0;
+  approvalArmedId = "";
+}
 
 function renderApproval() {
   approvals = approvals.filter((a) => tabs.includes(a.tab) && !a.tab.closing);
@@ -565,14 +616,22 @@ function renderApproval() {
     syncApprovalSpace();
     clearInterval(approvalTicker);
     approvalTicker = undefined;
+    disarmApproval();
+    approvalDiffId = "";
+    approvalDiffEl.replaceChildren(); // o conteúdo do arquivo não fica na página depois de respondido
+    approvalNotesEl.replaceChildren();
     return;
   }
+  if (approvalArmedId !== cur.card.id) disarmApproval();
   approvalTitleEl.textContent = cur.card.title;
-  approvalToolEl.textContent = cur.card.tool;
+  approvalToolEl.textContent = cur.card.diff?.summary ? `${cur.card.tool} · ${cur.card.diff.summary}` : cur.card.tool;
   approvalDetailEl.textContent = cur.card.detail;
+  renderApprovalDiff(cur.card);
   approvalMoreEl.hidden = approvals.length < 2;
   approvalMoreEl.textContent = approvals.length > 1 ? `+${approvals.length - 1} pedido(s) na fila` : "";
   approvalAllowBtn.hidden = !cur.card.allow; // Gemini: só Negar e Abrir aba
+  approvalAllowBtn.textContent = approvalArmedAt ? "Toque de novo para permitir" : "Permitir uma vez";
+  approvalAllowBtn.classList.toggle("armed", approvalArmedAt > 0);
   approvalAllowBtn.disabled = cur.sent;
   approvalDenyBtn.disabled = cur.sent;
   tickApproval();
@@ -659,6 +718,23 @@ function answerApproval(decision) {
     flashStatus("Sem conexão com o Mac: nada foi enviado", 3000);
     return;
   }
+  if (decision === "allow") {
+    // Mudança que não aparece inteira (cortada, protegida, sem diff): dois toques.
+    const step = allowStep(Boolean(cur.card.diff?.confirm), approvalArmedId === cur.card.id ? approvalArmedAt : 0, Date.now());
+    if (step === "wait") return;
+    if (step === "arm") {
+      disarmApproval();
+      approvalArmedAt = Date.now();
+      approvalArmedId = cur.card.id;
+      approvalArmTimer = window.setTimeout(() => {
+        disarmApproval();
+        renderApproval();
+      }, APPROVAL_ARM_MS);
+      renderApproval();
+      return;
+    }
+  }
+  disarmApproval();
   cur.sent = true;
   send(cur.tab, { t: "d", id: cur.card.id, decision });
   renderApproval();

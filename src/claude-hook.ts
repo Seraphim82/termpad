@@ -18,7 +18,7 @@
  * `approve` (PermissionRequest): mostra o pedido no iPad e espera até 90 s. Se você tocar em
  * "Permitir uma vez" ou "Negar", devolve a decisão no formato do Claude Code/Codex. Sem
  * resposta, termpad fora do ar ou qualquer erro = saída vazia = "não decido": a pergunta normal
- * aparece no terminal. Aqui o comando/arquivo do pedido vai para o termpad (só o app mostra;
+ * aparece no terminal. Aqui o comando/arquivo e o diff da edição vão para o termpad (só o app mostra;
  * nunca vai para push nem log); o transcript e o resto do evento continuam sem sair.
  *
  * `candidate agy` (item 2, fase B): o PreToolUse do agy roda antes de TODA ferramenta e não diz se
@@ -29,6 +29,7 @@
  * hook só conta ao termpad e sai. O Gemini não deixa o hook aprovar: o cartão só tem Negar.
  */
 import { fileURLToPath } from "node:url";
+import { type BuiltDiff, buildApprovalDiff, checkUncommitted, GIT_CHECK_BUDGET_MS } from "./approval-diff.ts";
 import { APPROVAL_WAIT_MS, describeToolInput, sanitizeApprovalText, sanitizeToolName } from "./approvals.ts";
 import { type HookKind, NOTIFY_AGENTS, type NotifyAgent, type NotifyKind } from "./notify.ts";
 
@@ -102,6 +103,7 @@ export function buildApprovalRequest(
   env: Record<string, string | undefined>,
   payload: unknown,
   agent: NotifyAgent = "claude",
+  built: BuiltDiff | null = null,
 ): { url: string; headers: Record<string, string>; body: string } | null {
   const notify = buildHookRequest(env, "permission", agent);
   if (!notify) return null;
@@ -110,7 +112,8 @@ export function buildApprovalRequest(
   const p = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
   const u = new URL(notify.url);
   u.pathname = "/api/approval";
-  const body: Record<string, string> = { session, tool: sanitizeToolName(p.tool_name), detail: describeToolInput(p.tool_input) };
+  const body: Record<string, unknown> = { session, tool: sanitizeToolName(p.tool_name), detail: built?.detail ?? describeToolInput(p.tool_input) };
+  if (built) body.diff = built.diff;
   if (agent !== "claude") body.agent = agent;
   return { url: u.toString(), headers: notify.headers, body: JSON.stringify(body) };
 }
@@ -156,6 +159,7 @@ export function buildAgentPromptRequest(
   env: Record<string, string | undefined>,
   payload: unknown,
   agent: NotifyAgent,
+  built: BuiltDiff | null = null,
 ): { url: string; headers: Record<string, string>; body: string } | null {
   if (agent !== "agy" && agent !== "gemini") return null;
   const what = agent === "agy" ? describeAgyToolCall(payload) : describeGeminiPermission(payload);
@@ -166,7 +170,7 @@ export function buildAgentPromptRequest(
   if (!session || !SESSION_ID_RE.test(session)) return null;
   const u = new URL(notify.url);
   u.pathname = "/api/agent-prompt";
-  return { url: u.toString(), headers: notify.headers, body: JSON.stringify({ session, agent, ...what }) };
+  return { url: u.toString(), headers: notify.headers, body: JSON.stringify({ session, agent, ...what, ...(built ? { detail: built.detail, diff: built.diff } : {}) }) };
 }
 
 /**
@@ -206,15 +210,33 @@ async function askApproval(req: { url: string; headers: Record<string, string>; 
   }
 }
 
-/** Lê a entrada padrão com limite de tamanho e de tempo (o Claude manda um JSON pequeno). */
-function readStdin(maxBytes = 64 * 1024, timeoutMs = 1_000): Promise<string> {
+/**
+ * Mini-diff do pedido (item 13) com o aviso de alteração sem commit. null = não é edição de arquivo.
+ * `gitBudgetMs`: quanto a conferência do git pode atrasar o cartão.
+ */
+export async function diffForPayload(payload: unknown, agent: NotifyAgent, gitBudgetMs = GIT_CHECK_BUDGET_MS): Promise<BuiltDiff | null> {
+  const p = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
+  const call = (typeof p.toolCall === "object" && p.toolCall !== null ? p.toolCall : {}) as Record<string, unknown>;
+  const built = agent === "agy" ? buildApprovalDiff(call.name, call.args, p.cwd) : buildApprovalDiff(p.tool_name, p.tool_input, p.cwd);
+  if (!built) return null;
+  const dirty = await checkUncommitted(built.paths, gitBudgetMs);
+  if (dirty !== false) built.diff.notes.push(dirty ? "dirty" : "unchecked");
+  return built;
+}
+
+/** Uma edição grande vem inteira no evento. Acima disto o pedido não abre cartão (ver main). */
+const MAX_EDIT_EVENT_CHARS = 8 * 1024 * 1024;
+
+/** Lê a entrada padrão com limite de tamanho e de tempo. null = passou do limite. */
+function readStdin(maxBytes = 64 * 1024, timeoutMs = 1_000): Promise<string | null> {
   return new Promise((resolve) => {
     if (process.stdin.isTTY) return resolve("");
     let data = "";
+    let tooBig = false;
     const done = () => {
       clearTimeout(timer);
       process.stdin.pause();
-      resolve(data);
+      resolve(tooBig ? null : data);
     };
     const timer = setTimeout(done, timeoutMs);
     process.stdin.setEncoding("utf8");
@@ -222,6 +244,7 @@ function readStdin(maxBytes = 64 * 1024, timeoutMs = 1_000): Promise<string> {
       data += chunk;
       if (data.length > maxBytes) {
         data = "";
+        tooBig = true;
         done();
       }
     });
@@ -233,7 +256,8 @@ function readStdin(maxBytes = 64 * 1024, timeoutMs = 1_000): Promise<string> {
 async function main(): Promise<void> {
   const event = (process.argv[2] ?? "").toLowerCase();
   const agent = parseHookAgent(process.argv[3]);
-  const raw = await readStdin();
+  const isEditEvent = event === "approve" || event === "candidate";
+  const raw = await readStdin(isEditEvent ? MAX_EDIT_EVENT_CHARS : undefined);
   let payload: unknown = {};
   try {
     payload = raw ? JSON.parse(raw) : {};
@@ -241,7 +265,11 @@ async function main(): Promise<void> {
     payload = {};
   }
   if ((event === "candidate" && agent === "agy") || (event === "prompt" && agent === "gemini")) {
-    const req = buildAgentPromptRequest(process.env, payload, agent);
+    // agy: roda antes de TODA ferramenta, então o git tem só 250 ms.
+    const inTermpad = buildHookRequest(process.env, "permission", agent) !== null;
+    const built = inTermpad && agent === "agy" ? await diffForPayload(payload, agent, 250) : null;
+    // Evento grande demais: sem a ferramenta, o cartão sairia em branco; a pergunta fica no terminal.
+    const req = raw === null ? null : buildAgentPromptRequest(process.env, payload, agent, built);
     if (req) {
       try {
         // O agy espera o PreToolUse antes de cada ferramenta: no máximo 800 ms, e nunca decide.
@@ -255,7 +283,11 @@ async function main(): Promise<void> {
     return;
   }
   if (event === "approve") {
-    const approval = buildApprovalRequest(process.env, payload, agent);
+    // Evento grande demais ou ilegível: nada de cartão em branco com "Permitir"; só avisa, e a
+    // pergunta normal fica no terminal.
+    const readable = raw !== null && typeof payload === "object" && payload !== null && "tool_name" in payload;
+    const inTermpad = readable && buildApprovalRequest(process.env, {}, agent) !== null;
+    const approval = inTermpad ? buildApprovalRequest(process.env, payload, agent, await diffForPayload(payload, agent)) : null;
     if (approval) {
       const out = await askApproval(approval);
       // No macOS a escrita num pipe é assíncrona: espera sair antes do process.exit.

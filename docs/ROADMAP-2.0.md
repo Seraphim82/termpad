@@ -404,7 +404,24 @@ Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as
 - Não entra: App Store (exigiria servidor de demonstração aberto na internet para a revisão, risco de recusa por "app que só
   embrulha um site" e suporte público; decisão de 2026-12-18).
 
-### 13. Mini-diff no cartão de aprovação — ⬜
+### 13. Mini-diff no cartão de aprovação — 🟨 código pronto (branch `feat/mini-diff`; testado no Chrome do Mac em 2026-12-25); falta o iPad físico
+Feito: `src/approval-diff.ts` monta o diff dentro do hook, comparando o pedido com o arquivo atual (linhas inteiras, número e 3 de
+contexto), para Claude Code (Edit, Write, NotebookEdit), Codex (`apply_patch`) e agy (`edit_file`, `write_file`). Vai só pelo canal
+autenticado; push e log seguem sem conteúdo. Até 200 linhas, 400 caracteres por linha e 24 mil no total, sempre com aviso de corte.
+Decisões do usuário (2026-12-25): diff cortado e arquivo protegido (`.env`, chaves; conteúdo nunca sai do computador) pedem **dois
+toques** em Permitir, e o prazo segue em 90 s. Também pedem dois toques: diff que não deu para montar e célula de notebook.
+Aviso "já tem alteração sem commit": o git tem até 2 s (agy: 0,25 s); passou disso, o cartão diz que não deu para conferir.
+Achado no iPad (2026-12-25): com 0,7 s, a primeira execução do git da Apple estourava o prazo e o aviso sumia sem dizer nada.
+Corrigido junto: edição acima de 64 mil caracteres abria cartão só com "ferramenta" e Permitir ativo. Agora aparece com corte;
+evento acima de 8 milhões de caracteres ou ilegível não abre cartão, e a pergunta fica no terminal.
+Formato conferido em pedidos reais do Claude Code 2.1.358 e do agy 1.6.3. Codex: não capturado (pediu para confiar num hook novo
+ou alterado); o leitor segue o formato documentado do patch e, se não reconhecer, avisa e pede dois toques.
+Teste no iPad físico pelo app nativo (servidor de teste na porta 7682, `HOME` de teste), 2026-12-25: passaram o diff com cores,
+números e linha comprida quebrada; o aviso de alteração sem commit; o `.env` sem conteúdo; e um pedido real do Claude Code
+2.1.358, permitido no cartão e gravado no arquivo.
+O arquivo de 640 linhas (diff cortado, dois toques) também passou, segundo o usuário. As quatro respostas levaram de 24 a 33 s,
+capturas inclusas: os 90 s ficam.
+PENDENTE: Safari; um pedido real do Codex e um do agy.
 Origem dos itens 13 a 16: ideias do agy discutidas e aprovadas pelo usuário em 2026-12-19 (aprovada a entrada no roteiro; o
 plano de cada item ainda é proposto e aprovado na janela dele).
 Hoje o cartão de uma edição mostra só o caminho do arquivo (`describeToolInput`, `src/approvals.ts`): aprova-se sem ver a mudança.
@@ -446,7 +463,28 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   escreve nada antes. Em 24/12 a mesma busca respondeu em 1 s. O estado só fica na memória do serviço, e o Mac reiniciou às 18:24.
   Registro guardado em `~/.termpad/backups/deploy-2026-12-23.log`. Ideia: limite de tempo na busca, cada etapa com horário no
   registro, resultado final salvo em arquivo e o app dizendo "instalado, vale até tal dia" ou "falhou".
-
+- **`npm run update` com o Tailscale desligado tira o acesso do iPad (2026-12-24):** a atualização recria o plist, e o
+  `collectServiceEnv` (`src/launchd.ts`) só acha o endereço HTTPS se o `tailscale serve` responder na hora. Desligado, o plist novo
+  sai sem `TERMPAD_PUBLIC_URL`, e ligar o Tailscale depois não o traz de volta: é preciso reinstalar o serviço. O aviso aparece,
+  mas o final diz "✅ atualizado com sucesso". Reproduzir: desligar o Tailscale e rodar `npm run update`. Contorno: ligar o
+  Tailscale e rodar `npm run service:install` de novo. Ideia: sem detecção, manter os valores do plist anterior e avisar no fim.
+- **"Reinstalar agora" antes do vencimento reinstala, mas não renova (2026-12-24, 01:21):** acompanhado ao vivo, o pedido do iPad
+  funcionou inteiro em 12 s (achou o iPad, compilou, instalou), então a falha de 23/12 não se repetiu e segue sem causa. Só que o
+  Xcode reaproveitou o perfil ainda válido (criado em 18/12, vence 24/12 às 23:40): o registro diz "✅ instalado/renovado" e, logo
+  abaixo, "vence em 24/12 (faltam 0 dias)", e o aviso do app promete "mais 7 dias". Registro em
+  `~/.termpad/backups/deploy-2026-12-24-ok.log`. Ideia: comparar a validade antes e depois, só dizer "renovado" se ela mudou e
+  estudar como forçar um perfil novo na véspera.
+- **Com a assinatura vencida, renovar pelo iPad não funcionou (2026-12-25, por volta de 11:30):** o usuário tentou com o iPad
+  desbloqueado e no mesmo Wi-Fi, mas o pedido não deixou registro no Mac: o `deploy.log` continuava com a data de 24/12, 01:21.
+  Causa não confirmada. O Tailscale do Mac estava desligado às 11:29 (o Mac reiniciou às 11:27) e ligado às 11:31; falta saber
+  o que apareceu no iPad. `npm run ios:deploy` no Mac funcionou às 11:32 e, com o perfil anterior já vencido, o Xcode criou um
+  novo: validade de 7 dias, até 01/01/2027. Reproduzir: deixar vencer e pedir a renovação pelo iPad, com o Tailscale ligado.
+  Depois da reinstalação o app abriu e conectou, mas o iPad pediu para confiar de novo no desenvolvedor (Ajustes → Geral → VPN e
+  Gerenciamento de Dispositivo): a mensagem final do `ios:deploy` e o guia devem avisar desse passo.
+- **Símbolos do Claude Code viram emoji e cobrem o texto no iPad (2026-12-25, capturas do usuário no app nativo):** a bolinha antes
+  de "Update(nota.txt)" e a pausa antes de "manual mode on" aparecem como quadrado azul e encostam na primeira letra. Suspeita, não
+  conferida: o iPadOS desenha ⏺ e ⏸ como emoji, mais largo que a única coluna que o terminal reserva. Reproduzir: abrir o Claude
+  Code numa aba do app e pedir uma edição. Ideia: forçar o desenho como texto (fonte própria ou seletor U+FE0E na tela).
 
 ## Fora do plano (e por quê)
 

@@ -15,10 +15,11 @@
  * - Cada decisão vale UMA vez e só para o pedido (ID de 128 bits) da própria aba; repetida,
  *   expirada, de outra aba ou com ID desconhecido é rejeitada.
  * - Não existe "permitir tudo": só "permitir uma vez" ou "negar".
- * - O que está sendo aprovado (ferramenta + comando/arquivo) só vai para o app, pelo canal
+ * - O que está sendo aprovado (ferramenta + comando/arquivo + diff da edição) só vai para o app, pelo canal
  *   autenticado. Nunca vai para push nem para log.
  */
 import { randomBytes } from "node:crypto";
+import { type ApprovalDiff, parseApprovalDiff } from "./approval-diff.ts";
 import { NOTIFY_AGENTS, type NotifyAgent } from "./notify.ts";
 
 export type ApprovalDecision = "allow" | "deny";
@@ -50,6 +51,9 @@ export const APPROVAL_HOOK_TIMEOUT_S = 100;
 
 /** Tamanho máximo do trecho mostrado no iPad (comando, caminho, argumentos). */
 export const MAX_APPROVAL_DETAIL = 2_000;
+
+/** Texto cru maior que isto nem é aceito (o hook já manda cortado em MAX_APPROVAL_DETAIL). */
+const MAX_RAW_DETAIL = 16 * 1024;
 
 /** Limites contra pedidos em massa (um processo no shell com a chave de avisos). */
 export const MAX_PENDING_PER_SESSION = 5;
@@ -155,6 +159,8 @@ export interface ApprovalRequestBody {
   agent: NotifyAgent;
   tool: string;
   detail: string;
+  /** Mini-diff da edição (item 13). Ausente = o pedido não grava arquivo. */
+  diff?: ApprovalDiff;
 }
 
 /** Valida o corpo de `POST /api/approval`. null = inválido (400). */
@@ -169,12 +175,20 @@ export function parseApprovalRequest(body: unknown): ApprovalRequestBody | null 
   }
   if (b.tool !== undefined && typeof b.tool !== "string") return null;
   if (b.detail !== undefined && typeof b.detail !== "string") return null;
-  return {
+  // O corpo aceita mais por causa do diff; o texto do pedido continua com o limite de sempre.
+  if (typeof b.detail === "string" && b.detail.length > MAX_RAW_DETAIL) return null;
+  const parsed: ApprovalRequestBody = {
     session: b.session,
     agent,
     tool: sanitizeToolName(b.tool),
     detail: sanitizeApprovalText(b.detail ?? ""),
   };
+  if (b.diff !== undefined) {
+    const diff = parseApprovalDiff(b.diff);
+    if (!diff) return null; // diff estranho: não abre cartão pela metade; a pergunta fica no terminal
+    parsed.diff = diff;
+  }
+  return parsed;
 }
 
 /**
@@ -225,6 +239,7 @@ export interface ApprovalView {
   ms: number;
   /** true = sem botão "Permitir" (Gemini). Ausente = os dois botões. */
   noAllow?: boolean;
+  diff?: ApprovalDiff;
 }
 
 interface Pending {
@@ -234,6 +249,7 @@ interface Pending {
   tool: string;
   detail: string;
   noAllow?: boolean;
+  diff?: ApprovalDiff;
   expiresAt: number;
   timer: NodeJS.Timeout;
   onSettle: (outcome: ApprovalOutcome) => void;
@@ -260,7 +276,7 @@ export class ApprovalStore {
    */
   create(
     sessionId: string,
-    req: { agent: NotifyAgent; tool: string; detail: string; noAllow?: boolean },
+    req: { agent: NotifyAgent; tool: string; detail: string; noAllow?: boolean; diff?: ApprovalDiff },
     ttlMs: number,
     onSettle: (outcome: ApprovalOutcome) => void,
   ): ApprovalView | null {
@@ -321,6 +337,7 @@ export class ApprovalStore {
   private view(p: Pending): ApprovalView {
     const v: ApprovalView = { id: p.id, agent: p.agent, tool: p.tool, detail: p.detail, ms: Math.max(0, p.expiresAt - this.now()) };
     if (p.noAllow) v.noAllow = true;
+    if (p.diff) v.diff = p.diff;
     return v;
   }
 
