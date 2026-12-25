@@ -416,8 +416,11 @@ Corrigido junto: edição acima de 64 mil caracteres abria cartão só com "ferr
 evento acima de 8 milhões de caracteres ou ilegível não abre cartão, e a pergunta fica no terminal.
 Formato conferido em pedidos reais do Claude Code 2.1.358 e do agy 1.6.3. Codex: não capturado (pediu para confiar num hook novo
 ou alterado); o leitor segue o formato documentado do patch e, se não reconhecer, avisa e pede dois toques.
-PENDENTE no iPad: ler um diff em 90 s, rolar com o dedo, dois toques, `.env`, aviso de alteração sem commit (aparece demais?),
-app nativo; um pedido real do Codex e um do agy.
+Teste no iPad físico pelo app nativo (servidor de teste na porta 7682, `HOME` de teste), 2026-12-25: passaram o diff com cores,
+números e linha comprida quebrada; o aviso de alteração sem commit; o `.env` sem conteúdo; e um pedido real do Claude Code
+2.1.358, permitido no cartão e gravado no arquivo.
+PENDENTE: o usuário confirmar no arquivo de 640 linhas a rolagem com o dedo e os dois toques, e se 90 s bastam; Safari; um pedido
+real do Codex e um do agy.
 Origem dos itens 13 a 16: ideias do agy discutidas e aprovadas pelo usuário em 2026-12-19 (aprovada a entrada no roteiro; o
 plano de cada item ainda é proposto e aprovado na janela dele).
 Hoje o cartão de uma edição mostra só o caminho do arquivo (`describeToolInput`, `src/approvals.ts`): aprova-se sem ver a mudança.
@@ -477,6 +480,10 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   novo: validade de 7 dias, até 01/01/2027. Reproduzir: deixar vencer e pedir a renovação pelo iPad, com o Tailscale ligado.
   Depois da reinstalação o app abriu e conectou, mas o iPad pediu para confiar de novo no desenvolvedor (Ajustes → Geral → VPN e
   Gerenciamento de Dispositivo): a mensagem final do `ios:deploy` e o guia devem avisar desse passo.
+- **Símbolos do Claude Code viram emoji e cobrem o texto no iPad (2026-12-25, capturas do usuário no app nativo):** a bolinha antes
+  de "Update(nota.txt)" e a pausa antes de "manual mode on" aparecem como quadrado azul e encostam na primeira letra. Suspeita, não
+  conferida: o iPadOS desenha ⏺ e ⏸ como emoji, mais largo que a única coluna que o terminal reserva. Reproduzir: abrir o Claude
+  Code numa aba do app e pedir uma edição. Ideia: forçar o desenho como texto (fonte própria ou seletor U+FE0E na tela).
 
 ## Fora do plano (e por quê)
 
