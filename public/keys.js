@@ -513,6 +513,7 @@ export function approvalDiff(raw) {
   if (codes.has("new")) notes.push("Arquivo novo.");
   if (codes.has("eol")) notes.push("Muda também as quebras de linha ou o fim do arquivo.");
   if (codes.has("dirty")) notes.push("Este arquivo já tem alteração sem commit.");
+  if (codes.has("unchecked")) notes.push("Não deu para conferir se este arquivo já tem alteração sem commit.");
   if (valid && total === 0 && !codes.has("protected") && !codes.has("unavailable") && !codes.has("eol")) notes.push("Nenhuma linha muda.");
   return { lines, summary: valid && total > 0 ? `+${d.add} −${d.del}` : "", notes, confirm: DIFF_CONFIRM.some((c) => codes.has(c)) };
 }

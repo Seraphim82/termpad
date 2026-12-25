@@ -29,7 +29,7 @@
  * hook só conta ao termpad e sai. O Gemini não deixa o hook aprovar: o cartão só tem Negar.
  */
 import { fileURLToPath } from "node:url";
-import { type BuiltDiff, buildApprovalDiff, hasUncommittedChanges } from "./approval-diff.ts";
+import { type BuiltDiff, buildApprovalDiff, checkUncommitted, GIT_CHECK_BUDGET_MS } from "./approval-diff.ts";
 import { APPROVAL_WAIT_MS, describeToolInput, sanitizeApprovalText, sanitizeToolName } from "./approvals.ts";
 import { type HookKind, NOTIFY_AGENTS, type NotifyAgent, type NotifyKind } from "./notify.ts";
 
@@ -214,12 +214,13 @@ async function askApproval(req: { url: string; headers: Record<string, string>; 
  * Mini-diff do pedido (item 13) com o aviso de alteração sem commit. null = não é edição de arquivo.
  * `gitBudgetMs`: quanto a conferência do git pode atrasar o cartão.
  */
-export async function diffForPayload(payload: unknown, agent: NotifyAgent, gitBudgetMs = 700): Promise<BuiltDiff | null> {
+export async function diffForPayload(payload: unknown, agent: NotifyAgent, gitBudgetMs = GIT_CHECK_BUDGET_MS): Promise<BuiltDiff | null> {
   const p = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
   const call = (typeof p.toolCall === "object" && p.toolCall !== null ? p.toolCall : {}) as Record<string, unknown>;
   const built = agent === "agy" ? buildApprovalDiff(call.name, call.args, p.cwd) : buildApprovalDiff(p.tool_name, p.tool_input, p.cwd);
   if (!built) return null;
-  if (await hasUncommittedChanges(built.paths, gitBudgetMs)) built.diff.notes.push("dirty");
+  const dirty = await checkUncommitted(built.paths, gitBudgetMs);
+  if (dirty !== false) built.diff.notes.push(dirty ? "dirty" : "unchecked");
   return built;
 }
 

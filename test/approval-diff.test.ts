@@ -12,6 +12,7 @@ import { WebSocket } from "ws";
 import {
   type ApprovalDiff,
   buildApprovalDiff,
+  checkUncommitted,
   diffLines,
   hasUncommittedChanges,
   MAX_APPROVAL_DIFF_CHARS,
@@ -204,6 +205,17 @@ test("hasUncommittedChanges: limpo, alterado, fora de repositório, lento e conf
   writeFileSync(join(repo, ".gitattributes"), "* filter=x\n");
   assert.equal(await hasUncommittedChanges([p], 5_000), false);
   assert.throws(() => readFileSync(marker), "filtro do repositório não roda");
+});
+
+test("checkUncommitted: git lento, ausente ou configuração perigosa = null, e o cartão diz que não conferiu", async () => {
+  const p = file("lento.txt", "a\n");
+  assert.equal(await checkUncommitted([p], 50, () => new Promise(() => {})), null, "lento");
+  assert.equal(await checkUncommitted([p], 5_000, async () => ({ code: 127, stdout: Buffer.alloc(0), stderr: "", truncated: false, timedOut: false })), null, "sem git");
+  assert.equal(await checkUncommitted([join(dir, "repo", "a[1].txt")], 5_000), null, "filtro do repositório (teste acima)");
+  assert.equal(await checkUncommitted([p], 5_000), false, "fora de repositório: nada a avisar");
+  const card = keys.approvalDiff({ ...good, notes: ["unchecked"] })!;
+  assert.match(card.notes.join(), /Não deu para conferir/);
+  assert.equal(card.confirm, false);
 });
 
 // ---------------------------------------------------------------- servidor

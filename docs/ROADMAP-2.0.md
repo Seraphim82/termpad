@@ -410,7 +410,8 @@ contexto), para Claude Code (Edit, Write, NotebookEdit), Codex (`apply_patch`) e
 autenticado; push e log seguem sem conteúdo. Até 200 linhas, 400 caracteres por linha e 24 mil no total, sempre com aviso de corte.
 Decisões do usuário (2026-12-25): diff cortado e arquivo protegido (`.env`, chaves; conteúdo nunca sai do computador) pedem **dois
 toques** em Permitir, e o prazo segue em 90 s. Também pedem dois toques: diff que não deu para montar e célula de notebook.
-Aviso "já tem alteração sem commit": o git tem até 0,7 s (agy: 0,25 s); passou disso, o cartão sai sem o aviso.
+Aviso "já tem alteração sem commit": o git tem até 2 s (agy: 0,25 s); passou disso, o cartão diz que não deu para conferir.
+Achado no iPad (2026-12-25): com 0,7 s, a primeira execução do git da Apple estourava o prazo e o aviso sumia sem dizer nada.
 Corrigido junto: edição acima de 64 mil caracteres abria cartão só com "ferramenta" e Permitir ativo. Agora aparece com corte;
 evento acima de 8 milhões de caracteres ou ilegível não abre cartão, e a pergunta fica no terminal.
 Formato conferido em pedidos reais do Claude Code 2.1.358 e do agy 1.6.3. Codex: não capturado (pediu para confiar num hook novo

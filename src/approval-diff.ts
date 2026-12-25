@@ -9,7 +9,7 @@
  * - `.env`, chaves e pastas sensíveis: o conteúdo nunca sai daqui, só o caminho e o aviso.
  * - Nunca lança: sem conseguir montar, o cartão mostra o caminho e "não deu para montar o diff".
  */
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { sanitizeApprovalText } from "./approvals.ts";
@@ -47,8 +47,9 @@ export type ApprovalDiffLine = [DiffLineKind, number, string];
  * - `partial`: mostra só o texto novo (célula de notebook).
  * - `eol`: muda também quebras de linha ou o fim do arquivo.
  * - `dirty`: o arquivo já tem alteração sem commit.
+ * - `unchecked`: não deu para conferir isso (git lento, configuração do repositório que executa programa).
  */
-export const DIFF_NOTES = ["new", "truncated", "protected", "unavailable", "binary", "fragment", "partial", "eol", "dirty"] as const;
+export const DIFF_NOTES = ["new", "truncated", "protected", "unavailable", "binary", "fragment", "partial", "eol", "dirty", "unchecked"] as const;
 export type DiffNote = (typeof DIFF_NOTES)[number];
 
 export interface ApprovalDiff {
@@ -338,27 +339,38 @@ export function buildApprovalDiff(tool: unknown, input: unknown, cwd: unknown, h
   }
 }
 
+/** Quanto a conferência do git pode atrasar o cartão (a 1ª execução do git da Apple passa de 0,7 s). */
+export const GIT_CHECK_BUDGET_MS = 2_000;
+
+/** `checkUncommitted` só com sim ou não ("não deu para conferir" = não). */
+export async function hasUncommittedChanges(paths: string[], budgetMs?: number, run?: GitRunner): Promise<boolean> {
+  return (await checkUncommitted(paths, budgetMs, run)) === true;
+}
+
 /**
- * Algum dos arquivos já tem alteração sem commit? Responde em até `budgetMs`; sem repositório, git
- * lento ou configuração do repositório que executa programa = false (só não mostra o aviso).
+ * Algum dos arquivos já tem alteração sem commit? Responde em até `budgetMs`. Fora de repositório =
+ * false. null = não deu para conferir (git lento ou ausente, configuração que executa programa).
  */
-export async function hasUncommittedChanges(paths: string[], budgetMs = 700, run: GitRunner = createGitRunner()): Promise<boolean> {
+export async function checkUncommitted(paths: string[], budgetMs = GIT_CHECK_BUDGET_MS, run: GitRunner = createGitRunner()): Promise<boolean | null> {
   if (paths.length === 0) return false;
   let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<boolean>((r) => {
-    timer = setTimeout(() => r(false), budgetMs);
+  const late = new Promise<null>((r) => {
+    timer = setTimeout(() => r(null), budgetMs);
   });
-  const check = async (): Promise<boolean> => {
+  const check = async (): Promise<boolean | null> => {
     const dir = dirname(paths[0]!);
+    // Arquivo novo numa pasta que ainda não existe: não há o que conferir.
+    if (!existsSync(dir)) return false;
     const opts = { timeoutMs: budgetMs, env: { GIT_OPTIONAL_LOCKS: "0" } };
     const cfg = await run(dir, ["config", "--list", "--show-scope", "-z"], opts);
-    if (cfg.code !== 0 || cfg.truncated || unsafeRepoConfigKeys(cfg.stdout.toString("utf8")).length > 0) return false;
+    if (cfg.code !== 0 || cfg.truncated || unsafeRepoConfigKeys(cfg.stdout.toString("utf8")).length > 0) return null;
     const args = ["status", "--porcelain=v2", "-z", "--untracked-files=all", "--ignore-submodules=all", "--"];
     const r = await run(dir, [...args, ...paths.slice(0, 50).map((p) => `:(literal)${p}`)], opts);
-    return r.code === 0 && r.stdout.length > 0;
+    if (r.code !== 0) return /not a git repository/i.test(r.stderr) ? false : null;
+    return r.stdout.length > 0;
   };
   try {
-    return await Promise.race([check().catch(() => false), late]);
+    return await Promise.race([check().catch(() => null), late]);
   } finally {
     clearTimeout(timer);
   }
