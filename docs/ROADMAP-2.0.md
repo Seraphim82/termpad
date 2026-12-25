@@ -404,7 +404,7 @@ Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as
 - Não entra: App Store (exigiria servidor de demonstração aberto na internet para a revisão, risco de recusa por "app que só
   embrulha um site" e suporte público; decisão de 2026-12-18).
 
-### 13. Mini-diff no cartão de aprovação — 🟨 em uso desde 2026-12-25 (PR #43; testado no Chrome do Mac e no iPad físico pelo app nativo, com pedidos reais do Claude Code no servidor do dia a dia); faltam pedidos reais do Codex, do agy e no Linux (a VM não tem nenhum agente instalado), e o cartão no Safari do iPad e num navegador do Windows
+### 13. Mini-diff no cartão de aprovação — 🟨 em uso desde 2026-12-25 (PR #43; testado no Chrome do Mac e no iPad físico pelo app nativo, com pedidos reais do Claude Code e do Codex no servidor do dia a dia; o Codex só com `--no-daemon`, ver item 17); faltam pedidos reais do agy e no Linux (a VM não tem nenhum agente instalado), e o cartão no Safari do iPad e num navegador do Windows
 Feito: `src/approval-diff.ts` monta o diff dentro do hook, comparando o pedido com o arquivo atual (linhas inteiras, número e 3 de
 contexto), para Claude Code (Edit, Write, NotebookEdit), Codex (`apply_patch`) e agy (`edit_file`, `write_file`). Vai só pelo canal
 autenticado; push e log seguem sem conteúdo. Até 200 linhas, 400 caracteres por linha e 24 mil no total, sempre com aviso de corte.
@@ -502,8 +502,9 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   0.179/0.180 liga sozinho um processo de fundo (`daemon_auto_start`) que atende todas as abas, e os hooks rodam nele com o ambiente
   de quem o iniciou. Conferido: o processo tinha `TERMPAD_SESSION` e `TERMPAD_NOTIFY_URL` de um teste de captura do item 13 feito de
   manhã (porta já fechada), e não os da aba; o hook rodou e nada chegou ao servidor. Ligado por outra aba, o cartão iria para a aba
-  errada; ligado pelo Terminal do Mac, não haveria cartão. Afeta também "terminou" e "Rodando" no painel. Contorno a testar:
-  `codex --no-daemon`. Reproduzir: abrir o Codex numa aba, sair, abrir em outra e pedir edição fora da pasta aberta. Ideia: abrir o
+  errada; ligado pelo Terminal do Mac, não haveria cartão. Afeta também "terminou" e "Rodando" no painel. Contorno confirmado no
+  iPad: `codex --no-daemon` (o cartão veio com as linhas e o "permitir" chegou ao Codex). O modo de permissão escolhido em
+  `/permissions` não passou para a sessão seguinte: o Codex voltou para a revisão automática (relatado pelo usuário). Reproduzir: abrir o Codex numa aba, sair, abrir em outra e pedir edição fora da pasta aberta. Ideia: abrir o
   Codex sem o processo de fundo nas abas do TermPad, ou o hook descobrir a aba certa sem depender do ambiente.
 - **Faltam as teclas F1 a F12 no iPad (2026-12-25, relatado pelo usuário):** o Codex pede "f2 to view" para mostrar um aviso, e o
   teclado do iPad não tem essa tecla. Reproduzir: abrir o Codex com um aviso pendente. Ideia: teclas F num menu da barra de baixo ou
