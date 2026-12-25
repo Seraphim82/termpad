@@ -404,7 +404,7 @@ Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as
 - Não entra: App Store (exigiria servidor de demonstração aberto na internet para a revisão, risco de recusa por "app que só
   embrulha um site" e suporte público; decisão de 2026-12-18).
 
-### 13. Mini-diff no cartão de aprovação — 🟨 código pronto (branch `feat/mini-diff`; testado no Chrome do Mac em 2026-12-25); falta o iPad físico
+### 13. Mini-diff no cartão de aprovação — 🟨 em uso desde 2026-12-25 (PR #43; testado no Chrome do Mac e no iPad físico pelo app nativo, num servidor de teste); faltam pedidos reais do Codex, do agy e no Linux, e o cartão no Safari do iPad e num navegador do Windows
 Feito: `src/approval-diff.ts` monta o diff dentro do hook, comparando o pedido com o arquivo atual (linhas inteiras, número e 3 de
 contexto), para Claude Code (Edit, Write, NotebookEdit), Codex (`apply_patch`) e agy (`edit_file`, `write_file`). Vai só pelo canal
 autenticado; push e log seguem sem conteúdo. Até 200 linhas, 400 caracteres por linha e 24 mil no total, sempre com aviso de corte.
@@ -485,6 +485,13 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   de "Update(nota.txt)" e a pausa antes de "manual mode on" aparecem como quadrado azul e encostam na primeira letra. Suspeita, não
   conferida: o iPadOS desenha ⏺ e ⏸ como emoji, mais largo que a única coluna que o terminal reserva. Reproduzir: abrir o Claude
   Code numa aba do app e pedir uma edição. Ideia: forçar o desenho como texto (fonte própria ou seletor U+FE0E na tela).
+- **App preso num servidor desligado, sem indicar a saída (2026-12-25):** depois de o servidor de teste (porta 7682) ser desligado, o
+  usuário relatou que o app não funcionava, enquanto o Safari conectou normalmente ao servidor de sempre. O app voltou com o servidor
+  de sempre selecionado. Causa provável, não confirmada: o de teste seguia como ativo. No código, o app não troca de servidor sozinho.
+  Na lista, apagar só existe deslizando a linha (nada na tela diz isso), tocar nela conecta, e o usuário apagou outro servidor por
+  engano. Reproduzir: parear com um segundo servidor, desligá-lo e reabrir o app. Ideia: botão de apagar visível com confirmação,
+  marcar quais servidores respondem e, na tela de erro, oferecer os outros servidores salvos. Junto: `saveVault` devolve falso se não
+  conseguir salvar, e `persistVault` ignora isso; avisar.
 
 ## Fora do plano (e por quê)
 
