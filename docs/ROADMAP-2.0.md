@@ -457,7 +457,11 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   abaixo, "vence em 24/12 (faltam 0 dias)", e o aviso do app promete "mais 7 dias". Registro em
   `~/.termpad/backups/deploy-2026-12-24-ok.log`. Ideia: comparar a validade antes e depois, só dizer "renovado" se ela mudou e
   estudar como forçar um perfil novo na véspera.
-
+- **Com a assinatura vencida, renovar pelo iPad não funcionou (2026-12-25, por volta de 11:30):** o usuário tentou com o iPad
+  desbloqueado e no mesmo Wi-Fi, mas o pedido não deixou registro no Mac: o `deploy.log` continuava com a data de 24/12, 01:21.
+  Causa não confirmada. O Tailscale do Mac estava desligado às 11:29 (o Mac reiniciou às 11:27) e ligado às 11:31; falta saber
+  o que apareceu no iPad. `npm run ios:deploy` no Mac funcionou às 11:32 e, com o perfil anterior já vencido, o Xcode criou um
+  novo: validade de 7 dias, até 01/01/2027. Reproduzir: deixar vencer e pedir a renovação pelo iPad, com o Tailscale ligado.
 
 ## Fora do plano (e por quê)
 
