@@ -404,7 +404,19 @@ Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as
 - Não entra: App Store (exigiria servidor de demonstração aberto na internet para a revisão, risco de recusa por "app que só
   embrulha um site" e suporte público; decisão de 2026-12-18).
 
-### 13. Mini-diff no cartão de aprovação — ⬜
+### 13. Mini-diff no cartão de aprovação — 🟨 código pronto (branch `feat/mini-diff`; testado no Chrome do Mac em 2026-12-25); falta o iPad físico
+Feito: `src/approval-diff.ts` monta o diff dentro do hook, comparando o pedido com o arquivo atual (linhas inteiras, número e 3 de
+contexto), para Claude Code (Edit, Write, NotebookEdit), Codex (`apply_patch`) e agy (`edit_file`, `write_file`). Vai só pelo canal
+autenticado; push e log seguem sem conteúdo. Até 200 linhas, 400 caracteres por linha e 24 mil no total, sempre com aviso de corte.
+Decisões do usuário (2026-12-25): diff cortado e arquivo protegido (`.env`, chaves; conteúdo nunca sai do computador) pedem **dois
+toques** em Permitir, e o prazo segue em 90 s. Também pedem dois toques: diff que não deu para montar e célula de notebook.
+Aviso "já tem alteração sem commit": o git tem até 0,7 s (agy: 0,25 s); passou disso, o cartão sai sem o aviso.
+Corrigido junto: edição acima de 64 mil caracteres abria cartão só com "ferramenta" e Permitir ativo. Agora aparece com corte;
+evento acima de 8 milhões de caracteres ou ilegível não abre cartão, e a pergunta fica no terminal.
+Formato conferido em pedidos reais do Claude Code 2.1.358 e do agy 1.6.3. Codex: não capturado (pediu para confiar num hook novo
+ou alterado); o leitor segue o formato documentado do patch e, se não reconhecer, avisa e pede dois toques.
+PENDENTE no iPad: ler um diff em 90 s, rolar com o dedo, dois toques, `.env`, aviso de alteração sem commit (aparece demais?),
+app nativo; um pedido real do Codex e um do agy.
 Origem dos itens 13 a 16: ideias do agy discutidas e aprovadas pelo usuário em 2026-12-19 (aprovada a entrada no roteiro; o
 plano de cada item ainda é proposto e aprovado na janela dele).
 Hoje o cartão de uma edição mostra só o caminho do arquivo (`describeToolInput`, `src/approvals.ts`): aprova-se sem ver a mudança.
