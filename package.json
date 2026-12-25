@@ -21,6 +21,8 @@
     "agents:remove": "node src/agents-setup.ts remove",
     "blocks:setup": "node src/blocks-setup.ts setup",
     "blocks:remove": "node src/blocks-setup.ts remove",
+    "codex:setup": "node src/codex-setup.ts setup",
+    "codex:remove": "node src/codex-setup.ts remove",
     "drives:setup": "node src/drives.ts",
     "git:check": "node src/git-check.ts",
     "ios:deploy": "node src/ios-deploy.ts",

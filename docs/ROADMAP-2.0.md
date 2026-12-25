@@ -498,14 +498,17 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   não confirmada: o texto "from termpad" indica o Web Push do ícone da Tela de Início (Safari), que é outro app para o iPadOS e não
   sabe que o nativo está na frente; o servidor registrou `push: sent` com 1 aparelho na aba. Ideia: atrasar ou não mandar o push
   quando um aparelho está com a aba visível, sem perder o aviso se ele não responder.
-- **Codex: o cartão de aprovação não aparece, a pergunta fica só no terminal (2026-12-25, reproduzido no iPad pelo usuário):** o Codex
+- **✅ corrigido na branch `fix/codex-segundo-plano`, falta o iPad — Codex: o cartão de aprovação não aparece, a pergunta fica só no terminal (2026-12-25, reproduzido no iPad pelo usuário):** o Codex
   0.179/0.180 liga sozinho um processo de fundo (`daemon_auto_start`) que atende todas as abas, e os hooks rodam nele com o ambiente
   de quem o iniciou. Conferido: o processo tinha `TERMPAD_SESSION` e `TERMPAD_NOTIFY_URL` de um teste de captura do item 13 feito de
   manhã (porta já fechada), e não os da aba; o hook rodou e nada chegou ao servidor. Ligado por outra aba, o cartão iria para a aba
   errada; ligado pelo Terminal do Mac, não haveria cartão. Afeta também "terminou" e "Rodando" no painel. Contorno confirmado no
   iPad: `codex --no-daemon` (o cartão veio com as linhas e o "permitir" chegou ao Codex). O modo de permissão escolhido em
-  `/permissions` não passou para a sessão seguinte: o Codex voltou para a revisão automática (relatado pelo usuário). Reproduzir: abrir o Codex numa aba, sair, abrir em outra e pedir edição fora da pasta aberta. Ideia: abrir o
-  Codex sem o processo de fundo nas abas do TermPad, ou o hook descobrir a aba certa sem depender do ambiente.
+  `/permissions` não passou para a sessão seguinte: o Codex voltou para a revisão automática (relatado pelo usuário). Reproduzir: abrir o Codex numa aba, sair, abrir em outra e pedir edição fora da pasta aberta. Correção:
+  `npm run codex:setup` põe um bloco no `~/.zshrc` (ou `~/.bashrc`) e o `codex` das abas abre com `--no-daemon` e
+  `approvals_reviewer=user` (`shell/termpad-codex.sh`); a escolha do usuário na linha de comando ou no `config.toml` vence. Conferido
+  no Mac com o Codex 0.180 de verdade e o processo de fundo antigo ligado: o pedido chegou à aba certa e o "negar" voltou.
+  Não vale para o Codex aberto por script. Pendente: rodar o `codex:setup` no Mac do usuário e testar no iPad digitando só `codex`.
 - **Faltam as teclas F1 a F12 no iPad (2026-12-25, relatado pelo usuário):** o Codex pede "f2 to view" para mostrar um aviso, e o
   teclado do iPad não tem essa tecla. Reproduzir: abrir o Codex com um aviso pendente. Ideia: teclas F num menu da barra de baixo ou
   na paleta de comandos.

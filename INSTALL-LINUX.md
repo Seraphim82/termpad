@@ -129,6 +129,7 @@ cd ~/termpad
 | `npm run service:status` | Diz se o Termpad está rodando |
 | `npm run update` | Atualiza o Termpad |
 | `npm run blocks:setup` | Liga os blocos de comando (`📦`) no zsh ou no bash 5+; depois abra uma aba nova |
+| `npm run codex:setup` | Aprovar o Codex pelo iPad: o `codex` das abas passa a perguntar a você, na aba certa; depois abra uma aba nova |
 | `npm run setup` | Abre as perguntas do passo 4 de novo |
 | `npm run token:rotate` | Troca a senha de acesso; todo iPad precisa ler o QR de novo |
 | `npm run uninstall:all` | Desinstala, depois de confirmar (`~/termpad-uploads` e a pasta do projeto ficam) |
