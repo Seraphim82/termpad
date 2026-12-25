@@ -505,6 +505,9 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   errada; ligado pelo Terminal do Mac, não haveria cartão. Afeta também "terminou" e "Rodando" no painel. Contorno a testar:
   `codex --no-daemon`. Reproduzir: abrir o Codex numa aba, sair, abrir em outra e pedir edição fora da pasta aberta. Ideia: abrir o
   Codex sem o processo de fundo nas abas do TermPad, ou o hook descobrir a aba certa sem depender do ambiente.
+- **Faltam as teclas F1 a F12 no iPad (2026-12-25, relatado pelo usuário):** o Codex pede "f2 to view" para mostrar um aviso, e o
+  teclado do iPad não tem essa tecla. Reproduzir: abrir o Codex com um aviso pendente. Ideia: teclas F num menu da barra de baixo ou
+  na paleta de comandos.
 
 ## Fora do plano (e por quê)
 
