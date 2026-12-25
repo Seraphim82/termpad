@@ -404,7 +404,7 @@ Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as
 - Não entra: App Store (exigiria servidor de demonstração aberto na internet para a revisão, risco de recusa por "app que só
   embrulha um site" e suporte público; decisão de 2026-12-18).
 
-### 13. Mini-diff no cartão de aprovação — 🟨 em uso desde 2026-12-25 (PR #43; testado no Chrome do Mac e no iPad físico pelo app nativo, num servidor de teste); faltam pedidos reais do Codex, do agy e no Linux, e o cartão no Safari do iPad e num navegador do Windows
+### 13. Mini-diff no cartão de aprovação — 🟨 em uso desde 2026-12-25 (PR #43; testado no Chrome do Mac e no iPad físico pelo app nativo, com pedidos reais do Claude Code no servidor do dia a dia); faltam pedidos reais do Codex, do agy e no Linux (a VM não tem nenhum agente instalado), e o cartão no Safari do iPad e num navegador do Windows
 Feito: `src/approval-diff.ts` monta o diff dentro do hook, comparando o pedido com o arquivo atual (linhas inteiras, número e 3 de
 contexto), para Claude Code (Edit, Write, NotebookEdit), Codex (`apply_patch`) e agy (`edit_file`, `write_file`). Vai só pelo canal
 autenticado; push e log seguem sem conteúdo. Até 200 linhas, 400 caracteres por linha e 24 mil no total, sempre com aviso de corte.
@@ -492,6 +492,12 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   engano. Reproduzir: parear com um segundo servidor, desligá-lo e reabrir o app. Ideia: botão de apagar visível com confirmação,
   marcar quais servidores respondem e, na tela de erro, oferecer os outros servidores salvos. Junto: `saveVault` devolve falso se não
   conseguir salvar, e `persistVault` ignora isso; avisar.
+- **A notificação cobre por alguns instantes o topo do cartão de aprovação — prioridade baixa (2026-12-25, capturas do usuário no app nativo):** com o TermPad aberto na
+  frente, o aviso "Claude precisa da sua aprovação" aparece por cima do cartão e esconde o título e parte do contador. As linhas do
+  diff e os botões ficam visíveis, e o aviso some sozinho (confirmado pelo usuário). Reproduzir: Claude Code em modo manual numa aba do app, pedir uma edição. Causa provável,
+  não confirmada: o texto "from termpad" indica o Web Push do ícone da Tela de Início (Safari), que é outro app para o iPadOS e não
+  sabe que o nativo está na frente; o servidor registrou `push: sent` com 1 aparelho na aba. Ideia: atrasar ou não mandar o push
+  quando um aparelho está com a aba visível, sem perder o aviso se ele não responder.
 
 ## Fora do plano (e por quê)
 
