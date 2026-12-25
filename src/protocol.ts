@@ -44,6 +44,7 @@
  */
 
 import type { AgentState, PanelAgent } from "./agent-state.ts";
+import type { ApprovalDiff } from "./approval-diff.ts";
 import type { ApprovalDecision, ApprovalOutcome } from "./approvals.ts";
 import type { NotifyAgent, NotifyKind } from "./notify.ts";
 
@@ -58,7 +59,7 @@ export type ServerMessage =
   | { t: "o"; d: string; n?: number }
   | { t: "x"; code: number }
   | { t: "n"; kind: NotifyKind; agent?: NotifyAgent }
-  | { t: "a"; id: string; agent: NotifyAgent; tool: string; detail: string; ms: number; noAllow?: true }
+  | { t: "a"; id: string; agent: NotifyAgent; tool: string; detail: string; ms: number; noAllow?: true; diff?: ApprovalDiff }
   | { t: "ad"; id: string; r: ApprovalOutcome | "invalid" }
   | { t: "ag"; s: AgentsRow[] };
 

@@ -617,8 +617,12 @@ body {
   font: 14px -apple-system, system-ui, sans-serif;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   z-index: 40;
+  /* Diff grande (item 13): quem rola é o diff; os botões ficam sempre visíveis. */
+  box-sizing: border-box;
+  max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 60px);
 }
 #approval[hidden] { display: none; }
+#approval > :not(#approval-diff, #approval-detail) { flex: none; }
 /* Item 11: com o cartão na tela, os painéis de tela cheia começam abaixo dele (--approval-bottom vem do app.js). */
 body.approval-open :is(#composer, #files, #git, #ports, #blocks, #agents, #palette) {
   padding-top: calc(var(--approval-bottom, 0px) + 8px);
@@ -641,6 +645,30 @@ body.approval-open :is(#composer, #files, #git, #ports, #blocks, #agents, #palet
   user-select: text;
 }
 #approval-detail:empty { display: none; }
+#approval-detail { flex: 0 1 auto; min-height: 34px; }
+#approval-notes { color: #bbb; font-size: 13px; }
+#approval-notes.warn { color: #ffcc55; }
+#approval-notes[hidden], #approval-diff[hidden] { display: none; }
+#approval-diff {
+  flex: 0 1 auto;
+  min-height: 60px;
+  max-height: 50vh;
+  overflow: auto;
+  -webkit-overflow-scrolling: touch;
+  border-radius: 8px;
+  border: 1px solid #2a2a2a;
+  background: #0e0e0e;
+  font: 13px/1.45 ui-monospace, Menlo, monospace;
+}
+/* Linha comprida quebra em vez de sair da tela: nada fica escondido à direita. */
+.ap-line { display: flex; }
+.ap-no { flex: none; width: 3.5em; padding-right: 6px; box-sizing: border-box; color: #777; text-align: right; user-select: none; -webkit-user-select: none; }
+.ap-sign { flex: none; width: 1.2em; user-select: none; -webkit-user-select: none; }
+.ap-text { flex: 1; min-width: 0; padding-right: 8px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.ap-add { background: #0f2a16; color: #9be5ad; }
+.ap-del { background: #2e1111; color: #f2a0a0; }
+.ap-hunk { background: #12202f; color: #8fb6e0; }
+.ap-file { background: #1d1d1d; color: #ddd; font-weight: 600; }
 #approval-more { color: #aaa; font-size: 13px; }
 #approval-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 #approval-actions button {
@@ -655,6 +683,7 @@ body.approval-open :is(#composer, #files, #git, #ports, #blocks, #agents, #palet
 }
 #approval-actions button:disabled { opacity: 0.5; }
 #approval-allow { background: #2f6fed !important; border-color: #2f6fed !important; color: #fff !important; }
+#approval-allow.armed { background: #b36b00 !important; border-color: #b36b00 !important; }
 #approval-deny { border-color: #b33 !important; color: #f88 !important; }
 
 /* Painel do botão 🔔 (ligar avisos / canal do ntfy / instruções). */

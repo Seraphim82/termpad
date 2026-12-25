@@ -36,6 +36,7 @@ import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
+import type { ApprovalDiff } from "./approval-diff.ts";
 import {
   AGENT_PROMPT_CANDIDATE_MS,
   ANSWER_KEYS,
@@ -128,8 +129,8 @@ const MAX_API_BODY_BYTES = 4096;
 const AGENTS_BROADCAST_MS = 150;
 /** Salvar workspace: até 9 abas com nome e id de sessão (bem abaixo disto). */
 const MAX_WORKSPACE_BODY_BYTES = 16 * 1024;
-/** O pedido de aprovação leva o comando (até 2.000 caracteres, já escapados pelo JSON). */
-const MAX_APPROVAL_BODY_BYTES = 16 * 1024;
+/** Pedido de aprovação: comando (2.000 caracteres) + mini-diff (24 mil caracteres, 200 linhas), já escapados pelo JSON. */
+const MAX_APPROVAL_BODY_BYTES = 192 * 1024;
 /** Corpo das rotas de git: mensagem de commit (10 mil caracteres) ou lista de caminhos, já escapados pelo JSON. */
 const MAX_GIT_BODY_BYTES = 256 * 1024;
 const DEFAULT_MAX_SESSIONS = 20;
@@ -329,7 +330,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
   });
   // agy (item 2, fase B): o PreToolUse conta qual ferramenta vem a seguir (só na memória, por 3 s)
   // e o OSC 7501 `blocked:permission` diz quando o próprio agy parou para perguntar.
-  const agyCandidates = new Map<string, { tool: string; detail: string; at: number }>();
+  const agyCandidates = new Map<string, { tool: string; detail: string; diff?: ApprovalDiff; at: number }>();
   const agyStatus = new Map<string, AgyStatus>();
   sessions.onChange((change) => {
     if (change.type === "closed") {
@@ -350,7 +351,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
     const cand = agyCandidates.get(id);
     agyCandidates.delete(id);
     if (cand && Date.now() - cand.at <= AGENT_PROMPT_CANDIDATE_MS) {
-      void openKeyApproval(session, { session: id, agent: "agy", tool: cand.tool, detail: cand.detail });
+      void openKeyApproval(session, { session: id, agent: "agy", tool: cand.tool, detail: cand.detail, ...(cand.diff ? { diff: cand.diff } : {}) });
       return;
     }
     // Sem a ferramenta do hook (hook não instalado, pergunta de "confiar nesta pasta" ou um OSC
@@ -598,7 +599,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
             return;
           }
           if (parsed.agent === "agy") {
-            agyCandidates.set(session.id, { tool: parsed.tool, detail: parsed.detail, at: Date.now() });
+            agyCandidates.set(session.id, { tool: parsed.tool, detail: parsed.detail, ...(parsed.diff ? { diff: parsed.diff } : {}), at: Date.now() });
             sendJson(res, 202, { shown: false });
             return;
           }
@@ -1334,7 +1335,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       // Claude sem `agent` (como sempre foi); Codex leva o nome para o iPad usar as teclas certas.
       notify: (kind, agent) => send(encode(agent === "claude" ? { t: "n", kind } : { t: "n", kind, agent })),
       approval: (a) =>
-        send(encode({ t: "a", id: a.id, agent: a.agent, tool: a.tool, detail: a.detail, ms: a.ms, ...(a.noAllow ? { noAllow: true as const } : {}) })),
+        send(encode({ t: "a", id: a.id, agent: a.agent, tool: a.tool, detail: a.detail, ms: a.ms, ...(a.noAllow ? { noAllow: true as const } : {}), ...(a.diff ? { diff: a.diff } : {}) })),
       approvalDone: (id, r) => send(encode({ t: "ad", id, r })),
     };
 
