@@ -88,6 +88,7 @@ import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from
 import { awayDetail, awayRows, leaveMark, MIN_AWAY_MS, parseMark as parseAwayMark } from "./away.js?v=__VERSION__";
 import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
 import { AWAKE_IDLE_MS, AWAKE_TICK_MS, awakeMode, awakeNote, awakeReason, createScreenKeeper } from "./awake.js?v=__VERSION__";
+import { replyBlock, replyKey, replyNote, replySnippet } from "./reply.js?v=__VERSION__";
 import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
 import { cellAt, LONG_PRESS_MS, moveTouchScroll, selectionRange, startTouchScroll, touchScrollMode, wordBounds } from "./touch-scroll.js?v=__VERSION__";
 import { addPair, appendPairs, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, pickPartner, prunePairs, removeTab, restorePairs, serializePairs } from "./pairs.js?v=__VERSION__";
@@ -2955,6 +2956,96 @@ agentsEl.addEventListener("keydown", (ev) => {
 });
 // === fim do painel dos agentes ===
 
+// === Responder na aba (item 2, fase D) ===
+// Para agentes sem integração: você lê o fim da tela e cada toque manda uma tecla da lista, só para a
+// aba do painel e só se a tela ainda for a que você está vendo. Nada é enviado sozinho.
+const replyEl = /** @type {HTMLElement} */ (document.getElementById("reply"));
+const replyTitleEl = /** @type {HTMLElement} */ (document.getElementById("reply-title"));
+const replyScreenEl = /** @type {HTMLElement} */ (document.getElementById("reply-screen"));
+const replyNoteEl = /** @type {HTMLElement} */ (document.getElementById("reply-note"));
+const replyCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("reply-close"));
+const replyBtns = /** @type {NodeListOf<HTMLButtonElement>} */ (replyEl.querySelectorAll("[data-reply]"));
+const replyState = { tab: /** @type {Tab | null} */ (null), shown: "", quietSince: 0 };
+/** @type {number | undefined} */ let replyTicker;
+
+/** Situação de agora, comparando a tela da aba com o trecho mostrado. @param {Tab} tab */
+function replyCheck(tab) {
+  const current = replySnippet(tab.term.buffer.active, tab.term.rows);
+  const block = replyBlock({
+    connected: tab.ws?.readyState === WebSocket.OPEN,
+    approval: approvals.some((a) => a.tab === tab),
+    shown: replyState.shown,
+    current,
+    quietSince: replyState.quietSince,
+    now: Date.now(),
+  });
+  return { current, block };
+}
+
+/** Redesenha o trecho e trava ou solta os botões. */
+function renderReply() {
+  const tab = replyState.tab;
+  // A aba fechou ou você foi para outra: a resposta nunca segue para uma aba diferente.
+  if (!tab || tab !== activeTab || tab.closing || !tabs.includes(tab)) return closeReply();
+  const { current, block } = replyCheck(tab);
+  if (current !== replyState.shown) {
+    replyState.shown = current;
+    replyState.quietSince = Date.now();
+    replyScreenEl.textContent = current;
+    replyScreenEl.scrollTop = replyScreenEl.scrollHeight;
+  }
+  const title = `Responder em ${tab.name}`;
+  if (replyTitleEl.textContent !== title) replyTitleEl.textContent = title;
+  const note = replyNote(block);
+  if (replyNoteEl.textContent !== note) replyNoteEl.textContent = note;
+  for (const b of replyBtns) b.disabled = block !== "";
+}
+
+function openReply() {
+  if (!activeTab) return;
+  replyState.tab = activeTab;
+  replyState.shown = "";
+  replyState.quietSince = Date.now();
+  replyScreenEl.textContent = "";
+  replyEl.hidden = false;
+  activeTab.term.blur();
+  renderReply();
+  clearInterval(replyTicker);
+  replyTicker = window.setInterval(renderReply, 200);
+  replyEl.focus();
+}
+
+function closeReply() {
+  clearInterval(replyTicker);
+  replyTicker = undefined;
+  replyEl.hidden = true;
+  replyState.tab = null;
+  activeTab?.term.focus();
+}
+
+/** @param {unknown} name */
+function pressReply(name) {
+  const tab = replyState.tab;
+  const key = replyKey(name);
+  if (!tab || key === null) return;
+  // Confere de novo no toque: a tela pode ter mudado desde o último desenho.
+  if (tab !== activeTab || tab.closing || replyCheck(tab).block !== "") return renderReply();
+  if (noticeTab === tab) hideNotice();
+  send(tab, { t: "i", d: key });
+  replyState.quietSince = Date.now(); // espera o efeito aparecer antes da próxima tecla
+  renderReply();
+}
+
+for (const b of replyBtns) onPress(b, () => pressReply(b.dataset.reply));
+onPress(replyCloseBtn, closeReply);
+replyEl.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closeReply();
+  }
+});
+// === fim do responder na aba ===
+
 // === Enquanto você saiu (item 14) ===
 // Só informa: tocar numa linha abre a aba. Nunca aprova, digita nem manda nada ao terminal.
 const awayEl = /** @type {HTMLElement} */ (document.getElementById("away"));
@@ -3571,6 +3662,7 @@ async function runPaletteItem(id) {
     case "action:ports": openPorts(); break;
     case "action:blocks": openBlocks(); break;
     case "action:agents": openAgents(); break;
+    case "action:reply": openReply(); break;
     case "action:snippets":
       snippetsPanel.hidden = false;
       snippetsBtn.classList.add("on");
@@ -4019,6 +4111,11 @@ for (const btn of document.querySelectorAll("#keys button")) {
     if (key === "blocks") {
       ev.preventDefault();
       openBlocks();
+      return;
+    }
+    if (key === "reply") {
+      ev.preventDefault();
+      openReply();
       return;
     }
     if (key === "agents") {
