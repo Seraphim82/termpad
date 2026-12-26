@@ -470,11 +470,12 @@ mostra só "Esperando você", sem "venceu". Não testado no iPad: o cartão abai
 - O cartão só informa e abre a aba ao tocar; nunca aprova nem digita.
 - Segunda etapa, se fizer falta: arquivos alterados e resultado do último comando.
 
-### 15. Rabisco com Apple Pencil — ⬜
-- Versão simples: a partir de uma captura de tela, rabiscar e mandar a imagem para a aba; o caminho entra na linha do agente,
-  **sem Enter**. Reaproveita o envio de arquivos (`src/uploads.ts`).
-- Decidir no plano: rabiscar com a ferramenta do próprio iPadOS ou numa tela do TermPad.
-- Não entra: desenhar direto sobre o preview da porta (o navegador não deixa uma página capturar a imagem de outra origem).
+### 15. Colar imagem com ⌘V — 🟨 junto com o item 17 (branch `feat/correcoes-finais`)
+- Troca pedida pelo usuário em 2026-12-26 no lugar do "Rabisco com Apple Pencil": o iPadOS já rabisca capturas, então uma tela de
+  desenho no TermPad não teria uso. O que falta é a entrega: hoje só texto é colado, e a imagem exige salvar e procurar pelo 📎.
+- Captura (rabiscada ou não) → Copiar → ⌘V no TermPad: a imagem vai para `~/termpad-uploads` e o caminho entra na linha, **sem Enter**.
+  Reaproveita o envio do 📎 (`/api/upload`, `src/uploads.ts`).
+- Verificar primeiro no iPad físico se o app nativo entrega a imagem colada para a página; se não, o app precisa mudar.
 
 ### 16. Divulgação: README em inglês e GIF — ⬜
 Só depois do item 13, que é a melhor cena da demonstração.
@@ -482,7 +483,7 @@ Só depois do item 13, que é a melhor cena da demonstração.
 - GIF de 20 a 30 s: o cartão aparece no iPad, o diff é lido, toque em Permitir. Conferir que não mostra token, IP nem dado pessoal.
 - Nenhuma afirmação sobre concorrentes sem fonte conferida. Publicar em Show HN ou Reddit é decisão e ação do usuário.
 
-### 17. Correções, 2ª rodada — ⬜
+### 17. Correções, 2ª rodada — 🟨 em andamento, junto com o item 15 (branch `feat/correcoes-finais`; decisão do usuário em 2026-12-26)
 Continua o item 11, que está encerrado. Mesma regra do usuário: cada achado entra aqui na hora, sem perguntar, com o que se
 viu, o que já se sabe e como reproduzir; a correção vem com teste, numa etapa só, no fim do roteiro.
 Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é corrigido na hora.
