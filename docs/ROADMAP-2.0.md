@@ -479,9 +479,14 @@ mostra só "Esperando você", sem "venceu". Não testado no iPad: o cartão abai
   Conferido no Chrome do Mac e, em 2026-12-26, no app do iPad: a captura chegou inteira e o caminho ficou parado na linha, sem Enter.
   Com o Claude Code aberto na aba, ele leu a captura colada e descreveu até os rabiscos. **Não testado:** colar pelo Safari do iPad.
 
-### 16. Divulgação: README em inglês e GIF — ⬜
+### 16. Divulgação: vídeo, GIF e GitHub em português e inglês — 🟨 (branch `feat/video-readme`)
 Só depois do item 13, que é a melhor cena da demonstração.
-- README em inglês; o texto atual vai para `README.pt-BR.md`.
+- **Vídeo (decisão do usuário em 2026-12-26):** deitado, com narração por IA em português e inglês. Narração em `docs/VIDEO-NARRACAO.md`,
+  cenas em `docs/VIDEO-GRAVACAO.md`. O GIF sai da mesma gravação.
+- **Português e inglês em tudo no GitHub (pedido do usuário em 2026-12-26), depois do vídeo:** README, guias de instalação (Mac, Linux e
+  iPad), roteiro de teste, PDFs e descrição do repositório. README em inglês; o texto atual vai para `README.pt-BR.md`, com link entre os
+  dois. Instaladores e telas do app também só falam português: decidir com o usuário se entram.
+- Na descrição do repositório, o tópico `tailsacale` está escrito errado (o certo é `tailscale`).
 - GIF de 20 a 30 s: o cartão aparece no iPad, o diff é lido, toque em Permitir. Conferir que não mostra token, IP nem dado pessoal.
 - Nenhuma afirmação sobre concorrentes sem fonte conferida. Publicar em Show HN ou Reddit é decisão e ação do usuário.
 
