@@ -56,7 +56,7 @@ Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber pr
 | 1 | Digite `ls` e Enter: aparece a lista de arquivos do Mac | |
 | 2 | Toque em **+**: abre uma aba nova; troque entre as abas | |
 | 3 | Botões de baixo: **esc**, **tab**, **^C**, **↑ ↓ ← →** funcionam | |
-| 4 | **A+ / A-** mudam o tamanho da letra; **◐** troca o tema | |
+| 4 | **A+ / A-** mudam o tamanho da letra; **◐** abre a lista de temas; tocar em um troca na hora | |
 | 5 | **📎**: envie uma foto do iPad; ela aparece em `~/termpad-uploads` no Mac | |
 | 6 | **📥**: baixe um arquivo do Mac (ex.: `~/Desktop/algum-arquivo.pdf`) | |
 | 7 | Feche o ícone, abra de novo: volta conectado, com as mesmas abas | |
