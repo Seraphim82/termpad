@@ -9,7 +9,7 @@ Você pediu uma tarefa para a IA, e ela vai levar um tempo. Antes, isso signific
 
 Agora você pega o iPad, aponta para um código, e o seu terminal está ali, inteiro. As mesmas abas, tudo de onde parou. **[conexão, abas]**
 
-Enquanto você faz um café, um painel mostra o que cada IA está fazendo. Uma ainda trabalha. A outra precisa de você: quer mudar um arquivo. Você vê exatamente o que vai mudar, linha por linha, e autoriza com um toque. **[painel 🤖, cartão]**
+Enquanto você faz um café, uma IA escreve. A outra precisa de você: quer mudar um arquivo. Você vê exatamente o que vai mudar, linha por linha, e autoriza com um toque. E um painel mostra quem já terminou e quem ainda está trabalhando. **[Codex escrevendo, cartão do Claude, painel 🤖]**
 
 No resultado, um botão saiu torto. Em vez de explicar, você circula na tela, copia e cola. A IA vê o mesmo que você. **[rabisco, ⌘V]**
 
@@ -27,7 +27,7 @@ You gave your AI a task, and it's going to take a while. That used to mean sitti
 
 Now you pick up your iPad, scan a code, and your whole terminal is right there. Same tabs, right where you left off.
 
-While you make coffee, one panel shows what each AI is doing. One is still working. The other needs you: it wants to change a file. You see exactly what will change, line by line, and approve it with a tap.
+While you make coffee, one AI is writing. The other needs you: it wants to change a file. You see exactly what will change, line by line, and approve it with a tap. And one panel shows who's done and who's still working.
 
 In the result, a button came out crooked. Instead of explaining, you circle it, copy, and paste. Now the AI sees what you see.
 
