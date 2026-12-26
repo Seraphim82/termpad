@@ -435,7 +435,21 @@ Hoje o cartão de uma edição mostra só o caminho do arquivo (`describeToolInp
 - Não entra: ponto de retorno e "reverter" (reverter pode apagar trabalho feito depois; `git stash create` não guarda arquivo
   novo ainda fora do Git).
 
-### 14. Cartão "Enquanto você saiu" — ⬜
+### 14. Cartão "Enquanto você saiu" — 🟨 (branch `feat/enquanto-voce-saiu`; testado no Chrome do Mac em 2026-12-26; iPad físico PENDENTE)
+Feito: o Mac guarda na memória o que terminou e as aprovações que venceram (`AgentBoard.history`, `src/agent-state.ts`): até 200
+eventos, 20 por aba, 24 h; fechar a aba apaga os dela e reiniciar o serviço zera. `GET /api/agents/history` (`checkHttpAuth`; a
+chave dos hooks não abre) manda o estado atual e os eventos, sempre com "há quanto tempo", sem texto da IA, comando ou caminho.
+No iPad (`public/away.js` + `app.js`): a hora de saída fica no aparelho (`termpad.away.since`, vale também se o iPadOS encerrar o
+app); na volta, uma linha por aba, mais urgente primeiro, só com o que aconteceu enquanto você esteve fora. Sem rede na volta, tenta
+de novo quando a conexão voltar. Tocar abre a aba; nunca aprova nem digita. Fica abaixo do cartão de aprovação.
+Decisões do usuário (2026-12-26): só depois de **5 minutos** fora; fica até fechar ou tocar numa linha (sair com ele aberto não
+perde o que já mostrava); aba fechada sai do histórico.
+Teste no Chrome do Mac (porta 7683, `HOME` de teste): agy terminou, Codex esperando e aprovação vencida de verdade em 90 s; saída
+simulada de 2 min não mostra cartão, de 15 min mostra; cada linha abre a sua aba; aprovação aberta por cima; console sem erro.
+Para testar no iPad (servidor de teste na porta 7682), no Safari e no app nativo: (1) mandar um pedido ao Claude Code, bloquear o
+iPad por mais de 5 min e voltar: "Terminou" com o horário certo; (2) deixar uma aprovação vencer com o iPad bloqueado: "Esperando
+você" e "1 aprovação venceu"; (3) sair por menos de 5 min: sem cartão; (4) fechar o app pelo seletor, esperar 5 min e reabrir: o
+cartão aparece; (5) voltar com uma aprovação aberta: o cartão fica abaixo dela; (6) tocar numa linha abre a aba, e o × fecha.
 - Ao voltar ao iPad: quem terminou, quem espera você e quais pedidos de aprovação venceram, com horário. Sem IA.
 - O painel dos agentes (item 9) guarda só o estado atual; falta um histórico curto, com limite e sem texto do agente.
 - O cartão só informa e abre a aba ao tocar; nunca aprova nem digita.
