@@ -204,3 +204,29 @@ export function hostLabel(hostname) {
   if (/^\d{1,3}(\.\d{1,3}){3}$/.test(h) || h.includes(":") || h.startsWith("[")) return h;
   return h.split(".")[0] || h;
 }
+
+/** Imagens que as IAs do terminal sabem ler. */
+const IMAGE_EXT = Object.freeze({ "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" });
+export const MAX_PASTE_IMAGE_BYTES = 20 * 1024 * 1024;
+
+/**
+ * Colar imagem (item 15): há uma imagem e nenhum texto? Com os dois, vale o texto, como sempre foi.
+ * @param {{ text: string, files: ArrayLike<{ type: string, size: number }> }} clip
+ * @returns {{ kind: "none" } | { kind: "image", index: number } | { kind: "refused", reason: string }}
+ */
+export function pasteImageDecision({ text, files }) {
+  const list = Array.from(files ?? []);
+  if (text || !list.some((f) => f.type.startsWith("image/"))) return { kind: "none" };
+  const index = list.findIndex((f) => Object.hasOwn(IMAGE_EXT, f.type));
+  if (index === -1) return { kind: "refused", reason: "tipo de imagem não aceito (use PNG, JPEG, GIF ou WebP)" };
+  if (/** @type {{ size: number }} */ (list[index]).size > MAX_PASTE_IMAGE_BYTES) return { kind: "refused", reason: "imagem muito grande (máximo 20 MB)" };
+  return { kind: "image", index };
+}
+
+/** `colado-2026-12-26-171503.png`, na hora do iPad. @param {string} type @param {Date} [now] */
+export function pastedImageName(type, now = new Date()) {
+  const p = (/** @type {number} */ n) => String(n).padStart(2, "0");
+  const day = `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+  const ext = Object.hasOwn(IMAGE_EXT, type) ? IMAGE_EXT[/** @type {keyof typeof IMAGE_EXT} */ (type)] : "png";
+  return `colado-${day}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}.${ext}`;
+}

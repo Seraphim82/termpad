@@ -45,6 +45,7 @@ export const PALETTE_WS_SAVE = Object.freeze(
  *   tabs: Array<{ name: string; active: boolean }>;
  *   snippets: Array<{ label: string; cmd: string }>;
  *   workspaces: Array<{ name: string; tabs: unknown[] }>;
+ *   functionKeys?: number;
  *   themes?: ReadonlyArray<{ id: string; label: string; active: boolean }>;
  * }} ctx
  * @returns {PaletteItem[]}
@@ -68,6 +69,7 @@ export function buildPaletteItems(ctx) {
   ctx.snippets.forEach((s, i) => {
     items.push({ id: `snippet:${i}`, group: "snippet", label: `Rodar: ${s.label}`, hint: s.cmd.trim() });
   });
+  for (let i = 1; i <= (ctx.functionKeys ?? 0); i++) items.push({ id: `fkey:${i}`, group: "action", label: `Tecla F${i}`, hint: "" });
   // Por último: aparecem ao buscar "tema" ou o nome, sem empurrar o resto da lista.
   for (const t of ctx.themes ?? []) {
     items.push({ id: `theme:${t.id}`, group: "action", label: `Tema: ${t.label}`, hint: t.active ? "em uso" : "" });

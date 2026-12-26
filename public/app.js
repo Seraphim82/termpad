@@ -4,6 +4,7 @@
  * cuidando das manias do iPad (teclado virtual, Magic Keyboard, Safari em segundo plano).
  */
 import {
+  FUNCTION_KEYS,
   DEAD_KEY_HOLD_MS,
   KEYS,
   applyCtrl,
@@ -50,6 +51,8 @@ import {
   composerText,
   hostLabel,
   pasteDecision,
+  pastedImageName,
+  pasteImageDecision,
   pasteFileBytes,
   pastePayload,
   pasteWarnings,
@@ -90,6 +93,7 @@ import { awayDetail, awayRows, leaveMark, MIN_AWAY_MS, parseMark as parseAwayMar
 import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
 import { AWAKE_IDLE_MS, AWAKE_TICK_MS, awakeMode, awakeNote, awakeReason, createScreenKeeper } from "./awake.js?v=__VERSION__";
 import { replyBlock, replyKey, replyNote, replySnippet } from "./reply.js?v=__VERSION__";
+import { plainSymbols, symbolsAsText } from "./symbols.js?v=__VERSION__";
 import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
 import { cellAt, LONG_PRESS_MS, moveTouchScroll, selectionRange, startTouchScroll, touchScrollMode, wordBounds } from "./touch-scroll.js?v=__VERSION__";
 import { addPair, appendPairs, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, pickPartner, prunePairs, removeTab, restorePairs, serializePairs } from "./pairs.js?v=__VERSION__";
@@ -826,7 +830,7 @@ function connectTab(tab) {
     const msg = JSON.parse(ev.data);
     if (msg.t === "o") {
       tab.outSeq = outputSeq(msg);
-      tab.term.write(msg.d);
+      tab.term.write(symbolsAsText(msg.d));
       if (feedsIdleGuess({ now: Date.now(), warmUntil: tab.idleWarmUntil, isActive: tab === activeTab, hidden: document.hidden })) {
         tab.idleNotifier.onOutput(msg.d);
       }
@@ -1165,7 +1169,7 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
         if (!touchScroll || touchScroll.active) return; // já virou rolagem
         const c = touchCell(x, y);
         if (!c) return;
-        const text = term.buffer.active.getLine(c.row)?.translateToString(true) ?? "";
+        const text = plainSymbols(term.buffer.active.getLine(c.row)?.translateToString(true) ?? "");
         const w = wordBounds(text, c.col);
         touchAnchor = { start: { col: w.start, row: c.row }, end: { col: w.end, row: c.row } };
         term.select(w.start, c.row, w.end - w.start + 1);
@@ -1479,6 +1483,7 @@ const terminalClipboard = createTerminalClipboard({
   getTerm: () => activeTab?.term,
   writeText: (text) => navigator.clipboard.writeText(text),
   onCopied: () => flashStatus("copiado", 1500),
+  clean: plainSymbols,
 });
 document.addEventListener("pointerdown", (ev) => terminalClipboard.pointerDown(ev), true);
 /**
@@ -1499,6 +1504,7 @@ function hideTouchCopy() {
 }
 /** @param {string} text */
 async function copyTouchSelection(text) {
+  text = plainSymbols(text);
   if (!text) return;
   // App nativo: ele grava direto na área de transferência do iPad (a gravação pela página não chegava lá).
   const appCopy = g.webkit?.messageHandlers?.termpadCopy;
@@ -1695,6 +1701,32 @@ async function composerSave() {
   }
 }
 
+/**
+ * Imagem colada: vai para ~/termpad-uploads e o caminho entra na aba onde foi colada, sem Enter.
+ * @param {Tab} tab @param {ReturnType<typeof pasteImageDecision>} decision @param {ArrayLike<File>} files
+ */
+function pasteImage(tab, decision, files) {
+  if (decision.kind === "refused") {
+    setStatus(decision.reason, true);
+    setTimeout(syncStatus, 3000);
+  } else if (decision.kind === "image") {
+    const file = /** @type {File} */ (files[decision.index]);
+    void uploadFileToMac(new File([file], pastedImageName(file.type), { type: file.type }), tab);
+  }
+}
+
+/** App nativo: o WebKit não entrega à página um ⌘V só com imagem, então o app lê e manda aqui. @param {unknown} base64 @param {unknown} type */
+function pasteNativeImage(base64, type) {
+  if (typeof base64 !== "string" || typeof type !== "string" || !activeTab) return;
+  if (!composerEl.hidden || isOwnFormField(document.activeElement)) {
+    setStatus("imagem só pode ser colada no terminal", true);
+    setTimeout(syncStatus, 3000);
+    return;
+  }
+  const files = [new File([Uint8Array.from(atob(base64), (c) => c.charCodeAt(0))], "imagem", { type })];
+  pasteImage(activeTab, pasteImageDecision({ text: "", files }), files);
+}
+
 /** Decide se a colagem abre o editor; senão deixa seguir o caminho de sempre. @param {ClipboardEvent} ev */
 function interceptPaste(ev) {
   if (!composerEl.hidden) return; // colando dentro do próprio editor: normal
@@ -1702,6 +1734,14 @@ function interceptPaste(ev) {
   const tab = pasteTargetTab(ev.target);
   if (!tab) return;
   const text = ev.clipboardData?.getData("text/plain") ?? "";
+  const files = ev.clipboardData?.files;
+  const image = pasteImageDecision({ text, files: files ?? [] });
+  if (image.kind !== "none") {
+    ev.preventDefault();
+    ev.stopPropagation();
+    pasteImage(tab, image, files ?? []);
+    return;
+  }
   const altBuffer = tab.term?.buffer?.active?.type === "alternate";
   if (pasteDecision({ text, altBuffer }) !== "composer") return;
   ev.preventDefault();
@@ -3538,6 +3578,7 @@ function renderPalette() {
     tabs: tabs.map((t) => ({ name: t.name, active: t === activeTab })),
     snippets,
     workspaces,
+    functionKeys: FUNCTION_KEYS.length,
     themes: THEMES.map((t) => ({ id: t.id, label: t.label, active: t.id === currentTheme.id })),
   });
   paletteResults = filterPalette(items, paletteInput.value);
@@ -3667,6 +3708,11 @@ async function runPaletteItem(id) {
   }
   if (id.startsWith("ws-open:")) {
     await restoreWorkspace(id.slice("ws-open:".length));
+    return;
+  }
+  if (id.startsWith("fkey:")) {
+    const seq = FUNCTION_KEYS[Number(id.slice(5)) - 1];
+    if (seq && activeTab) sendInput(activeTab, seq);
     return;
   }
   if (id.startsWith("theme:")) {
@@ -4058,9 +4104,8 @@ function connectWith(access) {
   })();
 }
 
-/** Envia um arquivo selecionado do iPad (Arquivos, iCloud, Google Drive, OneDrive, Fotos) para o Mac. @param {File} file */
-async function uploadFileToMac(file) {
-  const tab = activeTab;
+/** Envia um arquivo do iPad (escolhido no 📎 ou imagem colada) para o Mac. @param {File} file @param {Tab | null} [tab] */
+async function uploadFileToMac(file, tab = activeTab) {
   if (!token || !tab) return;
   setStatus(`enviando ${file.name}…`, true);
   try {
@@ -4084,15 +4129,16 @@ async function uploadFileToMac(file) {
     }
     const data = await res.json();
     if (typeof data?.path === "string") {
+      const live = tab.ws?.readyState === WebSocket.OPEN;
       send(tab, { t: "i", d: `${shellQuotePath(data.path)} ` });
-      setStatus(`salvo: ${data.filename}`, true);
+      setStatus(live ? `salvo: ${data.filename}` : `salvo em ~/termpad-uploads (a aba caiu): ${data.filename}`, true);
       setTimeout(syncStatus, 2500);
     }
   } catch {
     setStatus("erro de rede ao enviar arquivo", true);
     setTimeout(syncStatus, 3000);
   } finally {
-    tab.term.focus();
+    if (tab === activeTab) tab.term.focus(); // trocou de aba durante o envio: não puxa de volta
   }
 }
 
@@ -4441,6 +4487,7 @@ g.termpadBridge = Object.freeze({
   find: () => openSearch(),
   toggleSplit: () => toggleSplit(),
   palette: () => openPalette(),
+  pasteImage: pasteNativeImage,
   /** @param {string} filename */
   onDownloadComplete: (filename) => {
     setStatus(`pronto para salvar: ${filename}`, true);

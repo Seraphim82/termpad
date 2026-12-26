@@ -338,3 +338,31 @@ test("index.html: editor com os botões do roteiro e destino visível", () => {
   }
   assert.match(html, /<section id="composer" hidden/);
 });
+
+test("colar imagem (item 15): só sem texto, tipo aceito e até 20 MB", async () => {
+  // @ts-ignore: módulo JS do navegador.
+  const { MAX_PASTE_IMAGE_BYTES, pasteImageDecision, pastedImageName } = await import("../public/paste.js");
+  const png = { type: "image/png", size: 10 };
+  assert.deepEqual(pasteImageDecision({ text: "", files: [png] }), { kind: "image", index: 0 });
+  assert.deepEqual(pasteImageDecision({ text: "oi", files: [png] }), { kind: "none" }, "texto vence");
+  assert.deepEqual(pasteImageDecision({ text: "", files: [] }), { kind: "none" });
+  assert.deepEqual(pasteImageDecision({ text: "", files: [{ type: "application/pdf", size: 1 }] }), { kind: "none" });
+  assert.deepEqual(pasteImageDecision({ text: "", files: [{ type: "image/tiff", size: 1 }, png] }), { kind: "image", index: 1 }, "usa a que a IA lê");
+  assert.equal(pasteImageDecision({ text: "", files: [{ type: "image/svg+xml", size: 1 }] }).kind, "refused");
+  assert.equal(pasteImageDecision({ text: "", files: [{ ...png, size: MAX_PASTE_IMAGE_BYTES }] }).kind, "image");
+  assert.match(pasteImageDecision({ text: "", files: [{ ...png, size: MAX_PASTE_IMAGE_BYTES + 1 }] }).reason, /20 MB/);
+
+  const at = new Date(2026, 11, 6, 7, 5, 3);
+  assert.equal(pastedImageName("image/png", at), "colado-2026-12-06-070503.png");
+  assert.equal(pastedImageName("image/jpeg", at), "colado-2026-12-06-070503.jpg");
+  assert.equal(pastedImageName("constructor", at), "colado-2026-12-06-070503.png");
+});
+
+test("colar imagem no app.js: mesma rota do 📎, aba fixada na colagem e nunca com Enter", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const upload = app.slice(app.indexOf("async function uploadFileToMac("), app.indexOf("/** Baixa um arquivo do Mac"));
+  assert.match(upload, /uploadFileToMac\(file, tab = activeTab\)/);
+  assert.match(upload, /d: `\$\{shellQuotePath\(data\.path\)\} ` \}/, "caminho e um espaço, sem \\r");
+  assert.ok(!/\\r|\\n/.test(upload));
+  assert.match(app, /pasteImage: pasteNativeImage/);
+});

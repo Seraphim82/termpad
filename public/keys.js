@@ -15,6 +15,11 @@ export const KEYS = Object.freeze({
   left: "\x1b[D",
 });
 
+/** F1 a F12, que o teclado do iPad não tem (item 17): sequências do xterm. */
+export const FUNCTION_KEYS = Object.freeze(
+  ["\x1bOP", "\x1bOQ", "\x1bOR", "\x1bOS", "\x1b[15~", "\x1b[17~", "\x1b[18~", "\x1b[19~", "\x1b[20~", "\x1b[21~", "\x1b[23~", "\x1b[24~"],
+);
+
 /**
  * Aplica Ctrl a uma tecla: "c" → "\x03" (Ctrl+C), "[" → Esc etc.
  * Se a tecla não tiver versão Ctrl, devolve como veio.
@@ -750,6 +755,7 @@ export function scanCrops(w, h, max = 720) {
  *   getTerm: () => ({ hasSelection(): boolean, getSelection(): string, paste(text: string): void, element?: { contains(n: unknown): boolean } } | null | undefined),
  *   writeText: (text: string) => Promise<void>,
  *   onCopied?: (text: string) => void,
+ *   clean?: (text: string) => string,
  * }} opts
  */
 export function createTerminalClipboard(opts) {
@@ -768,7 +774,8 @@ export function createTerminalClipboard(opts) {
   const selection = () => {
     const term = opts.getTerm();
     if (!term || !term.hasSelection()) return "";
-    return term.getSelection();
+    const text = term.getSelection();
+    return opts.clean ? opts.clean(text) : text;
   };
 
   return {
