@@ -13,6 +13,7 @@ export const DEFAULT_FONT_SIZE = 14;
  * @property {string} label
  * @property {string} chromeBg
  * @property {string} chromeBorder
+ * @property {boolean} [glow] letras com brilho em volta, como letreiro (classe `neon-glow` no style.css)
  * @property {Record<string, string>} xterm
  */
 
@@ -289,7 +290,7 @@ export const THEMES = Object.freeze([
       brightWhite: "#ffffff",
     },
   },
-  // Feito para o termpad: neon em preto puro.
+  // Feitos para o termpad: neon em preto puro e a versão de brincadeira, com as letras brilhando.
   {
     id: "neon",
     label: "Neon",
@@ -315,6 +316,35 @@ export const THEMES = Object.freeze([
       brightBlue: "#86a5ff",
       brightMagenta: "#ff70e4",
       brightCyan: "#7af7ff",
+      brightWhite: "#ffffff",
+    },
+  },
+  {
+    id: "boate",
+    label: "Neon Boate",
+    glow: true,
+    chromeBg: "#12001f",
+    chromeBorder: "#ff2bd6",
+    xterm: {
+      background: "#0a0014",
+      foreground: "#ffd6f7",
+      cursor: "#00f0ff",
+      selectionBackground: "rgba(255, 43, 214, 0.35)",
+      black: "#2a0a3d",
+      red: "#ff3b5c",
+      green: "#39ff14",
+      yellow: "#ffe600",
+      blue: "#6a8dff",
+      magenta: "#ff2bd6",
+      cyan: "#00f0ff",
+      white: "#ffe3fb",
+      brightBlack: "#9a78b8",
+      brightRed: "#ff6b85",
+      brightGreen: "#8dff75",
+      brightYellow: "#fff266",
+      brightBlue: "#93adff",
+      brightMagenta: "#ff7ae6",
+      brightCyan: "#85f8ff",
       brightWhite: "#ffffff",
     },
   },

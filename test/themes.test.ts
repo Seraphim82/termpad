@@ -36,7 +36,7 @@ test("clampFontSize respeita limites e trata lixo/NaN com padrão seguro", () =>
   assert.equal(clampFontSize(undefined), DEFAULT_FONT_SIZE);
 });
 
-const NEW = ["nord", "gruvbox", "onedark", "solarized", "rosepine", "monokai", "synthwave", "neon"];
+const NEW = ["nord", "gruvbox", "onedark", "solarized", "rosepine", "monokai", "synthwave", "neon", "boate"];
 const ANSI = ["black", "red", "green", "yellow", "blue", "magenta", "cyan", "white"];
 const bright = (n: string) => `bright${n[0]!.toUpperCase()}${n.slice(1)}`;
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
@@ -49,7 +49,7 @@ function contrast(a: string, b: string): number {
   return (hi! + 0.05) / (lo! + 0.05);
 }
 
-test("os 8 temas novos existem, depois dos 4 antigos, com as 16 cores em hexadecimal", () => {
+test("os 9 temas novos existem, depois dos 4 antigos, com as 16 cores em hexadecimal", () => {
   assert.deepEqual(THEMES.map((t: any) => t.id), ["oled", "tokyo", "catppuccin", "dracula", ...NEW]);
   for (const id of NEW) {
     const t = resolveTheme(id);
@@ -97,4 +97,13 @@ test("lista de temas: ◐ abre, toque aplica sem fechar, paleta tem um item por 
   assert.equal(mine.length, THEMES.length);
   assert.equal(mine.find((i: any) => i.id === "theme:neon").hint, "em uso");
   assert.equal(filterPalette(items, "synth")[0].id, "theme:synthwave");
+});
+
+test("brilho de letreiro só no Neon Boate, ligado e desligado pela troca de tema", () => {
+  assert.deepEqual(THEMES.filter((t: any) => t.glow).map((t: any) => t.id), ["boate"]);
+  const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+  assert.match(read("public/app.js"), /classList\.toggle\("neon-glow", theme\.glow === true\)/);
+  const glowRules = read("public/style.css").split("}").filter((r) => r.includes("text-shadow") && r.includes(".xterm-rows"));
+  assert.equal(glowRules.length, 1);
+  assert.ok(!/(^|\n)\.xterm-rows/.test(glowRules[0]!), "brilho sem a classe do tema");
 });

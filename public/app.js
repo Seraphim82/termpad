@@ -309,6 +309,7 @@ function applyTheme(theme, announce = false) {
   root.setProperty("--chrome-border", theme.chromeBorder);
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) metaTheme.setAttribute("content", theme.xterm.background);
+  document.body.classList.toggle("neon-glow", theme.glow === true);
   themeBtn.title = `Tema: ${theme.label}`;
   for (const t of tabs) {
     t.term.options.theme = theme.xterm;
@@ -3872,6 +3873,7 @@ function renderThemes() {
       const name = document.createElement("span");
       name.className = "theme-name";
       name.textContent = theme.label;
+      if (theme.glow) name.classList.add("glow");
       b.append(name);
       for (const color of themeSwatch(theme)) {
         const dot = document.createElement("span");
