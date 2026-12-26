@@ -41,6 +41,7 @@ import {
   feedsIdleGuess,
   IDLE_WARMUP_MS,
 } from "./keys.js?v=__VERSION__";
+import { REDEPLOY_GIVE_UP_MS, REDEPLOY_POLL_MS, REDEPLOY_PROMPT, redeployDone, redeployStartMessage } from "./redeploy.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, THEMES, clampFontSize, nextTheme, resolveTheme, themeSwatch } from "./themes.js?v=__VERSION__";
 import { addSnippet, mergeMissingSnippets, parseSnippets, removeSnippet, RESUME_SNIPPETS } from "./snippets.js?v=__VERSION__";
 import { describeConnection, lostSessionNotice, outputSeq, reconnectMessage, resumeStart } from "./connection.js?v=__VERSION__";
@@ -3444,12 +3445,13 @@ let paletteResults = [];
 let paletteSel = -1;
 /**
  * null = buscando; save = pedindo o nome (e, com pares, "Salvar todos os pares?": `pick` null = a
- * pergunta, Set = as caixinhas marcadas); delete = confirmando.
+ * pergunta, Set = as caixinhas marcadas); delete e redeploy = confirmando.
  * @typedef {{ kind: "save"; units: ReturnType<typeof saveUnits>; pick: Set<string> | null }} PaletteSaveMode
- * @type {null | PaletteSaveMode | { kind: "delete"; name: string }}
+ * @type {null | PaletteSaveMode | { kind: "delete"; name: string } | { kind: "redeploy" }}
  */
 let paletteMode = null;
 let paletteBusy = false;
+let redeployBusy = false;
 /** Linhas da pergunta/caixinhas na tela agora (Enter roda a selecionada). @type {Array<{ run: () => void }>} */
 let saveChoiceRows = [];
 
@@ -3480,7 +3482,7 @@ function closePalette() {
 function setPaletteMode(mode) {
   paletteMode = mode;
   paletteInput.value = "";
-  paletteInput.readOnly = mode?.kind === "delete";
+  paletteInput.readOnly = mode?.kind === "delete" || mode?.kind === "redeploy";
   palettePrompt.hidden = mode === null;
   if (mode === null) {
     palettePrompt.textContent = "";
@@ -3493,6 +3495,9 @@ function setPaletteMode(mode) {
       ? `Salvar ${n === 1 ? "a aba aberta" : `as ${n} abas abertas`} (pastas e pares; nenhum comando). Nome do workspace — e salvar todos os pares?`
       : `Salvar ${n === 1 ? "a aba aberta" : `as ${n} abas abertas`} (pastas; nenhum comando). Nome do workspace:`;
     paletteInput.placeholder = "ex.: termpad";
+  } else if (mode.kind === "redeploy") {
+    palettePrompt.textContent = REDEPLOY_PROMPT;
+    paletteInput.placeholder = "";
   } else {
     palettePrompt.textContent = `Apagar o workspace "${mode.name}"? Enter apaga, Esc cancela.`;
     paletteInput.placeholder = "";
@@ -3520,6 +3525,13 @@ function renderPalette() {
   if (paletteMode !== null) {
     paletteResults = [];
     paletteSel = -1;
+    if (paletteMode.kind === "redeploy") {
+      const li = document.createElement("li");
+      li.role = "option";
+      li.textContent = "Reinstalar agora";
+      onPress(li, () => void requestRedeploy());
+      paletteListEl.append(li);
+    }
     return;
   }
   const items = buildPaletteItems({
@@ -3634,6 +3646,10 @@ async function runPaletteItem(id) {
     setPaletteMode({ kind: "save", units: saveUnits(tabs.map((t) => t.name), pairsToIndices(pairs, tabs, 9)), pick: null });
     return;
   }
+  if (id === "action:redeploy") {
+    setPaletteMode({ kind: "redeploy" });
+    return;
+  }
   if (id.startsWith("ws-delete:")) {
     setPaletteMode({ kind: "delete", name: id.slice("ws-delete:".length) });
     return;
@@ -3684,6 +3700,36 @@ async function runPaletteItem(id) {
     case "action:theme": openThemes(); break;
     case "action:font-inc": applyFontSize(currentFontSize + 1, true); break;
     case "action:font-dec": applyFontSize(currentFontSize - 1, true); break;
+  }
+}
+
+/** Pede ao Mac e acompanha até o fim; o resultado aparece na paleta ou, se ela fechou, na barra. */
+async function requestRedeploy() {
+  if (redeployBusy) return paletteNote("Uma reinstalação já está em andamento…");
+  redeployBusy = true;
+  /** @param {string} text */
+  const say = (text) => {
+    if (!paletteEl.hidden) return paletteNote(text);
+    setStatus(text, true);
+    setTimeout(syncStatus, 8000);
+  };
+  try {
+    const res = await apiFetch("/api/redeploy", { method: "POST" });
+    say(redeployStartMessage(res.status, await res.json().catch(() => null)));
+    if (res.status !== 202 && res.status !== 409) return;
+    paletteListEl.replaceChildren();
+    const giveUp = Date.now() + REDEPLOY_GIVE_UP_MS;
+    while (Date.now() < giveUp) {
+      await new Promise((r) => setTimeout(r, REDEPLOY_POLL_MS));
+      const st = await apiFetch("/api/redeploy/status").then((r) => (r.ok ? r.json() : null)).catch(() => null);
+      const done = redeployDone(st);
+      if (done) return say(done.text);
+    }
+    say("O Mac não terminou a tempo. Veja ~/.termpad/deploy.log.");
+  } catch {
+    say(redeployStartMessage(0));
+  } finally {
+    redeployBusy = false;
   }
 }
 
@@ -3816,6 +3862,7 @@ paletteForm.addEventListener("submit", (ev) => {
     if (row) row.run();
     else void saveWorkspace(paletteInput.value);
   }
+  else if (paletteMode?.kind === "redeploy") void requestRedeploy();
   else if (paletteMode?.kind === "delete") void deleteWorkspace(paletteMode.name);
   else {
     const item = paletteResults[paletteSel];

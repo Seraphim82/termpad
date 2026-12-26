@@ -28,6 +28,7 @@ export const PALETTE_ACTIONS = Object.freeze([
   { id: "action:snippets", group: "action", label: "Comandos rápidos (snippets)", hint: "⚡" },
   { id: "action:upload", group: "action", label: "Enviar arquivo do iPad", hint: "📎" },
   { id: "action:download", group: "action", label: "Baixar arquivo do Mac", hint: "📥" },
+  { id: "action:redeploy", group: "action", label: "Reinstalar o app do iPad…", hint: "pede confirmação" },
   { id: "action:theme", group: "action", label: "Escolher tema…", hint: "◐" },
   { id: "action:font-inc", group: "action", label: "Aumentar fonte", hint: "Cmd+=" },
   { id: "action:font-dec", group: "action", label: "Diminuir fonte", hint: "Cmd+-" },

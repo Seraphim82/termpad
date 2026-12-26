@@ -50,6 +50,7 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   // Tela do iPad ligada enquanto uma IA trabalha (lógica pura; a tela fica em app.js).
   "/awake.js": { path: join(publicDir, "awake.js"), type: "text/javascript; charset=utf-8" },
   // Responder na aba a agentes sem integração (lógica pura; a tela fica em app.js).
+  "/redeploy.js": { path: join(publicDir, "redeploy.js"), type: "text/javascript; charset=utf-8" },
   "/reply.js": { path: join(publicDir, "reply.js"), type: "text/javascript; charset=utf-8", template: true },
   // Paleta de comandos e workspaces (lógica pura; a tela fica em app.js).
   "/palette.js": { path: join(publicDir, "palette.js"), type: "text/javascript; charset=utf-8" },

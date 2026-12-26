@@ -37,6 +37,7 @@ const redeploy =
         args: [join(projectDir, "src", "ios-deploy.ts")],
         cwd: projectDir,
         logPath: join(dirname(config.tokenFile), "deploy.log"),
+        resultPath: join(homedir(), ".termpad", "ios-deploy.json"),
       })
     : undefined;
 // Avisos do Claude Code: chave nova a cada início, só vale para POST /api/notify e vai no

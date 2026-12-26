@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import {
   describeProvisionExpiry,
   missingSigningConfigHelp,
@@ -129,4 +130,51 @@ test("missingSigningConfigHelp explica como criar ios/Config/Local.xcconfig ante
   assert.match(msg!, /DEVELOPMENT_TEAM/);
   assert.match(msg!, /PRODUCT_BUNDLE_IDENTIFIER/);
   assert.match(msg!, /Git/);
+});
+
+test("deployOutcome só diz renovado quando a validade mudou", async () => {
+  const { deployOutcome } = await import("../src/ios-deploy.ts");
+  const a = new Date("2026-12-24T23:40:00Z");
+  const b = new Date("2027-01-01T14:32:00Z");
+  assert.match(deployOutcome(a, b), /renovado: vale até .*2027/);
+  assert.match(deployOutcome(a, a), /NÃO renovou/);
+  assert.match(deployOutcome(b, a), /NÃO renovou/);
+  assert.doesNotMatch(deployOutcome(null, b), /renov/);
+  assert.match(deployOutcome(null, b), /vale até/);
+  assert.match(deployOutcome(a, null), /Não consegui ler/);
+});
+
+test("shouldForceRenewal: só perto do vencimento ou depois dele", async () => {
+  const { shouldForceRenewal, FORCE_RENEW_WITHIN_MS } = await import("../src/ios-deploy.ts");
+  const now = new Date("2026-12-26T12:00:00Z");
+  const at = (ms: number) => new Date(now.getTime() + ms);
+  assert.equal(shouldForceRenewal(at(FORCE_RENEW_WITHIN_MS + 1000), now), false);
+  assert.equal(shouldForceRenewal(at(FORCE_RENEW_WITHIN_MS), now), true);
+  assert.equal(shouldForceRenewal(at(-1000), now), true);
+  assert.equal(shouldForceRenewal(null, now), false);
+});
+
+test("profileMatchesBundle só pega o perfil deste app (os de outros apps nunca são mexidos)", async () => {
+  const { profileMatchesBundle } = await import("../src/ios-deploy.ts");
+  const xml = (id: string) => `<key>Entitlements</key><dict><key>application-identifier</key>\n<string>${id}</string></dict>`;
+  assert.equal(profileMatchesBundle(xml("ABCDE12345.com.eu.termpad"), "com.eu.termpad"), true);
+  for (const id of ["ABCDE12345.com.eu.termpad2", "ABCDE12345.com.outro", "ABCDE12345.*"]) assert.equal(profileMatchesBundle(xml(id), "com.eu.termpad"), false, id);
+  assert.equal(profileMatchesBundle(xml("ABCDE12345."), ""), false);
+  assert.equal(profileMatchesBundle("lixo", "com.eu.termpad"), false);
+});
+
+test("parseDeployResult ignora arquivo estragado", async () => {
+  const { parseDeployResult } = await import("../src/ios-deploy.ts");
+  const good = { finishedAt: "2026-12-26T12:00:00.000Z", ok: true, expiresAt: "2027-01-02T12:00:00.000Z", message: "vale" };
+  assert.deepEqual(parseDeployResult(JSON.stringify(good)), good);
+  assert.equal(parseDeployResult(JSON.stringify({ ...good, expiresAt: "x" }))?.expiresAt, null);
+  for (const bad of ["", "{", "null", "[]", JSON.stringify({ ...good, ok: "sim" }), JSON.stringify({ ...good, finishedAt: "ontem" })]) assert.equal(parseDeployResult(bad), null, bad);
+});
+
+test("ios-deploy: toda etapa externa tem limite de tempo e o perfil antigo é guardado antes de sair do lugar", () => {
+  const src = readFileSync(new URL("../src/ios-deploy.ts", import.meta.url), "utf8");
+  const calls = src.match(/execFileSync\([^;]*;/g) ?? [];
+  assert.equal(calls.length, 2, "etapas do Xcode e leitura do perfil");
+  for (const c of calls) assert.match(c, /timeout/, c);
+  assert.ok(src.indexOf("copyFileSync(m.from, m.to)") > 0 && src.indexOf("copyFileSync(m.from, m.to)") < src.indexOf("rmSync(m.from)"));
 });
