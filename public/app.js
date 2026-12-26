@@ -87,6 +87,7 @@ import {
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 import { awayDetail, awayRows, leaveMark, MIN_AWAY_MS, parseMark as parseAwayMark } from "./away.js?v=__VERSION__";
 import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
+import { AWAKE_IDLE_MS, AWAKE_TICK_MS, awakeMode, awakeNote, awakeReason, createScreenKeeper } from "./awake.js?v=__VERSION__";
 import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
 import { cellAt, LONG_PRESS_MS, moveTouchScroll, selectionRange, startTouchScroll, touchScrollMode, wordBounds } from "./touch-scroll.js?v=__VERSION__";
 import { addPair, appendPairs, layoutFor, MAX_PAIRS, PAIR_COLORS, pairOf, pairsFromIndices, pairsToIndices, pickPartner, prunePairs, removeTab, restorePairs, serializePairs } from "./pairs.js?v=__VERSION__";
@@ -130,6 +131,8 @@ const STORE = {
   agentsSeen: "termpad.agents.seen",
   /** Enquanto você saiu (item 14): quando o app saiu da tela (vale também se o iPadOS o encerrar). */
   awaySince: "termpad.away.since",
+  /** Tela ligada enquanto uma IA trabalha (item 18): "1" = ligado neste aparelho. */
+  awake: "termpad.awake",
   theme: "termpad.theme",
   fontSize: "termpad.fontSize",
   snippets: "termpad.snippets",
@@ -412,6 +415,7 @@ function syncConnIndicator() {
   connEl.title = c.title;
   connEl.setAttribute("aria-label", `Conexão com o Mac: ${c.text}`);
   connTextEl.textContent = c.text;
+  syncAwake(); // conexão caiu ou voltou
 }
 
 /** @param {Tab} tab @param {string} text */
@@ -2825,6 +2829,7 @@ function updateAgents(raw, withFolders = false) {
   renderTabs();
   if (!agentsEl.hidden) renderAgents();
   if (awayCard) renderAway();
+  syncAwake();
 }
 
 /** Você viu estas abas agora ("terminou" sai do selo). @param {Tab[]} seenTabs @param {boolean} [render] */
@@ -3046,6 +3051,70 @@ function syncStatusSpace() {
 if (typeof ResizeObserver === "function") new ResizeObserver(syncStatusSpace).observe(statusEl);
 window.addEventListener("resize", syncStatusSpace);
 // === fim do enquanto você saiu ===
+
+// === Tela ligada enquanto uma IA trabalha (item 18) ===
+// Só segura ou solta a tela deste aparelho: nada vai para o Mac nem para o terminal.
+const awakeToggle = /** @type {HTMLInputElement} */ (document.getElementById("awake-toggle"));
+const awakeNoteEl = /** @type {HTMLElement} */ (document.getElementById("awake-note"));
+const awakeHow = awakeMode({
+  isNativeApp,
+  hasChannel: Boolean(g.webkit?.messageHandlers?.termpadAwake),
+  secureContext: window.isSecureContext,
+  hasWakeLock: "wakeLock" in navigator,
+});
+const awake = { on: store.get(STORE.awake) === "1", lastInput: Date.now() };
+/** @param {boolean} on */
+const tellAppAwake = (on) => g.webkit.messageHandlers.termpadAwake.postMessage({ on });
+const screenKeeper = createScreenKeeper(async () => {
+  if (awakeHow !== "native") return navigator.wakeLock.request("screen");
+  tellAppAwake(true);
+  return { release: () => tellAppAwake(false), renew: () => tellAppAwake(true) };
+}, renderAwake);
+
+function currentAwakeReason() {
+  return awakeReason({
+    on: awake.on,
+    mode: awakeHow,
+    visible: document.visibilityState === "visible",
+    connected: tabs.some((t) => t.ws?.readyState === WebSocket.OPEN),
+    states: [...agentsById.values()].map((r) => r.state),
+    lastInput: awake.lastInput,
+    now: Date.now(),
+  });
+}
+
+function renderAwake() {
+  const text = awakeNote(currentAwakeReason(), awakeHow, screenKeeper);
+  if (awakeNoteEl.textContent !== text) awakeNoteEl.textContent = text;
+}
+
+/** Confere se a tela deve ficar ligada. @param {boolean} [gesture] veio de um toque ou tecla */
+function syncAwake(gesture = false) {
+  void screenKeeper.set(currentAwakeReason() === "keep", gesture && awake.on);
+  renderAwake();
+}
+
+awakeToggle.checked = awake.on && (awakeHow === "native" || awakeHow === "web");
+awakeToggle.disabled = awakeHow !== "native" && awakeHow !== "web";
+awakeToggle.addEventListener("change", () => {
+  awake.on = awakeToggle.checked;
+  awake.lastInput = Date.now();
+  if (awake.on) store.set(STORE.awake, "1");
+  else store.del(STORE.awake);
+  syncAwake(true);
+});
+// Toque ou tecla reinicia os 30 min. Só refaz a conta quando pode mudar algo: digitar não fica mais lento.
+for (const type of ["pointerup", "keydown", "wheel", "input"]) {
+  window.addEventListener(type, () => {
+    const now = Date.now();
+    const wasIdle = now - awake.lastInput >= AWAKE_IDLE_MS;
+    awake.lastInput = now;
+    if (awake.on && (wasIdle || !screenKeeper.authorized || screenKeeper.refused)) syncAwake(true);
+  }, { capture: true, passive: true });
+}
+window.setInterval(() => { if (awake.on) syncAwake(); }, AWAKE_TICK_MS);
+renderAwake();
+// === fim da tela ligada ===
 
 // === Blocos de comando (item 7) ===
 const blocksEl = /** @type {HTMLElement} */ (document.getElementById("blocks"));
@@ -4057,6 +4126,8 @@ window.addEventListener("pagehide", () => {
 
 document.addEventListener("visibilitychange", () => {
   reportVisibility();
+  if (document.visibilityState === "visible") awake.lastInput = Date.now();
+  syncAwake();
   if (document.visibilityState === "visible") {
     away.back = Date.now();
     void checkAway();
