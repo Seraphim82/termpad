@@ -37,7 +37,7 @@ Dor real (a-Shell): colar script multilinha executava linhas soltas.
 - Em app de tela cheia (vim, agentes) colagem literal, sem transformar o texto.
 - Aceite: script Python de 30 linhas salvo byte a byte; nenhuma linha roda antes de Executar.
 
-### 2. Aprovar ou negar agente pelo iPad — 🟨 fase A ✅ (branch `feat/aprovar-pelo-ipad`; testada no iPad físico em 2026-12-16: Claude Code e Codex, pelo ícone da Tela de Início); fase B ✅ (branch `feat/aprovar-agy-gemini`; testada no iPad físico em 2026-12-18); fase C feita, ⚠️ não testada; fase D com código pronto (branch `feat/responder-na-aba`; testada no Chrome do Mac em 2026-12-26), teste no iPad físico PENDENTE
+### 2. Aprovar ou negar agente pelo iPad — 🟨 fase A ✅ (branch `feat/aprovar-pelo-ipad`; testada no iPad físico em 2026-12-16: Claude Code e Codex, pelo ícone da Tela de Início); fase B ✅ (branch `feat/aprovar-agy-gemini`; testada no iPad físico em 2026-12-18); fase C feita, ⚠️ não testada; fase D ✅ (branch `feat/responder-na-aba`; testada no Chrome do Mac e no iPad físico pelo app nativo em 2026-12-26)
 Antes, o aviso chegava na hora (hook `PermissionRequest`, `src/claude-hook.ts`), mas o hook **nunca decidia**.
 Fase A feita: hook `approve` + `POST /api/approval` + painel no iPad, espera de 90 s (escolha do usuário), botão "Sempre" removido.
 Teste no iPad achou e corrigiu: (1) a pergunta também aparece no terminal na hora, e responder lá não encerrava o pedido
@@ -77,9 +77,10 @@ Prazo vencido, tecla sua na aba ou agente que já saiu da pergunta = nada é dig
   Limite: o termpad não sabe que esses agentes estão perguntando, então não há aviso nem push.
   Teste no Chrome do Mac (porta 7683, `HOME` de teste, programa que imita a pergunta do Aider), 2026-12-26: 13 passos. ⚠️ Aider de
   verdade não testado (não está instalado neste Mac).
-  Teste no iPad físico: (1) 💬 mostra a pergunta e **y** aparece nela sem confirmar; (2) **Enter** confirma; (3) com a tela mudando, os
-  botões ficam travados; (4) depois que o programa sai, a letra só aparece na linha de comando; (5) trocar de aba fecha o painel;
-  (6) com um cartão do Claude Code aberto na aba, o painel manda responder pelo cartão.
+  Teste no iPad físico pelo app nativo (servidor de teste na porta 7682), 2026-12-26: o **y** aparece na pergunta sem confirmar e o
+  **Enter** do painel confirma; com a tela mudando os botões ficam apagados e nenhum toque chega; depois que o programa sai, a letra só
+  fica na linha de comando, sem rodar (limpar com ^C); com um cartão real do Claude Code aberto, o painel manda responder pelo cartão e
+  volta depois do Negar. Trocar de aba fechar o painel foi conferido no Chrome. Não testado: Safari.
 
 ### 3. Reconexão sem perda — ✅ (branch `feat/reconexao-sem-perda`; testado no iPad físico pelo Safari em 2026-12-16)
 Antes, a saída voltava pelo scrollback (`src/sessions.ts`) inteira a cada reconexão: a tela era apagada e redesenhada,
