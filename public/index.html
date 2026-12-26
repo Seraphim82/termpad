@@ -25,7 +25,7 @@
       <button id="split-btn" type="button" aria-label="Dividir tela" title="Dividir tela (Cmd+\ / Ctrl+Shift+\)">◫</button>
       <button id="font-dec" type="button" aria-label="Diminuir fonte" title="Diminuir fonte (Cmd+-)">A-</button>
       <button id="font-inc" type="button" aria-label="Aumentar fonte" title="Aumentar fonte (Cmd++)">A+</button>
-      <button id="theme-btn" type="button" aria-label="Trocar tema" title="Trocar tema">◐</button>
+      <button id="theme-btn" type="button" aria-label="Escolher tema" title="Escolher tema" aria-haspopup="dialog">◐</button>
       <button id="palette-btn" type="button" aria-label="Paleta de comandos" title="Paleta de comandos e workspaces (Cmd+Shift+P / Ctrl+Shift+P)">⌘</button>
       <button id="tab-add" type="button" aria-label="Nova aba" title="Nova aba (Cmd+T / Ctrl+Shift+T)">+</button>
     </div>
@@ -179,6 +179,13 @@
     <label id="awake-row"><input type="checkbox" id="awake-toggle" aria-describedby="awake-note"> Manter a tela ligada enquanto uma IA trabalha</label>
     <p id="awake-note" role="status" aria-live="polite"></p>
     <p id="agents-note" role="status" aria-live="polite"></p>
+  </section>
+  <section id="themes" hidden tabindex="-1" role="dialog" aria-labelledby="themes-title">
+    <div id="themes-head">
+      <h2 id="themes-title">Temas</h2>
+      <button type="button" id="themes-close" aria-label="Fechar temas" title="Fechar (Esc)">×</button>
+    </div>
+    <div id="themes-list" role="group" aria-label="Temas"></div>
   </section>
   <section id="reply" hidden tabindex="-1" role="dialog" aria-labelledby="reply-title">
     <div id="reply-head">

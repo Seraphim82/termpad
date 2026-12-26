@@ -41,7 +41,7 @@ import {
   feedsIdleGuess,
   IDLE_WARMUP_MS,
 } from "./keys.js?v=__VERSION__";
-import { DEFAULT_FONT_SIZE, clampFontSize, nextTheme, resolveTheme } from "./themes.js?v=__VERSION__";
+import { DEFAULT_FONT_SIZE, THEMES, clampFontSize, nextTheme, resolveTheme, themeSwatch } from "./themes.js?v=__VERSION__";
 import { addSnippet, mergeMissingSnippets, parseSnippets, removeSnippet, RESUME_SNIPPETS } from "./snippets.js?v=__VERSION__";
 import { describeConnection, lostSessionNotice, outputSeq, reconnectMessage, resumeStart } from "./connection.js?v=__VERSION__";
 import {
@@ -3525,6 +3525,7 @@ function renderPalette() {
     tabs: tabs.map((t) => ({ name: t.name, active: t === activeTab })),
     snippets,
     workspaces,
+    themes: THEMES.map((t) => ({ id: t.id, label: t.label, active: t.id === currentTheme.id })),
   });
   paletteResults = filterPalette(items, paletteInput.value);
   paletteSel = paletteResults.length ? 0 : -1;
@@ -3651,6 +3652,10 @@ async function runPaletteItem(id) {
     await restoreWorkspace(id.slice("ws-open:".length));
     return;
   }
+  if (id.startsWith("theme:")) {
+    applyTheme(resolveTheme(id.slice("theme:".length)), true);
+    return;
+  }
   switch (id) {
     case "action:new-tab": createTab(null, null, true); break;
     case "action:close-tab": if (activeTab) void closeTab(activeTab); break;
@@ -3675,7 +3680,7 @@ async function runPaletteItem(id) {
       downloadPathInput.focus();
       downloadPathInput.select();
       break;
-    case "action:theme": applyTheme(nextTheme(currentTheme.id), true); break;
+    case "action:theme": openThemes(); break;
     case "action:font-inc": applyFontSize(currentFontSize + 1, true); break;
     case "action:font-dec": applyFontSize(currentFontSize - 1, true); break;
   }
@@ -3849,11 +3854,70 @@ fontIncBtn.addEventListener("pointerdown", (ev) => {
   activeTab?.term.focus();
 });
 
-themeBtn.addEventListener("pointerdown", (ev) => {
-  ev.preventDefault();
-  applyTheme(nextTheme(currentTheme.id), true);
+// === Lista de temas (item 19) ===
+const themesEl = /** @type {HTMLElement} */ (document.getElementById("themes"));
+const themesListEl = /** @type {HTMLElement} */ (document.getElementById("themes-list"));
+const themesCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("themes-close"));
+
+/** Cada linha usa as cores do próprio tema. O toque aplica na hora e a lista continua aberta. */
+function renderThemes() {
+  if (themesListEl.childElementCount === 0) {
+    for (const theme of THEMES) {
+      const b = document.createElement("button");
+      b.type = "button";
+      b.className = "theme-row";
+      b.dataset.theme = theme.id;
+      b.style.background = theme.xterm.background;
+      b.style.color = theme.xterm.foreground;
+      const name = document.createElement("span");
+      name.className = "theme-name";
+      name.textContent = theme.label;
+      b.append(name);
+      for (const color of themeSwatch(theme)) {
+        const dot = document.createElement("span");
+        dot.className = "theme-dot";
+        dot.style.background = color;
+        dot.setAttribute("aria-hidden", "true");
+        b.append(dot);
+      }
+      // "click", e não onPress: arrastar a lista para rolar não pode trocar o tema.
+      b.addEventListener("click", () => {
+        applyTheme(theme);
+        renderThemes();
+      });
+      themesListEl.append(b);
+    }
+  }
+  for (const b of themesListEl.querySelectorAll("button")) b.setAttribute("aria-pressed", String(b.dataset.theme === currentTheme.id));
+}
+
+function openThemes() {
+  themesEl.hidden = false;
+  activeTab?.term.blur();
+  renderThemes();
+  themesEl.focus();
+  themesListEl.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: "nearest" });
+}
+
+function closeThemes() {
+  themesEl.hidden = true;
   activeTab?.term.focus();
+}
+
+onPress(themeBtn, () => (themesEl.hidden ? openThemes() : closeThemes()));
+onPress(themesCloseBtn, closeThemes);
+themesEl.addEventListener("keydown", (ev) => {
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closeThemes();
+  }
 });
+// Tocar fora fecha, e o toque segue para onde você tocou.
+document.addEventListener("pointerdown", (ev) => {
+  const target = /** @type {Node} */ (ev.target);
+  if (!themesEl.hidden && !themesEl.contains(target) && !themeBtn.contains(target)) themesEl.hidden = true;
+}, true);
+// === fim da lista de temas ===
 
 // Luz de conexão: muda com a internet do iPad; tocar quando offline reconecta na hora.
 window.addEventListener("online", () => {

@@ -1274,6 +1274,36 @@ body.approval-open #away { top: calc(var(--approval-bottom, 0px) + 8px); }
 #away-list li:last-child .agents-row { border-bottom: 0; }
 
 /* === Painel dos agentes (item 9) === */
+/* Lista de temas (item 19): não cobre o terminal, para ver o resultado na hora. */
+#themes {
+  position: fixed;
+  top: calc(env(safe-area-inset-top) + 46px);
+  right: max(8px, env(safe-area-inset-right));
+  width: min(300px, calc(100vw - 16px));
+  max-height: min(620px, calc(100dvh - env(safe-area-inset-top) - 120px));
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border: 1px solid #3a3a3a;
+  border-radius: 14px;
+  background: #141414;
+  color: #ddd;
+  font: 15px -apple-system, system-ui, sans-serif;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  z-index: 26;
+}
+#themes[hidden] { display: none; }
+#themes-head { display: flex; align-items: center; }
+#themes-head h2 { flex: 1; margin: 0 0 0 4px; font-size: 16px; color: #fff; }
+#themes-close { width: 42px; height: 42px; border-radius: 10px; border: 1px solid #333; background: #1a1a1a; color: #ddd; font-size: 18px; }
+#themes-list { display: flex; flex-direction: column; gap: 6px; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+.theme-row { flex: none; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 2px solid #333; border-radius: 10px; font: inherit; text-align: left; touch-action: pan-y; }
+.theme-row[aria-pressed="true"] { border-color: #fff; }
+.theme-name { flex: 1; min-width: 0; }
+.theme-dot { width: 11px; height: 11px; border-radius: 50%; }
+
 /* Responder na aba (item 2, fase D). */
 #reply {
   position: fixed;
