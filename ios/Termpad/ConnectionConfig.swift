@@ -153,6 +153,56 @@ struct ConnectionConfig: Codable, Equatable {
         return "A última reinstalação falhou no Mac\(codeLabel):\n\n\(lines)"
     }
 
+    /// Item 17: o que contar ao reabrir o app depois de uma reinstalação que deu certo ("vale até…" ou
+    /// "não renovou"). Só a frase do Mac, e só se terminou há menos de um dia; Mac antigo não manda a frase.
+    static func redeploySuccessMessage(state: String, message: String?, finishedAt: String?, now: Date = Date()) -> String? {
+        guard state == "succeeded",
+              let text = message?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty,
+              let finishedAt
+        else { return nil }
+        let iso = ISO8601DateFormatter()
+        iso.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let end = iso.date(from: finishedAt), abs(now.timeIntervalSince(end)) < 24 * 60 * 60 else { return nil }
+        return text
+    }
+
+    /// Item 17: resposta de um servidor salvo, para a lista mostrar quais estão no ar.
+    enum Reachability: Equatable {
+        case online, refused, offline
+
+        /// Qualquer resposta HTTP prova que ele está no ar; 401 = no ar, mas com outro token.
+        static func from(httpStatus: Int?) -> Reachability {
+            guard let httpStatus else { return .offline }
+            return httpStatus == 401 ? .refused : .online
+        }
+
+        var label: String {
+            switch self {
+            case .online: return "no ar"
+            case .refused: return "no ar, mas recusou o token"
+            case .offline: return "não respondeu"
+            }
+        }
+    }
+
+    /// Item 15: maior imagem colada (o mesmo limite do envio de arquivos no Mac).
+    static let maxPastedImageBytes = 20 * 1024 * 1024
+
+    /// Item 15: colar imagem só quando não há texto junto (com texto, vale o texto).
+    static func shouldPasteImage(hasImages: Bool, hasStrings: Bool) -> Bool {
+        hasImages && !hasStrings
+    }
+
+    /// Item 15: formato da área de transferência que a IA sabe ler, sem converter. nil = converter para PNG.
+    static func pastedImageFormat(types: [String]) -> (uti: String, mime: String)? {
+        let known = [
+            ("public.png", "image/png"), ("public.jpeg", "image/jpeg"),
+            ("com.compuserve.gif", "image/gif"), ("org.webmproject.webp", "image/webp"),
+        ]
+        guard let match = known.first(where: { types.contains($0.0) }) else { return nil }
+        return (uti: match.0, mime: match.1)
+    }
+
     /// URL que força recarregar a página inteira quando só o `#t=` mudou: um parâmetro de
     /// controle novo faz o WebKit tratar como outra URL (não troca de âncora). O servidor ignora
     /// a query nas rotas estáticas e o token continua no fragmento.
@@ -532,6 +582,11 @@ enum AddServerInput: Equatable {
 struct ServerVault: Codable, Equatable {
     var profiles: [ServerProfile] = []
     var activeID: UUID? = nil
+
+    /// Os outros servidores salvos (saída oferecida quando o ativo não responde).
+    var otherProfiles: [ServerProfile] {
+        profiles.filter { $0.id != activeProfile?.id }
+    }
 
     var activeProfile: ServerProfile? {
         if let activeID, let match = profiles.first(where: { $0.id == activeID }) {

@@ -36,6 +36,18 @@ final class TerminalBridge: ObservableObject {
     func focus() { eval("window.termpadBridge?.focus()") }
     func openSettings() { onOpenSettings?() }
 
+    /// Item 15: entrega à página a imagem copiada no iPad (ela confere o tipo, envia ao Mac e escreve o caminho).
+    func pasteImage(_ data: Data, mime: String) {
+        webView?.callAsyncJavaScript(
+            "window.termpadBridge?.pasteImage(data, type)",
+            arguments: ["data": data.base64EncodedString(), "type": mime],
+            in: nil,
+            in: .page
+        ) { result in
+            if case .failure(let error) = result { print("[termpad] colar imagem: \(error.localizedDescription)") }
+        }
+    }
+
     func reload() {
         loadError = nil
         isLoading = true
@@ -106,7 +118,35 @@ final class TermpadWKWebView: WKWebView {
         if Self.customActions.contains(action) {
             return true
         }
+        if action == #selector(paste(_:)), Self.hasOnlyImage { return true }
         return super.canPerformAction(action, withSender: sender)
+    }
+
+    private static var hasOnlyImage: Bool {
+        let board = UIPasteboard.general
+        return ConnectionConfig.shouldPasteImage(hasImages: board.hasImages, hasStrings: board.hasStrings)
+    }
+
+    /// Item 15: o campo do terminal só aceita texto, então o WebKit recusa um ⌘V só com imagem e o pedido
+    /// sobe até aqui. Com texto na área de transferência, nada muda.
+    override func paste(_ sender: Any?) {
+        guard Self.hasOnlyImage else {
+            super.paste(sender)
+            return
+        }
+        let board = UIPasteboard.general
+        var image: (data: Data, mime: String)?
+        if let format = ConnectionConfig.pastedImageFormat(types: board.types), let data = board.data(forPasteboardType: format.uti) {
+            image = (data, format.mime)
+        } else if let data = board.image?.pngData() {
+            image = (data, "image/png") // HEIC, TIFF…: converte
+        }
+        guard let image else { return }
+        guard image.data.count <= ConnectionConfig.maxPastedImageBytes else {
+            NotificationManager.shared.notify(title: "Imagem muito grande", body: "O limite para colar é 20 MB.")
+            return
+        }
+        Task { @MainActor in bridge?.pasteImage(image.data, mime: image.mime) }
     }
 
     override var keyCommands: [UIKeyCommand]? {

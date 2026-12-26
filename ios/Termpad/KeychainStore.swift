@@ -56,7 +56,19 @@ enum KeychainStore {
     }
 
     private static func writeData(_ data: Data, account: String) -> Bool {
-        deleteData(account: account)
+        // Atualiza no lugar: apagar antes de gravar perderia todos os servidores se a gravação falhasse.
+        let existing: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+        ]
+        let changes: [String: Any] = [
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            kSecValueData as String: data,
+        ]
+        let updated = SecItemUpdate(existing as CFDictionary, changes as CFDictionary)
+        if updated == errSecSuccess { return true }
+        guard updated == errSecItemNotFound else { return false }
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,

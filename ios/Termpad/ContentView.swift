@@ -14,6 +14,10 @@ struct ContentView: View {
     @State private var redeployMessage: String?
     /// Última falha de reinstalação já avisada; persistida para não repetir o alerta a cada abertura.
     @AppStorage("termpad.lastWarnedRedeployFailure") private var warnedRedeployFailureKey: String = ""
+    /// Última reinstalação concluída já contada ao usuário.
+    @AppStorage("termpad.lastToldRedeploySuccess") private var toldRedeploySuccessKey: String = ""
+    /// O Keychain recusou gravar a lista de servidores.
+    @State private var vaultSaveFailed = false
     /// Evita repetir o aviso para o mesmo servidor e versão enquanto o app estiver aberto.
     @State private var warnedVersionKey: String?
 
@@ -62,6 +66,25 @@ struct ContentView: View {
                                 showSettings = true
                             }
                             .buttonStyle(.bordered)
+                        }
+                        // Item 17: servidor desligado não prende o app; os outros salvos ficam a um toque.
+                        if !vault.otherProfiles.isEmpty {
+                            Divider()
+                            Text("Ou conecte a outro servidor salvo:")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                            ForEach(vault.otherProfiles.prefix(4)) { other in
+                                Button {
+                                    vault.select(other.id)
+                                    persistVault()
+                                } label: {
+                                    Text("\(other.name) · \(other.hostAndPortLabel)")
+                                        .lineLimit(1)
+                                        .truncationMode(.middle)
+                                        .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.bordered)
+                            }
                         }
                     }
                     .padding(24)
@@ -146,6 +169,11 @@ struct ContentView: View {
         } message: { profile in
             Text("O Mac não aceita mais o token salvo de \(profile.name) (por exemplo, depois de `npm run token:rotate`). Escaneie o QR novo para substituir o token, ou remova este servidor.")
         }
+        .alert("Não consegui salvar os servidores", isPresented: $vaultSaveFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("O iPad recusou gravar a lista no Keychain. A mudança vale só até fechar o app. Reinicie o iPad e tente de novo.")
+        }
         .sheet(isPresented: $showSettings) {
             ServerManagerView(
                 vault: $vault,
@@ -159,7 +187,7 @@ struct ContentView: View {
     }
 
     private func persistVault() {
-        KeychainStore.saveVault(vault)
+        if !KeychainStore.saveVault(vault) { vaultSaveFailed = true }
     }
 
     /// Lê a validade da assinatura embutida no app; avisa 1 dia antes e agenda o lembrete.
@@ -171,7 +199,7 @@ struct ContentView: View {
         if let reminder = ConnectionConfig.expiryReminderDate(expiry: expiry) {
             NotificationManager.shared.scheduleExpiryReminder(
                 at: reminder,
-                body: "Abra o termpad e toque em Reinstalar agora para renovar por mais 7 dias."
+                body: "Abra o termpad e toque em Reinstalar agora para renovar. Depois de vencido, peça pelo Safari: ⌘ → Reinstalar o app."
             )
         }
         if let message = ConnectionConfig.expiryWarning(expiry: expiry) {
@@ -270,8 +298,17 @@ struct ContentView: View {
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse,
               http.statusCode == 200,
-              let st = try? JSONDecoder().decode(RedeployStatusResponse.self, from: data),
-              let msg = ConnectionConfig.redeployFailureMessage(state: st.state, exitCode: st.exitCode, tail: st.tail)
+              let st = try? JSONDecoder().decode(RedeployStatusResponse.self, from: data)
+        else { return }
+        if let done = ConnectionConfig.redeploySuccessMessage(state: st.state, message: st.message, finishedAt: st.finishedAt) {
+            let key = "\(profile.baseURL)|\(st.finishedAt ?? "")"
+            if key != toldRedeploySuccessKey {
+                toldRedeploySuccessKey = key
+                if redeployMessage == nil { redeployMessage = done }
+            }
+            return
+        }
+        guard let msg = ConnectionConfig.redeployFailureMessage(state: st.state, exitCode: st.exitCode, tail: st.tail)
         else { return }
         let failKey = ConnectionConfig.redeployFailureKey(baseURL: profile.baseURL, finishedAt: st.finishedAt)
         guard failKey != warnedRedeployFailureKey else { return }
@@ -291,6 +328,7 @@ private struct RedeployStatusResponse: Decodable {
     let finishedAt: String?
     let exitCode: Int?
     let tail: String
+    let message: String?
 }
 
 private struct ServerManagerView: View {
@@ -310,6 +348,10 @@ private struct ServerManagerView: View {
     /// Código de pareamento do QR novo (#p=, uso único, 3 min); trocado pelo token depois do "Conectar".
     @State private var scannedPairCode: String? = nil
     @State private var pendingPairCode: String? = nil
+    /// Item 17: apagar sempre pede confirmação (já houve servidor apagado por engano).
+    @State private var pendingDelete: ServerProfile?
+    @State private var confirmClear = false
+    @State private var reachability: [UUID: ConnectionConfig.Reachability] = [:]
 
     var body: some View {
         NavigationStack {
@@ -317,34 +359,48 @@ private struct ServerManagerView: View {
                 if !vault.profiles.isEmpty {
                     Section("Servidores salvos (Keychain)") {
                         ForEach(vault.profiles) { profile in
-                            Button {
-                                vault.select(profile.id)
-                                onSaveVault()
-                                onClose()
-                            } label: {
-                                HStack {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(profile.name)
-                                            .foregroundStyle(.white)
-                                            .fontWeight(.medium)
-                                        Text(profile.baseURL)
-                                            .font(.caption.monospaced())
-                                            .foregroundStyle(.secondary)
+                            HStack(spacing: 12) {
+                                Button {
+                                    vault.select(profile.id)
+                                    onSaveVault()
+                                    onClose()
+                                } label: {
+                                    HStack {
+                                        VStack(alignment: .leading, spacing: 2) {
+                                            Text(profile.name)
+                                                .foregroundStyle(.white)
+                                                .fontWeight(.medium)
+                                            Text(profile.baseURL)
+                                                .font(.caption.monospaced())
+                                                .foregroundStyle(.secondary)
+                                            Text(reachability[profile.id]?.label ?? "conferindo…")
+                                                .font(.caption)
+                                                .foregroundStyle(reachColor(reachability[profile.id]))
+                                        }
+                                        Spacer()
+                                        if vault.activeProfile?.id == profile.id {
+                                            Image(systemName: "checkmark.circle.fill")
+                                                .foregroundStyle(.green)
+                                        }
                                     }
-                                    Spacer()
-                                    if vault.activeProfile?.id == profile.id {
-                                        Image(systemName: "checkmark.circle.fill")
-                                            .foregroundStyle(.green)
-                                    }
+                                    .contentShape(Rectangle())
                                 }
+                                // Dois botões na mesma linha: sem este estilo, um toque aciona os dois.
+                                .buttonStyle(.borderless)
+                                Button {
+                                    pendingDelete = profile
+                                } label: {
+                                    Image(systemName: "trash")
+                                        .foregroundStyle(.red)
+                                        .frame(width: 44, height: 44)
+                                }
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel("Apagar \(profile.name)")
                             }
-                        }
-                        .onDelete { offsets in
-                            for index in offsets {
-                                let id = vault.profiles[index].id
-                                vault.remove(id: id)
+                            .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                Button("Apagar") { pendingDelete = profile }
+                                    .tint(.red)
                             }
-                            onSaveVault()
                         }
                     }
                 }
@@ -396,8 +452,7 @@ private struct ServerManagerView: View {
                 if !vault.profiles.isEmpty {
                     Section {
                         Button("Limpar todos os servidores do Keychain", role: .destructive) {
-                            vault = ServerVault()
-                            KeychainStore.clearVault()
+                            confirmClear = true
                         }
                         .frame(maxWidth: .infinity)
                     }
@@ -412,6 +467,30 @@ private struct ServerManagerView: View {
                 .listRowBackground(Color.clear)
             }
             .navigationTitle("termpad")
+            .task(id: vault.profiles.map(\.id)) { await checkReachability() }
+            .alert(
+                "Apagar este servidor?",
+                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                presenting: pendingDelete
+            ) { profile in
+                Button("Apagar", role: .destructive) {
+                    vault.remove(id: profile.id)
+                    onSaveVault()
+                    pendingDelete = nil
+                }
+                Button("Cancelar", role: .cancel) { pendingDelete = nil }
+            } message: { profile in
+                Text("\(profile.name) (\(profile.hostAndPortLabel)) sai da lista. Para voltar, será preciso escanear o QR de novo.")
+            }
+            .alert("Apagar todos os servidores?", isPresented: $confirmClear) {
+                Button("Apagar todos", role: .destructive) {
+                    vault = ServerVault()
+                    KeychainStore.clearVault()
+                }
+                Button("Cancelar", role: .cancel) {}
+            } message: {
+                Text("Será preciso escanear o QR de cada Mac de novo.")
+            }
             .toolbar {
                 if canDismiss {
                     ToolbarItem(placement: .cancellationAction) {
@@ -478,6 +557,31 @@ private struct ServerManagerView: View {
                     Text("⚠️ ATENÇÃO: \(profile.hostAndPortLabel) NÃO é Tailscale nem rede privada. Tudo o que você digitar no terminal será enviado a este host. Só conecte se você confia nele.")
                 }
             }
+        }
+    }
+
+    private func reachColor(_ state: ConnectionConfig.Reachability?) -> Color {
+        switch state {
+        case .online: return .green
+        case .refused: return .orange
+        case .offline: return .red
+        case nil: return .secondary
+        }
+    }
+
+    /// Pergunta a todos ao mesmo tempo quem está no ar (o token só vai ao servidor dele).
+    private func checkReachability() async {
+        await withTaskGroup(of: (UUID, ConnectionConfig.Reachability).self) { group in
+            for profile in vault.profiles {
+                group.addTask {
+                    guard let url = ConnectionConfig.versionURL(baseURL: profile.baseURL) else { return (profile.id, .offline) }
+                    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+                    request.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
+                    let status = (try? await URLSession.shared.data(for: request)).flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
+                    return (profile.id, ConnectionConfig.Reachability.from(httpStatus: status))
+                }
+            }
+            for await (id, state) in group { reachability[id] = state }
         }
     }
 
