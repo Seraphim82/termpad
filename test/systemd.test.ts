@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   buildUnit, missingUnitNodeWarning, quoteExecArg, quoteUnitValue, readUnitStatus, type Run, startUnit,
-  unitHasFixedToken, unitNodePath, unitPathForHome, userBusEnv,
+  unitEnv, unitHasFixedToken, unitNodePath, unitPathForHome, userBusEnv,
 } from "../src/systemd.ts";
 import { buildUpdatePlan, updateFailureHint } from "../src/update.ts";
 import { buildUninstallPlan } from "../src/uninstall.ts";
@@ -106,4 +106,11 @@ test("idioma das abas: sem LANG, o Linux usa o C.UTF-8 (o pt_BR pode não existi
   assert.equal(shellEnv({}, undefined, "linux").LANG, "C.UTF-8");
   assert.equal(shellEnv({}, undefined, "darwin").LANG, "pt_BR.UTF-8");
   assert.equal(shellEnv({ LANG: "pt_BR.UTF-8" }, undefined, "linux").LANG, "pt_BR.UTF-8");
+});
+
+test("unitEnv lê de volta o ambiente da unit (o endereço sobrevive a atualizar sem Tailscale)", () => {
+  const env = { TERMPAD_HOST: "127.0.0.1", TERMPAD_PUBLIC_URL: "https://mini.tail9.ts.net", TERMPAD_CWD: '/a "b" 50% \\c' };
+  const back = unitEnv(buildUnit({ ...base, env }));
+  for (const [k, v] of Object.entries(env)) assert.equal(back[k], v, k);
+  assert.deepEqual(unitEnv("lixo"), {});
 });
