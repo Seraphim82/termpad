@@ -450,6 +450,8 @@ Teste no iPad físico pelo app nativo (servidor de teste na porta 7682, Claude C
 aprovação vencida com o iPad bloqueado, a saída de 1 min sem cartão, o app fechado pelo seletor por mais de 5 min e o toque na linha.
 Achado e corrigido: o Claude avisa que está parado 60 s depois de terminar, e a aba aparecia como "Esperando você"; agora o Mac marca
 esse caso (`finished`) e o cartão mostra "Terminou" com a hora do fim (reteste no iPad passou). O painel 🤖 segue como era.
+Achado depois do teste, na captura do usuário: o cartão escondia o aviso "Não consigo falar com o Mac"; agora ele desce para baixo do
+aviso (conferido no Chrome do Mac).
 Pedido feito sem aparelho conectado e sem push (caso do servidor de teste) não espera os 90 s: vai direto para o terminal e o cartão
 mostra só "Esperando você", sem "venceu". Não testado no iPad: o cartão abaixo de uma aprovação aberta (conferido no Chrome) e o Safari.
 - Ao voltar ao iPad: quem terminou, quem espera você e quais pedidos de aprovação venceram, com horário. Sem IA.

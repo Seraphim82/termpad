@@ -3036,6 +3036,15 @@ function closeAway() {
 }
 
 onPress(awayCloseBtn, closeAway);
+
+/** O aviso de conexão ocupa o mesmo lugar: o cartão desce para baixo dele. */
+function syncStatusSpace() {
+  const bottom = statusEl.hidden ? 0 : Math.ceil(statusEl.getBoundingClientRect().bottom);
+  document.documentElement.style.setProperty("--status-bottom", `${bottom}px`);
+}
+// Aparecer, sumir e trocar de texto mudam o tamanho do aviso.
+if (typeof ResizeObserver === "function") new ResizeObserver(syncStatusSpace).observe(statusEl);
+window.addEventListener("resize", syncStatusSpace);
 // === fim do enquanto você saiu ===
 
 // === Blocos de comando (item 7) ===

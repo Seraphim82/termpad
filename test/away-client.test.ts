@@ -122,3 +122,11 @@ test("achado no iPad: terminou e ficou parada = 'Terminou' com a hora do fim, n�
   // Terminou antes de você sair (você já viu): o aviso de parada não é novidade.
   assert.deepEqual(awayRows({ agents, events: done(61 * MIN) }, since, back, now), []);
 });
+
+test("achado no iPad: o cartão não esconde o aviso de conexão, desce para baixo dele", () => {
+  const rule = /^#away \{([^}]*)\}/m.exec(css)![1]!;
+  assert.match(rule, /top: max\(calc\(env\(safe-area-inset-top\) \+ 48px\), calc\(var\(--status-bottom, 0px\) \+ 8px\)\);/);
+  const sync = app.slice(app.indexOf("function syncStatusSpace"), app.indexOf("// === fim do enquanto você saiu ==="));
+  assert.match(sync, /statusEl\.hidden \? 0 : Math\.ceil\(statusEl\.getBoundingClientRect\(\)\.bottom\)/);
+  assert.match(sync, /new ResizeObserver\(syncStatusSpace\)\.observe\(statusEl\)/);
+});
