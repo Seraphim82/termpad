@@ -112,7 +112,7 @@ curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install-lin
 | `npm run service:uninstall` | Para e remove o serviço em segundo plano |
 | `npm run uninstall:all` | Desinstala tudo para recomeçar do zero: serviço, HTTPS do Tailscale do termpad, avisos no Claude Code e no Codex, instruções dos agentes, blocos de comando no `.zshrc` e `~/.termpad` (seus arquivos em `~/termpad-uploads` ficam) |
 | `npm run ios:deploy` | Compila e instala/renova o app nativo no iPad via Wi-Fi ou cabo |
-| `npm run check` | Roda `tsc --noEmit`, `node --check public/app.js` e toda a suíte de testes |
+| `npm run check` | Roda `tsc --noEmit`, a sintaxe de todos os `.js` de `public/` e toda a suíte de testes |
 
 ## Configuração (variáveis de ambiente)
 
