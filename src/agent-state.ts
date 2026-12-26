@@ -31,6 +31,11 @@ export interface AgentStatus {
   state: AgentState;
   /** Quando entrou neste estado (relógio do Mac, ms). */
   since: number;
+  /**
+   * "waiting" que veio direto de um "done": a IA terminou e só avisou que está parada (o Claude faz
+   * isso cerca de 1 min depois). O cartão "Enquanto você saiu" mostra "Terminou" nesse caso.
+   */
+  finished?: true;
 }
 
 /** O que muda o estado de uma aba. */
@@ -85,6 +90,9 @@ export function nextAgentStatus(prev: AgentStatus | null, ev: AgentEvent, now: n
       return prev;
   }
   if (prev && prev.state === state && prev.agent === ev.agent) return prev;
+  if (ev.type === "waiting" && prev?.state === "done" && prev.agent === ev.agent) {
+    return { agent: ev.agent, state, since: now, finished: true };
+  }
   return { agent: ev.agent, state, since: now };
 }
 

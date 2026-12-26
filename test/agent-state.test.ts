@@ -132,3 +132,17 @@ test("histórico: 20 por aba (as outras não perdem lugar), 200 no total e 24 h"
   t += HISTORY_MAX_AGE_MS + 1;
   assert.deepEqual(board.history(), []);
 });
+
+test("parada depois de terminar (aviso do Claude ~1 min depois) fica marcada; pergunta de verdade, não", () => {
+  const board = new AgentBoard({ now: () => 1 });
+  board.apply(S, { type: "stop", agent: "claude" });
+  board.apply(S, { type: "waiting", agent: "claude" });
+  assert.equal(board.get(S)?.state, "waiting", "o painel 🤖 segue igual");
+  assert.equal(board.get(S)?.finished, true);
+  board.apply(S, { type: "start", agent: "claude" });
+  board.apply(S, { type: "waiting", agent: "claude" });
+  assert.equal(board.get(S)?.finished, undefined, "pergunta no meio da tarefa");
+  board.apply(T, { type: "stop", agent: "claude" });
+  board.apply(T, { type: "waiting", agent: "codex" });
+  assert.equal(board.get(T)?.finished, undefined, "outra IA na mesma aba");
+});

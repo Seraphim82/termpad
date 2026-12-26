@@ -308,3 +308,14 @@ test("GET /api/agents/history (item 14): exige o token, traz terminou e vencida,
   a.ws.close();
   b.ws.close();
 });
+
+test("histórico: Claude que terminou e avisou que está parado vai marcado como finished", async () => {
+  const a = await openTab();
+  await notify({ kind: "stop", session: a.id });
+  await notify({ kind: "waiting", session: a.id });
+  const res = await fetch(`http://${base}/api/agents/history`, { headers: { Authorization: `Bearer ${TOKEN}` } });
+  const row = ((await res.json()) as { agents: (Row & { finished?: boolean })[] }).agents.find((r) => r.id === a.id);
+  assert.equal(row?.state, "waiting");
+  assert.equal(row?.finished, true);
+  a.ws.close();
+});

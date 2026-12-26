@@ -850,7 +850,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
     // tempo. Só lê a memória do Mac: nenhum texto da IA, comando ou caminho.
     if (pathname === "/api/agents/history" && req.method === "GET") {
       if (!checkHttpAuth(req, res)) return;
-      sendJson(res, 200, { agents: agentRows(), events: agents.history() });
+      const rows = agentRows().map((r) => (agents.get(r.id)?.finished ? { ...r, finished: true } : r));
+      sendJson(res, 200, { agents: rows, events: agents.history() });
       return;
     }
 

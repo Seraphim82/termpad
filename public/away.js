@@ -67,12 +67,15 @@ export function awayRows(raw, since, back, now) {
     past.set(e.id, p);
   }
 
+  // Terminou e só avisou que está parada: para você é "Terminou", não uma pergunta.
+  const finished = new Set((Array.isArray(data.agents) ? data.agents : []).filter((r) => r?.finished === true).map((r) => r.id));
+
   /** @type {AwayRow[]} */ const out = [];
   for (const r of parseAgentRows(data.agents, now)) {
     const p = past.get(r.id);
     const expired = p?.expired ?? 0;
     const expiredAt = p?.expiredAt ?? null;
-    const asks = r.state === "permission" || r.state === "waiting";
+    const asks = r.state === "permission" || (r.state === "waiting" && !finished.has(r.id));
     if (asks && r.agent && r.since !== null && (inside(r.since) || expired > 0)) {
       out.push({ id: r.id, name: r.name, agent: r.agent, state: /** @type {"permission" | "waiting"} */ (r.state), at: r.since, expired, expiredAt });
     } else if (p && p.doneAt !== null) {

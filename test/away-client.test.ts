@@ -113,3 +113,12 @@ test("o cartão só informa: não aprova, não digita, sem innerHTML, e fica aba
   const z = (id: string) => Number(new RegExp(`^#${id} \\{[^}]*z-index:\\s*(\\d+)`, "m").exec(css)![1]);
   assert.ok(z("away") < z("agents") && z("away") < z("approval"));
 });
+
+test("achado no iPad: terminou e ficou parada = 'Terminou' com a hora do fim, não 'Esperando você'", () => {
+  const agents = [{ id: A, name: "a", agent: "claude", state: "waiting", ago: 9 * MIN, finished: true }];
+  const done = (ago: number) => [{ id: A, agent: "claude", kind: "done", ago }];
+  const rows = awayRows({ agents, events: done(10 * MIN) }, since, back, now);
+  assert.deepEqual(rows.map((r: any) => awayDetail(r, now)), [`Claude · Terminou · ${clock(10)}`]);
+  // Terminou antes de você sair (você já viu): o aviso de parada não é novidade.
+  assert.deepEqual(awayRows({ agents, events: done(61 * MIN) }, since, back, now), []);
+});
