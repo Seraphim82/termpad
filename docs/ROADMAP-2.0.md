@@ -569,6 +569,15 @@ Duas coisas do iPadOS impedem o bloqueio e parecem defeito do TermPad (custaram 
   e sem o TermPad aberto; desligado no Mac (Ajustes → Telas → Avançado), voltou a bloquear em 2 min.
 - **Recursos que Reconhecem Atenção** (Face ID): com o seu rosto por perto, a contagem pode recomeçar. Virar o iPad resolve no teste.
 
+### 19. Mais temas e lista de escolha — ✅ (branch `feat/mais-temas`; Chrome do Mac e iPad físico em 2026-12-26)
+Pedido do usuário em 2026-12-26. 9 temas novos: Nord, Gruvbox, One Dark, Solarized Dark, Rosé Pine, Monokai, SynthWave '84, Neon
+(feito para o termpad, em preto puro) e Neon Boate (de brincadeira: brilho em volta das letras, `text-shadow`, só nele). O ◐ abre uma lista com amostra das cores, sem cobrir o terminal; os temas entram também na
+paleta. "Trocar tema" no menu do app nativo continua passando para o próximo. Paletas públicas, com poucas trocas para ler melhor
+(anotadas em `public/themes.js`); `test/themes.test.ts` cobra contraste mínimo dos novos. Só no cliente.
+- iPad físico, app nativo (servidor de teste na porta 7682), 2026-12-26: temas neon vistos e aprovados pelo usuário; no Neon Boate, com
+  bastante texto na tela, a rolagem ficou lisa e o texto legível. Os outros temas novos e a paleta só foram conferidos no Chrome.
+- Não entra: tema claro (os painéis usam texto claro fixo; seria outra etapa).
+
 ## Fora do plano (e por quê)
 
 | Ideia | Motivo |

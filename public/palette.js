@@ -28,7 +28,7 @@ export const PALETTE_ACTIONS = Object.freeze([
   { id: "action:snippets", group: "action", label: "Comandos rápidos (snippets)", hint: "⚡" },
   { id: "action:upload", group: "action", label: "Enviar arquivo do iPad", hint: "📎" },
   { id: "action:download", group: "action", label: "Baixar arquivo do Mac", hint: "📥" },
-  { id: "action:theme", group: "action", label: "Trocar tema", hint: "◐" },
+  { id: "action:theme", group: "action", label: "Escolher tema…", hint: "◐" },
   { id: "action:font-inc", group: "action", label: "Aumentar fonte", hint: "Cmd+=" },
   { id: "action:font-dec", group: "action", label: "Diminuir fonte", hint: "Cmd+-" },
 ].map((a) => Object.freeze(/** @type {PaletteItem} */ (a))));
@@ -44,6 +44,7 @@ export const PALETTE_WS_SAVE = Object.freeze(
  *   tabs: Array<{ name: string; active: boolean }>;
  *   snippets: Array<{ label: string; cmd: string }>;
  *   workspaces: Array<{ name: string; tabs: unknown[] }>;
+ *   themes?: ReadonlyArray<{ id: string; label: string; active: boolean }>;
  * }} ctx
  * @returns {PaletteItem[]}
  */
@@ -66,6 +67,10 @@ export function buildPaletteItems(ctx) {
   ctx.snippets.forEach((s, i) => {
     items.push({ id: `snippet:${i}`, group: "snippet", label: `Rodar: ${s.label}`, hint: s.cmd.trim() });
   });
+  // Por último: aparecem ao buscar "tema" ou o nome, sem empurrar o resto da lista.
+  for (const t of ctx.themes ?? []) {
+    items.push({ id: `theme:${t.id}`, group: "action", label: `Tema: ${t.label}`, hint: t.active ? "em uso" : "" });
+  }
   return items;
 }
 
