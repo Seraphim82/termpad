@@ -552,7 +552,7 @@ Teste no iPad físico (Bloqueio Automático em 2 min, o mínimo do aparelho), 20
 bloqueia mesmo com IA rodando; ligado, fica aceso enquanto a IA roda e bloqueia uns 2 min depois do fim; em outro app bloqueia e, na
 volta, segura de novo; fechar e reabrir mantém a escolha; pedido de aprovação real do Claude Code segura e, vencido, solta.
 Ícone da Tela de Início (HTTPS): aceso durante os 3 min de IA; bloqueou uns 4 min depois do fim, com a atenção ligada e o usuário por
-perto. A demora não foi separada em outro teste (decisão do usuário); a causa provável é o recurso de atenção.
+perto; na rodada seguinte, curta, bloqueou de novo. A causa provável da demora é o recurso de atenção, que ficou ligado.
 Duas coisas do iPadOS impedem o bloqueio e parecem defeito do TermPad (custaram a tarde do teste):
 - **Controle Universal** (mouse e teclado do Mac no iPad): com o iPad ligado ao Mac, ele não bloqueou nem na tela de início, recém-ligado
   e sem o TermPad aberto; desligado no Mac (Ajustes → Telas → Avançado), voltou a bloquear em 2 min.
