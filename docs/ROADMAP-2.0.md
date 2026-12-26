@@ -435,7 +435,7 @@ Hoje o cartão de uma edição mostra só o caminho do arquivo (`describeToolInp
 - Não entra: ponto de retorno e "reverter" (reverter pode apagar trabalho feito depois; `git stash create` não guarda arquivo
   novo ainda fora do Git).
 
-### 14. Cartão "Enquanto você saiu" — 🟨 (branch `feat/enquanto-voce-saiu`; testado no Chrome do Mac em 2026-12-26; iPad físico PENDENTE)
+### 14. Cartão "Enquanto você saiu" — ✅ (branch `feat/enquanto-voce-saiu`; testado no Chrome do Mac e no iPad físico pelo app nativo em 2026-12-26)
 Feito: o Mac guarda na memória o que terminou e as aprovações que venceram (`AgentBoard.history`, `src/agent-state.ts`): até 200
 eventos, 20 por aba, 24 h; fechar a aba apaga os dela e reiniciar o serviço zera. `GET /api/agents/history` (`checkHttpAuth`; a
 chave dos hooks não abre) manda o estado atual e os eventos, sempre com "há quanto tempo", sem texto da IA, comando ou caminho.
@@ -446,10 +446,12 @@ Decisões do usuário (2026-12-26): só depois de **5 minutos** fora; fica até 
 perde o que já mostrava); aba fechada sai do histórico.
 Teste no Chrome do Mac (porta 7683, `HOME` de teste): agy terminou, Codex esperando e aprovação vencida de verdade em 90 s; saída
 simulada de 2 min não mostra cartão, de 15 min mostra; cada linha abre a sua aba; aprovação aberta por cima; console sem erro.
-Para testar no iPad (servidor de teste na porta 7682), no Safari e no app nativo: (1) mandar um pedido ao Claude Code, bloquear o
-iPad por mais de 5 min e voltar: "Terminou" com o horário certo; (2) deixar uma aprovação vencer com o iPad bloqueado: "Esperando
-você" e "1 aprovação venceu"; (3) sair por menos de 5 min: sem cartão; (4) fechar o app pelo seletor, esperar 5 min e reabrir: o
-cartão aparece; (5) voltar com uma aprovação aberta: o cartão fica abaixo dela; (6) tocar numa linha abre a aba, e o × fecha.
+Teste no iPad físico pelo app nativo (servidor de teste na porta 7682, Claude Code 2.1.358 de verdade), 2026-12-26: passaram a
+aprovação vencida com o iPad bloqueado, a saída de 1 min sem cartão, o app fechado pelo seletor por mais de 5 min e o toque na linha.
+Achado e corrigido: o Claude avisa que está parado 60 s depois de terminar, e a aba aparecia como "Esperando você"; agora o Mac marca
+esse caso (`finished`) e o cartão mostra "Terminou" com a hora do fim (reteste no iPad passou). O painel 🤖 segue como era.
+Pedido feito sem aparelho conectado e sem push (caso do servidor de teste) não espera os 90 s: vai direto para o terminal e o cartão
+mostra só "Esperando você", sem "venceu". Não testado no iPad: o cartão abaixo de uma aprovação aberta (conferido no Chrome) e o Safari.
 - Ao voltar ao iPad: quem terminou, quem espera você e quais pedidos de aprovação venceram, com horário. Sem IA.
 - O painel dos agentes (item 9) guarda só o estado atual; falta um histórico curto, com limite e sem texto do agente.
 - O cartão só informa e abre a aba ao tocar; nunca aprova nem digita.
