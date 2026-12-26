@@ -470,14 +470,14 @@ mostra só "Esperando você", sem "venceu". Não testado no iPad: o cartão abai
 - O cartão só informa e abre a aba ao tocar; nunca aprova nem digita.
 - Segunda etapa, se fizer falta: arquivos alterados e resultado do último comando.
 
-### 15. Colar imagem com ⌘V — 🟨 junto com o item 17 (branch `feat/correcoes-finais`)
+### 15. Colar imagem com ⌘V — ✅ (PR #49, junto com o item 17)
 - Troca pedida pelo usuário em 2026-12-26 no lugar do "Rabisco com Apple Pencil": o iPadOS já rabisca capturas, então uma tela de
   desenho no TermPad não teria uso. O que falta é a entrega: hoje só texto é colado, e a imagem exige salvar e procurar pelo 📎.
 - Captura (rabiscada ou não) → Copiar → ⌘V no TermPad: a imagem vai para `~/termpad-uploads` e o caminho entra na linha, **sem Enter**.
   Reaproveita o envio do 📎 (`/api/upload`, `src/uploads.ts`).
 - Código pronto em 2026-12-26: a página trata a imagem colada (Safari) e o app nativo lê a imagem copiada e a entrega à página.
   Conferido no Chrome do Mac e, em 2026-12-26, no app do iPad: a captura chegou inteira e o caminho ficou parado na linha, sem Enter.
-  **Não testado:** colar pelo Safari do iPad.
+  Com o Claude Code aberto na aba, ele leu a captura colada e descreveu até os rabiscos. **Não testado:** colar pelo Safari do iPad.
 
 ### 16. Divulgação: README em inglês e GIF — ⬜
 Só depois do item 13, que é a melhor cena da demonstração.
@@ -485,7 +485,7 @@ Só depois do item 13, que é a melhor cena da demonstração.
 - GIF de 20 a 30 s: o cartão aparece no iPad, o diff é lido, toque em Permitir. Conferir que não mostra token, IP nem dado pessoal.
 - Nenhuma afirmação sobre concorrentes sem fonte conferida. Publicar em Show HN ou Reddit é decisão e ação do usuário.
 
-### 17. Correções, 2ª rodada — 🟨 em andamento, junto com o item 15 (branch `feat/correcoes-finais`; decisão do usuário em 2026-12-26)
+### 17. Correções, 2ª rodada — ✅ (PR #49, junto com o item 15); sobra a renovação com a assinatura vencida, que só dá para reproduzir depois de 02/01/2027, 17:31
 Continua o item 11, que está encerrado. Mesma regra do usuário: cada achado entra aqui na hora, sem perguntar, com o que se
 viu, o que já se sabe e como reproduzir; a correção vem com teste, numa etapa só, no fim do roteiro.
 Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é corrigido na hora.
@@ -509,7 +509,7 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   abaixo, "vence em 24/12 (faltam 0 dias)", e o aviso do app promete "mais 7 dias". Registro em
   `~/.termpad/backups/deploy-2026-12-24-ok.log`. Ideia: comparar a validade antes e depois, só dizer "renovado" se ela mudou e
   estudar como forçar um perfil novo na véspera.
-- 🟨 *Sem causa confirmada: só dá para reproduzir depois de 01/01/2027, 11:32. Em 2026-12-26 o pedido passou a sair também pela página (paleta ⌘, no Safari), porque com a assinatura vencida o app nem abre, e o Mac registra a chegada do pedido:* **Com a assinatura vencida, renovar pelo iPad não funcionou (2026-12-25, por volta de 11:30):** o usuário tentou com o iPad
+- 🟨 *Sem causa confirmada: só dá para reproduzir depois de 02/01/2027, 17:31 (a assinatura foi renovada em 26/12). Em 2026-12-26 o pedido passou a sair também pela página (paleta ⌘, no Safari), porque com a assinatura vencida o app nem abre, e o Mac registra a chegada do pedido:* **Com a assinatura vencida, renovar pelo iPad não funcionou (2026-12-25, por volta de 11:30):** o usuário tentou com o iPad
   desbloqueado e no mesmo Wi-Fi, mas o pedido não deixou registro no Mac: o `deploy.log` continuava com a data de 24/12, 01:21.
   Causa não confirmada. O Tailscale do Mac estava desligado às 11:29 (o Mac reiniciou às 11:27) e ligado às 11:31; falta saber
   o que apareceu no iPad. `npm run ios:deploy` no Mac funcionou às 11:32 e, com o perfil anterior já vencido, o Xcode criou um
@@ -527,7 +527,7 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   engano. Reproduzir: parear com um segundo servidor, desligá-lo e reabrir o app. Ideia: botão de apagar visível com confirmação,
   marcar quais servidores respondem e, na tela de erro, oferecer os outros servidores salvos. Junto: `saveVault` devolve falso se não
   conseguir salvar, e `persistVault` ignora isso; avisar.
-- 🟨 *Código pronto em 2026-12-26; falta ver no iPad com a notificação de verdade, depois de atualizar o serviço: em tela alta, o cartão começa mais abaixo. O push continua sempre sendo enviado, para nenhum aviso se perder:* **A notificação cobre por alguns instantes o topo do cartão de aprovação — prioridade baixa (2026-12-25, capturas do usuário no app nativo):** com o TermPad aberto na
+- ✅ *Corrigido e conferido no app do iPad com a notificação de verdade em 2026-12-26: em tela alta, o cartão começa mais abaixo. O push continua sempre sendo enviado, para nenhum aviso se perder:* **A notificação cobre por alguns instantes o topo do cartão de aprovação — prioridade baixa (2026-12-25, capturas do usuário no app nativo):** com o TermPad aberto na
   frente, o aviso "Claude precisa da sua aprovação" aparece por cima do cartão e esconde o título e parte do contador. As linhas do
   diff e os botões ficam visíveis, e o aviso some sozinho (confirmado pelo usuário). Reproduzir: Claude Code em modo manual numa aba do app, pedir uma edição. Causa provável,
   não confirmada: o texto "from termpad" indica o Web Push do ícone da Tela de Início (Safari), que é outro app para o iPadOS e não
