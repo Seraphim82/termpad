@@ -24,6 +24,7 @@ export const PALETTE_ACTIONS = Object.freeze([
   { id: "action:ports", group: "action", label: "Portas abertas", hint: "🔌" },
   { id: "action:blocks", group: "action", label: "Blocos de comando", hint: "📦" },
   { id: "action:agents", group: "action", label: "Painel dos agentes", hint: "🤖" },
+  { id: "action:reply", group: "action", label: "Responder à pergunta na tela", hint: "💬" },
   { id: "action:snippets", group: "action", label: "Comandos rápidos (snippets)", hint: "⚡" },
   { id: "action:upload", group: "action", label: "Enviar arquivo do iPad", hint: "📎" },
   { id: "action:download", group: "action", label: "Baixar arquivo do Mac", hint: "📥" },

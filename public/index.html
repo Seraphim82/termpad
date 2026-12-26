@@ -180,6 +180,25 @@
     <p id="awake-note" role="status" aria-live="polite"></p>
     <p id="agents-note" role="status" aria-live="polite"></p>
   </section>
+  <section id="reply" hidden tabindex="-1" role="dialog" aria-labelledby="reply-title">
+    <div id="reply-head">
+      <h2 id="reply-title">Responder</h2>
+      <button type="button" id="reply-close" aria-label="Fechar resposta" title="Fechar (Esc)">×</button>
+    </div>
+    <pre id="reply-screen" aria-label="Fim da tela da aba"></pre>
+    <p id="reply-note" role="status" aria-live="polite"></p>
+    <div id="reply-keys" role="group" aria-label="Teclas de resposta">
+      <button type="button" data-reply="y">y</button>
+      <button type="button" data-reply="n">n</button>
+      <button type="button" data-reply="1">1</button>
+      <button type="button" data-reply="2">2</button>
+      <button type="button" data-reply="3">3</button>
+      <button type="button" data-reply="up" aria-label="Seta para cima">↑</button>
+      <button type="button" data-reply="down" aria-label="Seta para baixo">↓</button>
+      <button type="button" data-reply="esc">Esc</button>
+    </div>
+    <button type="button" id="reply-enter" data-reply="enter">Enter ⏎</button>
+  </section>
   <section id="blocks" hidden tabindex="-1" role="dialog" aria-labelledby="blocks-title">
     <div id="blocks-head">
       <h2 id="blocks-title">Blocos de comando</h2>
@@ -252,6 +271,7 @@
     <button data-key="ports" aria-label="Portas abertas no Mac" title="Portas: abrir no iPad o que está rodando no Mac">🔌</button>
     <button data-key="blocks" aria-label="Blocos de comando" title="Blocos: cada comando com código de saída e duração">📦</button>
     <button data-key="agents" id="agents-btn" aria-label="Painel dos agentes" title="Agentes: quem está rodando, pedindo aprovação, esperando ou terminou">🤖<span id="agents-badge" hidden></span></button>
+    <button data-key="reply" aria-label="Responder à pergunta na tela" title="Responder: ver o fim da tela e mandar y, n, número ou Enter">💬</button>
     <button data-key="esc">esc</button>
     <button data-key="tab">tab</button>
     <button data-key="shiftTab">⇧tab</button>
