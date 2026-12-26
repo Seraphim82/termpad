@@ -476,7 +476,8 @@ mostra só "Esperando você", sem "venceu". Não testado no iPad: o cartão abai
 - Captura (rabiscada ou não) → Copiar → ⌘V no TermPad: a imagem vai para `~/termpad-uploads` e o caminho entra na linha, **sem Enter**.
   Reaproveita o envio do 📎 (`/api/upload`, `src/uploads.ts`).
 - Código pronto em 2026-12-26: a página trata a imagem colada (Safari) e o app nativo lê a imagem copiada e a entrega à página.
-  Conferido no Chrome do Mac; **não testado no iPad**, nem no app nem no Safari.
+  Conferido no Chrome do Mac e, em 2026-12-26, no app do iPad: a captura chegou inteira e o caminho ficou parado na linha, sem Enter.
+  **Não testado:** colar pelo Safari do iPad.
 
 ### 16. Divulgação: README em inglês e GIF — ⬜
 Só depois do item 13, que é a melhor cena da demonstração.
@@ -488,10 +489,10 @@ Só depois do item 13, que é a melhor cena da demonstração.
 Continua o item 11, que está encerrado. Mesma regra do usuário: cada achado entra aqui na hora, sem perguntar, com o que se
 viu, o que já se sabe e como reproduzir; a correção vem com teste, numa etapa só, no fim do roteiro.
 Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é corrigido na hora.
-- 🟨 *Corrigido em 2026-12-26 (`npm run check:js`):* **A checagem de sintaxe só cobre o `public/app.js` (auditoria de 2026-12-23):** `npm run check` roda `node --check` em 1 dos
+- ✅ *Corrigido em 2026-12-26 (`npm run check:js`):* **A checagem de sintaxe só cobre o `public/app.js` (auditoria de 2026-12-23):** `npm run check` roda `node --check` em 1 dos
   17 arquivos `.js` de `public/`. Os 17 passam hoje, então não há defeito, só falta de cobertura. Ideia: o `check` conferir
   todos, com um teste que falhe se um arquivo novo ficar de fora, e atualizar a linha correspondente do `AGENTS.md`.
-- 🟨 *Limites de tempo, etapas com horário e resultado salvo em arquivo prontos em 2026-12-26; a causa de 23/12 segue desconhecida e falta uma reinstalação real:* **Reinstalar o app pela notificação pareceu dar certo, mas não chegou ao iPad (2026-12-23, 14:22):** o `deploy.log` só tem a
+- ✅ *Limites de tempo, etapas com horário e resultado salvo em arquivo, com uma reinstalação real pelo Mac em 2026-12-26 (14 s). A causa de 23/12 segue desconhecida, e o pedido pelo iPad com a versão nova não foi testado:* **Reinstalar o app pela notificação pareceu dar certo, mas não chegou ao iPad (2026-12-23, 14:22):** o `deploy.log` só tem a
   linha do pedido, sem "Dispositivo encontrado", compilação nem "✅ Termpad instalado", e o Mac não falou com o iPad naquele dia
   (última conexão no `devicectl`: 18/12). Causa não confirmada; suspeita: a busca pelo iPad travou, porque não tem limite de tempo nem
   escreve nada antes. Em 24/12 a mesma busca respondeu em 1 s. O estado só fica na memória do serviço, e o Mac reiniciou às 18:24.
@@ -502,7 +503,7 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   sai sem `TERMPAD_PUBLIC_URL`, e ligar o Tailscale depois não o traz de volta: é preciso reinstalar o serviço. O aviso aparece,
   mas o final diz "✅ atualizado com sucesso". Reproduzir: desligar o Tailscale e rodar `npm run update`. Contorno: ligar o
   Tailscale e rodar `npm run service:install` de novo. Ideia: sem detecção, manter os valores do plist anterior e avisar no fim.
-- 🟨 *Código pronto em 2026-12-26 (só diz "renovado" se a validade mudou; na véspera ou com `-- --renovar`, pede perfil novo). Forçar o perfil não foi testado de verdade:* **"Reinstalar agora" antes do vencimento reinstala, mas não renova (2026-12-24, 01:21):** acompanhado ao vivo, o pedido do iPad
+- ✅ *Corrigido em 2026-12-26: só diz "renovado" se a validade mudou; na véspera ou com `-- --renovar`, pede perfil novo. Testado de verdade 6 dias antes de vencer: a validade passou de 01/01 para 02/01/2027:* **"Reinstalar agora" antes do vencimento reinstala, mas não renova (2026-12-24, 01:21):** acompanhado ao vivo, o pedido do iPad
   funcionou inteiro em 12 s (achou o iPad, compilou, instalou), então a falha de 23/12 não se repetiu e segue sem causa. Só que o
   Xcode reaproveitou o perfil ainda válido (criado em 18/12, vence 24/12 às 23:40): o registro diz "✅ instalado/renovado" e, logo
   abaixo, "vence em 24/12 (faltam 0 dias)", e o aviso do app promete "mais 7 dias". Registro em
@@ -515,18 +516,18 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   novo: validade de 7 dias, até 01/01/2027. Reproduzir: deixar vencer e pedir a renovação pelo iPad, com o Tailscale ligado.
   Depois da reinstalação o app abriu e conectou, mas o iPad pediu para confiar de novo no desenvolvedor (Ajustes → Geral → VPN e
   Gerenciamento de Dispositivo): a mensagem final do `ios:deploy` e o guia devem avisar desse passo.
-- 🟨 *Código pronto em 2026-12-26, falta o iPad: a tela recebe o sinal U+FE0E, e a cópia sai sem ele (`public/symbols.js`):* **Símbolos do Claude Code viram emoji e cobrem o texto no iPad (2026-12-25, capturas do usuário no app nativo):** a bolinha antes
+- ✅ *Corrigido e conferido no app do iPad em 2026-12-26: a tela recebe o sinal U+FE0E, e a cópia sai sem ele (`public/symbols.js`):* **Símbolos do Claude Code viram emoji e cobrem o texto no iPad (2026-12-25, capturas do usuário no app nativo):** a bolinha antes
   de "Update(nota.txt)" e a pausa antes de "manual mode on" aparecem como quadrado azul e encostam na primeira letra. Suspeita, não
   conferida: o iPadOS desenha ⏺ e ⏸ como emoji, mais largo que a única coluna que o terminal reserva. Reproduzir: abrir o Claude
   Code numa aba do app e pedir uma edição. Ideia: forçar o desenho como texto (fonte própria ou seletor U+FE0E na tela).
-- 🟨 *Código pronto em 2026-12-26, falta o iPad: a lista mostra quem está no ar, apagar tem botão e confirmação, a tela de erro oferece os outros, e falha ao salvar avisa. O Keychain atualiza sem apagar antes:* **App preso num servidor desligado, sem indicar a saída (2026-12-25):** depois de o servidor de teste (porta 7682) ser desligado, o
+- ✅ *Corrigido e conferido no app do iPad em 2026-12-26: a lista mostra quem está no ar, apagar tem botão e confirmação, a tela de erro oferece os outros, e falha ao salvar avisa. O Keychain atualiza sem apagar antes:* **App preso num servidor desligado, sem indicar a saída (2026-12-25):** depois de o servidor de teste (porta 7682) ser desligado, o
   usuário relatou que o app não funcionava, enquanto o Safari conectou normalmente ao servidor de sempre. O app voltou com o servidor
   de sempre selecionado. Causa provável, não confirmada: o de teste seguia como ativo. No código, o app não troca de servidor sozinho.
   Na lista, apagar só existe deslizando a linha (nada na tela diz isso), tocar nela conecta, e o usuário apagou outro servidor por
   engano. Reproduzir: parear com um segundo servidor, desligá-lo e reabrir o app. Ideia: botão de apagar visível com confirmação,
   marcar quais servidores respondem e, na tela de erro, oferecer os outros servidores salvos. Junto: `saveVault` devolve falso se não
   conseguir salvar, e `persistVault` ignora isso; avisar.
-- 🟨 *Código pronto em 2026-12-26, falta o iPad: em tela alta, o cartão começa mais abaixo. O push continua sempre sendo enviado, para nenhum aviso se perder:* **A notificação cobre por alguns instantes o topo do cartão de aprovação — prioridade baixa (2026-12-25, capturas do usuário no app nativo):** com o TermPad aberto na
+- 🟨 *Código pronto em 2026-12-26; falta ver no iPad com a notificação de verdade, depois de atualizar o serviço: em tela alta, o cartão começa mais abaixo. O push continua sempre sendo enviado, para nenhum aviso se perder:* **A notificação cobre por alguns instantes o topo do cartão de aprovação — prioridade baixa (2026-12-25, capturas do usuário no app nativo):** com o TermPad aberto na
   frente, o aviso "Claude precisa da sua aprovação" aparece por cima do cartão e esconde o título e parte do contador. As linhas do
   diff e os botões ficam visíveis, e o aviso some sozinho (confirmado pelo usuário). Reproduzir: Claude Code em modo manual numa aba do app, pedir uma edição. Causa provável,
   não confirmada: o texto "from termpad" indica o Web Push do ícone da Tela de Início (Safari), que é outro app para o iPadOS e não
@@ -545,7 +546,7 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   Não vale para o Codex aberto por script. No iPad, digitando só `codex`, o cartão veio com a linha antiga e a nova.
   Sobrou: o Codex 0.180 mostra o aviso "-c/--config is deprecated for approvals_reviewer" a cada abertura. Hoje só avisa; se uma
   versão futura tirar o `-c`, trocar por outra forma que não mude o Codex fora do TermPad.
-- 🟨 *Código pronto em 2026-12-26, falta o iPad: estão na paleta ⌘:* **Faltam as teclas F1 a F12 no iPad (2026-12-25, relatado pelo usuário):** o Codex pede "f2 to view" para mostrar um aviso, e o
+- ✅ *Corrigido e conferido no app do iPad em 2026-12-26: estão na paleta ⌘:* **Faltam as teclas F1 a F12 no iPad (2026-12-25, relatado pelo usuário):** o Codex pede "f2 to view" para mostrar um aviso, e o
   teclado do iPad não tem essa tecla. Reproduzir: abrir o Codex com um aviso pendente. Ideia: teclas F num menu da barra de baixo ou
   na paleta de comandos.
 
