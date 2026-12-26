@@ -15,7 +15,7 @@ No resultado, um botão saiu torto. Em vez de explicar, você circula na tela, c
 
 Com tudo certo, você abre o site ali mesmo, revisa o código e envia. **[🔌, Git]**
 
-E se precisar sair, tudo bem. Na volta, ele conta quem terminou e quem ficou esperando. **[Enquanto você saiu]**
+E se precisar sair, tudo bem. Na volta, ele mostra o que aconteceu e quem ficou esperando por você. **[Enquanto você saiu]**
 
 Ele até tem temas para todos os gostos. Inclusive um para quem gosta do After, mesmo no trabalho. **[tema comum; o Neon Boate acende logo depois da fala]**
 
@@ -33,7 +33,7 @@ In the result, a button came out crooked. Instead of explaining, you circle it, 
 
 When it all looks right, you open the site right there, review the code, and push it.
 
-And if you have to step away, that's fine. When you come back, it tells you who finished and who's waiting.
+And if you have to step away, that's fine. When you come back, it shows you what happened and who's waiting for you.
 
 It has themes for every taste. Even one for those who bring the after-party to work.
 
