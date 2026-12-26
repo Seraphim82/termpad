@@ -241,6 +241,27 @@ struct ConnectionConfig: Codable, Equatable {
         return text
     }
 
+    /// Item 18: por quanto tempo vale um "manter a tela ligada" da página. Ela renova a cada 15 s; se
+    /// travar ou sumir sem avisar, o iPad volta a bloquear sozinho.
+    static let pageAwakeSeconds: UInt64 = 60
+
+    /// Item 18: a página pede para manter a tela ligada (`true`) ou soltar (`false`), pela mensagem
+    /// `termpadAwake`. Só do frame principal e da mesma origem do servidor ativo.
+    static func awakeFromPageMessage(
+        _ body: Any,
+        isMainFrame: Bool,
+        originScheme: String,
+        originHost: String,
+        originPort: Int,
+        baseURL: String
+    ) -> Bool? {
+        guard isMainFrame,
+              isSameOrigin(scheme: originScheme, host: originHost, port: originPort, baseURL: baseURL),
+              let dict = body as? [String: Any]
+        else { return nil }
+        return dict["on"] as? Bool
+    }
+
     enum TokenStatus: Equatable { case valid, rejected, unknown }
 
     /// Só 401 significa token revogado (ex.: `npm run token:rotate`). 429, 5xx e 404

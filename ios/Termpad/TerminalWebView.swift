@@ -202,6 +202,7 @@ struct TerminalWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "termpadNotify")
         config.userContentController.add(context.coordinator, name: "termpadToken")
         config.userContentController.add(context.coordinator, name: "termpadCopy")
+        config.userContentController.add(context.coordinator, name: "termpadAwake")
 
         let webView = TermpadWKWebView(frame: .zero, configuration: config)
         webView.bridge = bridge
@@ -251,6 +252,8 @@ struct TerminalWebView: UIViewRepresentable {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadNotify")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadToken")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadCopy")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadAwake")
+        coordinator.setAwake(false)
     }
 
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, UIDocumentPickerDelegate, UIScrollViewDelegate {
@@ -258,6 +261,7 @@ struct TerminalWebView: UIViewRepresentable {
         var lastLoadedURL: URL?
         private var downloadDestinations: [ObjectIdentifier: URL] = [:]
         private var activeExportDirs: [ObjectIdentifier: URL] = [:]
+        private var awakeExpiry: Task<Void, Never>?
 
         init(bridge: TerminalBridge) {
             self.bridge = bridge
@@ -269,6 +273,25 @@ struct TerminalWebView: UIViewRepresentable {
         /// em zero: nem o trackpad nem o teclado abrindo a empurram (item 11).
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
             if scrollView.contentOffset != .zero { scrollView.contentOffset = .zero }
+        }
+
+        /// Item 18: tela ligada enquanto uma IA trabalha. O pedido vence sozinho se a página não renovar.
+        @MainActor
+        func setAwake(_ on: Bool) {
+            awakeExpiry?.cancel()
+            awakeExpiry = nil
+            UIApplication.shared.isIdleTimerDisabled = on
+            guard on else { return }
+            awakeExpiry = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: ConnectionConfig.pageAwakeSeconds * 1_000_000_000)
+                guard !Task.isCancelled else { return }
+                UIApplication.shared.isIdleTimerDisabled = false
+            }
+        }
+
+        /// Página nova (recarga ou troca de servidor): a tela volta ao normal até ela pedir de novo.
+        func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
+            setAwake(false)
         }
 
         private static func cleanupStaleDownloads() {
@@ -283,6 +306,22 @@ struct TerminalWebView: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "termpadAwake" {
+                let origin = message.frameInfo.securityOrigin
+                guard let loadedURL = lastLoadedURL,
+                      let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
+                      let on = ConnectionConfig.awakeFromPageMessage(
+                        message.body,
+                        isMainFrame: message.frameInfo.isMainFrame,
+                        originScheme: origin.protocol,
+                        originHost: origin.host,
+                        originPort: origin.port,
+                        baseURL: loaded.baseURL
+                      )
+                else { return }
+                setAwake(on)
+                return
+            }
             if message.name == "termpadCopy" {
                 // Item 11: seleção feita com o dedo vai direto para a área de transferência do iPad.
                 let origin = message.frameInfo.securityOrigin

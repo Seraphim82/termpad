@@ -1301,6 +1301,11 @@ body.approval-open #away { top: calc(var(--approval-bottom, 0px) + 8px); }
 #agents-info { margin: 0; color: #9a9a9a; font-size: 13px; }
 #agents-note { margin: 0; color: #f3d27a; font-size: 14px; overflow-wrap: anywhere; }
 #agents-note:empty { display: none; }
+#awake-row { display: flex; align-items: center; gap: 10px; min-height: 44px; color: #eee; font-size: 15px; }
+#awake-toggle { width: 22px; height: 22px; margin: 0; flex: none; accent-color: #3ddc84; }
+#awake-toggle:disabled { opacity: 0.4; }
+#awake-note { margin: 0; color: #9a9a9a; font-size: 13px; }
+#awake-note:empty { display: none; }
 #agents-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 10px; border: 1px solid #2a2a2a; }
 #agents-list ul { list-style: none; margin: 0; padding: 0; }
 #agents-list .files-empty { margin: 0; padding: 12px; color: #888; }

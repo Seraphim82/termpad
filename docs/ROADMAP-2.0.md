@@ -536,13 +536,27 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   teclado do iPad não tem essa tecla. Reproduzir: abrir o Codex com um aviso pendente. Ideia: teclas F num menu da barra de baixo ou
   na paleta de comandos.
 
-### 18. Manter a tela do iPad ligada enquanto uma IA trabalha — ⬜
-Ideia do usuário em 2026-12-26 (o "caffeinate do iPad"); entrada no roteiro aprovada, plano a propor na janela do item.
-- No Mac o serviço já usa `caffeinate -s` (só vale na tomada). No iPad: `isIdleTimerDisabled` no app nativo e Screen Wake Lock no
-  Safari (precisa de HTTPS).
-- Só com o TermPad na frente e alguma IA rodando ou pedindo aprovação; sem nada em andamento, o iPad bloqueia normalmente.
-- Proposta: desligar após uns 30 min sem toque (bateria e terminal exposto) e um botão, desligado de início.
+### 18. Manter a tela do iPad ligada enquanto uma IA trabalha — ✅ (branch `feat/tela-ligada`; testado no Chrome do Mac e no iPad físico, pelo app nativo e pelo ícone da Tela de Início, em 2026-12-26)
+Ideia do usuário em 2026-12-26 (o "caffeinate do iPad"); plano aprovado no mesmo dia: 30 min sem toque e botão desligado de início.
+Feito: botão no painel 🤖, guardado por aparelho (`termpad.awake`). A regra fica em `public/awake.js`: a tela só fica ligada com o
+botão ligado, o TermPad na frente, conexão com o Mac e alguma aba "Rodando" ou "Pedindo aprovação". "Esperando você", "Terminou",
+queda de conexão ou 30 min sem toque nem tecla devolvem o bloqueio normal. O painel diz a situação e o motivo.
+- Safari: Screen Wake Lock, só em HTTPS. O WebKit só aceita o primeiro pedido junto com um toque; por isso, depois de recarregar, o
+  primeiro toque na página já garante a permissão.
+- App nativo: `isIdleTimerDisabled` pela mensagem `termpadAwake` (frame principal, mesma origem). O pedido vence em 60 s se a página
+  não renovar (ela renova a cada 15 s), e recarregar ou trocar de servidor solta a tela. App antigo: o painel pede para reinstalar.
+- Limite conhecido: IA interrompida sem avisar o Mac fica "Rodando" no painel; os 30 min sem toque cobrem esse caso.
 - Não resolve iPad bloqueado nem outro app na frente: aí valem o push e o cartão "Enquanto você saiu" (item 14).
+Teste no Chrome do Mac (porta 7683, `HOME` de teste, estados do agy pelo OSC 7501), 2026-12-26: 11 passos, com a trava real do Chrome.
+Teste no iPad físico (Bloqueio Automático em 2 min, o mínimo do aparelho), 2026-12-26. App nativo, tudo passou: com o botão desligado
+bloqueia mesmo com IA rodando; ligado, fica aceso enquanto a IA roda e bloqueia uns 2 min depois do fim; em outro app bloqueia e, na
+volta, segura de novo; fechar e reabrir mantém a escolha; pedido de aprovação real do Claude Code segura e, vencido, solta.
+Ícone da Tela de Início (HTTPS): aceso durante os 3 min de IA; bloqueou uns 4 min depois do fim, com a atenção ligada e o usuário por
+perto; na rodada seguinte, curta, bloqueou de novo. A causa provável da demora é o recurso de atenção, que ficou ligado.
+Duas coisas do iPadOS impedem o bloqueio e parecem defeito do TermPad (custaram a tarde do teste):
+- **Controle Universal** (mouse e teclado do Mac no iPad): com o iPad ligado ao Mac, ele não bloqueou nem na tela de início, recém-ligado
+  e sem o TermPad aberto; desligado no Mac (Ajustes → Telas → Avançado), voltou a bloquear em 2 min.
+- **Recursos que Reconhecem Atenção** (Face ID): com o seu rosto por perto, a contagem pode recomeçar. Virar o iPad resolve no teste.
 
 ## Fora do plano (e por quê)
 

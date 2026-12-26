@@ -47,6 +47,8 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/agents.js": { path: join(publicDir, "agents.js"), type: "text/javascript; charset=utf-8" },
   // Cartão "Enquanto você saiu" (lógica pura; a tela fica em app.js).
   "/away.js": { path: join(publicDir, "away.js"), type: "text/javascript; charset=utf-8", template: true },
+  // Tela do iPad ligada enquanto uma IA trabalha (lógica pura; a tela fica em app.js).
+  "/awake.js": { path: join(publicDir, "awake.js"), type: "text/javascript; charset=utf-8" },
   // Paleta de comandos e workspaces (lógica pura; a tela fica em app.js).
   "/palette.js": { path: join(publicDir, "palette.js"), type: "text/javascript; charset=utf-8" },
   "/workspaces.js": { path: join(publicDir, "workspaces.js"), type: "text/javascript; charset=utf-8" },

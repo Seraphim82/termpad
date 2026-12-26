@@ -302,6 +302,17 @@ expect(pageCopy(["text": 42]) == nil, "copiar: só texto")
 expect(pageCopy("solto") == nil, "copiar: só objeto { text }")
 expect(pageCopy(["text": String(repeating: "a", count: ConnectionConfig.maxPageCopyChars)]) != nil, "copiar: no limite passa")
 expect(pageCopy(["text": String(repeating: "a", count: ConnectionConfig.maxPageCopyChars + 1)]) == nil, "copiar: acima do limite não")
+// Item 18: a página pede para manter a tela ligada
+func pageAwake(_ body: Any, main: Bool = true, host: String = "mac.tail1234.ts.net") -> Bool? {
+    ConnectionConfig.awakeFromPageMessage(body, isMainFrame: main, originScheme: "https", originHost: host, originPort: 0, baseURL: tsBase)
+}
+expect(pageAwake(["on": true]) == true, "tela: liga")
+expect(pageAwake(["on": false]) == false, "tela: desliga")
+expect(pageAwake(["on": true], main: false) == nil, "tela: iframe não vale")
+expect(pageAwake(["on": true], host: "outro.ts.net") == nil, "tela: outra origem não vale")
+expect(pageAwake(["on": "true"]) == nil, "tela: texto não vale")
+expect(pageAwake(["outro": true]) == nil, "tela: sem o campo")
+expect(pageAwake(true) == nil, "tela: só objeto { on }")
 expect(pageToken(["token": "novoToken_123-abc"], host: "evil.example") == nil, "outra origem não vale")
 expect(pageToken(["token": "antigo123"]) == nil, "igual ao salvo: nada a fazer")
 expect(pageToken(["token": ""]) == nil, "vazio")
