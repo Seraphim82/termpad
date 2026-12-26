@@ -534,6 +534,14 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   teclado do iPad não tem essa tecla. Reproduzir: abrir o Codex com um aviso pendente. Ideia: teclas F num menu da barra de baixo ou
   na paleta de comandos.
 
+### 18. Manter a tela do iPad ligada enquanto uma IA trabalha — ⬜
+Ideia do usuário em 2026-12-26 (o "caffeinate do iPad"); entrada no roteiro aprovada, plano a propor na janela do item.
+- No Mac o serviço já usa `caffeinate -s` (só vale na tomada). No iPad: `isIdleTimerDisabled` no app nativo e Screen Wake Lock no
+  Safari (precisa de HTTPS).
+- Só com o TermPad na frente e alguma IA rodando ou pedindo aprovação; sem nada em andamento, o iPad bloqueia normalmente.
+- Proposta: desligar após uns 30 min sem toque (bateria e terminal exposto) e um botão, desligado de início.
+- Não resolve iPad bloqueado nem outro app na frente: aí valem o push e o cartão "Enquanto você saiu" (item 14).
+
 ## Fora do plano (e por quê)
 
 | Ideia | Motivo |
