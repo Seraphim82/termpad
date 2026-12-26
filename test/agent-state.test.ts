@@ -1,7 +1,7 @@
 /** Item 9: estado de cada aba no painel dos agentes (módulo puro). */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { AGENT_STATES, AgentBoard, nextAgentStatus, type AgentStatus } from "../src/agent-state.ts";
+import { AGENT_STATES, AgentBoard, HISTORY_MAX, HISTORY_MAX_AGE_MS, HISTORY_MAX_PER_TAB, nextAgentStatus, type AgentStatus } from "../src/agent-state.ts";
 
 const S = "11111111-2222-4333-8444-555555555555";
 const T = "66666666-7777-4888-8999-aaaaaaaaaaaa";
@@ -79,4 +79,70 @@ test("agy entra no painel; idle tira o estado da aba (e avisa só se havia estad
   assert.equal(board.get(S), null);
   assert.equal(changes, 2);
   assert.equal(nextAgentStatus({ agent: "agy", state: "done", since: 1 }, { type: "idle", agent: "agy" }, 2), null);
+});
+
+test("histórico (item 14): terminou e aprovação vencida, inclusive quando o estado não muda", () => {
+  let t = 1_000;
+  const board = new AgentBoard({ now: () => t });
+  board.apply(S, { type: "stop", agent: "claude" });
+  t = 2_000;
+  assert.equal(board.apply(S, { type: "stop", agent: "claude" }), false, "dois terminou seguidos: estado igual");
+  board.apply(T, { type: "permission", agent: "codex" });
+  t = 3_000;
+  board.apply(T, { type: "approval-done", agent: "codex", outcome: "expired", pendingLeft: 1 });
+  assert.equal(board.get(T)?.state, "permission", "ainda há outro pedido aberto");
+  for (const outcome of ["allow", "deny", "cancelled"] as const) {
+    board.apply(T, { type: "approval-done", agent: "codex", outcome, pendingLeft: 0 });
+  }
+  board.apply(S, { type: "start", agent: "claude" });
+  board.apply(S, { type: "waiting", agent: "claude" });
+  t = 4_000;
+  assert.deepEqual(board.history(), [
+    { id: S, agent: "claude", kind: "done", ago: 3_000 },
+    { id: S, agent: "claude", kind: "done", ago: 2_000 },
+    { id: T, agent: "codex", kind: "expired", ago: 1_000 },
+  ]);
+});
+
+test("histórico: fechar a aba apaga o dela; idle do agy não apaga; IA desconhecida não entra", () => {
+  const board = new AgentBoard({ now: () => 1 });
+  board.apply(S, { type: "stop", agent: "agy" });
+  board.apply(S, { type: "idle", agent: "agy" });
+  board.apply(T, { type: "stop", agent: "claude" });
+  board.apply(T, { type: "stop", agent: "aider" as never });
+  assert.deepEqual(board.history().map((e) => e.id), [S, T]);
+  board.remove(S);
+  assert.deepEqual(board.history().map((e) => e.id), [T]);
+});
+
+test("histórico: 20 por aba (as outras não perdem lugar), 200 no total e 24 h", () => {
+  let t = 0;
+  const board = new AgentBoard({ now: () => t });
+  board.apply(T, { type: "stop", agent: "claude" });
+  for (let i = 1; i <= 500; i++) {
+    t = i;
+    board.apply(S, { type: "stop", agent: "agy" });
+  }
+  const h = board.history();
+  assert.equal(h.filter((e) => e.id === S).length, HISTORY_MAX_PER_TAB);
+  assert.equal(h.filter((e) => e.id === T).length, 1, "a aba barulhenta não apagou a outra");
+  assert.equal(h.at(-1)!.ago, 0, "ficam os mais novos");
+  for (let i = 0; i < 300; i++) board.apply(`aba-${i}`, { type: "stop", agent: "claude" });
+  assert.equal(board.history().length, HISTORY_MAX);
+  t += HISTORY_MAX_AGE_MS + 1;
+  assert.deepEqual(board.history(), []);
+});
+
+test("parada depois de terminar (aviso do Claude ~1 min depois) fica marcada; pergunta de verdade, não", () => {
+  const board = new AgentBoard({ now: () => 1 });
+  board.apply(S, { type: "stop", agent: "claude" });
+  board.apply(S, { type: "waiting", agent: "claude" });
+  assert.equal(board.get(S)?.state, "waiting", "o painel 🤖 segue igual");
+  assert.equal(board.get(S)?.finished, true);
+  board.apply(S, { type: "start", agent: "claude" });
+  board.apply(S, { type: "waiting", agent: "claude" });
+  assert.equal(board.get(S)?.finished, undefined, "pergunta no meio da tarefa");
+  board.apply(T, { type: "stop", agent: "claude" });
+  board.apply(T, { type: "waiting", agent: "codex" });
+  assert.equal(board.get(T)?.finished, undefined, "outra IA na mesma aba");
 });

@@ -1234,6 +1234,45 @@ button.git-no { color: #7a8fa8; text-decoration: underline dotted; }
 #palette-note { margin: 0; color: #f3d27a; font-size: 14px; overflow-wrap: anywhere; }
 #palette-note:empty { display: none; }
 
+/* === Enquanto você saiu (item 14) === Abaixo do cartão de aprovação e dos painéis. */
+#away {
+  position: fixed;
+  /* Desce quando há aviso de conexão (--status-bottom vem do app.js): "sem conexão" nunca fica escondido. */
+  top: max(calc(env(safe-area-inset-top) + 48px), calc(var(--status-bottom, 0px) + 8px));
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(560px, calc(100% - 24px));
+  max-height: 50dvh;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 12px 12px;
+  border-radius: 12px;
+  border: 1px solid #444;
+  background: rgba(24, 24, 24, 0.98);
+  color: #ddd;
+  font: 15px -apple-system, system-ui, sans-serif;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  z-index: 21;
+}
+#away[hidden] { display: none; }
+body.approval-open #away { top: calc(var(--approval-bottom, 0px) + 8px); }
+#away-head { display: flex; align-items: center; gap: 8px; }
+#away-head h2 { margin: 0; flex: 1; font-size: 16px; color: #fff; }
+#away-close {
+  width: 42px;
+  height: 42px;
+  border: 0;
+  background: transparent;
+  color: #ddd;
+  font-size: 20px;
+  touch-action: manipulation;
+}
+#away-list { overflow-y: auto; -webkit-overflow-scrolling: touch; }
+#away-list ul { list-style: none; margin: 0; padding: 0; }
+#away-list li:last-child .agents-row { border-bottom: 0; }
+
 /* === Painel dos agentes (item 9) === */
 #agents {
   position: fixed;

@@ -846,6 +846,15 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
 
+    // Cartão "Enquanto você saiu" (item 14): estado atual + o que terminou ou venceu, com há quanto
+    // tempo. Só lê a memória do Mac: nenhum texto da IA, comando ou caminho.
+    if (pathname === "/api/agents/history" && req.method === "GET") {
+      if (!checkHttpAuth(req, res)) return;
+      const rows = agentRows().map((r) => (agents.get(r.id)?.finished ? { ...r, finished: true } : r));
+      sendJson(res, 200, { agents: rows, events: agents.history() });
+      return;
+    }
+
     // API autenticada de sessões (para listar, renomear e fechar abas no iPad).
     if (pathname === "/api/sessions" && req.method === "GET") {
       if (!checkHttpAuth(req, res)) return;

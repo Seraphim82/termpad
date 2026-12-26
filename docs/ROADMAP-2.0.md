@@ -404,7 +404,10 @@ Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as
 - Não entra: App Store (exigiria servidor de demonstração aberto na internet para a revisão, risco de recusa por "app que só
   embrulha um site" e suporte público; decisão de 2026-12-18).
 
-### 13. Mini-diff no cartão de aprovação — 🟨 em uso desde 2026-12-25 (PR #43; testado no Chrome do Mac e no iPad físico pelo app nativo, com pedidos reais do Claude Code e do Codex no servidor do dia a dia; o Codex só com `--no-daemon`, ver item 17); faltam pedidos reais do agy e no Linux (a VM não tem nenhum agente instalado), e o cartão no Safari do iPad e num navegador do Windows
+### 13. Mini-diff no cartão de aprovação — ✅ (PR #43; em uso desde 2026-12-25; testado no iPad físico pelo app nativo, com pedidos reais do Claude Code, do Codex e do agy, e pelo ícone do Safari com o Claude Code)
+Resumo dos testes de 2026-12-25: o Codex precisa do `npm run codex:setup` (item 17). O agy 1.6.4 só pergunta em `accept-edits` e
+fora da pasta aberta; em `auto`, grava direto. No Linux, servidor, aba e hook de verdade com 4 pedidos simulados (a VM não tem agente
+instalado): cores, "arquivo novo", `.env` protegido, permitir e negar certos. Não testado: navegador do Windows.
 Feito: `src/approval-diff.ts` monta o diff dentro do hook, comparando o pedido com o arquivo atual (linhas inteiras, número e 3 de
 contexto), para Claude Code (Edit, Write, NotebookEdit), Codex (`apply_patch`) e agy (`edit_file`, `write_file`). Vai só pelo canal
 autenticado; push e log seguem sem conteúdo. Até 200 linhas, 400 caracteres por linha e 24 mil no total, sempre com aviso de corte.
@@ -432,7 +435,25 @@ Hoje o cartão de uma edição mostra só o caminho do arquivo (`describeToolInp
 - Não entra: ponto de retorno e "reverter" (reverter pode apagar trabalho feito depois; `git stash create` não guarda arquivo
   novo ainda fora do Git).
 
-### 14. Cartão "Enquanto você saiu" — ⬜
+### 14. Cartão "Enquanto você saiu" — ✅ (branch `feat/enquanto-voce-saiu`; testado no Chrome do Mac e no iPad físico pelo app nativo em 2026-12-26)
+Feito: o Mac guarda na memória o que terminou e as aprovações que venceram (`AgentBoard.history`, `src/agent-state.ts`): até 200
+eventos, 20 por aba, 24 h; fechar a aba apaga os dela e reiniciar o serviço zera. `GET /api/agents/history` (`checkHttpAuth`; a
+chave dos hooks não abre) manda o estado atual e os eventos, sempre com "há quanto tempo", sem texto da IA, comando ou caminho.
+No iPad (`public/away.js` + `app.js`): a hora de saída fica no aparelho (`termpad.away.since`, vale também se o iPadOS encerrar o
+app); na volta, uma linha por aba, mais urgente primeiro, só com o que aconteceu enquanto você esteve fora. Sem rede na volta, tenta
+de novo quando a conexão voltar. Tocar abre a aba; nunca aprova nem digita. Fica abaixo do cartão de aprovação.
+Decisões do usuário (2026-12-26): só depois de **5 minutos** fora; fica até fechar ou tocar numa linha (sair com ele aberto não
+perde o que já mostrava); aba fechada sai do histórico.
+Teste no Chrome do Mac (porta 7683, `HOME` de teste): agy terminou, Codex esperando e aprovação vencida de verdade em 90 s; saída
+simulada de 2 min não mostra cartão, de 15 min mostra; cada linha abre a sua aba; aprovação aberta por cima; console sem erro.
+Teste no iPad físico pelo app nativo (servidor de teste na porta 7682, Claude Code 2.1.358 de verdade), 2026-12-26: passaram a
+aprovação vencida com o iPad bloqueado, a saída de 1 min sem cartão, o app fechado pelo seletor por mais de 5 min e o toque na linha.
+Achado e corrigido: o Claude avisa que está parado 60 s depois de terminar, e a aba aparecia como "Esperando você"; agora o Mac marca
+esse caso (`finished`) e o cartão mostra "Terminou" com a hora do fim (reteste no iPad passou). O painel 🤖 segue como era.
+Achado depois do teste, na captura do usuário: o cartão escondia o aviso "Não consigo falar com o Mac"; agora ele desce para baixo do
+aviso (conferido no Chrome do Mac).
+Pedido feito sem aparelho conectado e sem push (caso do servidor de teste) não espera os 90 s: vai direto para o terminal e o cartão
+mostra só "Esperando você", sem "venceu". Não testado no iPad: o cartão abaixo de uma aprovação aberta (conferido no Chrome) e o Safari.
 - Ao voltar ao iPad: quem terminou, quem espera você e quais pedidos de aprovação venceram, com horário. Sem IA.
 - O painel dos agentes (item 9) guarda só o estado atual; falta um histórico curto, com limite e sem texto do agente.
 - O cartão só informa e abre a aba ao tocar; nunca aprova nem digita.
@@ -498,7 +519,7 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   não confirmada: o texto "from termpad" indica o Web Push do ícone da Tela de Início (Safari), que é outro app para o iPadOS e não
   sabe que o nativo está na frente; o servidor registrou `push: sent` com 1 aparelho na aba. Ideia: atrasar ou não mandar o push
   quando um aparelho está com a aba visível, sem perder o aviso se ele não responder.
-- **✅ corrigido na branch `fix/codex-segundo-plano`, falta o iPad — Codex: o cartão de aprovação não aparece, a pergunta fica só no terminal (2026-12-25, reproduzido no iPad pelo usuário):** o Codex
+- **✅ corrigido (PR #44), com o cartão conferido no iPad em 2026-12-25 — Codex: o cartão de aprovação não aparece, a pergunta fica só no terminal (2026-12-25, reproduzido no iPad pelo usuário):** o Codex
   0.179/0.180 liga sozinho um processo de fundo (`daemon_auto_start`) que atende todas as abas, e os hooks rodam nele com o ambiente
   de quem o iniciou. Conferido: o processo tinha `TERMPAD_SESSION` e `TERMPAD_NOTIFY_URL` de um teste de captura do item 13 feito de
   manhã (porta já fechada), e não os da aba; o hook rodou e nada chegou ao servidor. Ligado por outra aba, o cartão iria para a aba
@@ -508,10 +529,20 @@ Exceção: bug que impeça o programa de rodar (ou trave o item em andamento) é
   `npm run codex:setup` põe um bloco no `~/.zshrc` (ou `~/.bashrc`) e o `codex` das abas abre com `--no-daemon` e
   `approvals_reviewer=user` (`shell/termpad-codex.sh`); a escolha do usuário na linha de comando ou no `config.toml` vence. Conferido
   no Mac com o Codex 0.180 de verdade e o processo de fundo antigo ligado: o pedido chegou à aba certa e o "negar" voltou.
-  Não vale para o Codex aberto por script. Pendente: rodar o `codex:setup` no Mac do usuário e testar no iPad digitando só `codex`.
+  Não vale para o Codex aberto por script. No iPad, digitando só `codex`, o cartão veio com a linha antiga e a nova.
+  Sobrou: o Codex 0.180 mostra o aviso "-c/--config is deprecated for approvals_reviewer" a cada abertura. Hoje só avisa; se uma
+  versão futura tirar o `-c`, trocar por outra forma que não mude o Codex fora do TermPad.
 - **Faltam as teclas F1 a F12 no iPad (2026-12-25, relatado pelo usuário):** o Codex pede "f2 to view" para mostrar um aviso, e o
   teclado do iPad não tem essa tecla. Reproduzir: abrir o Codex com um aviso pendente. Ideia: teclas F num menu da barra de baixo ou
   na paleta de comandos.
+
+### 18. Manter a tela do iPad ligada enquanto uma IA trabalha — ⬜
+Ideia do usuário em 2026-12-26 (o "caffeinate do iPad"); entrada no roteiro aprovada, plano a propor na janela do item.
+- No Mac o serviço já usa `caffeinate -s` (só vale na tomada). No iPad: `isIdleTimerDisabled` no app nativo e Screen Wake Lock no
+  Safari (precisa de HTTPS).
+- Só com o TermPad na frente e alguma IA rodando ou pedindo aprovação; sem nada em andamento, o iPad bloqueia normalmente.
+- Proposta: desligar após uns 30 min sem toque (bateria e terminal exposto) e um botão, desligado de início.
+- Não resolve iPad bloqueado nem outro app na frente: aí valem o push e o cartão "Enquanto você saiu" (item 14).
 
 ## Fora do plano (e por quê)
 

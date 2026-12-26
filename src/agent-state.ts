@@ -31,6 +31,11 @@ export interface AgentStatus {
   state: AgentState;
   /** Quando entrou neste estado (relógio do Mac, ms). */
   since: number;
+  /**
+   * "waiting" que veio direto de um "done": a IA terminou e só avisou que está parada (o Claude faz
+   * isso cerca de 1 min depois). O cartão "Enquanto você saiu" mostra "Terminou" nesse caso.
+   */
+  finished?: true;
 }
 
 /** O que muda o estado de uma aba. */
@@ -85,6 +90,9 @@ export function nextAgentStatus(prev: AgentStatus | null, ev: AgentEvent, now: n
       return prev;
   }
   if (prev && prev.state === state && prev.agent === ev.agent) return prev;
+  if (ev.type === "waiting" && prev?.state === "done" && prev.agent === ev.agent) {
+    return { agent: ev.agent, state, since: now, finished: true };
+  }
   return { agent: ev.agent, state, since: now };
 }
 
@@ -95,9 +103,30 @@ export interface AgentStatusView {
   ago: number;
 }
 
+/**
+ * Histórico curto do cartão "Enquanto você saiu" (item 14): só o que já passou e o estado atual não
+ * conta. "done" = a IA terminou; "expired" = um pedido de aprovação venceu sem resposta.
+ */
+export type AgentHistoryKind = "done" | "expired";
+
+export interface AgentHistoryView {
+  id: string;
+  agent: PanelAgent;
+  kind: AgentHistoryKind;
+  /** Há quanto tempo, em ms (o relógio do iPad pode ser outro). */
+  ago: number;
+}
+
+export const HISTORY_MAX = 200;
+/** Limite por aba: uma aba barulhenta não apaga o histórico das outras. */
+export const HISTORY_MAX_PER_TAB = 20;
+export const HISTORY_MAX_AGE_MS = 24 * 60 * 60_000;
+
 /** Estados de todas as abas do Mac. `onChange` é chamado quando algum muda (para avisar os aparelhos). */
 export class AgentBoard {
   private readonly byId = new Map<string, AgentStatus>();
+  /** Do mais antigo para o mais novo. */
+  private log: { id: string; agent: PanelAgent; kind: AgentHistoryKind; at: number }[] = [];
   private readonly now: () => number;
   private readonly onChange: () => void;
 
@@ -109,17 +138,40 @@ export class AgentBoard {
   /** Aplica um evento à aba `sessionId`; devolve se o estado mudou. */
   apply(sessionId: string, ev: AgentEvent): boolean {
     if (!(PANEL_AGENTS as readonly string[]).includes(ev.agent)) return false;
+    // Antes da comparação de estado: dois "terminou" seguidos, ou um pedido que venceu com outro ainda
+    // aberto, não mudam o estado, mas aconteceram.
+    if (ev.type === "stop") this.record(sessionId, ev.agent, "done");
+    else if (ev.type === "approval-done" && ev.outcome === "expired") this.record(sessionId, ev.agent, "expired");
     const prev = this.byId.get(sessionId) ?? null;
     const next = nextAgentStatus(prev, ev, this.now());
     if (next === prev) return false;
-    if (next === null) return this.remove(sessionId);
+    if (next === null) return this.clearState(sessionId);
     this.byId.set(sessionId, next);
     this.onChange();
     return true;
   }
 
-  /** A aba fechou: o estado some. */
+  private record(id: string, agent: PanelAgent, kind: AgentHistoryKind): void {
+    this.log.push({ id, agent, kind, at: this.now() });
+    const mine = this.log.filter((e) => e.id === id);
+    if (mine.length > HISTORY_MAX_PER_TAB) this.log.splice(this.log.indexOf(mine[0]!), 1);
+    if (this.log.length > HISTORY_MAX) this.log.shift();
+  }
+
+  /** O que terminou ou venceu nas últimas 24 h, do mais antigo para o mais novo. */
+  history(): AgentHistoryView[] {
+    const now = this.now();
+    this.log = this.log.filter((e) => now - e.at <= HISTORY_MAX_AGE_MS);
+    return this.log.map(({ id, agent, kind, at }) => ({ id, agent, kind, ago: Math.max(0, now - at) }));
+  }
+
+  /** A aba fechou: o estado e o histórico dela somem. */
   remove(sessionId: string): boolean {
+    this.log = this.log.filter((e) => e.id !== sessionId);
+    return this.clearState(sessionId);
+  }
+
+  private clearState(sessionId: string): boolean {
     if (!this.byId.delete(sessionId)) return false;
     this.onChange();
     return true;

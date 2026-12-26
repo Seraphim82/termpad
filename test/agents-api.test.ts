@@ -281,3 +281,41 @@ test("agy: sequência inválida (sem app, estado desconhecido) não muda nada", 
   assert.equal(rowOf(a.msgs, a.id)?.state, undefined);
   a.ws.close();
 });
+
+test("GET /api/agents/history (item 14): exige o token, traz terminou e vencida, sem texto da IA", async () => {
+  const get = (auth: string) => fetch(`http://${base}/api/agents/history`, { headers: { Authorization: auth } });
+  assert.equal((await get("")).status, 401);
+  assert.equal((await get(`Bearer ${NOTIFY_KEY}`)).status, 401, "chave dos hooks não abre");
+  const a = await openTab();
+  const b = await openTab();
+  await notify({ kind: "stop", session: a.id, agent: "codex" });
+  await (await postApproval({ session: b.id, tool: "Bash", detail: "segredo-do-historico" })).json(); // vence em 300 ms
+  const res = await get(`Bearer ${TOKEN}`);
+  assert.equal(res.status, 200);
+  const text = await res.text();
+  assert.ok(!text.includes("segredo-do-historico"));
+  type Ev = { id: string; agent: string; kind: string; ago: number };
+  const body = JSON.parse(text) as { agents: Row[]; events: Ev[] };
+  const ofTab = (id: string) => body.events.filter((e) => e.id === id).map((e) => `${e.agent}|${e.kind}`);
+  assert.deepEqual(ofTab(a.id), ["codex|done"]);
+  assert.deepEqual(ofTab(b.id), ["claude|expired"]);
+  assert.equal(body.agents.find((r) => r.id === b.id)?.state, "waiting");
+  for (const e of body.events) assert.deepEqual(Object.keys(e).sort(), ["agent", "ago", "id", "kind"]);
+
+  await fetch(`http://${base}/api/sessions/${a.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${TOKEN}` } });
+  const after = (await (await get(`Bearer ${TOKEN}`)).json()) as { events: Ev[] };
+  assert.ok(!after.events.some((e) => e.id === a.id), "aba fechada sai do histórico");
+  a.ws.close();
+  b.ws.close();
+});
+
+test("histórico: Claude que terminou e avisou que está parado vai marcado como finished", async () => {
+  const a = await openTab();
+  await notify({ kind: "stop", session: a.id });
+  await notify({ kind: "waiting", session: a.id });
+  const res = await fetch(`http://${base}/api/agents/history`, { headers: { Authorization: `Bearer ${TOKEN}` } });
+  const row = ((await res.json()) as { agents: (Row & { finished?: boolean })[] }).agents.find((r) => r.id === a.id);
+  assert.equal(row?.state, "waiting");
+  assert.equal(row?.finished, true);
+  a.ws.close();
+});

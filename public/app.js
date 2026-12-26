@@ -85,6 +85,7 @@ import {
   unreviewedPaths,
 } from "./git.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
+import { awayDetail, awayRows, leaveMark, MIN_AWAY_MS, parseMark as parseAwayMark } from "./away.js?v=__VERSION__";
 import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
 import { buildPaletteItems, filterPalette, moveSelection } from "./palette.js?v=__VERSION__";
 import { cellAt, LONG_PRESS_MS, moveTouchScroll, selectionRange, startTouchScroll, touchScrollMode, wordBounds } from "./touch-scroll.js?v=__VERSION__";
@@ -127,6 +128,8 @@ const STORE = {
   pairs: "termpad.pairs",
   /** Painel dos agentes (item 9): quando você viu cada aba, para "terminou" sair do selo. */
   agentsSeen: "termpad.agents.seen",
+  /** Enquanto você saiu (item 14): quando o app saiu da tela (vale também se o iPadOS o encerrar). */
+  awaySince: "termpad.away.since",
   theme: "termpad.theme",
   fontSize: "termpad.fontSize",
   snippets: "termpad.snippets",
@@ -151,6 +154,11 @@ const store = {
 /** @typedef {import("./agents.js").AgentRow} AgentRow */
 /** @type {Map<string, AgentRow>} */ const agentsById = new Map();
 /** @type {Record<string, number>} */ let agentsSeen = parseSeen(store.get(STORE.agentsSeen));
+
+// Enquanto você saiu (item 14). `since`: saída ainda não resumida; `back`: quando você voltou.
+/** @type {{ since: number | null, back: number, loading: boolean }} */
+const away = { since: parseAwayMark(store.get(STORE.awaySince), Date.now()), back: Date.now(), loading: false };
+/** @type {{ since: number, rows: import("./away.js").AwayRow[] } | null} */ let awayCard = null;
 
 /** sessionStorage pode falhar (aba privada): nunca deixe isso quebrar o terminal. */
 const sessionStore = {
@@ -856,6 +864,7 @@ function connectTab(tab) {
       renderTabs();
     } else if (msg.t === "ag") {
       updateAgents(msg.s);
+      void checkAway(); // conexão de volta: tenta o resumo que a rede ainda não deixou buscar
     } else if (msg.t === "n") {
       showClaudeNotice(tab, msg.kind, msg.agent);
     } else if (msg.t === "a") {
@@ -2815,6 +2824,7 @@ function updateAgents(raw, withFolders = false) {
   renderAgentsBadge();
   renderTabs();
   if (!agentsEl.hidden) renderAgents();
+  if (awayCard) renderAway();
 }
 
 /** Você viu estas abas agora ("terminou" sai do selo). @param {Tab[]} seenTabs @param {boolean} [render] */
@@ -2939,6 +2949,103 @@ agentsEl.addEventListener("keydown", (ev) => {
   }
 });
 // === fim do painel dos agentes ===
+
+// === Enquanto você saiu (item 14) ===
+// Só informa: tocar numa linha abre a aba. Nunca aprova, digita nem manda nada ao terminal.
+const awayEl = /** @type {HTMLElement} */ (document.getElementById("away"));
+const awayListEl = /** @type {HTMLElement} */ (document.getElementById("away-list"));
+const awayCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("away-close"));
+
+/** O app saiu da tela: guarda a hora (a mais antiga ainda não resumida ou não fechada vale). */
+function markAway() {
+  away.since = leaveMark(away.since, awayCard?.since ?? null, Date.now());
+  store.set(STORE.awaySince, String(away.since));
+}
+
+function clearAway() {
+  away.since = null;
+  store.del(STORE.awaySince);
+}
+
+/** De volta: pergunta ao Mac o que houve. Sem rede, a hora fica guardada e a próxima conexão tenta de novo. */
+async function checkAway() {
+  if (away.since === null || away.loading || document.hidden || !token) return;
+  const { since, back } = away;
+  if (back - since < MIN_AWAY_MS) return clearAway();
+  away.loading = true;
+  try {
+    const res = await apiFetch("/api/agents/history");
+    // Mac antigo não tem a rota: sem cartão, sem insistir.
+    if (res.status === 404) return clearAway();
+    if (!res.ok) return;
+    const data = await res.json();
+    // Saiu de novo durante a busca: a próxima volta resume tudo.
+    if (document.hidden || away.back !== back) return;
+    const rows = awayRows(data, since, back, Date.now());
+    clearAway();
+    awayCard = rows.length > 0 ? { since, rows } : null;
+    renderAway();
+  } catch {
+    // Rede ainda voltando.
+  } finally {
+    away.loading = false;
+    // Saiu e voltou durante a busca: resume agora com a volta nova.
+    if (away.back !== back) void checkAway();
+  }
+}
+
+function renderAway() {
+  // Aba que fechou depois não tem mais o que abrir.
+  const rows = awayCard?.rows.filter((r) => agentsById.size === 0 || agentsById.has(r.id)) ?? [];
+  awayListEl.replaceChildren();
+  awayEl.hidden = rows.length === 0;
+  if (rows.length === 0) {
+    awayCard = null;
+    return;
+  }
+  const ul = document.createElement("ul");
+  for (const row of rows) {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "agents-row";
+    const dot = document.createElement("span");
+    dot.className = `tab-dot ${dotClass(row.state)}`.trim();
+    dot.setAttribute("aria-hidden", "true");
+    const what = document.createElement("span");
+    what.className = "agents-what";
+    const name = document.createElement("strong");
+    name.textContent = row.name;
+    const small = document.createElement("small");
+    small.textContent = awayDetail(row, Date.now());
+    what.append(name, small);
+    b.append(dot, what);
+    b.addEventListener("click", () => {
+      closeAway();
+      openAgentRow({ id: row.id, name: row.name, agent: row.agent, state: null, since: null, folder: null });
+    });
+    li.append(b);
+    ul.append(li);
+  }
+  awayListEl.append(ul);
+}
+
+function closeAway() {
+  awayCard = null;
+  renderAway();
+}
+
+onPress(awayCloseBtn, closeAway);
+
+/** O aviso de conexão ocupa o mesmo lugar: o cartão desce para baixo dele. */
+function syncStatusSpace() {
+  const bottom = statusEl.hidden ? 0 : Math.ceil(statusEl.getBoundingClientRect().bottom);
+  document.documentElement.style.setProperty("--status-bottom", `${bottom}px`);
+}
+// Aparecer, sumir e trocar de texto mudam o tamanho do aviso.
+if (typeof ResizeObserver === "function") new ResizeObserver(syncStatusSpace).observe(statusEl);
+window.addEventListener("resize", syncStatusSpace);
+// === fim do enquanto você saiu ===
 
 // === Blocos de comando (item 7) ===
 const blocksEl = /** @type {HTMLElement} */ (document.getElementById("blocks"));
@@ -3945,11 +4052,16 @@ function reportVisibility() {
 // pagehide também cobre o caso de o iPad fechar a página sem disparar visibilitychange.
 window.addEventListener("pagehide", () => {
   for (const tab of tabs) send(tab, { t: "v", visible: false });
+  markAway();
 });
 
 document.addEventListener("visibilitychange", () => {
   reportVisibility();
-  if (document.visibilityState === "visible") void refreshPush();
+  if (document.visibilityState === "visible") {
+    away.back = Date.now();
+    void checkAway();
+    void refreshPush();
+  } else markAway();
   if (document.visibilityState !== "visible" || !token) return;
   for (const tab of tabs) {
     if (!tab.ws && !tab.exited && !tab.closing) {
