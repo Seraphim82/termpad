@@ -37,7 +37,7 @@ Dor real (a-Shell): colar script multilinha executava linhas soltas.
 - Em app de tela cheia (vim, agentes) colagem literal, sem transformar o texto.
 - Aceite: script Python de 30 linhas salvo byte a byte; nenhuma linha roda antes de Executar.
 
-### 2. Aprovar ou negar agente pelo iPad — 🟨 fase A ✅ (branch `feat/aprovar-pelo-ipad`; testada no iPad físico em 2026-12-16: Claude Code e Codex, pelo ícone da Tela de Início); fase B ✅ (branch `feat/aprovar-agy-gemini`; testada no iPad físico em 2026-12-18); fase C feita, ⚠️ não testada; D em outra janela
+### 2. Aprovar ou negar agente pelo iPad — 🟨 fase A ✅ (branch `feat/aprovar-pelo-ipad`; testada no iPad físico em 2026-12-16: Claude Code e Codex, pelo ícone da Tela de Início); fase B ✅ (branch `feat/aprovar-agy-gemini`; testada no iPad físico em 2026-12-18); fase C feita, ⚠️ não testada; fase D com código pronto (branch `feat/responder-na-aba`; testada no Chrome do Mac em 2026-12-26), teste no iPad físico PENDENTE
 Antes, o aviso chegava na hora (hook `PermissionRequest`, `src/claude-hook.ts`), mas o hook **nunca decidia**.
 Fase A feita: hook `approve` + `POST /api/approval` + painel no iPad, espera de 90 s (escolha do usuário), botão "Sempre" removido.
 Teste no iPad achou e corrigiu: (1) a pergunta também aparece no terminal na hora, e responder lá não encerrava o pedido
@@ -69,7 +69,17 @@ Prazo vencido, tecla sua na aba ou agente que já saiu da pergunta = nada é dig
 - OpenCode e Cursor CLI: fora, por decisão do usuário (2026-12-18).
 - O que está sendo aprovado (comando/arquivo) aparece só no app, nunca no push. Decisão vale uma vez, ligada ao pedido (ID
   único); repetida ou expirada é rejeitada. Sem botão "permitir tudo".
-- Fase D — modo genérico para agentes sem hook (ex.: Aider): botão que digita a resposta na aba, mostrando antes o trecho atual da tela para confirmar.
+- Fase D — modo genérico para agentes sem hook (ex.: Aider), plano aprovado em 2026-12-26: botão 💬 (e paleta) abre um painel preso à
+  aba ativa, com as últimas 14 linhas da tela ao vivo (`public/reply.js`) e teclas de uma lista fechada: y, n, 1, 2, 3, ↑, ↓, Esc e
+  Enter. Um toque = uma tecla; o Enter vai sempre sozinho, então, se o agente já saiu, a letra aparece na linha de comando antes de
+  qualquer confirmação. No toque a tela é lida de novo: se não for a mostrada, ou se mudou há menos de 0,7 s, nada vai. Também não vai
+  sem conexão ou com cartão de aprovação aberto na aba; trocar de aba fecha o painel. Só no cliente: servidor e app nativo não mudam.
+  Limite: o termpad não sabe que esses agentes estão perguntando, então não há aviso nem push.
+  Teste no Chrome do Mac (porta 7683, `HOME` de teste, programa que imita a pergunta do Aider), 2026-12-26: 13 passos. ⚠️ Aider de
+  verdade não testado (não está instalado neste Mac).
+  Teste no iPad físico: (1) 💬 mostra a pergunta e **y** aparece nela sem confirmar; (2) **Enter** confirma; (3) com a tela mudando, os
+  botões ficam travados; (4) depois que o programa sai, a letra só aparece na linha de comando; (5) trocar de aba fecha o painel;
+  (6) com um cartão do Claude Code aberto na aba, o painel manda responder pelo cartão.
 
 ### 3. Reconexão sem perda — ✅ (branch `feat/reconexao-sem-perda`; testado no iPad físico pelo Safari em 2026-12-16)
 Antes, a saída voltava pelo scrollback (`src/sessions.ts`) inteira a cada reconexão: a tela era apagada e redesenhada,
