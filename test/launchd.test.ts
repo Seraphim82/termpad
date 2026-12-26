@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   buildPlistXml,
   collectServiceEnv,
+  plistEnv,
   escapeXml,
   hardenLogPermissions,
   type LaunchctlResult,
@@ -356,4 +357,29 @@ test("missingNodeWarning avisa quando o Node do plist sumiu e fica quieto quando
 
   assert.equal(missingNodeWarning(xml, onlyExists("/opt/homebrew/Cellar/node/26.13.1_4/bin/node")), null);
   assert.equal(missingNodeWarning("<plist/>", onlyExists()), null);
+});
+
+test("atualizar com o Tailscale desligado mantém o endereço que o iPad já usava", () => {
+  const url = "https://meu-mac.tail9.ts.net";
+  const prev = plistEnv(buildPlistXml({
+    nodePath: "/n", entryPath: "/e", workingDir: "/w", homeDir: "/h", logDir: "/l",
+    env: { TERMPAD_HOST: "127.0.0.1", TERMPAD_PUBLIC_URL: url, TERMPAD_CWD: "/a & b" },
+  }));
+  assert.equal(prev.TERMPAD_PUBLIC_URL, url);
+  assert.equal(prev.TERMPAD_CWD, "/a & b", "desfaz o escape do XML");
+
+  const off = ["192.168.1.50"];
+  assert.deepEqual(collectServiceEnv({}, off, null, prev), { TERMPAD_HOST: "127.0.0.1", TERMPAD_PUBLIC_URL: url });
+  assert.deepEqual(collectServiceEnv({}, off, null, { TERMPAD_HOST: "100.88.1.2" }), { TERMPAD_HOST: "100.88.1.2" });
+
+  // Tailscale ligado: vale o que foi detectado agora, não o antigo.
+  assert.deepEqual(collectServiceEnv({}, ["100.88.1.2"], null, prev), { TERMPAD_HOST: "100.88.1.2" });
+  // Pedido explícito vence sempre.
+  assert.equal(collectServiceEnv({ TERMPAD_HOST: "192.168.1.50" }, off, null, prev).TERMPAD_PUBLIC_URL, undefined);
+  // Valores estranhos no plist não são reaproveitados.
+  const strange: Record<string, string>[] = [{ TERMPAD_HOST: "0.0.0.0" }, { TERMPAD_HOST: "127.0.0.1", TERMPAD_PUBLIC_URL: "https://evil.com" }, {}];
+  for (const bad of strange) {
+    assert.deepEqual(collectServiceEnv({}, off, null, bad), {});
+  }
+  assert.deepEqual(plistEnv("lixo"), {});
 });

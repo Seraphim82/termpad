@@ -44,3 +44,10 @@ test("versionChangeHint lembra o ios:deploy só quando a versão muda", async ()
   assert.match(msg!, /1\.3\.0.*1\.4\.0/);
   assert.match(msg!, /npm run ios:deploy/);
 });
+
+test("tailscaleOffHint avisa no fim só com serviço instalado e Tailscale desligado", async () => {
+  const { tailscaleOffHint } = await import("../src/update.ts");
+  assert.match(tailscaleOffHint(true, ["192.168.1.50"])!, /Tailscale está desligado/);
+  assert.equal(tailscaleOffHint(true, ["100.88.1.2"]), null);
+  assert.equal(tailscaleOffHint(false, ["192.168.1.50"]), null);
+});

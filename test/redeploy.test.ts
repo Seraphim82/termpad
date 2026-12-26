@@ -1,7 +1,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, statSync, existsSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, statSync, existsSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
@@ -254,4 +254,50 @@ test("status() devolve tail e requestedBy mascarados, mas o deploy.log no Mac fi
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("o resultado sobrevive a reiniciar o serviço, e o de um pedido antigo não vale para o novo", () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-redeploy-"));
+  try {
+    const f = fakeSpawn();
+    let clock = Date.parse("2026-12-26T12:00:00Z");
+    const resultPath = join(dir, "ios-deploy.json");
+    const make = () => createRedeployRunner({ command: "/n", args: [], cwd: "/", logPath: join(dir, "deploy.log"), resultPath, now: () => clock, spawn: f.spawn });
+    assert.equal(make().status().state, "idle", "sem arquivo, nada a dizer");
+
+    writeFileSync(resultPath, JSON.stringify({ finishedAt: "2026-12-26T11:00:00.000Z", ok: true, expiresAt: "2027-01-02T11:00:00.000Z", message: "vale até 02/01, /Users/fulano/x" }));
+    const runner = make();
+    const st = runner.status();
+    assert.equal(st.state, "succeeded");
+    assert.equal(st.finishedAt, "2026-12-26T11:00:00.000Z");
+    assert.equal(st.expiresAt, "2027-01-02T11:00:00.000Z");
+    assert.equal(st.message, "vale até 02/01, ~/x", "sem o nome do usuário");
+
+    runner.start("100.64.0.5");
+    assert.equal(runner.status().state, "running");
+    assert.equal(runner.status().message, null);
+    clock += 5_000;
+    f.children[0]!.emit("exit", 1);
+    assert.equal(runner.status().state, "failed", "o sucesso das 11h não esconde a falha de agora");
+
+    writeFileSync(resultPath, JSON.stringify({ finishedAt: new Date(clock).toISOString(), ok: false, expiresAt: null, message: "A busca pelo iPad não terminou" }));
+    assert.equal(runner.status().message, "A busca pelo iPad não terminou");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("página: textos do pedido e do fim da reinstalação (o app vencido não abre, o Safari sim)", async () => {
+  // @ts-ignore: módulo JS do navegador.
+  const { redeployDone, redeployStartMessage } = await import("../public/redeploy.js");
+  assert.match(redeployStartMessage(202), /começou/);
+  assert.match(redeployStartMessage(429, { retryAfterSec: 9.2 }), /10 s/);
+  assert.match(redeployStartMessage(429, null), /um pouco/);
+  assert.match(redeployStartMessage(503), /Xcode/);
+  assert.match(redeployStartMessage(0), /conexão/);
+  for (const st of [null, {}, { state: "running" }, { state: "idle" }]) assert.equal(redeployDone(st), null);
+  assert.deepEqual(redeployDone({ state: "succeeded", message: "vale até 02/01" }), { ok: true, text: "vale até 02/01" });
+  assert.equal(redeployDone({ state: "failed" })?.ok, false);
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /if \(id === "action:redeploy"\) \{\s*setPaletteMode\(\{ kind: "redeploy" \}\);/, "pede confirmação antes");
 });

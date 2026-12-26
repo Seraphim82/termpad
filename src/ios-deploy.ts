@@ -1,10 +1,10 @@
 /**
  * Compila e instala (ou renova) o App Nativo Termpad no iPad via cabo USB ou Wi-Fi.
- * Uso: `npm run ios:deploy`
+ * Uso: `npm run ios:deploy` (com `-- --renovar`, pede uma assinatura nova mesmo longe do vencimento)
  */
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -112,15 +112,81 @@ export function describeProvisionExpiry(expiry: Date, now = new Date()): string 
 /** Lê a validade do perfil embutido no app compilado (null se não conseguir). */
 function readAppExpiry(appPath: string): Date | null {
   const profile = join(appPath, "embedded.mobileprovision");
-  if (!existsSync(profile)) return null;
+  return existsSync(profile) ? parseProvisionExpiry(readProfile(profile)) : null;
+}
+
+/** Limites de cada etapa: sem eles, uma busca travada ficava para sempre "em andamento" (23/12/2026). */
+export const LIST_TIMEOUT_MS = 30_000;
+const BUILD_TIMEOUT_MS = 10 * 60_000;
+const INSTALL_TIMEOUT_MS = 3 * 60_000;
+/** Perto do vencimento o Xcode reaproveita o perfil velho; faltando até isso, pedimos um novo. */
+export const FORCE_RENEW_WITHIN_MS = 48 * 60 * 60 * 1000;
+
+/** Resultado da última reinstalação, em ~/.termpad/ios-deploy.json (sobrevive a reiniciar o serviço). */
+export interface DeployResult {
+  finishedAt: string;
+  ok: boolean;
+  expiresAt: string | null;
+  message: string;
+}
+
+export function parseDeployResult(raw: string): DeployResult | null {
   try {
-    const xml = execFileSync("/usr/bin/security", ["cms", "-D", "-i", profile], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    });
-    return parseProvisionExpiry(xml);
+    const r = JSON.parse(raw) as Partial<DeployResult>;
+    if (typeof r.finishedAt !== "string" || Number.isNaN(Date.parse(r.finishedAt))) return null;
+    if (typeof r.ok !== "boolean" || typeof r.message !== "string") return null;
+    const expiresAt = typeof r.expiresAt === "string" && !Number.isNaN(Date.parse(r.expiresAt)) ? r.expiresAt : null;
+    return { finishedAt: r.finishedAt, ok: r.ok, expiresAt, message: r.message };
   } catch {
     return null;
+  }
+}
+
+export function readDeployResult(path: string): DeployResult | null {
+  try {
+    return parseDeployResult(readFileSync(path, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** Falta pouco (ou já venceu): vale pedir um perfil novo em vez de reaproveitar o guardado. */
+export function shouldForceRenewal(expiry: Date | null, now = new Date()): boolean {
+  return expiry !== null && expiry.getTime() - now.getTime() <= FORCE_RENEW_WITHIN_MS;
+}
+
+/** O que dizer no fim: só fala em "renovado" se a validade mudou de verdade. */
+export function deployOutcome(before: Date | null, after: Date | null): string {
+  if (!after) return "App reinstalado. Não consegui ler até quando ele vale.";
+  const until = after.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+  if (before && after.getTime() <= before.getTime()) return `App reinstalado, mas a assinatura NÃO renovou: continua valendo até ${until}.`;
+  return before ? `App reinstalado e renovado: vale até ${until}.` : `App reinstalado: vale até ${until}.`;
+}
+
+export const TRUST_HINT =
+  "Se o iPad não abrir o app, confie no desenvolvedor: Ajustes → Geral → VPN e Gerenciamento de Dispositivo.";
+
+/** O perfil é do app com este bundle ID? (application-identifier = <team>.<bundle>) */
+export function profileMatchesBundle(plistXml: string, bundleId: string): boolean {
+  const id = /<key>application-identifier<\/key>\s*<string>([^<]+)<\/string>/.exec(plistXml)?.[1] ?? "";
+  return bundleId !== "" && id.slice(id.indexOf(".") + 1) === bundleId;
+}
+
+class DeployError extends Error {}
+
+function step(message: string): void {
+  console.log(`[${new Date().toLocaleTimeString("pt-BR")}] ${message}`);
+}
+
+/** Roda uma etapa com limite de tempo; estourou = mensagem clara em vez de espera sem fim. */
+function runStep(label: string, file: string, args: string[], timeout: number, quiet = false): void {
+  try {
+    execFileSync(file, args, { stdio: quiet ? ["ignore", "pipe", "pipe"] : "inherit", timeout, killSignal: "SIGKILL" });
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code === "ETIMEDOUT") {
+      throw new DeployError(`${label} não terminou em ${Math.round(timeout / 1000)} s e foi interrompida. Desbloqueie o iPad e tente de novo.`);
+    }
+    throw new DeployError(`${label} falhou. Veja os detalhes acima.`);
   }
 }
 
@@ -128,92 +194,144 @@ function listConnectedDevices(): IosDevice[] {
   const dir = mkdtempSync(join(tmpdir(), "termpad-dev-"));
   const outFile = join(dir, "devices.json");
   try {
-    execFileSync("/usr/bin/xcrun", ["devicectl", "list", "devices", "--json-output", outFile], {
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    runStep("A busca pelo iPad", "/usr/bin/xcrun", ["devicectl", "list", "devices", "--json-output", outFile], LIST_TIMEOUT_MS, true);
     return parseDevicectlDevices(readFileSync(outFile, "utf8"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
 }
 
-function deploy(): void {
-  if (process.platform !== "darwin") {
-    console.error("O deploy do app iPadOS exige um Mac com Xcode.");
-    process.exit(1);
+function readProfile(path: string): string {
+  try {
+    return execFileSync("/usr/bin/security", ["cms", "-D", "-i", path], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 10_000 });
+  } catch {
+    return "";
   }
+}
+
+/** Perfis deste app guardados pelo Xcode (caminho e validade). */
+function cachedProfiles(bundleId: string): { path: string; expiry: Date | null }[] {
+  const out: { path: string; expiry: Date | null }[] = [];
+  for (const dir of ["Library/Developer/Xcode/UserData/Provisioning Profiles", "Library/MobileDevice/Provisioning Profiles"]) {
+    const full = join(homedir(), dir);
+    if (!existsSync(full)) continue;
+    for (const name of readdirSync(full)) {
+      if (!name.endsWith(".mobileprovision")) continue;
+      const xml = readProfile(join(full, name));
+      if (profileMatchesBundle(xml, bundleId)) out.push({ path: join(full, name), expiry: parseProvisionExpiry(xml) });
+    }
+  }
+  return out;
+}
+
+function deploy(stateDir: string, forceRenew: boolean): { expiry: Date | null; message: string } {
+  if (process.platform !== "darwin") throw new DeployError("O deploy do app iPadOS exige um Mac com Xcode.");
   const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
   const xcodeproj = join(projectDir, "ios", "Termpad.xcodeproj");
   const derivedData = join(projectDir, "ios", "build", "deploy");
+  const localConfig = join(projectDir, "ios", "Config", "Local.xcconfig");
 
-  const signingHelp = missingSigningConfigHelp(existsSync(join(projectDir, "ios", "Config", "Local.xcconfig")));
-  if (signingHelp) {
-    console.error(signingHelp);
-    process.exit(1);
-  }
+  const signingHelp = missingSigningConfigHelp(existsSync(localConfig));
+  if (signingHelp) throw new DeployError(signingHelp);
 
-  let devices: IosDevice[];
-  try {
-    devices = listConnectedDevices();
-  } catch {
-    console.error("Não foi possível executar `xcrun devicectl`. Verifique se o Xcode está instalado.");
-    process.exit(1);
-  }
-
+  step("Procurando o iPad…");
+  const devices = listConnectedDevices();
   if (devices.length === 0) {
-    console.error("Nenhum iPad/iPhone pareado encontrado (cabo ou Wi-Fi).");
-    console.error("\nComo habilitar instalação sem cabo (1 única vez):");
-    console.error("  1. Conecte o iPad no Mac por cabo USB e abra o Xcode.");
-    console.error("  2. Vá em Window → Devices and Simulators → selecione seu iPad.");
-    console.error("  3. Marque 'Connect via network' e aguarde o ícone de rede aparecer.");
-    console.error("  4. Depois pode desconectar o cabo e rodar `npm run ios:deploy` pelo Wi-Fi!\n");
-    process.exit(1);
+    throw new DeployError(
+      [
+        "Nenhum iPad/iPhone pareado encontrado (cabo ou Wi-Fi).",
+        "",
+        "Como habilitar instalação sem cabo (1 única vez):",
+        "  1. Conecte o iPad no Mac por cabo USB e abra o Xcode.",
+        "  2. Vá em Window → Devices and Simulators → selecione seu iPad.",
+        "  3. Marque 'Connect via network' e aguarde o ícone de rede aparecer.",
+        "  4. Depois pode desconectar o cabo e rodar `npm run ios:deploy` pelo Wi-Fi!",
+      ].join("\n"),
+    );
   }
 
   const target = pickDeployTarget(devices);
   if (!target) {
     const paired = devices.find((d) => /ipad/i.test(d.name)) ?? devices[0]!;
-    console.error(unreachableDeviceHelp(paired.name));
-    process.exit(1);
+    throw new DeployError(unreachableDeviceHelp(paired.name));
   }
-  console.log(`Dispositivo encontrado: ${target.name} (${target.transport})`);
-  console.log("Compilando Termpad para iPadOS…\n");
+  step(`Dispositivo encontrado: ${target.name} (${target.transport})`);
 
-  execFileSync(
-    "/usr/bin/xcodebuild",
-    [
-      "-project",
-      xcodeproj,
-      "-target",
-      "Termpad",
-      "-sdk",
-      "iphoneos",
-      "-configuration",
-      "Debug",
-      `SYMROOT=${join(derivedData, "Build", "Products")}`,
-      "-allowProvisioningUpdates",
-      "build",
-    ],
-    { stdio: "inherit" },
-  );
+  const bundleId = /^\s*PRODUCT_BUNDLE_IDENTIFIER\s*=\s*(\S+)/m.exec(readFileSync(localConfig, "utf8"))?.[1] ?? "";
+  const profiles = cachedProfiles(bundleId);
+  const latest = profiles.reduce<Date | null>((max, p) => (p.expiry && (!max || p.expiry > max) ? p.expiry : max), null);
+  const previous = readDeployResult(join(stateDir, "ios-deploy.json"))?.expiresAt;
+  const before = latest ?? (previous ? new Date(previous) : null);
+
+  const build = () =>
+    runStep(
+      "A compilação",
+      "/usr/bin/xcodebuild",
+      [
+        "-project", xcodeproj, "-target", "Termpad", "-sdk", "iphoneos", "-configuration", "Debug",
+        `SYMROOT=${join(derivedData, "Build", "Products")}`, "-allowProvisioningUpdates", "build",
+      ],
+      BUILD_TIMEOUT_MS,
+    );
+
+  if (profiles.length > 0 && (forceRenew || shouldForceRenewal(latest))) {
+    // Guardado, nunca apagado: se a Apple não der um perfil novo, o antigo volta e o app é instalado com ele.
+    const aside = mkdtempSync(join(stateDir, "perfis-"));
+    const moved = profiles.map((p, i) => ({ from: p.path, to: join(aside, `${i}.mobileprovision`) }));
+    const restore = () => {
+      for (const m of moved) if (existsSync(m.to) && !existsSync(m.from)) copyFileSync(m.to, m.from);
+    };
+    try {
+      for (const m of moved) {
+        copyFileSync(m.from, m.to);
+        rmSync(m.from);
+      }
+      step("Pedindo uma assinatura nova à Apple e compilando…");
+      build();
+    } catch (err) {
+      restore();
+      step(`Não consegui a assinatura nova (${(err as Error).message}) Tentando com a atual…`);
+      build();
+    } finally {
+      rmSync(aside, { recursive: true, force: true });
+    }
+  } else {
+    step("Compilando Termpad para iPadOS…");
+    build();
+  }
 
   const appPath = join(derivedData, "Build", "Products", "Debug-iphoneos", "Termpad.app");
-  if (!existsSync(appPath)) {
-    console.error(`Build concluído, mas Termpad.app não foi encontrado em ${appPath}`);
-    process.exit(1);
-  }
+  if (!existsSync(appPath)) throw new DeployError(`Build concluído, mas Termpad.app não foi encontrado em ${appPath}`);
 
-  console.log(`\nInstalando em ${target.name}…`);
-  execFileSync(
-    "/usr/bin/xcrun",
-    ["devicectl", "device", "install", "app", "--device", target.identifier, appPath],
-    { stdio: "inherit" },
-  );
-  console.log(`\n✅ Termpad instalado/renovado em ${target.name}!`);
+  step(`Instalando em ${target.name}…`);
+  runStep("A instalação", "/usr/bin/xcrun", ["devicectl", "device", "install", "app", "--device", target.identifier, appPath], INSTALL_TIMEOUT_MS);
   const expiry = readAppExpiry(appPath);
-  if (expiry) console.log(describeProvisionExpiry(expiry));
+  return { expiry, message: deployOutcome(before, expiry) };
+}
+
+function saveResult(stateDir: string, result: DeployResult): void {
+  try {
+    const tmp = join(stateDir, `.ios-deploy-${process.pid}.tmp`);
+    writeFileSync(tmp, `${JSON.stringify(result)}\n`, { mode: 0o600 });
+    renameSync(tmp, join(stateDir, "ios-deploy.json"));
+  } catch (err) {
+    console.error(`Não consegui guardar o resultado: ${(err as Error).message}`);
+  }
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  deploy();
+  const stateDir = join(homedir(), ".termpad");
+  mkdirSync(stateDir, { recursive: true, mode: 0o700 });
+  try {
+    const { expiry, message } = deploy(stateDir, process.argv.includes("--renovar"));
+    saveResult(stateDir, { finishedAt: new Date().toISOString(), ok: true, expiresAt: expiry?.toISOString() ?? null, message });
+    step(`✅ ${message}`);
+    if (expiry) console.log(describeProvisionExpiry(expiry));
+    console.log(TRUST_HINT);
+  } catch (err) {
+    const message = err instanceof DeployError ? err.message : `Erro inesperado: ${(err as Error).message}`;
+    saveResult(stateDir, { finishedAt: new Date().toISOString(), ok: false, expiresAt: null, message });
+    step(`❌ ${message}`);
+    process.exit(1);
+  }
 }

@@ -20,6 +20,7 @@ import {
   stopUnit,
   SYSTEMCTL,
   SYSTEMD_UNIT,
+  unitEnv,
   unitPathForHome,
   userBusEnv,
 } from "./systemd.ts";
@@ -58,7 +59,8 @@ export async function installLinux(): Promise<void> {
   const addresses = localAddresses();
   const port = loadConfig({ ...process.env }, { addresses }).port;
   const explicitBind = Boolean(process.env.TERMPAD_HOST?.trim() || process.env.TERMPAD_PUBLIC_URL?.trim());
-  const serviceEnv = collectServiceEnv(process.env, addresses, explicitBind ? null : detectActiveTailscaleHttpsUrl(port));
+  const previousEnv = existsSync(unitPath) ? unitEnv(readFileSync(unitPath, "utf8")) : null;
+  const serviceEnv = collectServiceEnv(process.env, addresses, explicitBind ? null : detectActiveTailscaleHttpsUrl(port), previousEnv);
   const config = loadConfig({ ...process.env, ...serviceEnv }, { addresses });
   const token = config.token ?? loadOrCreateToken(config.tokenFile);
 

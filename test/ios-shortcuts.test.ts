@@ -85,3 +85,21 @@ test("item 11: WebView com rolagem ligada (o trackpad chega à página), janela 
   assert.match(web, /UIScrollViewDelegate \{/);
   assert.match(web, /func scrollViewDidScroll\(_ scrollView: UIScrollView\) \{\s*if scrollView\.contentOffset != \.zero \{ scrollView\.contentOffset = \.zero \}/);
 });
+
+test("item 17: apagar servidor pede confirmação, a tela de erro oferece os outros e falha ao salvar avisa", () => {
+  const view = readFileSync(new URL("../ios/Termpad/ContentView.swift", import.meta.url), "utf8");
+  assert.doesNotMatch(view, /\.onDelete/, "deslizar apagava direto");
+  assert.match(view, /Button\("Apagar", role: \.destructive\) \{\s*vault\.remove\(id: profile\.id\)/);
+  assert.match(view, /ForEach\(vault\.otherProfiles/);
+  assert.match(view, /if !KeychainStore\.saveVault\(vault\) \{ vaultSaveFailed = true \}/);
+  const keychain = readFileSync(new URL("../ios/Termpad/KeychainStore.swift", import.meta.url), "utf8");
+  const write = keychain.slice(keychain.indexOf("func writeData"), keychain.indexOf("private static func deleteData"));
+  assert.match(write, /SecItemUpdate/);
+  assert.doesNotMatch(write, /deleteData|SecItemDelete/, "nunca apaga antes de gravar");
+});
+
+test("item 15: ⌘V só com imagem é tratado no app; com texto, segue o caminho de sempre", () => {
+  const web = readFileSync(new URL("../ios/Termpad/TerminalWebView.swift", import.meta.url), "utf8");
+  assert.match(web, /override func paste\(_ sender: Any\?\) \{\s*guard Self\.hasOnlyImage else \{\s*super\.paste\(sender\)/);
+  assert.match(web, /callAsyncJavaScript\(\s*"window\.termpadBridge\?\.pasteImage\(data, type\)"/, "dados como argumento, nunca montados no texto do script");
+});

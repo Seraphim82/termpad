@@ -623,6 +623,14 @@ body {
 }
 #approval[hidden] { display: none; }
 #approval > :not(#approval-diff, #approval-detail) { flex: none; }
+/* Item 17: a notificação do iPadOS cobre o topo da tela por instantes; com altura sobrando, o cartão
+   começa abaixo dela, para o título e o tempo ficarem visíveis. */
+@media (min-height: 700px) {
+  #approval {
+    top: calc(env(safe-area-inset-top) + 104px);
+    max-height: calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 116px);
+  }
+}
 /* Item 11: com o cartão na tela, os painéis de tela cheia começam abaixo dele (--approval-bottom vem do app.js). */
 body.approval-open :is(#composer, #files, #git, #ports, #blocks, #agents, #reply, #palette) {
   padding-top: calc(var(--approval-bottom, 0px) + 8px);

@@ -4,7 +4,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 
 const pkg = JSON.parse(readFileSync(new URL("../package.json", import.meta.url), "utf8")) as { scripts: Record<string, string> };
 const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
@@ -24,4 +24,13 @@ test("a CI roda npm ci + npm run verify (o mesmo comando que o dono roda no Mac)
   assert.match(ci, /runs-on: macos-latest/);
   assert.match(ci, /- run: npm ci/);
   assert.match(ci, /- run: npm run verify/);
+});
+
+test("a checagem de sintaxe cobre todos os .js de public/, inclusive os novos", () => {
+  assert.match(pkg.scripts.check ?? "", /npm run check:js/);
+  // Um arquivo por vez: `node --check a.js b.js` só confere o primeiro.
+  assert.match(pkg.scripts["check:js"] ?? "", /^for f in public\/\*\.js; do node --check "\$f" \|\| exit 1; done$/);
+  const nested = (readdirSync(new URL("../public", import.meta.url), { recursive: true }) as string[])
+    .filter((f) => f.endsWith(".js") && f.includes("/"));
+  assert.deepEqual(nested, [], "arquivo .js em subpasta ficaria fora da checagem");
 });

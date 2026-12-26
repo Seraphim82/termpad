@@ -9,6 +9,8 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { plistPathForHome } from "./launchd.ts";
+import { findTailscaleIp } from "./net.ts";
+import { localAddresses } from "./qr.ts";
 import { unitPathForHome } from "./systemd.ts";
 
 export type UpdateStepKey = "pull" | "ci" | "service";
@@ -81,6 +83,12 @@ export function versionChangeHint(before: string | null, after: string | null): 
   ].join("\n");
 }
 
+/** Aviso final quando o serviço foi atualizado com o Tailscale desligado (null = nada a dizer). */
+export function tailscaleOffHint(hasService: boolean, addresses: string[]): string | null {
+  if (!hasService || findTailscaleIp(addresses)) return null;
+  return "⚠️ O Tailscale está desligado neste computador. Ligue-o para o iPad conseguir conectar.";
+}
+
 function readVersion(projectDir: string): string | null {
   try {
     const v = (JSON.parse(readFileSync(join(projectDir, "package.json"), "utf8")) as { version?: unknown }).version;
@@ -111,6 +119,8 @@ function runUpdate(): void {
   if (!hasServicePlist && !hasSystemdUnit) {
     console.log("   (Se o servidor estiver rodando manualmente com `npm start`, reinicie-o.)");
   }
+  const offHint = tailscaleOffHint(hasServicePlist || hasSystemdUnit, localAddresses());
+  if (offHint) console.log(`\n${offHint}`);
   const hint = versionChangeHint(before, readVersion(projectDir));
   if (hint) console.log(`\n${hint}`);
 }

@@ -451,6 +451,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
         return;
       }
       const r = opts.redeploy.start(clientIp(req));
+      console.log(`[reinstalar] ${new Date().toISOString()} pedido recebido: ${r.started ? "iniciado" : r.reason}`);
       if (r.started) sendJson(res, 202, { status: "started" });
       else if (r.reason === "cooldown") sendJson(res, 429, { error: "cooldown", retryAfterSec: r.retryAfterSec });
       else if (r.reason === "spawn_failed") sendJson(res, 500, { error: "spawn_failed" });

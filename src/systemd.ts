@@ -87,6 +87,15 @@ export function unitHasFixedToken(unit: string): boolean {
   return /^Environment="?TERMPAD_TOKEN=/m.test(unit);
 }
 
+/** Lê de volta as variáveis de ambiente de uma unit gerada por nós. */
+export function unitEnv(unit: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of unit.matchAll(/^Environment="([A-Z_]+)=((?:[^"\\]|\\.)*)"$/gm)) {
+    out[m[1]!] = m[2]!.replace(/\\(.)/g, "$1").replaceAll("%%", "%");
+  }
+  return out;
+}
+
 /** O Node gravado no ExecStart (desfazendo as aspas); null se a unit não for das nossas. */
 export function unitNodePath(unit: string): string | null {
   const m = /^ExecStart="((?:[^"\\]|\\.)*)"/m.exec(unit);

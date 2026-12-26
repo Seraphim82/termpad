@@ -26,11 +26,14 @@ const SERVICE_ENV_KEYS = [
  * Monta as variáveis TERMPAD_* gravadas no plist do launchd.
  * Se TERMPAD_HOST não foi informado, fixa o IP do Tailscale detectado na instalação
  * para que, após reboot, o servidor faça retry (EADDRNOTAVAIL) em vez de cair em 127.0.0.1.
+ * `previousEnv` são os valores do serviço já instalado: com o Tailscale desligado não há o que
+ * detectar, então o endereço de antes continua valendo (senão o iPad perderia o acesso).
  */
 export function collectServiceEnv(
   env: Record<string, string | undefined>,
   addresses: string[],
   activeHttpsUrl?: string | null,
+  previousEnv?: Record<string, string> | null,
 ): Record<string, string> {
   const out: Record<string, string> = {};
   for (const key of SERVICE_ENV_KEYS) {
@@ -48,6 +51,26 @@ export function collectServiceEnv(
   if (!out.TERMPAD_HOST) {
     const tailscaleIp = findTailscaleIp(addresses);
     if (tailscaleIp) out.TERMPAD_HOST = tailscaleIp;
+    else if (previousEnv) Object.assign(out, previousAddress(previousEnv));
+  }
+  return out;
+}
+
+/** Endereço do serviço anterior, só nas duas formas que nós mesmos gravamos (HTTPS do Tailscale ou IP dele). */
+function previousAddress(prev: Record<string, string>): Record<string, string> {
+  const host = prev.TERMPAD_HOST ?? "";
+  const url = prev.TERMPAD_PUBLIC_URL ?? "";
+  if (host === "127.0.0.1" && /^https:\/\/[a-z0-9.-]+\.ts\.net$/i.test(url)) return { TERMPAD_HOST: host, TERMPAD_PUBLIC_URL: url };
+  if (findTailscaleIp([host]) === host) return { TERMPAD_HOST: host };
+  return {};
+}
+
+/** Lê de volta as variáveis de ambiente de um plist gerado por nós. */
+export function plistEnv(plistXml: string): Record<string, string> {
+  const block = /<key>EnvironmentVariables<\/key>\s*<dict>([\s\S]*?)<\/dict>/.exec(plistXml)?.[1] ?? "";
+  const out: Record<string, string> = {};
+  for (const m of block.matchAll(/<key>([^<]*)<\/key>\s*<string>([^<]*)<\/string>/g)) {
+    out[unescapeXml(m[1] ?? "")] = unescapeXml(m[2] ?? "");
   }
   return out;
 }

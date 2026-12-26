@@ -102,3 +102,16 @@ test("palette.js não executa nada nem toca no DOM (módulo puro)", async () => 
     assert.ok(!src.includes(forbidden), forbidden);
   }
 });
+
+test("F1 a F12 (item 17): 12 itens com a sequência do xterm; sem pedir, não aparecem", async () => {
+  // @ts-ignore: módulo JS do navegador.
+  const { FUNCTION_KEYS } = await import("../public/keys.js");
+  assert.equal(FUNCTION_KEYS.length, 12);
+  assert.equal(new Set(FUNCTION_KEYS).size, 12);
+  assert.deepEqual([FUNCTION_KEYS[0], FUNCTION_KEYS[1], FUNCTION_KEYS[4], FUNCTION_KEYS[11]], ["\x1bOP", "\x1bOQ", "\x1b[15~", "\x1b[24~"]);
+  const items = buildPaletteItems({ ...ctx, functionKeys: FUNCTION_KEYS.length });
+  assert.equal(items.filter((i: Item) => i.id.startsWith("fkey:")).length, 12);
+  assert.equal(filterPalette(items, "f2")[0].id, "fkey:2");
+  assert.equal(filterPalette(items, "f1")[0].id, "fkey:1");
+  assert.equal(buildPaletteItems(ctx).some((i: Item) => i.id.startsWith("fkey:")), false);
+});

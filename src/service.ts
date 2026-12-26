@@ -19,6 +19,7 @@ import {
   collectServiceEnv,
   type LaunchctlResult,
   missingNodeWarning,
+  plistEnv,
   plistPathForHome,
   reloadLaunchdService,
   SERVICE_LABEL,
@@ -66,7 +67,9 @@ async function install(): Promise<void> {
   const port = loadConfig({ ...process.env }, { addresses }).port;
   const explicitBind = Boolean(process.env.TERMPAD_HOST?.trim() || process.env.TERMPAD_PUBLIC_URL?.trim());
   const activeHttpsUrl = explicitBind ? null : detectActiveTailscaleHttpsUrl(port);
-  const serviceEnv = collectServiceEnv(process.env, addresses, activeHttpsUrl);
+  const previousEnv = existsSync(plistPath) ? plistEnv(readFileSync(plistPath, "utf8")) : null;
+  const serviceEnv = collectServiceEnv(process.env, addresses, activeHttpsUrl, previousEnv);
+  const keptAddress = !explicitBind && !activeHttpsUrl && !findTailscaleIp(addresses) && Boolean(serviceEnv.TERMPAD_HOST);
   if (activeHttpsUrl) {
     console.log(`HTTPS do Tailscale ativo (tailscale serve → 127.0.0.1:${port}); mantendo o serviço atrás dele.`);
   }
@@ -106,6 +109,7 @@ async function install(): Promise<void> {
   console.log(
     `  tailscale:  ${tailscaleIp ? `conectado (${tailscaleIp})` : "não detectado agora (ative o Tailscale para acessar na rua)"}`,
   );
+  if (keptAddress) console.log("  ⚠️  Tailscale desligado: mantive o endereço que o iPad já usava. Ligue o Tailscale para o iPad conectar.");
   console.log("\nO termpad agora sobe sozinho sempre que o Mac ligar.\n");
   await printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl, pairingFile: pairingFileFor(config.tokenFile) });
 }

@@ -331,6 +331,35 @@ expect(ConnectionConfig.pairFailureMessage(httpStatus: 401).contains("3 minutos"
 expect(ConnectionConfig.pairFailureMessage(httpStatus: nil).contains("Tailscale"), "sem resposta do Mac")
 expect(ConnectionConfig.pairFailureMessage(httpStatus: 500).contains("500"), "outro erro mostra o código")
 
+// Itens 15 e 17: colar imagem, servidores no ar e resultado da reinstalação
+expect(ConnectionConfig.shouldPasteImage(hasImages: true, hasStrings: false), "só imagem: cola a imagem")
+expect(!ConnectionConfig.shouldPasteImage(hasImages: true, hasStrings: true), "com texto junto, vale o texto")
+expect(!ConnectionConfig.shouldPasteImage(hasImages: false, hasStrings: false), "nada para colar")
+expect(ConnectionConfig.pastedImageFormat(types: ["public.heic", "public.jpeg"])?.mime == "image/jpeg", "usa o formato que a IA lê")
+expect(ConnectionConfig.pastedImageFormat(types: ["public.jpeg", "public.png"])?.uti == "public.png", "PNG primeiro")
+expect(ConnectionConfig.pastedImageFormat(types: ["public.heic"]) == nil, "HEIC: precisa converter")
+
+expect(ConnectionConfig.Reachability.from(httpStatus: 200) == .online, "200: no ar")
+expect(ConnectionConfig.Reachability.from(httpStatus: 503) == .online, "qualquer resposta HTTP: no ar")
+expect(ConnectionConfig.Reachability.from(httpStatus: 401) == .refused, "401: no ar com outro token")
+expect(ConnectionConfig.Reachability.from(httpStatus: nil) == .offline, "sem resposta: fora do ar")
+
+let doneAt = "2026-12-26T12:00:00.000Z"
+let isoMs = ISO8601DateFormatter()
+isoMs.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+let soonAfter = isoMs.date(from: "2026-12-26T12:03:00.000Z")!
+expect(ConnectionConfig.redeploySuccessMessage(state: "succeeded", message: " vale até 02/01 ", finishedAt: doneAt, now: soonAfter) == "vale até 02/01", "conta o resultado")
+expect(ConnectionConfig.redeploySuccessMessage(state: "failed", message: "x", finishedAt: doneAt, now: soonAfter) == nil, "falha tem o próprio aviso")
+expect(ConnectionConfig.redeploySuccessMessage(state: "succeeded", message: nil, finishedAt: doneAt, now: soonAfter) == nil, "Mac antigo não manda a frase")
+expect(ConnectionConfig.redeploySuccessMessage(state: "succeeded", message: "x", finishedAt: doneAt, now: isoMs.date(from: "2026-12-28T12:00:00.000Z")!) == nil, "resultado velho não volta a aparecer")
+expect(ConnectionConfig.redeploySuccessMessage(state: "succeeded", message: "x", finishedAt: "ontem", now: soonAfter) == nil, "data inválida")
+
+var v17 = ServerVault()
+v17.upsert(old)
+expect(v17.otherProfiles.isEmpty, "um servidor só: nada a oferecer")
+v17.upsert(other)
+expect(v17.otherProfiles.map(\\.id) == [old.id], "oferece os outros, nunca o ativo")
+
 print("SWIFT_TESTS_OK")
 `,
   );

@@ -8,7 +8,7 @@ Estas regras valem para **qualquer implementação, correção ou refatoração*
 - **Antes de concluir qualquer alteração**, sempre rodar e garantir 100% verde:
   - `npm test` (`node --test test/*.test.ts`)
   - `npm run typecheck` (`tsc --noEmit`)
-  - `node --check public/app.js` (quando mexer no cliente web)
+  - `npm run check:js` (sintaxe de todos os `.js` de `public/`, quando mexer no cliente web)
   - `xcodebuild -project ios/Termpad.xcodeproj -target Termpad -sdk iphonesimulator -configuration Debug CODE_SIGNING_ALLOWED=NO build` (quando mexer em `ios/`)
 - Ou, de uma vez no backend/web: `npm run check`.
 - **Tudo de uma vez (igual à CI), antes de release:** `npm run verify` (check + e2e com zsh real + Swift em 3 fusos + build do iOS).

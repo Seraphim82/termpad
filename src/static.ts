@@ -42,7 +42,7 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   // Painel de portas (lógica pura; a tela fica em app.js).
   "/ports.js": { path: join(publicDir, "ports.js"), type: "text/javascript; charset=utf-8" },
   // Blocos de comando (lógica pura; a tela fica em app.js).
-  "/blocks.js": { path: join(publicDir, "blocks.js"), type: "text/javascript; charset=utf-8" },
+  "/blocks.js": { path: join(publicDir, "blocks.js"), type: "text/javascript; charset=utf-8", template: true },
   // Painel dos agentes (lógica pura; a tela fica em app.js).
   "/agents.js": { path: join(publicDir, "agents.js"), type: "text/javascript; charset=utf-8" },
   // Cartão "Enquanto você saiu" (lógica pura; a tela fica em app.js).
@@ -50,6 +50,8 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   // Tela do iPad ligada enquanto uma IA trabalha (lógica pura; a tela fica em app.js).
   "/awake.js": { path: join(publicDir, "awake.js"), type: "text/javascript; charset=utf-8" },
   // Responder na aba a agentes sem integração (lógica pura; a tela fica em app.js).
+  "/symbols.js": { path: join(publicDir, "symbols.js"), type: "text/javascript; charset=utf-8" },
+  "/redeploy.js": { path: join(publicDir, "redeploy.js"), type: "text/javascript; charset=utf-8" },
   "/reply.js": { path: join(publicDir, "reply.js"), type: "text/javascript; charset=utf-8", template: true },
   // Paleta de comandos e workspaces (lógica pura; a tela fica em app.js).
   "/palette.js": { path: join(publicDir, "palette.js"), type: "text/javascript; charset=utf-8" },

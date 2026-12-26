@@ -18,7 +18,8 @@ const FILE_REF = /(?<![\w:/.~@%+-])((?:~\/|\.{1,2}\/|\/)?(?:[\w.@+-]+\/)*[\w@+-]
  */
 export function findFileRefs(line) {
   const out = [];
-  const s = String(line ?? "");
+  // U+FE0E não ocupa coluna (symbols.js): fora, as posições batem com as da tela.
+  const s = String(line ?? "").replaceAll("\ufe0e", "");
   for (const m of s.matchAll(FILE_REF)) {
     const path = m[1] ?? "";
     const lineNo = Number(m[2]);

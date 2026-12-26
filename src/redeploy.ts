@@ -5,6 +5,7 @@
  * registro de quem pediu e saída em log privado (0600).
  */
 import { spawn as nodeSpawn } from "node:child_process";
+import { readDeployResult } from "./ios-deploy.ts";
 import { chmodSync, closeSync, existsSync, openSync, readFileSync, writeSync } from "node:fs";
 
 export const DEFAULT_REDEPLOY_COOLDOWN_MS = 60_000;
@@ -20,6 +21,9 @@ export interface RedeployStatus {
   exitCode: number | null;
   requestedBy: string | null;
   tail: string;
+  /** Resultado em uma frase ("vale até…", "não renovou", motivo da falha). */
+  message?: string | null;
+  expiresAt?: string | null;
 }
 
 export type RedeployStartResult =
@@ -39,6 +43,8 @@ export interface RedeployOptions {
   args: string[];
   cwd: string;
   logPath: string;
+  /** Resultado gravado pelo ios-deploy.ts: vale também depois de reiniciar o serviço. */
+  resultPath?: string;
   /** Intervalo mínimo (ms) entre o fim de um deploy e o início de outro (padrão 60s). */
   cooldownMs?: number;
   /** Intervalo mínimo depois de um deploy que FALHOU (padrão 10s). */
@@ -87,14 +93,29 @@ export function createRedeployRunner(opts: RedeployOptions): RedeployRunner {
 
   return {
     isRunning: () => state === "running",
-    status: () => ({
-      state,
-      startedAt,
-      finishedAt,
-      exitCode,
-      requestedBy: requestedBy === null ? null : redactForDisplay(requestedBy),
-      tail: redactForDisplay(readLogTail(opts.logPath)),
-    }),
+    status: () => {
+      const base: RedeployStatus = {
+        state,
+        startedAt,
+        finishedAt,
+        exitCode,
+        requestedBy: requestedBy === null ? null : redactForDisplay(requestedBy),
+        tail: redactForDisplay(readLogTail(opts.logPath)),
+        message: null,
+        expiresAt: null,
+      };
+      const saved = state !== "running" && opts.resultPath ? readDeployResult(opts.resultPath) : null;
+      // Resultado de antes deste pedido não serve; o de depois (ou de antes de reiniciar) vale.
+      if (!saved || (startedAt !== null && Date.parse(saved.finishedAt) < Date.parse(startedAt))) return base;
+      return {
+        ...base,
+        state: saved.ok ? "succeeded" : "failed",
+        finishedAt: finishedAt ?? saved.finishedAt,
+        exitCode: exitCode ?? (saved.ok ? 0 : 1),
+        message: redactForDisplay(saved.message).slice(0, MAX_TAIL_CHARS),
+        expiresAt: saved.expiresAt,
+      };
+    },
     start(requester = "desconhecido") {
       if (state === "running") return { started: false, reason: "already_running" };
       const now = nowFn();

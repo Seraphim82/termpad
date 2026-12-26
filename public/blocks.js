@@ -10,6 +10,7 @@
  * Marcador sem a chave certa é ignorado. Marcador só cria/atualiza card: nunca executa, copia,
  * digita nem abre nada.
  */
+import { plainSymbols } from "./symbols.js?v=__VERSION__";
 
 export const MAX_BLOCKS = 500;
 export const MAX_CMD_CHARS = 2000;
@@ -194,7 +195,7 @@ export function textBetween(buffer, start, end) {
   for (let y = Math.max(0, start); y < end; y++) {
     const line = buffer.getLine(y);
     if (!line) break;
-    const text = line.translateToString(true);
+    const text = plainSymbols(line.translateToString(true));
     if (line.isWrapped && lines.length > 0) lines[lines.length - 1] += text;
     else lines.push(text);
   }
