@@ -22,7 +22,8 @@ preparar_conta() {
   [ ! -e "$unit" ] && [ ! -L "$unit" ] || falha "unit já existe"
   [ "$(responde /)" = 000 ] || falha "porta ocupada"
   # Diretórios da infraestrutura já existem no inventário inicial. Não removemos sobras depois.
-  mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user/default.target.wants"
+  # Sem default.target.wants: o systemd apaga essa pasta vazia no disable, e a comparação falharia.
+  mkdir -p "$HOME/.local/bin" "$HOME/.config/systemd/user"
   printf 'arquivo preexistente\n' > "$HOME/.local/bin/controle-ci"
   obra="$(mktemp -d)"
   site=""
