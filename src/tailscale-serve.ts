@@ -2,6 +2,7 @@
  * Integração opcional com `tailscale serve` para habilitar HTTPS/WSS automático
  * (certificado TLS válido na tailnet, liberando contexto seguro no Safari/PWA).
  */
+import { tr } from "./idioma.ts";
 import { execFileSync } from "node:child_process";
 import { closeSync, existsSync, openSync, readSync } from "node:fs";
 
@@ -127,19 +128,19 @@ export function detectActiveTailscaleHttpsUrl(port: number): string | null {
 /** Ativa `tailscale serve --bg --https=443 http://127.0.0.1:<port>` e devolve o DNSName se funcionar. */
 export function enableTailscaleHttps(port: number): { ok: true; dnsName: string } | { ok: false; reason: string } {
   const cli = findTailscaleCli();
-  if (!cli) return { ok: false, reason: "CLI do Tailscale não encontrada." };
+  if (!cli) return { ok: false, reason: tr("CLI do Tailscale não encontrada.", "Tailscale command line not found.") };
   try {
-    console.log("   Configurando `tailscale serve`… (se o Tailscale exibir um link abaixo, abra no navegador para habilitar HTTPS na sua conta)");
+    console.log(tr("   Configurando `tailscale serve`… (se o Tailscale exibir um link abaixo, abra no navegador para habilitar HTTPS na sua conta)", "   Setting up `tailscale serve`… (if Tailscale shows a link below, open it in the browser to allow HTTPS on your account)"));
     // stdio: "inherit" garante que o link de ativação interativa do Tailscale apareça na tela em vez de travar em silêncio.
     execFileSync(cli, buildTailscaleServeArgs(port), { stdio: "inherit", timeout: 60_000 });
     const statusRaw = execFileSync(cli, ["status", "--json"], { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
     const dnsName = parseTailscaleDnsName(statusRaw);
     if (!dnsName) {
-      return { ok: false, reason: "MagicDNS não está ativo nesta tailnet (ative MagicDNS + HTTPS no painel do Tailscale)." };
+      return { ok: false, reason: tr("MagicDNS não está ativo nesta tailnet (ative MagicDNS + HTTPS no painel do Tailscale).", "MagicDNS is off on this tailnet (turn on MagicDNS + HTTPS in the Tailscale admin console).") };
     }
     return { ok: true, dnsName };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
-    return { ok: false, reason: msg.split("\n")[0] || "falha ao executar tailscale serve" };
+    return { ok: false, reason: msg.split("\n")[0] || tr("falha ao executar tailscale serve", "tailscale serve failed") };
   }
 }

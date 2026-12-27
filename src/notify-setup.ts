@@ -9,6 +9,7 @@
  * termpad são acrescentadas/removidas (os seus outros hooks e configurações ficam como estão),
  * a mudança é mostrada antes e um backup é salvo ao lado.
  */
+import { tr } from "./idioma.ts";
 import { chmodSync, constants as fsConstants, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -120,6 +121,13 @@ export function codexHooksFile(env: Record<string, string | undefined>, home: st
 export const CODEX_TRUST_HINT =
   'No Codex: ao abrir, ele mostra "Hooks need review". Escolha "Trust all and continue" (ou revise em /hooks). Sem isso o Codex não roda os hooks.';
 
+export function codexTrustHint(): string {
+  return tr(
+    CODEX_TRUST_HINT,
+    'In Codex: when it opens, it shows "Hooks need review". Choose "Trust all and continue" (or review them in /hooks). Otherwise Codex will not run the hooks.',
+  );
+}
+
 function shellQuote(s: string): string {
   return /^[A-Za-z0-9_./@:+-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 }
@@ -149,7 +157,7 @@ export class SettingsFormatError extends Error {
 function asSettingsObject(settings: unknown): Record<string, unknown> {
   if (settings === undefined || settings === null) return {};
   if (typeof settings !== "object" || Array.isArray(settings)) {
-    throw new SettingsFormatError("o arquivo de configuração (settings.json/hooks.json) não é um objeto JSON");
+    throw new SettingsFormatError(tr("o arquivo de configuração (settings.json/hooks.json) não é um objeto JSON", "the settings file (settings.json/hooks.json) is not a JSON object"));
   }
   return structuredClone(settings as Record<string, unknown>);
 }
@@ -174,7 +182,7 @@ export function addTermpadHooks(
     const want = commandFor(arg);
     const timeout = timeoutFor(event);
     const groups = hooks[event] ?? [];
-    if (!Array.isArray(groups)) throw new SettingsFormatError(`"hooks.${event}" não é uma lista`);
+    if (!Array.isArray(groups)) throw new SettingsFormatError(tr(`"hooks.${event}" não é uma lista`, `"hooks.${event}" is not a list`));
     let found = false;
     for (const g of groups as HookGroup[]) {
       if (!g || typeof g !== "object" || !Array.isArray(g.hooks)) continue;
@@ -247,7 +255,7 @@ export function readClaudeSettings(settingsFile: string): { data: unknown; exist
   try {
     return { data: JSON.parse(raw), existed: true };
   } catch {
-    throw new SettingsFormatError(`${settingsFile} não é um JSON válido (corrija ou apague antes)`);
+    throw new SettingsFormatError(tr(`${settingsFile} não é um JSON válido (corrija ou apague antes)`, `${settingsFile} is not valid JSON (fix or delete it first)`));
   }
 }
 

@@ -1,6 +1,7 @@
 /**
  * Atualização segura em 1 comando (`npm run update`):
  * faz `git pull --ff-only`, `npm ci` e reinicia o serviço (launchd no macOS, systemd no Linux) se estiver instalado.
+ * Instalação por pacote (sem git): package-update.ts.
  * Em caso de erro, explica o que fazer (sem stack trace) e lembra o `ios:deploy` se a versão mudou.
  */
 import { execFileSync } from "node:child_process";
@@ -10,6 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { plistPathForHome } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
+import { finishUpdate, installedMarker, updatePackage } from "./package-update.ts";
 import { localAddresses } from "./qr.ts";
 import { unitPathForHome } from "./systemd.ts";
 
@@ -126,5 +128,11 @@ function runUpdate(): void {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  runUpdate();
+  const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+  const [flag, work] = process.argv.slice(2);
+  if (!installedMarker(projectDir)) runUpdate();
+  else if (flag === "--aplicar" && work) {
+    // Chamado por fora da aba, só pelo próprio update.
+    process.exitCode = await finishUpdate(projectDir, work, console.log).then((ok) => (ok ? 0 : 1), (err: Error) => (console.log(`❌ ${err.message}`), 1));
+  } else process.exitCode = await updatePackage(projectDir);
 }

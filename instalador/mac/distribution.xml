@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>TermPad</title>
+  <welcome file="bem-vindo.html" mime-type="text/html"/>
+  <conclusion file="pronto.html" mime-type="text/html"/>
+  <!-- Só para a conta de quem abriu: não pede senha de administrador nem mexe em outras contas. -->
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <installation-check script="conferir()"/>
+  <script><![CDATA[
+// Textos em recursos/<idioma>.lproj/Localizable.strings: o Instalador escolhe pelo idioma do Mac.
+function parar(motivo) {
+  my.result.title = system.localizedString(motivo + ".titulo");
+  my.result.message = system.localizedString(motivo + ".texto");
+  my.result.type = "Fatal";
+  return false;
+}
+function conferir() {
+  if (system.compareVersions(system.version.ProductVersion, "13.5") < 0) {
+    return parar("antigo");
+  }
+  var pasta = system.env.HOME + "/termpad";
+  if (system.files.fileExistsAtPath(pasta + "/.git")) {
+    return parar("git");
+  }
+  if (system.files.fileExistsAtPath(pasta) && !system.files.fileExistsAtPath(pasta + "/pacote.json")) {
+    return parar("pasta");
+  }
+  return true;
+}
+]]></script>
+  <choices-outline><line choice="termpad"/></choices-outline>
+  <choice id="termpad" title="TermPad"><pkg-ref id="io.github.seraphim82.termpad"/></choice>
+  <pkg-ref id="io.github.seraphim82.termpad" version="@VERSAO@">termpad-arquivos.pkg</pkg-ref>
+</installer-gui-script>

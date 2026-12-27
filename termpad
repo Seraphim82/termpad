@@ -1,0 +1,15 @@
+#!/bin/sh
+# Comando `termpad` (ex.: termpad qr). Usa o Node que veio no pacote; numa cópia do GitHub, o do sistema.
+arquivo=$0
+while [ -L "$arquivo" ]; do
+  alvo=$(readlink "$arquivo")
+  case "$alvo" in
+    /*) arquivo=$alvo ;;
+    *) arquivo=$(dirname "$arquivo")/$alvo ;;
+  esac
+done
+pasta=$(cd "$(dirname "$arquivo")" && pwd) || exit 1
+node="$pasta/runtime/bin/node"
+[ -x "$node" ] || node="${XDG_DATA_HOME:-$HOME/.local/share}/termpad-node/bin/node" # baixado pelo install-linux.sh
+[ -x "$node" ] || node=node
+exec "$node" "$pasta/src/cli.ts" "$@"

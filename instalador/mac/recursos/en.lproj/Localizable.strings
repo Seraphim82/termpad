@@ -1,0 +1,6 @@
+"antigo.titulo" = "This Mac needs an update";
+"antigo.texto" = "TermPad works on macOS 13.5 or newer.";
+"git.titulo" = "TermPad is already on this Mac";
+"git.texto" = "It was installed from GitHub, in the termpad folder. Nothing was changed. To update it, open the Terminal in that folder and run: npm run update";
+"pasta.titulo" = "The termpad folder already exists";
+"pasta.texto" = "Your home folder has a folder named termpad with something else in it. Nothing was changed. Rename it and open the installer again.";

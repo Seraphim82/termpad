@@ -21,9 +21,21 @@ TERMPAD_REPO="https://github.com/Seraphim82/termpad.git"
 NODE_MIN_MAJOR=23
 NODE_MIN_MINOR=6
 
-say() { printf '%s\n' "$*"; }
+# Português ou inglês, pelo idioma do sistema (TERMPAD_LANG=pt ou en escolhe à mão).
+IDIOMA="${TERMPAD_LANG:-}"
+if [ -z "$IDIOMA" ]; then
+  case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
+    "" | C | C.* | POSIX | pt | pt[_.@-]* | PT*) IDIOMA=pt ;; # C: nenhum idioma escolhido
+    *) IDIOMA=en ;;
+  esac
+fi
+export TERMPAD_LANG="$IDIOMA"
+
+# Textos em pares: português e depois inglês.
+tr_() { if [ "$IDIOMA" = en ]; then printf '%s' "${2:-$1}"; else printf '%s' "$1"; fi; }
+say() { printf '%s\n' "$(tr_ "$@")"; }
 fail() {
-  printf '\n❌ %s\n' "$*" >&2
+  printf '\n❌ %s\n' "$(tr_ "$@")" >&2
   exit 1
 }
 
@@ -33,7 +45,7 @@ ask_yes() {
   if ! { exec 3</dev/tty; } 2>/dev/null; then
     return 1 # sem teclado (ex.: rodando sem Terminal): na dúvida, não
   fi
-  printf '%s [S/n]: ' "$1"
+  printf '%s %s: ' "$(tr_ "$@")" "$(tr_ "[S/n]" "[Y/n]")"
   IFS= read -r answer <&3 || answer="n"
   exec 3<&-
   case "$answer" in
@@ -64,17 +76,17 @@ find_brew() {
 
 main() {
   say ""
-  say "=== Instalador do termpad ==="
+  say "=== Instalador do termpad ===" "=== termpad installer ==="
   say ""
 
-  [ "$(uname -s)" = "Darwin" ] || fail "Este instalador é para macOS. No Linux, use o install-linux.sh (veja o README)."
-  [ "$(id -u)" -ne 0 ] || fail "Não rode como administrador (sudo/root). Rode de novo sem sudo: o termpad vive na sua conta."
+  [ "$(uname -s)" = "Darwin" ] || fail "Este instalador é para macOS. No Linux, use o install-linux.sh (veja o README)." "This installer is for macOS. On Linux, use install-linux.sh (see README.en.md)."
+  [ "$(id -u)" -ne 0 ] || fail "Não rode como administrador (sudo/root). Rode de novo sem sudo: o termpad vive na sua conta." "Do not run as administrator (sudo/root). Run it again without sudo: termpad lives in your account."
 
   # 1) git (vem nas Ferramentas de Linha de Comando da Apple)
   if ! xcode-select -p >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
-    say "Falta o git (Ferramentas de Linha de Comando da Apple). Vou abrir o instalador da Apple."
+    say "Falta o git (Ferramentas de Linha de Comando da Apple). Vou abrir o instalador da Apple." "git is missing (Apple Command Line Tools). I will open Apple's installer."
     xcode-select --install >/dev/null 2>&1 || true
-    fail "Conclua a instalação na janela que abriu e cole o mesmo comando de novo."
+    fail "Conclua a instalação na janela que abriu e cole o mesmo comando de novo." "Finish the installation in the window that opened and paste the same command again."
   fi
   say "✅ git: $(git --version)"
 
@@ -83,19 +95,19 @@ main() {
     local brew=""
     brew="$(find_brew)" || brew=""
     if [ -z "$brew" ]; then
-      say "Falta o Node.js ${NODE_MIN_MAJOR}.${NODE_MIN_MINOR}+ e o Homebrew (que instala o Node)."
-      say "1) Instale o Homebrew seguindo https://brew.sh (um comando, pede a senha do Mac)."
-      say "2) Depois cole o comando do termpad de novo."
-      fail "Node.js não encontrado."
+      say "Falta o Node.js ${NODE_MIN_MAJOR}.${NODE_MIN_MINOR}+ e o Homebrew (que instala o Node)." "Node.js ${NODE_MIN_MAJOR}.${NODE_MIN_MINOR}+ and Homebrew (which installs it) are missing."
+      say "1) Instale o Homebrew seguindo https://brew.sh (um comando, pede a senha do Mac)." "1) Install Homebrew from https://brew.sh (one command, asks for the Mac password)."
+      say "2) Depois cole o comando do termpad de novo." "2) Then paste the termpad command again."
+      fail "Node.js não encontrado." "Node.js was not found."
     fi
-    if ask_yes "Instalar/atualizar o Node.js pelo Homebrew agora (brew install node)?"; then
-      "$brew" install node || fail "O Homebrew não conseguiu instalar o Node.js. Tente: brew install node"
+    if ask_yes "Instalar/atualizar o Node.js pelo Homebrew agora (brew install node)?" "Install/update Node.js with Homebrew now (brew install node)?"; then
+      "$brew" install node || fail "O Homebrew não conseguiu instalar o Node.js. Tente: brew install node" "Homebrew could not install Node.js. Try: brew install node"
       eval "$("$brew" shellenv)"
       hash -r
     else
-      fail "O termpad precisa do Node.js ${NODE_MIN_MAJOR}.${NODE_MIN_MINOR}+. Instale com: brew install node"
+      fail "O termpad precisa do Node.js ${NODE_MIN_MAJOR}.${NODE_MIN_MINOR}+. Instale com: brew install node" "termpad needs Node.js ${NODE_MIN_MAJOR}.${NODE_MIN_MINOR}+. Install it with: brew install node"
     fi
-    node_ok || fail "Node.js ainda abaixo de ${NODE_MIN_MAJOR}.${NODE_MIN_MINOR}. Rode: brew upgrade node"
+    node_ok || fail "Node.js ainda abaixo de ${NODE_MIN_MAJOR}.${NODE_MIN_MINOR}. Rode: brew upgrade node" "Node.js is still older than ${NODE_MIN_MAJOR}.${NODE_MIN_MINOR}. Run: brew upgrade node"
   fi
   say "✅ Node.js: $(node -v)"
 
@@ -103,27 +115,27 @@ main() {
   local dir="${TERMPAD_DIR:-$HOME/termpad}"
   case "$dir" in
     /*) ;;
-    *) fail "TERMPAD_DIR precisa ser um caminho completo (começando com /)." ;;
+    *) fail "TERMPAD_DIR precisa ser um caminho completo (começando com /)." "TERMPAD_DIR must be a full path (starting with /)." ;;
   esac
   if [ -d "$dir/.git" ]; then
     local remote
     remote="$(git -C "$dir" remote get-url origin 2>/dev/null || true)"
     case "$remote" in
       "$TERMPAD_REPO" | "${TERMPAD_REPO%.git}" | "git@github.com:Seraphim82/termpad.git") ;;
-      *) fail "$dir já é outro projeto git (origin: ${remote:-nenhum}). Use outra pasta: TERMPAD_DIR=~/termpad2" ;;
+      *) fail "$dir já é outro projeto git (origin: ${remote:-nenhum}). Use outra pasta: TERMPAD_DIR=~/termpad2" "$dir is already another git project (origin: ${remote:-none}). Use another folder: TERMPAD_DIR=~/termpad2" ;;
     esac
-    say "Atualizando o termpad em ${dir}…"
-    git -C "$dir" pull --ff-only || fail "Não consegui atualizar $dir (há mudanças locais?). Rode lá: git status"
+    say "Atualizando o termpad em ${dir}…" "Updating termpad in ${dir}…"
+    git -C "$dir" pull --ff-only || fail "Não consegui atualizar $dir (há mudanças locais?). Rode lá: git status" "Could not update $dir (local changes?). Run there: git status"
   elif [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
-    fail "$dir já existe e não está vazia. Use outra pasta: TERMPAD_DIR=~/termpad2"
+    fail "$dir já existe e não está vazia. Use outra pasta: TERMPAD_DIR=~/termpad2" "$dir already exists and is not empty. Use another folder: TERMPAD_DIR=~/termpad2"
   else
-    say "Baixando o termpad em ${dir}…"
-    git clone --depth 1 "$TERMPAD_REPO" "$dir" || fail "Não consegui baixar do GitHub. Confira a internet e tente de novo."
+    say "Baixando o termpad em ${dir}…" "Downloading termpad to ${dir}…"
+    git clone --depth 1 "$TERMPAD_REPO" "$dir" || fail "Não consegui baixar do GitHub. Confira a internet e tente de novo." "Could not download from GitHub. Check the internet and try again."
   fi
 
   # 4) Dependências travadas (package-lock.json)
-  say "Instalando as dependências (npm ci)…"
-  (cd "$dir" && npm ci --no-audit --no-fund) || fail "npm ci falhou. Confira a internet e rode de novo."
+  say "Instalando as dependências (npm ci)…" "Installing dependencies (npm ci)…"
+  (cd "$dir" && npm ci --no-audit --no-fund) || fail "npm ci falhou. Confira a internet e rode de novo." "npm ci failed. Check the internet and run it again."
 
   # 5) Instalador guiado (lê o teclado do Terminal, não o cano do curl)
   say ""
@@ -131,14 +143,14 @@ main() {
     exec 3<&-
     (cd "$dir" && npm run setup </dev/tty)
   else
-    say "Pronto! Para terminar, rode no Terminal:"
+    say "Pronto! Para terminar, rode no Terminal:" "Done! To finish, run in the Terminal:"
     say "  cd \"$dir\" && npm run setup"
     return 0
   fi
 
   say ""
-  say "Para atualizar depois:  cd \"$dir\" && npm run update"
-  say "Para desinstalar:       cd \"$dir\" && npm run uninstall:all"
+  say "Para atualizar depois:  cd \"$dir\" && npm run update" "To update later:  cd \"$dir\" && npm run update"
+  say "Para desinstalar:       cd \"$dir\" && npm run uninstall:all" "To uninstall:     cd \"$dir\" && npm run uninstall:all"
 }
 
 main "$@"

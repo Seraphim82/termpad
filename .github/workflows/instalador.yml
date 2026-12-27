@@ -1,0 +1,118 @@
+name: Instalador
+
+# Monta os arquivos de instalação e instala cada um numa máquina limpa.
+# Num tag vX.Y.Z, deixa a versão pronta em RASCUNHO: quem publica é o dono, na página de Releases.
+on:
+  pull_request:
+    branches: [main]
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  montar-linux:
+    strategy:
+      matrix:
+        # Ubuntu 22.04 de propósito: compilado num mais novo, só abriria em Linux novo (glibc).
+        os: [ubuntu-22.04, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - run: node src/pacote.ts "linux-$(node -p process.arch)" pacotes
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pacotes-${{ matrix.os }}
+          path: pacotes/
+          if-no-files-found: error
+          retention-days: 7
+
+  montar-mac:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - run: node src/pacote.ts mac pacotes
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pacotes-mac
+          path: pacotes/
+          if-no-files-found: error
+          retention-days: 7
+
+  testar-linux:
+    needs: montar-linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, pacotes: ubuntu-22.04 }
+          - { os: ubuntu-24.04, pacotes: ubuntu-22.04 }
+          - { os: ubuntu-24.04-arm, pacotes: ubuntu-22.04-arm }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: pacotes-${{ matrix.pacotes }}
+          path: pacotes
+      # A conta da CI não passa por um login: liga o systemd dela, como num computador de verdade.
+      - run: |
+          sudo loginctl enable-linger "$USER"
+          echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
+          for i in $(seq 20); do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 0.5; done
+      - run: bash instalador/testar.sh pacotes
+
+  testar-mac:
+    needs: montar-mac
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: pacotes-mac
+          path: pacotes
+      - run: bash instalador/testar.sh pacotes
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: janelas-${{ matrix.os }}
+          path: fotos/
+          retention-days: 7
+
+  rascunho:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [testar-linux, testar-mac]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: pacotes-*
+          path: pacotes
+          merge-multiple: true
+      - name: Cria a versão em rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          [ "$TAG" = "v$(jq -r .version package.json)" ] || { echo "O tag $TAG não bate com a versão do package.json."; exit 1; }
+          (cd pacotes && sha256sum -c ./*.sha256)
+          gh release create "$TAG" --draft --verify-tag --title "termpad $TAG" --generate-notes pacotes/*

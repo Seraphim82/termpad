@@ -14,6 +14,7 @@
  * NÃO apaga: seus arquivos enviados (~/termpad-uploads), os atalhos de drives
  * (~/termpad-drives) e a própria pasta do projeto (o comando para isso é mostrado no fim).
  */
+import { tr } from "./idioma.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,6 +23,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { packInstalled, removeAgents } from "./agents-setup.ts";
 import { bashrcPath, blocksInstalled, removeBlocksCli, zshrcPath } from "./blocks-setup.ts";
+import { unlinkCommand } from "./cli.ts";
 import { codexBlockInstalled, removeCodexShell } from "./codex-setup.ts";
 import { loadConfig } from "./config.ts";
 import { plistPathForHome } from "./launchd.ts";
@@ -104,6 +106,16 @@ export const STEP_TEXT: Readonly<Record<UninstallStep, string>> = {
   state: "apagar ~/.termpad (token, pareamento, chaves de aviso, workspaces e logs): iPads pareados perdem o acesso",
 };
 
+export const STEP_TEXT_EN: Readonly<Record<UninstallStep, string>> = {
+  service: "stop and remove the background service (launchd or systemd)",
+  tailscale: "turn off Tailscale HTTPS (port 443, used only by termpad)",
+  hooks: "remove termpad alerts from Claude Code and Codex (each file is backed up first)",
+  agents: "remove termpad instructions from Claude Code, Codex and agy (each file is backed up first)",
+  blocks: "remove command blocks from .zshrc or .bashrc (only the termpad block; backed up first)",
+  codex: "remove the Codex setting from .zshrc or .bashrc (only the termpad block; backed up first)",
+  state: "delete ~/.termpad (token, pairing, alert keys, workspaces and logs): paired iPads lose access",
+};
+
 /** Tira só os hooks do termpad; devolve se mudou algo. Nunca mexe em um settings.json quebrado. */
 export function removeClaudeHooks(settingsFile: string): { changed: boolean; backup: string | null } {
   const { data, existed } = readClaudeSettings(settingsFile);
@@ -124,7 +136,7 @@ async function confirm(question: string): Promise<boolean> {
   if (!process.stdin.isTTY) return false;
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    const a = (await rl.question(`${question} [s/N]: `)).trim().toLowerCase();
+    const a = (await rl.question(`${question} ${tr("[s/N]", "[y/N]")}: `)).trim().toLowerCase();
     return a.startsWith("s") || a.startsWith("y");
   } finally {
     rl.close();
@@ -155,19 +167,19 @@ async function main(yes: boolean): Promise<void> {
     stateDirExists: existsSync(stateDir),
   });
 
-  console.log("\n=== Desinstalar o termpad ===\n");
+  console.log(tr("\n=== Desinstalar o termpad ===\n", "\n=== Uninstall termpad ===\n"));
   if (plan.length === 0) {
-    console.log("Nada do termpad instalado nesta máquina (serviço, avisos e ~/.termpad já não existem).");
+    console.log(tr("Nada do termpad instalado nesta máquina (serviço, avisos e ~/.termpad já não existem).", "Nothing from termpad is installed on this machine (service, alerts and ~/.termpad are already gone)."));
   } else {
-    console.log("Vou:");
-    for (const step of plan) console.log(`  • ${STEP_TEXT[step]}`);
+    console.log(tr("Vou:", "I will:"));
+    for (const step of plan) console.log(`  • ${tr(STEP_TEXT[step], STEP_TEXT_EN[step])}`);
     if (httpsOwnership === "shared") {
-      console.log("  • (o HTTPS do Tailscale na porta 443 também serve outras coisas suas: fica ligado;");
-      console.log("     para tirar só o termpad, veja: tailscale serve status)");
+      console.log(tr("  • (o HTTPS do Tailscale na porta 443 também serve outras coisas suas: fica ligado;", "  • (Tailscale HTTPS on port 443 also serves other things of yours: it stays on;"));
+      console.log(tr("     para tirar só o termpad, veja: tailscale serve status)", "     to remove only termpad, see: tailscale serve status)"));
     }
-    console.log("\nFicam como estão: ~/termpad-uploads (seus arquivos), ~/termpad-drives e esta pasta do projeto.");
-    if (!yes && !(await confirm("\nContinuar?"))) {
-      console.log("Nada foi alterado.");
+    console.log(tr("\nFicam como estão: ~/termpad-uploads (seus arquivos), ~/termpad-drives e esta pasta do projeto.", "\nThese stay as they are: ~/termpad-uploads (your files), ~/termpad-drives and this project folder."));
+    if (!yes && !(await confirm(tr("\nContinuar?", "\nContinue?")))) {
+      console.log(tr("Nada foi alterado.", "Nothing was changed."));
       return;
     }
   }
@@ -179,15 +191,15 @@ async function main(yes: boolean): Promise<void> {
       } else if (step === "tailscale") {
         const cli = findTailscaleCli();
         if (cli) execFileSync(cli, ["serve", "--https=443", "off"], { stdio: "inherit", timeout: 30_000 });
-        console.log("✅ HTTPS do Tailscale para o termpad desligado.");
+        console.log(tr("✅ HTTPS do Tailscale para o termpad desligado.", "✅ Tailscale HTTPS for termpad is off."));
       } else if (step === "hooks") {
         if (hooksPresent(settingsFile)) {
           const r = removeClaudeHooks(settingsFile);
-          console.log(`✅ Avisos tirados do Claude Code.${r.backup ? ` Backup: ${r.backup}` : ""}`);
+          console.log(tr(`✅ Avisos tirados do Claude Code.${r.backup ? ` Backup: ${r.backup}` : ""}`, `✅ Alerts removed from Claude Code.${r.backup ? ` Backup: ${r.backup}` : ""}`));
         }
         if (hooksPresent(codexFile)) {
           const r = removeClaudeHooks(codexFile); // mesmo formato: só as entradas do termpad saem
-          console.log(`✅ Avisos tirados do Codex.${r.backup ? ` Backup: ${r.backup}` : ""}`);
+          console.log(tr(`✅ Avisos tirados do Codex.${r.backup ? ` Backup: ${r.backup}` : ""}`, `✅ Alerts removed from Codex.${r.backup ? ` Backup: ${r.backup}` : ""}`));
         }
       } else if (step === "agents") {
         // Já confirmado acima, junto com o resto do plano.
@@ -201,22 +213,24 @@ async function main(yes: boolean): Promise<void> {
         if (code !== 0) process.exitCode = 1;
       } else if (step === "state") {
         rmSync(stateDir, { recursive: true, force: true });
-        console.log("✅ ~/.termpad apagado.");
+        console.log(tr("✅ ~/.termpad apagado.", "✅ ~/.termpad deleted."));
       }
     } catch (err) {
       const why = err instanceof SettingsFormatError ? err.message : (err as Error).message.split("\n")[0];
-      console.error(`⚠️  Não consegui ${STEP_TEXT[step]}: ${why}`);
+      console.error(tr(`⚠️  Não consegui ${STEP_TEXT[step]}: ${why}`, `⚠️  Could not finish this step: ${STEP_TEXT_EN[step]}: ${why}`));
       process.exitCode = 1;
     }
   }
 
-  console.log("\n=== No iPad ===");
-  console.log("• Segure o ícone do termpad na Tela de Início → Remover App.");
-  console.log("• App nativo (se instalou): segure o ícone → Remover App.");
-  console.log("• Safari: Ajustes › Apps › Safari › Avançado › Dados de Sites → apague o endereço do termpad.");
-  console.log("\nPara apagar também esta pasta do projeto:");
+  if (unlinkCommand(home, projectDir)) console.log(tr("✅ Comando termpad removido.", "✅ termpad command removed."));
+
+  console.log(tr("\n=== No iPad ===", "\n=== On the iPad ==="));
+  console.log(tr("• Segure o ícone do termpad na Tela de Início → Remover App.", "• Hold the termpad icon on the Home Screen → Remove App."));
+  console.log(tr("• App nativo (se instalou): segure o ícone → Remover App.", "• Native app (if installed): hold the icon → Remove App."));
+  console.log(tr("• Safari: Ajustes › Apps › Safari › Avançado › Dados de Sites → apague o endereço do termpad.", "• Safari: Settings › Apps › Safari › Advanced › Website Data → delete the termpad address."));
+  console.log(tr("\nPara apagar também esta pasta do projeto:", "\nTo delete this project folder too:"));
   console.log(`  cd ~ && rm -rf "${projectDir}"`);
-  console.log("Para instalar de novo do zero, use o comando de 1 linha do README.\n");
+  console.log(tr("Para instalar de novo do zero, use o comando de 1 linha do README.\n", "To install again from scratch, see the README.\n"));
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
