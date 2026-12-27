@@ -420,11 +420,17 @@ Plano aprovado em 2026-12-26 (`.pkg` com perguntas em janelas no Mac; pacote pel
    Testado de verdade na VM (Ubuntu 26.04, conta sem sudo), 2026-12-26: do zero ao QR em 8 s; por cima da instalação (mesmo
    token, serviço reiniciado); recusar; arquivo adulterado; desinstalar; reserva sem pacote. Instalar por cima troca a pasta
    `~/termpad` inteira: arquivo pessoal guardado ali dentro se perde (dizer no guia).
-5. ⬜ `update` e desinstalar sem git, e o comando `termpad`. Hoje quem usa o pacote ainda lê "rode: npm run qr",
-   que não funciona sem npm.
+5. ✅ Comando `termpad` (`src/cli.ts`) e atualização pelo pacote (`src/package-update.ts`), sem git nem npm. Testado na VM em
+   2026-12-26: atualizar de dentro de uma aba (volta sozinho na versão nova), já na mais nova, versão que não liga (a anterior volta),
+   desinstalar (recusando e aceitando) e instalar de novo. No Mac só com testes automáticos, até a etapa 6.
 6. ⬜ CI monta e testa os arquivos e deixa a Release em rascunho. O pacote do Linux tem de ser montado no **Ubuntu 22.04**:
    feito no 26.04, só abre com glibc 2.42 ou mais nova (nem no Ubuntu 24.04). `src/pacote.ts` já recusa isso na CI.
-7. ⬜ Guias e README.
+7. ✅ README, `INSTALL.md` e `INSTALL-LINUX.md` com o instalador novo, em português e inglês (`*.en.md`), no mesmo PR (pedido do
+   usuário em 2026-12-26). `test/guias-idiomas.test.ts` acusa diferença entre os dois. O link do `TermPad.pkg` só funciona depois da
+   primeira Release com os arquivos (etapa 6). **PENDENTE:** conferir as telas do aviso do macOS descritas no guia.
+**Inglês (pedido do usuário em 2026-12-26):** ✅ instaladores, janelas, `.pkg` e comando `termpad` seguem o idioma do sistema
+(`src/idioma.ts`; `TERMPAD_LANG` escolhe à mão). Conferido com fotos das janelas e instalação completa na VM nos dois idiomas. O app do
+iPad e os avisos continuam só em português: o inglês cita o nome do botão e explica ao lado.
 Hoje já existem `install.sh` (1 linha no Terminal, sem sudo), `npm run setup` (instalador guiado) e `npm run uninstall:all`.
 Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as fases B e C só depois dos testes pendentes
 (agy fora do modo automático, item 2).
@@ -512,8 +518,9 @@ Só depois do item 13, que é a melhor cena da demonstração.
   dois idiomas (68 s e 60 s), fora do Git; falta a opinião do usuário. **Só publicar depois do instalador (item 12)**, com tudo pronto.
   O GIF sai da mesma animação.
 - **Português e inglês em tudo no GitHub (pedido do usuário em 2026-12-26), depois do vídeo:** README, guias de instalação (Mac, Linux e
-  iPad), roteiro de teste, PDFs e descrição do repositório. README em inglês; o texto atual vai para `README.pt-BR.md`, com link entre os
-  dois. Instaladores e telas do app também só falam português: decidir com o usuário se entram.
+  iPad), roteiro de teste, PDFs e descrição do repositório. README e guias em inglês (`*.en.md`) e
+  instaladores nos dois idiomas foram feitos no item 12; `README.md` segue em português, porque os PDFs apontam para a seção "Início
+  rápido" dele. Faltam roteiro de teste, PDFs e descrição do repositório. Telas do app do iPad: decidir com o usuário.
 - Na descrição do repositório, o tópico `tailsacale` está escrito errado (o certo é `tailscale`).
 - GIF de 20 a 30 s: o cartão aparece no iPad, o diff é lido, toque em Permitir. Conferir que não mostra token, IP nem dado pessoal.
 - Nenhuma afirmação sobre concorrentes sem fonte conferida. Publicar em Show HN ou Reddit é decisão e ação do usuário.
@@ -636,3 +643,6 @@ paleta. "Trocar tema" no menu do app nativo continua passando para o próximo. P
 - Riscos que sobraram:
 - Como desfazer:
 ```
+- ⬜ *Suspeita, não reproduzida (2026-12-26):* **`npm run update` e `service:install` de dentro de uma aba do termpad**, na cópia do GitHub,
+  podem ser interrompidos quando o serviço reinicia, porque a aba morre junto (no Linux, o systemd encerra o grupo todo). A atualização
+  pelo pacote já evita isso rodando fora da aba. Reproduzir: numa cópia do GitHub na VM, rodar `npm run update` numa aba do iPad.
