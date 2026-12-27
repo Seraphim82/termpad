@@ -104,10 +104,10 @@ export function describeProvisionExpiry(expiry: Date, now = new Date()): string 
     return `⚠️ A assinatura deste app venceu em ${date}. Rode \`npm run ios:deploy\` de novo.`;
   }
   const dias = `${days} ${days === 1 ? "dia" : "dias"}`;
-  if (days <= 2) {
+  if (shouldForceRenewal(expiry, now)) {
     return `⚠️ O app vence em ${date} (falta${days === 1 ? "" : "m"} ${dias}). Rode \`npm run ios:deploy\` antes disso, com o iPad no mesmo Wi-Fi.`;
   }
-  return `O app vale até ${date} (faltam ${dias}). Renove com \`npm run ios:deploy\` antes disso.`;
+  return `O app vale até ${date} (faltam ${dias}). Nas últimas 48 h, \`npm run ios:deploy\` renova sozinho; antes disso, use \`npm run ios:deploy -- --renovar\`.`;
 }
 
 /** Lê a validade do perfil embutido no app compilado (null se não conseguir). */
