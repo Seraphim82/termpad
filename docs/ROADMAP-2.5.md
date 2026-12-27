@@ -66,8 +66,9 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 
 ## Correções achadas no caminho
 
-- 🟡 **Selecionar, copiar e colar no iPad (relato do usuário, 2026-12-27):** "no ipad ele não reconhece o selecionar copiar e colar". Foi
-  com o trackpad, no app nativo. Código pronto na `feat/app-linux`; **falta conferir no iPad físico**, junto com o item 2.
+- ✅ **Selecionar, copiar e colar no iPad (relato do usuário, 2026-12-27):** "no ipad ele não reconhece o selecionar copiar e colar". Foi
+  com o trackpad, no app nativo. Corrigido na `feat/app-linux`
+  e conferido no iPad físico em 2026-12-27, ligado ao Mac: com o Claude Code aberto e no shell puro. Falta com o servidor Linux (item 5).
   - Causa conferida com o Claude Code 2.1.358 de verdade: ele pega o mouse, seleciona sozinho e copia por OSC 52 (e pelo `pbcopy`, que só
     alcança o Mac). O termpad ignorava o OSC 52. Agora grava no iPad, com o aviso "copiado pelo programa da aba".
   - Só grava: pedido de leitura nunca é respondido. Só da aba ativa e na tela, até 200 mil caracteres, e o histórico reenviado ao
