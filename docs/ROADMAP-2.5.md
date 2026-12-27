@@ -109,7 +109,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   porta 7681: nem a versão nova nem a anterior ligaram ("Porta 7681 ocupada"). Contorno: religar o `tailscale serve` e rodar
   `termpad service:install`. A corrigir: a atualização não deveria trocar o endereço, e a mensagem final deveria dizer o motivo.
 
-- 🟡 **(corrigido pelo Codex, revisado e juntado; falta reinstalar o app)** **Mensagens do app que só citam `npm run` (achado do agy, 2026-12-27):** token recusado, QR ou link inválido e erros de pareamento
+- 🟡 **(corrigido pelo Codex, revisado e juntado; app reinstalado no iPad em 2026-12-27 às 18:01, falta ver as mensagens)** **Mensagens do app que só citam `npm run` (achado do agy, 2026-12-27):** token recusado, QR ou link inválido e erros de pareamento
   (`ContentView.swift`, `ConnectionConfig.swift`). No Linux pelo pacote o comando é `termpad ...`. Precisa reinstalar o app.
 
 - ✅ **O agy não avisava quando terminava (usuário, 2026-12-27, na VM com o iPad bloqueado; no Mac era igual):** o servidor só mandava aviso no
@@ -129,7 +129,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   vieram; isso confundiu os testes. Cuidado: no ntfy o texto passa pelo servidor dele, então decidir o que pode sair.
 - ✅ **Aviso de término do Claude Code e do Codex na VM:** repetido com o iPad inscrito no canal; os dois chegaram (usuário, 2026-12-27) e os
   envios foram conferidos no ntfy.
-- 🟡 **(feito pelo Claude em 2026-12-27; falta conferir no iPad)** **Aviso em dobro no app nativo (usuário, 2026-12-27):** logo depois de bloquear, chegam dois: o do ntfy e o do próprio app
+- ✅ **(feito pelo Claude e conferido pelo usuário no iPad ligado à VM em 2026-12-27: chega só o do ntfy)** **Aviso em dobro no app nativo (usuário, 2026-12-27):** logo depois de bloquear, chegam dois: o do ntfy e o do próprio app
   (`termpadNotify`, em `public/app.js`), que ainda está ativo por um tempo. Mandar um só sem perder nenhum: por exemplo, o app confirma que
   mostrou e o servidor só manda pelo ntfy se a confirmação não vier em poucos segundos.
   - A primeira ideia não serve: o usuário pode ter outros aparelhos no mesmo canal ("preservar todos os avisos"). A versão do Codex com ela não
@@ -139,7 +139,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
     com o iPad bloqueado.
   - 2026-12-27, a pedido do usuário, conferido pelo Claude com a página real num Chrome separado, app e ntfy falsos: antes de confirmar, dois
     avisos; depois, um só no término, na espera e na aprovação, também após reabrir. Desligado o ntfy, o app volta a avisar. Aprovação que vence
-    (90 s) ainda gera um lembrete do app, de propósito. **Falta** ver no iPad de verdade.
+    (90 s) ainda gera um lembrete do app, de propósito.
   - Junto: no app nativo, o 🔔 ligado mostra o nome do canal, com "Desligar avisos", em vez de desligar no toque.
 
 ## Fica para depois
