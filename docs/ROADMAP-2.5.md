@@ -129,6 +129,10 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   vieram; isso confundiu os testes. Cuidado: no ntfy o texto passa pelo servidor dele, então decidir o que pode sair.
 - ✅ **Aviso de término do Claude Code e do Codex na VM:** repetido com o iPad inscrito no canal; os dois chegaram (usuário, 2026-12-27) e os
   envios foram conferidos no ntfy.
+- 🟡 **(feito pelo Claude em 2026-12-27; falta conferir no iPad)** **Texto estranho na linha de comando ao trocar de servidor e voltar**
+  (`11;rgb:0000/0000/0000…1;2c`), achado pelo usuário. O histórico reenviado traz perguntas antigas dos programas (cor de fundo, tipo do
+  terminal); o xterm respondia de novo e a resposta caía no shell. O servidor manda `h` antes do histórico e a página cala só as respostas
+  automáticas enquanto o lê. Reproduzido e provado com a página real num Chrome separado, antes e depois. Vale para Mac e Linux.
 - ✅ **(feito pelo Claude e conferido pelo usuário no iPad ligado à VM em 2026-12-27: chega só o do ntfy)** **Aviso em dobro no app nativo (usuário, 2026-12-27):** logo depois de bloquear, chegam dois: o do ntfy e o do próprio app
   (`termpadNotify`, em `public/app.js`), que ainda está ativo por um tempo. Mandar um só sem perder nenhum: por exemplo, o app confirma que
   mostrou e o servidor só manda pelo ntfy se a confirmação não vier em poucos segundos.

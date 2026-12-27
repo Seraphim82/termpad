@@ -848,6 +848,17 @@ export function createTerminalClipboard(opts) {
   };
 }
 
+/**
+ * Resposta automática do terminal a uma pergunta de programa (cor, tipo, posição do cursor, modos), nunca uma
+ * tecla. Ao reenviar o histórico, as perguntas antigas são lidas de novo e não há mais ninguém esperando: a
+ * resposta cairia na linha de comando como texto digitado.
+ * @param {string} data
+ */
+export function isTerminalReply(data) {
+  // eslint-disable-next-line no-control-regex
+  return /^(?:\x1b\[[?>=]?[\d;]*(?:c|R|n|t|\$y)|\x1b\[\?[\d;]*u|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1bP[^\x1b]*\x1b\\)+$/.test(data);
+}
+
 /** Maior texto que um programa pode copiar de uma vez (o app nativo recusa acima disso). */
 export const MAX_PROGRAM_COPY_CHARS = 200_000;
 

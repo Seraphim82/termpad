@@ -1357,6 +1357,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
         ws.close(1000, "shell exited");
       },
       // Claude sem `agent` (como sempre foi); Codex leva o nome para o iPad usar as teclas certas.
+      history: () => send(encode({ t: "h" })),
       notify: (kind, agent, pushed) => {
         if (pushed) send(encode({ t: "np" }));
         send(encode(agent === "claude" ? { t: "n", kind } : { t: "n", kind, agent }));

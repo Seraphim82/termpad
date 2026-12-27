@@ -23,6 +23,7 @@ import {
   bindProgramCopy,
   createTerminalClipboard,
   hasNativeBridge,
+  isTerminalReply,
   ntfyCoversNotice,
   onPress,
   pairCodeFromHash,
@@ -363,6 +364,8 @@ function applyFontSize(nextSize, announce = false) {
  * @property {ReturnType<typeof createInputFilter>} inputFilter
  * @property {ReturnType<typeof createIdleNotifier>} idleNotifier
  * @property {number | undefined} holdTimer
+ * @property {boolean} [historyNext] o próximo "o" é histórico reenviado (`h`)
+ * @property {number} [replaying] pedaços de histórico que o xterm ainda está lendo
  * @property {boolean} [pushNext] o próximo aviso desta aba também sai por push (`np`)
  * @property {boolean} [claudeHooks] já recebeu aviso de verdade do Claude (desliga o "palpite" de fim de tarefa)
  * @property {ReturnType<typeof createBlockTracker<any>>} blocks blocos de comando da aba (item 7)
@@ -818,6 +821,7 @@ function connectTab(tab) {
   tab.ws = sock;
   syncConnIndicator();
   let opened = false;
+  tab.historyNext = false; // a conexão anterior pode ter caído entre o `h` e o histórico
 
   sock.onopen = () => {
     if (tab.ws !== sock) return;
@@ -835,7 +839,11 @@ function connectTab(tab) {
     const msg = JSON.parse(ev.data);
     if (msg.t === "o") {
       tab.outSeq = outputSeq(msg);
-      tab.term.write(symbolsAsText(msg.d));
+      if (tab.historyNext) {
+        tab.historyNext = false;
+        tab.replaying = (tab.replaying ?? 0) + 1;
+        tab.term.write(symbolsAsText(msg.d), () => { tab.replaying = (tab.replaying ?? 1) - 1; });
+      } else tab.term.write(symbolsAsText(msg.d));
       if (feedsIdleGuess({ now: Date.now(), warmUntil: tab.idleWarmUntil, isActive: tab === activeTab, hidden: document.hidden })) {
         tab.idleNotifier.onOutput(msg.d);
       }
@@ -843,6 +851,8 @@ function connectTab(tab) {
         tab.unread = true;
         renderTabs();
       }
+    } else if (msg.t === "h") {
+      tab.historyNext = true;
     } else if (msg.t === "s") {
       const start = resumeStart(msg, requestedId);
       if (start.reset) resetScreen(tab);
@@ -1273,6 +1283,8 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
 
   // Teclas digitadas → filtro de teclas mortas → servidor.
   term.onData((/** @type {string} */ raw) => {
+    // Pergunta antiga dentro do histórico reenviado: responder agora viraria texto na linha de comando.
+    if (tab.replaying && isTerminalReply(raw)) return;
     clearTimeout(tab.holdTimer);
     const data = tab.inputFilter.push(raw);
     debugLog("xterm→", raw);
