@@ -178,3 +178,28 @@ test("ios-deploy: toda etapa externa tem limite de tempo e o perfil antigo é gu
   for (const c of calls) assert.match(c, /timeout/, c);
   assert.ok(src.indexOf("copyFileSync(m.from, m.to)") > 0 && src.indexOf("copyFileSync(m.from, m.to)") < src.indexOf("rmSync(m.from)"));
 });
+
+test("describeProvisionExpiry só indica o comando simples dentro das 48 h; antes disso (inclusive entre 2 e 3 dias) pede --renovar", async () => {
+  const { FORCE_RENEW_WITHIN_MS } = await import("../src/ios-deploy.ts");
+  const now = new Date("2026-12-01T12:00:00Z");
+  const at = (ms: number) => new Date(now.getTime() + ms);
+
+  const far = describeProvisionExpiry(at(5 * 86_400_000), now);
+  assert.doesNotMatch(far, /⚠️/);
+  assert.match(far, /48 h/);
+  assert.match(far, /npm run ios:deploy -- --renovar/);
+
+  // Entre 2 e 3 dias (ex.: 48 h + 1 min e 60 h): Math.floor dá 2 dias, mas shouldForceRenewal ainda é false.
+  for (const extraMs of [60_000, 12 * 3_600_000]) {
+    const between2and3 = describeProvisionExpiry(at(FORCE_RENEW_WITHIN_MS + extraMs), now);
+    assert.doesNotMatch(between2and3, /⚠️/);
+    assert.match(between2and3, /2 dias/);
+    assert.match(between2and3, /npm run ios:deploy -- --renovar/);
+  }
+
+  // Exatamente 48 h: shouldForceRenewal já é true, então o comando simples renova sozinho.
+  const at48h = describeProvisionExpiry(at(FORCE_RENEW_WITHIN_MS), now);
+  assert.match(at48h, /⚠️/);
+  assert.match(at48h, /npm run ios:deploy`/);
+  assert.doesNotMatch(at48h, /--renovar/);
+});
