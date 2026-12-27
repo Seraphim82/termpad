@@ -624,6 +624,20 @@ export function ntfyCoversNotice(pushed, config, confirmedTopic) {
   return pushed === true && Boolean(topic) && topic === confirmedTopic;
 }
 
+/**
+ * Escolha própria do app nativo; não altera as boas-vindas do Safari/PWA.
+ * Configuração desconhecida (erro, timeout ou 503) nunca conta como avisos desligados.
+ * @param {{ isNativeApp: boolean, connected: boolean, configReady: boolean, seen: boolean,
+ * busy: boolean, visible: boolean, ntfy: { enabled: boolean, topic: string | null } | null,
+ * confirmedTopic: string | null }} s
+ * @returns {"choose" | null}
+ */
+export function nativeNoticeStep(s) {
+  if (!s.isNativeApp || !s.connected || !s.configReady || !s.ntfy || s.seen || s.busy || !s.visible) return null;
+  if (s.ntfy.enabled && s.ntfy.topic && s.ntfy.topic === s.confirmedTopic) return null;
+  return "choose";
+}
+
 /** Chave VAPID (base64url) em bytes, como o pushManager.subscribe espera. @param {string} s */
 export function base64UrlToBytes(s) {
   const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);
