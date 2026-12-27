@@ -84,7 +84,8 @@ final class Engine: ObservableObject {
 struct AppIcon: View {
     let name: String
     var body: some View {
-        let path = name == "safari" ? "/Applications/Safari.app" : "/Applications/Xcode.app"
+        // Caminho verdadeiro: /Applications/Safari.app é um atalho, e o ícone viria com a setinha.
+        let path = URL(fileURLWithPath: name == "safari" ? "/Applications/Safari.app" : "/Applications/Xcode.app").resolvingSymlinksInPath().path
         if FileManager.default.fileExists(atPath: path) {
             Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(width: 84, height: 84)
         } else {
@@ -136,7 +137,7 @@ struct Content: View {
                 if let cards = s.cards {
                     HStack(alignment: .top, spacing: 16) {
                         ForEach(cards) { c in CardView(card: c, on: engine.picked == c.id) { engine.picked = c.id } }
-                    }.frame(height: 370)
+                    }.frame(height: 335)
                 }
                 if s.busy == true { ProgressView().controlSize(.regular).padding(.vertical, 4) }
                 buttons(s)
@@ -146,6 +147,7 @@ struct Content: View {
         }
         .controlSize(.large).padding(28).frame(width: engine.screen?.cards == nil ? 500 : 700)
         .fixedSize(horizontal: false, vertical: true)
+        .background(Color(nsColor: .windowBackgroundColor))
     }
 
     private func message(_ title: String, _ lines: [String]) -> some View {
@@ -159,11 +161,11 @@ struct Content: View {
         HStack(spacing: 10) {
             if let card = s.cards?.first(where: { $0.id == engine.picked }) {
                 Spacer()
-                Button(card.button) { engine.answer(card.id) }.keyboardShortcut(.defaultAction)
+                Button(card.button) { engine.answer(card.id) }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
             } else {
                 ForEach(s.buttons) { x in
                     if x.id == s.buttons.last?.id && s.busy != true {
-                        Button(x.label) { engine.answer(x.id) }.keyboardShortcut(.defaultAction)
+                        Button(x.label) { engine.answer(x.id) }.keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
                     } else {
                         Button(x.label) { engine.answer(x.id) }
                     }

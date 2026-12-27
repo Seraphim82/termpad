@@ -408,12 +408,14 @@ Plano aprovado em 2026-12-26 (`.pkg` com perguntas em janelas no Mac; pacote pel
 2. 🟨 `.pkg` do Mac (`npm run pacote -- mac`, peças em `instalador/mac/`), para Apple Silicon e Intel, 81 MB, sem senha de
    administrador. Se `~/termpad` já for cópia do git, para sem tocar em nada (conferido no Mac do usuário, só por consulta).
    O passo final rodou com os arquivos reais numa pasta de mentira, e o servidor abriu. **PENDENTE:** instalar de verdade
-   num Mac limpo (CI, etapa 6) e ver as janelas e o aviso do macOS numa conta de teste. Até a etapa 3, as perguntas abrem no Terminal.
-3. ⬜ Perguntas do `setup` em janelas. Desenhos em `docs/instalador/`. A primeira (ideia do usuário, 2026-12-26) pergunta
-   "Como você prefere instalar o TermPad no iPad?", com dois cartões que explicam cada caminho: Safari (recomendado) ou Xcode
-   (app nativo, usando o `ios:deploy`). O instalador segue só pelo escolhido, e do caminho do Xcode dá para voltar ao Safari.
-   Para isso o pacote do Mac passa a levar `ios/` (só os arquivos do Git, nunca o `Local.xcconfig`). Conferir se dá para achar
-   sozinho o Team ID da conta que a pessoa ligou no Xcode. Sideloadly e parecidos ficam fora (decisão de 2026-12-26).
+   num Mac limpo (CI, etapa 6) e ver as janelas e o aviso do macOS numa conta de teste.
+3. 🟨 Perguntas em janelas: `src/setup-janelas.ts` (o que perguntar e fazer) e `TermPad.app` (`instalador/mac/app`, só a tela).
+   A primeira (ideia do usuário, 2026-12-26) pergunta "Como você prefere instalar o TermPad no iPad?", com dois cartões que
+   explicam cada caminho: Safari (recomendado) ou Xcode (app nativo, pelo `ios:deploy`). O instalador segue só pelo escolhido,
+   e do Xcode dá para voltar ao Safari. O time da conta da Apple é achado sozinho no Xcode. O pacote do Mac leva `ios/` (só os
+   arquivos do Git, nunca o `Local.xcconfig`). Se outro TermPad já funciona no Mac, avisa e para. `--demo` mostra tudo sem
+   mudar nada. Sideloadly e parecidos ficam fora (decisão de 2026-12-26). **PENDENTE:** o usuário clicar na demonstração;
+   respostas reais num Mac limpo; caminho do Xcode com iPad de verdade.
 4. ✅ `install-linux.sh` usando o pacote pronto; git e compilador ficam de reserva (sem pacote publicado ou sistema sem suporte).
    Testado de verdade na VM (Ubuntu 26.04, conta sem sudo), 2026-12-26: do zero ao QR em 8 s; por cima da instalação (mesmo
    token, serviço reiniciado); recusar; arquivo adulterado; desinstalar; reserva sem pacote. Instalar por cima troca a pasta

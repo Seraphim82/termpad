@@ -9,7 +9,7 @@
  * `--demo` mostra todas as janelas com respostas de mentira: nada é instalado, ligado ou alterado.
  */
 import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { createInterface } from "node:readline";
@@ -18,6 +18,7 @@ import { loadOrCreateToken } from "./auth.ts";
 import { loadConfig } from "./config.ts";
 import { detectCloudDrives, linkCloudDrives } from "./drives.ts";
 import { readDeployResult } from "./ios-deploy.ts";
+import { escapeXml, plistPathForHome } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
 import { CODEX_HOOK_EVENTS, CODEX_TRUST_HINT, codexHome, installTermpadHooks, termpadHookCommandFor, termpadHooksInstalled } from "./notify-setup.ts";
 import { createPairingCode, pairingFileFor } from "./pairing.ts";
@@ -62,6 +63,8 @@ export interface Address {
 
 /** Tudo o que mexe no Mac fica aqui: os testes e a demonstração usam uma versão de mentira. */
 export interface System {
+  /** Já há um TermPad funcionando a partir de outra pasta (ex.: cópia do GitHub). */
+  otherInstall(): boolean;
   tailscale(): "connected" | "disconnected" | "missing";
   tailscaleIp(): string | null;
   open(what: "tailscale" | "tailscale-site" | "xcode" | "xcode-store"): void;
@@ -244,6 +247,10 @@ async function installNative(ui: Ui, sys: System): Promise<boolean> {
 
 /** O percurso inteiro, na ordem dos desenhos de docs/instalador/. */
 export async function runSetup(ui: Ui, sys: System): Promise<void> {
+  if (sys.otherInstall()) {
+    await ui.ask({ title: "O TermPad já está neste Mac", lines: ["Ele funciona a partir de outra pasta. Nada foi alterado.", "Para usar este no lugar dele, desinstale o outro antes."], buttons: [b("done", "Fechar")] });
+    return;
+  }
   const wantsNative = (await ui.ask(CHOICE)) === "xcode";
   await askTailscale(ui, sys);
   const address = await askAddress(ui, sys);
@@ -351,6 +358,11 @@ export function firstParagraph(message: string): string {
   return message.split("\n\n")[0]!.replaceAll("\n", " ").trim();
 }
 
+/** O serviço instalado roda a partir desta pasta? */
+export function servesFrom(plistXml: string, projectDir: string): boolean {
+  return plistXml.includes(`<string>${escapeXml(join(projectDir, "src", "main.ts"))}</string>`);
+}
+
 function readXcodeTeams(): string {
   const pick = (key: string): unknown => {
     try {
@@ -398,6 +410,10 @@ function realSystem(projectDir: string): System {
   const commandFor = termpadHookCommandFor(projectDir);
 
   return {
+    otherInstall: () => {
+      const plist = plistPathForHome(home);
+      return existsSync(plist) && !servesFrom(readFileSync(plist, "utf8"), projectDir);
+    },
     tailscale: () => (findTailscaleIp(localAddresses()) ? "connected" : findTailscaleCli() ? "disconnected" : "missing"),
     tailscaleIp: () => findTailscaleIp(localAddresses()),
     open: (what) => {
@@ -521,6 +537,7 @@ export function demoSystem(waitMs = 1500): System {
   let account = false;
   const later = <T>(v: T): Promise<T> => new Promise((r) => setTimeout(() => r(v), waitMs));
   return {
+    otherInstall: () => false,
     tailscale: () => (tailscale ? "connected" : ((tailscale = true), "missing")),
     tailscaleIp: () => "100.64.0.1",
     open: () => {},

@@ -5,7 +5,8 @@ import { spawn } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { type Address, CHOICE, ClosedError, demoSystem, firstParagraph, lineUi, pickTeam, runSetup, type Screen, signingConfig, type System, type Ui } from "../src/setup-janelas.ts";
+import { type Address, CHOICE, ClosedError, demoSystem, firstParagraph, lineUi, pickTeam, runSetup, type Screen, servesFrom, signingConfig, type System, type Ui } from "../src/setup-janelas.ts";
+import { buildPlistXml } from "../src/launchd.ts";
 
 /** Responde pelo título; o que não estiver no roteiro recebe o botão principal. */
 function person(script: Record<string, string | string[]> = {}) {
@@ -32,6 +33,7 @@ function person(script: Record<string, string | string[]> = {}) {
 function fakeMac(over: Partial<System> = {}) {
   const log: string[] = [];
   const sys: System = {
+    otherInstall: () => false,
     tailscale: () => "connected",
     tailscaleIp: () => "100.64.0.9",
     open: (w) => void log.push(`open ${w}`),
@@ -216,4 +218,16 @@ test("Xcode: acha o time da conta sozinho e recusa valor estranho", () => {
 
 test("mensagem de erro longa mostra só o começo, sem comandos de Terminal", () => {
   assert.equal(firstParagraph("iPad está longe\nagora.\n\nRode npm run ios:deploy"), "iPad está longe agora.");
+});
+
+test("outro TermPad funcionando neste Mac: avisa e para, sem tocar em nada", async () => {
+  const p = person();
+  const { sys, log } = fakeMac({ otherInstall: () => true });
+  await runSetup(p.ui, sys);
+  assert.deepEqual(p.titles(), ["O TermPad já está neste Mac"]);
+  assert.deepEqual(log, []);
+  const plist = (dir: string) => buildPlistXml({ nodePath: "/n", entryPath: `${dir}/src/main.ts`, workingDir: dir, homeDir: "/Users/ana", logDir: "/l", keepAwake: true, env: {} });
+  assert.equal(servesFrom(plist("/Users/ana/termpad"), "/Users/ana/termpad"), true);
+  assert.equal(servesFrom(plist("/Users/ana & cia/termpad"), "/Users/ana & cia/termpad"), true);
+  assert.equal(servesFrom(plist("/Users/ana/termpad"), "/Users/ana/termpad2"), false);
 });
