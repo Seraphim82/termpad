@@ -405,7 +405,10 @@ As fases A e C, que dependem da conta paga, ficam de fora por enquanto.
 Plano aprovado em 2026-12-26 (`.pkg` com perguntas em janelas no Mac; pacote pela linha de comando no Linux). Etapas:
 1. ✅ Pacote pronto, com Node e `node-pty` (`npm run pacote`, `src/pacote.ts`). Mac arm64 montado e testado; Mac Intel montado,
    não testado; Linux **PENDENTE** (montar e testar na VM do mini PC).
-2. ⬜ `.pkg` do Mac. Se `~/termpad` já for cópia do git, para sem tocar em nada.
+2. 🟨 `.pkg` do Mac (`npm run pacote -- mac`, peças em `instalador/mac/`), para Apple Silicon e Intel, 81 MB, sem senha de
+   administrador. Se `~/termpad` já for cópia do git, para sem tocar em nada (conferido no Mac do usuário, só por consulta).
+   O passo final rodou com os arquivos reais numa pasta de mentira, e o servidor abriu. **PENDENTE:** instalar de verdade
+   num Mac limpo (CI, etapa 6) e ver as janelas e o aviso do macOS numa conta de teste. Até a etapa 3, as perguntas abrem no Terminal.
 3. ⬜ Perguntas do `setup` em janelas. Desenhos em `docs/instalador/`. A primeira (ideia do usuário, 2026-12-26) pergunta
    "Como você prefere instalar o TermPad no iPad?", com dois cartões que explicam cada caminho: Safari (recomendado) ou Xcode
    (app nativo, usando o `ios:deploy`). O instalador segue só pelo escolhido, e do caminho do Xcode dá para voltar ao Safari.
