@@ -104,6 +104,56 @@ jobs:
               bash /trabalho/instalador/testar-distros.sh /trabalho/pacotes
           '
 
+  testar-linux-systemd:
+    needs: montar-linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        imagem: ["fedora:latest", "archlinux:latest"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: pacotes-ubuntu-22.04
+          path: pacotes
+      - name: Monta imagem de teste com systemd
+        env:
+          IMAGEM: ${{ matrix.imagem }}
+        run: docker build --build-arg BASE="$IMAGEM" -f instalador/systemd.Dockerfile -t termpad-systemd instalador
+      # Só este job usa privilégios/cgroups do runner descartável: systemd precisa
+      # criar os cgroups do gerenciador de usuário. Não publica portas nem usa segredos.
+      - name: Systemd PID 1, serviço da conta e recuperação após queda
+        run: |
+          set -euo pipefail
+          nome=termpad-systemd-ci
+          trap 'docker rm -f "$nome" >/dev/null 2>&1 || true' EXIT
+          docker run -d --name "$nome" --privileged --cgroupns=host \
+            --tmpfs /run --tmpfs /run/lock --tmpfs /tmp \
+            -v /sys/fs/cgroup:/sys/fs/cgroup:rw \
+            -v "$PWD:/trabalho:ro" termpad-systemd
+          pronto=false
+          for i in $(seq 90); do
+            if docker exec "$nome" systemctl start --no-block systemd-logind.service && \
+              docker exec "$nome" systemctl is-active --quiet systemd-logind.service; then pronto=true; break; fi
+            sleep 1
+          done
+          test "$pronto" = true
+          docker exec "$nome" bash -euc '
+            test "$(cat /proc/1/comm)" = systemd
+            loginctl enable-linger termpad-systemd
+            uid=$(id -u termpad-systemd)
+            systemctl start "user@$uid.service"
+            for i in $(seq 60); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.5; done
+            test -S "/run/user/$uid/bus"
+            runuser -u termpad-systemd -- env -i \
+              HOME=/home/termpad-systemd USER=termpad-systemd LOGNAME=termpad-systemd \
+              PATH=/usr/local/bin:/usr/bin:/bin SHELL=/bin/bash GITHUB_ACTIONS=true \
+              XDG_RUNTIME_DIR="/run/user/$uid" DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus" \
+              bash /trabalho/instalador/testar-systemd.sh /trabalho/pacotes
+          '
+
   testar-mac:
     needs: montar-mac
     strategy:

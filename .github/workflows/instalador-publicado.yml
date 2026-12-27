@@ -1,0 +1,46 @@
+name: Instalador publicado (Ubuntu)
+
+# Testa o que o usuário baixa de main e da última Release, sem bloquear PR ou rascunho.
+on:
+  workflow_dispatch:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  comando-publicado:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - name: Conta limpa com systemd de usuário
+        run: |
+          sudo useradd --create-home --shell /bin/bash termpad-publicado
+          sudo loginctl enable-linger termpad-publicado
+          uid=$(id -u termpad-publicado)
+          sudo systemctl start "user@$uid.service"
+          for i in $(seq 60); do [ -S "/run/user/$uid/bus" ] && break; sleep 0.5; done
+          test -S "/run/user/$uid/bus"
+          echo "CONTA_UID=$uid" >> "$GITHUB_ENV"
+          # O checkout do runner pode ter pais sem permissão de travessia para outra conta.
+          sudo mkdir /tmp/termpad-ci-publicado
+          sudo cp instalador/{testar-publicado.sh,servico-ci.sh,responder.py,conta.py} /tmp/termpad-ci-publicado/
+          sudo chmod -R a+rX /tmp/termpad-ci-publicado
+      - name: Comando do README até QR, HTTP e desinstalação
+        run: |
+          sudo runuser -u termpad-publicado -- env -i \
+            HOME=/home/termpad-publicado USER=termpad-publicado LOGNAME=termpad-publicado \
+            PATH=/usr/local/bin:/usr/bin:/bin SHELL=/bin/bash GITHUB_ACTIONS=true \
+            XDG_RUNTIME_DIR="/run/user/$CONTA_UID" \
+            DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$CONTA_UID/bus" \
+            bash /tmp/termpad-ci-publicado/testar-publicado.sh
+      - name: Limpa a conta descartável
+        if: always()
+        run: |
+          if id termpad-publicado >/dev/null 2>&1; then
+            sudo loginctl disable-linger termpad-publicado
+            sudo loginctl terminate-user termpad-publicado || true
+            sudo userdel --remove termpad-publicado
+          fi

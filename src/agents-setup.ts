@@ -138,8 +138,10 @@ export function dropBlock(text: string, marks: BlockMarks = AGENT_MARKS): string
   const at = findBlock(text, marks);
   if (!at) return text;
   let before = text.slice(0, at.start);
+  let after = text.slice(at.end);
   if (before.endsWith("\n\n")) before = before.slice(0, -1);
-  return before + text.slice(at.end);
+  else if (before === "" && after.startsWith("\n")) after = after.slice(1);
+  return before + after;
 }
 
 // ---------------------------------------------------------------- arquivos

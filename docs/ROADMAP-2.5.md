@@ -43,6 +43,8 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - O texto de `describeProvisionExpiry` foi corrigido pelo agy, revisado e juntado em 2026-12-27.
 
 ### 3. Agentes no Linux — ⬜
+- Preparo feito pelo agy e revisado em 2026-12-27: os quatro comandos conferidos na VM em HOME temporário (59 testes) e guia
+  `docs/AGENTES-NO-LINUX.md`. **Falta** instalar os agentes na VM, com o login do usuário, e testar pelo iPad.
 - Na VM Ubuntu: Claude Code, Codex e agy instalados na conta, com o login feito pelo usuário.
 - `notify:setup`, `agents:setup`, `blocks:setup` e `codex:setup` de verdade.
 - Aceite: com cada agente, aviso, pedido aprovado e negado pelo cartão, mini-diff e estado no painel 🤖. Agente que não rodar no
@@ -56,6 +58,10 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - Fedora e Arch: job `testar-linux-distros` feito pelo Codex, revisado e juntado em 2026-12-27. O mesmo roteiro passou no Fedora 45 e no
   Arch de verdade, isolados na VM (`bwrap`), com o pacote publicado da 2.0.0. **Falta** o job rodar no GitHub (depois do push); serviço
   (systemd) e iPad nessas duas seguem PENDENTES.
+
+- Comando de uma linha do GitHub: rodado na VM Ubuntu em 2026-12-27 com a 2.0.0 publicada (QR, serviço ligado, `/` = 200, API sem senha =
+  401, desinstalação). A volta sozinha do serviço após SIGKILL também passou lá. Workflow próprio `instalador-publicado.yml`, à mão ou ao publicar.
+- systemd de verdade no Fedora e no Arch: job `testar-linux-systemd` pronto (Codex). **Falta** rodar no GitHub (depois do push).
 
 ### 5. iPad físico com o servidor na VM Ubuntu — ⬜
 - Reinstalar o app e parear pelo QR; abas, blocos 📦, 🗂, 🔀, 🔌, painel 🤖, cartão com mini-diff, colar imagem com ⌘V, tela
@@ -74,8 +80,6 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   - Só grava: pedido de leitura nunca é respondido. Só da aba ativa e na tela, até 200 mil caracteres, e o histórico reenviado ao
     reconectar (3 s) não conta.
   - No app nativo, a cópia com o trackpad passou a usar o canal `termpadCopy`, como a do dedo. O código do app não mudou.
-- ⬜ **Avisos do termpad que mandam rodar `npm run …`:** o Linux instalado pelo pacote não tem `npm`; lá é `~/termpad/termpad …`. Visto na
-  mensagem dos blocos desligados (`public/blocks.js`) e nos textos do instalador (`src/setup.ts`).
 - ⬜ **A mesma correção nos outros sistemas (pedido do usuário, 2026-12-27; anotado, não fazer agora):**
   - **Linux:** a correção está na página, então o servidor Linux já a recebe. Conferir no item 3 (Claude Code, Codex e agy na VM: arrastar
     com o trackpad e ver se cada um manda OSC 52) e no item 5 (iPad com a VM: copiar e colar no Notas e em outra aba).
