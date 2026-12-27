@@ -10,7 +10,7 @@
  * - `msg` traz texto do agy (título da conversa, a pergunta, a própria resposta): nunca é lido,
  *   guardado ou enviado. Os shells do termpad também pedem `AGY_CLI_OSC7501_MESSAGES=brief`.
  * - Qualquer programa que imprima no terminal pode escrever esta sequência (um `cat`): o efeito é só
- *   o estado mostrado no painel. Nada aqui aprova, digita ou executa coisa alguma.
+ *   o estado no painel e um aviso de texto fixo, com limite de repetição. Nada aqui aprova, digita ou executa coisa alguma.
  * - A sequência pode chegar cortada entre dois pedaços da saída: o leitor guarda o começo (com limite).
  */
 

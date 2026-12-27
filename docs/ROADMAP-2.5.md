@@ -106,6 +106,10 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - ⬜ **Mensagens do app que só citam `npm run` (achado do agy, 2026-12-27):** token recusado, QR ou link inválido e erros de pareamento
   (`ContentView.swift`, `ConnectionConfig.swift`). No Linux pelo pacote o comando é `termpad ...`. Precisa reinstalar o app.
 
+- ✅ **O agy não avisava quando terminava (usuário, 2026-12-27, na VM com o iPad bloqueado; no Mac era igual):** o servidor só mandava aviso no
+  pedido de aprovação. Agora avisa também quando termina e quando pergunta no meio da tarefa (`src/server.ts`, `test/agy-aviso-fim.test.ts`).
+  **Falta** conferir no iPad com a VM atualizada.
+
 ## Fica para depois
 
 | O quê | Onde |

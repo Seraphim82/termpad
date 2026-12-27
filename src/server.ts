@@ -350,8 +350,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
     agents.apply(id, { type, agent: "agy" });
     // Saiu da pergunta (respondeu no terminal, o agy seguiu): o cartão perde o sentido e nada é digitado.
     if (prev === "permission" && status !== "permission") approvals.cancelSession(id);
-    if (status !== "permission" || prev === "permission") return;
     const session = sessions.get(id);
+    // Terminou, ou parou para perguntar no meio da tarefa: o mesmo aviso que o Claude e o Codex mandam pelos hooks.
+    // Só saindo de "trabalhando": abrir o agy, entrar na conta ou ficar parado não avisam.
+    if (session && prev === "working" && (type === "stop" || type === "waiting")) deliverNotice(session, type, "agy");
+    if (status !== "permission" || prev === "permission") return;
     if (!session || approvals.pendingFor(id).length > 0) return;
     const cand = agyCandidates.get(id);
     agyCandidates.delete(id);
