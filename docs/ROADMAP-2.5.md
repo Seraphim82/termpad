@@ -21,7 +21,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 
 ## Itens, em ordem
 
-### 1. Servidor — ✅ (branch `feat/linux-servidor`, 2026-12-27; na VM, PENDENTE)
+### 1. Servidor — ✅ (branch `feat/linux-servidor`; testado na VM Ubuntu em 2026-12-27)
 - `GET /api/version` informa também o sistema, sem mudar o campo `version` (app antigo continua funcionando).
 - O nome automático da aba segue o shell em uso.
 - Aceite: testes novos dos dois; no Mac com zsh a aba continua "zsh N".
