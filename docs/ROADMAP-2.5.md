@@ -1,0 +1,60 @@
+# TermPad 2.5 — Linux completo
+
+**Objetivo:** tudo o que o termpad faz hoje no Mac pronto e testado com o servidor no **Linux**, inclusive pelo app nativo do iPad.
+Só depois vem o Windows, sozinho, na 3.0 (`docs/ROADMAP-3.0.md`).
+
+Ordem e versões decididas pelo usuário em 2026-12-27: "primeiro temos que fazer o linux"; ao terminar, versão **2.5**; o
+Windows fica para a **3.0**. Plano aprovado por ele no mesmo dia.
+
+As regras são as mesmas do `docs/ROADMAP-3.0.md` ("Regras que valem para todos os itens"). A principal aqui: **o que o Mac faz
+hoje não muda**, e cada mudança leva um teste que prova isso.
+
+## O que falta (lido no código em 2026-12-27)
+
+- `GET /api/version` devolve só a versão: o app não sabe se o servidor é um Mac ou um Linux.
+- O app tem textos fixos com "Mac" (`ios/Termpad/ConnectionConfig.swift`, `ContentView.swift`, `KeychainStore.swift`). O
+  `applyHostName` (`src/static.ts`) troca só os textos da página.
+- "Reinstalar agora" ligado ao Linux recebe 503 e mostra uma mensagem genérica. Só o Mac com Xcode reinstala o app.
+- O nome automático da aba é "zsh N" mesmo com o bash (achado do item 10 da 2.0).
+- Nunca testado de verdade no Linux: agentes (o mini-diff só com pedidos simulados), liberar porta pelo 🔌, o comando de uma
+  linha puxado do GitHub, Fedora e Arch.
+
+## Itens, em ordem
+
+### 1. Servidor — ⬜
+- `GET /api/version` informa também o sistema, sem mudar o campo `version` (app antigo continua funcionando).
+- O nome automático da aba segue o shell em uso.
+- Aceite: testes novos dos dois; no Mac com zsh a aba continua "zsh N".
+
+### 2. App do iPad — ⬜
+- Textos "Mac" ou "servidor" conforme o servidor conectado. Servidor antigo, que não informa o sistema: continua "Mac".
+- "Reinstalar agora" e o aviso de vencimento, ligados ao Linux, explicam que a reinstalação é feita pelo Mac.
+- Mac e Linux lado a lado na lista, trocando de um para o outro sem perder o token.
+- Junto: o texto do `src/ios-deploy.ts` que manda renovar antes do vencimento, o que não funciona (conferido em 2026-12-25). Rever
+  o aviso do app pelo mesmo motivo.
+- Aceite: testes da lógica do Swift e build do iOS verdes. O teste no iPad é o item 5.
+
+### 3. Agentes no Linux — ⬜
+- Na VM Ubuntu: Claude Code, Codex e agy instalados na conta, com o login feito pelo usuário.
+- `notify:setup`, `agents:setup`, `blocks:setup` e `codex:setup` de verdade.
+- Aceite: com cada agente, aviso, pedido aprovado e negado pelo cartão, mini-diff e estado no painel 🤖. Agente que não rodar no
+  Linux fica anotado, sem forçar.
+
+### 4. Instalação e portas — ⬜
+- O comando de uma linha puxado do GitHub, numa conta limpa: do zero ao QR, e a desinstalação deixa a conta como estava.
+- Fedora e Arch em contêiner na CI. O serviço (systemd) e o iPad nessas duas ficam **PENDENTES** se não houver máquina.
+- Liberar porta pelo 🔌 com o operador do Tailscale configurado (pede `sudo` uma vez, feito pelo usuário) e a mensagem certa sem ele.
+
+### 5. iPad físico com o servidor na VM Ubuntu — ⬜
+- Reinstalar o app e parear pelo QR; abas, blocos 📦, 🗂, 🔀, 🔌, painel 🤖, cartão com mini-diff, colar imagem com ⌘V, tela
+  ligada, aviso com o iPad bloqueado; trocar para o Mac e voltar.
+
+### 6. Versão 2.5.0 — ⬜
+- `package.json`, guias em português e inglês, PDFs, tag e Release. Push, PR e tag com autorização; quem publica é o usuário.
+
+## Fica para depois
+
+| O quê | Onde |
+|---|---|
+| Windows | 3.0 |
+| `install.sh` do Mac usando o pacote pronto (hoje usa git e Homebrew) | 3.0, junto com o comando de uma linha do Windows |
