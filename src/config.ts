@@ -3,7 +3,7 @@
  * Tudo tem um padrão seguro; nada é obrigatório.
  */
 import { homedir, userInfo } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses } from "./qr.ts";
 
@@ -84,6 +84,12 @@ export function defaultShell(platform: NodeJS.Platform = process.platform, login
     // usuário sem cadastro (container)
   }
   return "/bin/bash";
+}
+
+/** Nome do shell para o nome automático da aba ("bash 1"). A mesma lista está em `restoredTabName` (public/workspaces.js). */
+export function shellTabName(shell: string): string {
+  const name = basename(shell);
+  return ["zsh", "bash", "fish", "sh", "dash", "ksh"].includes(name) ? name : "shell";
 }
 
 /** Monta a configuração a partir do ambiente. Função pura quando `addresses` é fornecido. */

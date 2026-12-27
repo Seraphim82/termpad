@@ -21,10 +21,12 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 
 ## Itens, em ordem
 
-### 1. Servidor — ⬜
+### 1. Servidor — ✅ (branch `feat/linux-servidor`, 2026-12-27; na VM, PENDENTE)
 - `GET /api/version` informa também o sistema, sem mudar o campo `version` (app antigo continua funcionando).
 - O nome automático da aba segue o shell em uso.
 - Aceite: testes novos dos dois; no Mac com zsh a aba continua "zsh N".
+- Feito: o sistema vai no cabeçalho `X-Termpad-Platform` (`darwin` ou `linux`) e o corpo da resposta não muda, porque os testes de hoje
+  exigem o corpo exato. A aba nova pode mostrar "zsh N" por um instante, até o servidor mandar o nome.
 
 ### 2. App do iPad — ⬜
 - Textos "Mac" ou "servidor" conforme o servidor conectado. Servidor antigo, que não informa o sistema: continua "Mac".

@@ -6,7 +6,7 @@ import { pairingFileFor } from "./pairing.ts";
 import { randomBytes } from "node:crypto";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { insecureBindWarning, loadConfig } from "./config.ts";
+import { insecureBindWarning, loadConfig, shellTabName } from "./config.ts";
 import { loadOrCreateToken } from "./auth.ts";
 import { hardenLogPermissions, rotateLogIfOversized } from "./launchd.ts";
 import { homedir } from "node:os";
@@ -61,6 +61,7 @@ const server = createServer({
   log: (line) => console.log(`${new Date().toISOString()} ${line}`),
   channels,
   spawn: createSpawner(config, { url: notifyUrlFor(config.host, config.port), key: notifyKey }),
+  shellName: shellTabName(config.shell),
   sessionTtlMs: config.sessionTtlMs,
   scrollbackChars: config.scrollbackChars,
   uploadDir: config.uploadDir,
