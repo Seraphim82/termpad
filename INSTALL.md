@@ -13,7 +13,7 @@ Este guia ensina do zero como instalar o **Termpad** no seu Mac e usar no iPad �
 Precisa do macOS 13.5 ou mais novo. Não pede senha de administrador nem Node.js, git ou Homebrew.
 
 1. Baixe o **[TermPad.pkg](https://github.com/Seraphim82/termpad/releases/latest/download/TermPad.pkg)** e abra com dois cliques.
-2. O macOS avisa que não conseguiu verificar o arquivo. Isso acontece porque o TermPad não tem a assinatura paga da Apple. Feche o aviso, **sem mover para o Lixo**.
+2. O macOS avisa que não conseguiu verificar o arquivo. Isso acontece porque o TermPad não tem a assinatura paga da Apple. Clique em **OK**, não em “Mover para o Lixo”, que é o botão em destaque. Se você abriu pelo Safari, ele mostra em seguida “O Safari não pode abrir o arquivo”: é o mesmo bloqueio, clique em **OK** também.
 3. Abra **Ajustes do Sistema → Privacidade e Segurança**, desça até a mensagem sobre o TermPad.pkg e clique em **Abrir Mesmo Assim**. Confirme com a senha do Mac ou o Touch ID.
 4. Siga o instalador até o fim. Depois abrem as janelas do TermPad, e a primeira pergunta como você prefere usar no iPad:
    - **Pelo Safari** (recomendado): vira um ícone na Tela de Início e não vence.
