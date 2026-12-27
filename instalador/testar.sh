@@ -56,10 +56,19 @@ esac
 obra="$(mktemp -d)"
 mkdir "$obra/publicado"
 cp "$arquivos/termpad-$alvo".* "$obra/publicado/"
-python3 -m http.server 8099 --bind 127.0.0.1 --directory "$obra/publicado" >/dev/null 2>&1 &
+python3 -m http.server 8099 --bind 127.0.0.1 --directory "$obra/publicado" >"$obra/site.log" 2>&1 &
 site=$!
 trap 'kill "$site" 2>/dev/null || true' EXIT
 url="http://127.0.0.1:8099"
+# No Mac, o servidor do Python pode demorar a subir (procura o nome da máquina na rede).
+for _ in $(seq 120); do
+  curl -fs -o /dev/null "$url/termpad-$alvo.json" && break
+  sleep 0.5
+done
+if ! curl -fsS -o /dev/null "$url/termpad-$alvo.json"; then
+  cat "$obra/site.log"
+  falha "o site de mentira do teste não subiu"
+fi
 
 passo "Instalar do zero"
 instalar
