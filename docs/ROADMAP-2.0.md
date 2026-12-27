@@ -404,7 +404,7 @@ Proposta do usuário (2026-12-18): instalar sem Terminal, no estilo "avançar, a
 As fases A e C, que dependem da conta paga, ficam de fora por enquanto.
 Plano aprovado em 2026-12-26 (`.pkg` com perguntas em janelas no Mac; pacote pela linha de comando no Linux). Etapas:
 1. ✅ Pacote pronto, com Node e `node-pty` (`npm run pacote`, `src/pacote.ts`). Mac arm64 montado e testado; Mac Intel montado,
-   não testado; Linux **PENDENTE** (montar e testar na VM do mini PC).
+   não testado; Linux x64 montado e testado na VM; Linux arm64 não montado.
 2. 🟨 `.pkg` do Mac (`npm run pacote -- mac`, peças em `instalador/mac/`), para Apple Silicon e Intel, 81 MB, sem senha de
    administrador. Se `~/termpad` já for cópia do git, para sem tocar em nada (conferido no Mac do usuário, só por consulta).
    O passo final rodou com os arquivos reais numa pasta de mentira, e o servidor abriu. **PENDENTE:** instalar de verdade
@@ -414,9 +414,14 @@ Plano aprovado em 2026-12-26 (`.pkg` com perguntas em janelas no Mac; pacote pel
    (app nativo, usando o `ios:deploy`). O instalador segue só pelo escolhido, e do caminho do Xcode dá para voltar ao Safari.
    Para isso o pacote do Mac passa a levar `ios/` (só os arquivos do Git, nunca o `Local.xcconfig`). Conferir se dá para achar
    sozinho o Team ID da conta que a pessoa ligou no Xcode. Sideloadly e parecidos ficam fora (decisão de 2026-12-26).
-4. ⬜ `install-linux.sh` usando o pacote pronto.
-5. ⬜ `update` e desinstalar sem git, e o comando `termpad`.
-6. ⬜ CI monta e testa os arquivos e deixa a Release em rascunho.
+4. ✅ `install-linux.sh` usando o pacote pronto; git e compilador ficam de reserva (sem pacote publicado ou sistema sem suporte).
+   Testado de verdade na VM (Ubuntu 26.04, conta sem sudo), 2026-12-26: do zero ao QR em 8 s; por cima da instalação (mesmo
+   token, serviço reiniciado); recusar; arquivo adulterado; desinstalar; reserva sem pacote. Instalar por cima troca a pasta
+   `~/termpad` inteira: arquivo pessoal guardado ali dentro se perde (dizer no guia).
+5. ⬜ `update` e desinstalar sem git, e o comando `termpad`. Hoje quem usa o pacote ainda lê "rode: npm run qr",
+   que não funciona sem npm.
+6. ⬜ CI monta e testa os arquivos e deixa a Release em rascunho. O pacote do Linux tem de ser montado no **Ubuntu 22.04**:
+   feito no 26.04, só abre com glibc 2.42 ou mais nova (nem no Ubuntu 24.04). `src/pacote.ts` já recusa isso na CI.
 7. ⬜ Guias e README.
 Hoje já existem `install.sh` (1 linha no Terminal, sem sudo), `npm run setup` (instalador guiado) e `npm run uninstall:all`.
 Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as fases B e C só depois dos testes pendentes
