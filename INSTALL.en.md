@@ -111,7 +111,7 @@ No cable and no certificate to renew:
 5. **On the iPad (only the first time):**
    - **Settings → Privacy & Security → Developer Mode** → turn on (the iPad restarts to confirm).
    - **Settings → General → VPN & Device Management** → tap your email → **Trust**.
-6. Open the **Termpad** app on the iPad, tap **Escanear QR Code do Mac** (scan the Mac's QR code) and point it at the QR in the Terminal.
+6. Open the **Termpad** app on the iPad, tap **Escanear QR Code do Mac ou servidor** (scan the Mac or server's QR code) and point it at the QR in the Terminal.
 
 #### Installing and renewing WITHOUT A CABLE (Wi-Fi)
 > **About Apple's 7-day rule:** with a free Apple account, the app's signature on the iPad lasts **7 days** (your data and the Keychain are never lost). With an **Apple Developer Program** account (US$ 99/year), it lasts **1 year** (or use **TestFlight**, with no cable or Xcode).
