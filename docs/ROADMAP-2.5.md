@@ -40,7 +40,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   continua abrindo). Ligado ao Linux, "Reinstalar app agora" e o aviso de vencimento explicam que é pelo Mac, sem pedir nada ao servidor.
   Antes de conhecer o sistema (QR, pareamento), os textos dizem "Mac ou servidor".
 - Corrigido junto: no Linux, a página dizia que a reinstalação "só funciona no servidor com Xcode" (a troca automática de "Mac").
-- O texto de `describeProvisionExpiry` está com o agy (branch `feat/textos-e-roteiro-linux`, a revisar).
+- O texto de `describeProvisionExpiry` foi corrigido pelo agy, revisado e juntado em 2026-12-27.
 
 ### 3. Agentes no Linux — ⬜
 - Na VM Ubuntu: Claude Code, Codex e agy instalados na conta, com o login feito pelo usuário.
@@ -52,6 +52,10 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - O comando de uma linha puxado do GitHub, numa conta limpa: do zero ao QR, e a desinstalação deixa a conta como estava.
 - Fedora e Arch em contêiner na CI. O serviço (systemd) e o iPad nessas duas ficam **PENDENTES** se não houver máquina.
 - Liberar porta pelo 🔌 com o operador do Tailscale configurado (pede `sudo` uma vez, feito pelo usuário) e a mensagem certa sem ele.
+
+- Fedora e Arch: job `testar-linux-distros` feito pelo Codex, revisado e juntado em 2026-12-27. O mesmo roteiro passou no Fedora 45 e no
+  Arch de verdade, isolados na VM (`bwrap`), com o pacote publicado da 2.0.0. **Falta** o job rodar no GitHub (depois do push); serviço
+  (systemd) e iPad nessas duas seguem PENDENTES.
 
 ### 5. iPad físico com o servidor na VM Ubuntu — ⬜
 - Reinstalar o app e parear pelo QR; abas, blocos 📦, 🗂, 🔀, 🔌, painel 🤖, cartão com mini-diff, colar imagem com ⌘V, tela
@@ -69,6 +73,8 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   - Só grava: pedido de leitura nunca é respondido. Só da aba ativa e na tela, até 200 mil caracteres, e o histórico reenviado ao
     reconectar (3 s) não conta.
   - No app nativo, a cópia com o trackpad passou a usar o canal `termpadCopy`, como a do dedo. O código do app não mudou.
+- ⬜ **Avisos do termpad que mandam rodar `npm run …`:** o Linux instalado pelo pacote não tem `npm`; lá é `~/termpad/termpad …`. Visto na
+  mensagem dos blocos desligados (`public/blocks.js`) e nos textos do instalador (`src/setup.ts`).
 - ⬜ **A mesma correção nos outros sistemas (pedido do usuário, 2026-12-27; anotado, não fazer agora):**
   - **Linux:** a correção está na página, então o servidor Linux já a recebe. Conferir no item 3 (Claude Code, Codex e agy na VM: arrastar
     com o trackpad e ver se cada um manda OSC 52) e no item 5 (iPad com a VM: copiar e colar no Notas e em outra aba).

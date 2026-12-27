@@ -69,7 +69,7 @@ cmp "$obra/antes.json" "$obra/recusado.json" || falha "a recusa alterou a conta"
 
 echo "=== Instalar pacote correto (sem Node/npm/git/compilador do sistema) ==="
 cp "$obra/correto.sha256" "$obra/publicado/$arquivo.sha256"
-python3 "$aqui/responder.py" bash "$aqui/../install-linux.sh" > "$obra/instalacao.log" 2>&1 || falha "o instalador falhou"
+python3 "$aqui/responder.py" bash "$aqui/../install-linux.sh" 2>&1 | tee "$obra/instalacao.log" || falha "o instalador falhou"
 grep -q 'Arquivo conferido (SHA-256)' "$obra/instalacao.log" || falha "faltou conferir a soma"
 [ -f "$app/pacote.json" ] && [ ! -e "$app/.git" ] || falha "não usou o pacote pronto"
 [ -x "$HOME/.local/bin/termpad" ] || falha "faltou o atalho"

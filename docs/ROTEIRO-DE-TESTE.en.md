@@ -110,14 +110,15 @@ It shows what it will remove and asks first. The files you sent (`~/termpad-uplo
 This part checks that everything that already works on a Mac also works when the termpad server runs on **Linux** (such as a virtual machine or PC running Ubuntu), using the **native iPad app**.
 
 **Before you start:**
+- the commands below are for Linux installed from the ready-made package, which has no `npm`. If `~/termpad` is a copy from GitHub, use `npm run` inside the folder (e.g. `npm run qr`);
 - termpad is already installed and running on Linux, connected to the same **Tailscale** account (the private network linking your devices) as the iPad;
 - the native termpad app is installed on the iPad (for step 12, also keep your Mac saved in the app's server list);
-- for the blocks and agents steps, first run `npm run blocks:setup` on Linux (to test command blocks) and have an AI agent installed and set up (for example, Claude Code with `npm run notify:setup` and `npm run agents:setup`, or Codex with `npm run codex:setup`).
+- for the blocks and agents steps, first run `~/termpad/termpad blocks:setup` on Linux (to test command blocks) and have an AI agent installed and set up (for example, Claude Code with `~/termpad/termpad notify:setup` and `~/termpad/termpad agents:setup`, or Codex with `~/termpad/termpad codex:setup`).
 
 Follow one step at a time and check that the result matches.
 
 1. **Pair with the QR code**
-   - **Do:** On Linux, run `npm run qr` inside the termpad folder. In the native termpad app on the iPad, press **⌘,** (Command + comma) to open the server list — if no server is saved yet, this screen is already open. Tap **Escanear QR Code do Mac** (scan QR code), point the camera at the Linux QR code, and tap **Conectar** (connect) on the address confirmation prompt.
+   - **Do:** On Linux, run `~/termpad/termpad qr`. In the native termpad app on the iPad, press **⌘,** (Command + comma) to open the server list — if no server is saved yet, this screen is already open. Tap **Escanear QR Code do Mac ou servidor** (scan QR code), point the camera at the Linux QR code, and tap **Conectar** (connect) on the address confirmation prompt.
    - **Should happen:** The Linux server appears under **Servidores salvos (Keychain)** (the iPad's secure storage), the screen closes, and the Linux terminal opens connected (green dot at the top). The terminal screen's texts say "servidor" (server) instead of "Mac".
 
 2. **Tabs**
@@ -125,8 +126,8 @@ Follow one step at a time and check that the result matches.
    - **Should happen:** The new tab uses the name of the Linux command program (shell) — for example, **bash 1** and **bash 2** (or **zsh 1** and **zsh 2** if Linux uses zsh). Each tab keeps its own screen when you switch between them.
 
 3. **Command blocks (`📦`)**
-   - **Do:** In a tab opened after running `npm run blocks:setup` on Linux, run one command that succeeds (`echo hi`) and one that fails (`false`). Tap **📦** in the bottom bar and then tap `echo hi` in the list.
-   - **Should happen:** The **Blocos de comando** (command blocks) panel lists each command (newest on top) with its result (`✓ 0` for the one that worked and `✗ 1` for the one that failed) and duration. Tapping a command jumps the terminal straight to it. (If blocks are turned off, the panel tells you to run `npm run blocks:setup` and open a new tab.)
+   - **Do:** In a tab opened after running `~/termpad/termpad blocks:setup` on Linux, run one command that succeeds (`echo hi`) and one that fails (`false`). Tap **📦** in the bottom bar and then tap `echo hi` in the list.
+   - **Should happen:** The **Blocos de comando** (command blocks) panel lists each command (newest on top) with its result (`✓ 0` for the one that worked and `✗ 1` for the one that failed) and duration. Tapping a command jumps the terminal straight to it. (If blocks are turned off, the panel tells you to run `~/termpad/termpad blocks:setup` and open a new tab.)
 
 4. **Files (`🗂`)**
    - **Do:** Tap **🗂** in the bottom bar, open a folder, and tap a test text file. Change one word, tap **Salvar** (save), check the message, then tap **Desfazer último salvar** (undo last save) and **Voltar à pasta** (back to folder).
@@ -145,7 +146,7 @@ Follow one step at a time and check that the result matches.
    - **Should happen:** The **Agentes** (agents) panel shows the tab with the agent's name, its state (**Rodando** / running, **Pedindo aprovação** / asking for approval, **Esperando você** / waiting for you, or **Terminou** / finished), and how long ago it changed; when it needs you, a badge number appears on **🤖**. Tapping the row jumps straight to that tab.
 
 8. **Approval card with mini-diff**
-   - **Do:** With the agent running on Linux (e.g. Claude Code with `npm run notify:setup` done), ask it to edit one line of a test file (something that asks for approval). Look at the card that pops up and try **Permitir uma vez** (allow once); on another request, try **Negar** (deny) or **Abrir aba** (open tab).
+   - **Do:** With the agent running on Linux (e.g. Claude Code with `~/termpad/termpad notify:setup` done), ask it to edit one line of a test file (something that asks for approval). Look at the card that pops up and try **Permitir uma vez** (allow once); on another request, try **Negar** (deny) or **Abrir aba** (open tab).
    - **Should happen:** The approval card shows the request along with a **mini-diff** (the exact lines that will be removed and added before you accept) and the buttons **Permitir uma vez**, **Negar**, and **Abrir aba**. **Permitir uma vez** lets the agent apply the change; **Negar** stops that step.
 
 9. **Paste an image with ⌘V**

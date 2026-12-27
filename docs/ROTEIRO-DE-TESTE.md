@@ -108,14 +108,15 @@ Ele mostra o que vai remover e pergunta antes. Seus arquivos enviados (`~/termpa
 Esta parte confere se tudo o que já funciona no Mac também funciona quando o servidor do termpad roda num **Linux** (como uma máquina virtual ou PC com Ubuntu), usando o **app nativo** do termpad no iPad.
 
 **Antes de começar:**
+- os comandos abaixo são os do Linux instalado pelo pacote pronto, que não tem `npm`. Se `~/termpad` for uma cópia do GitHub, use `npm run` dentro da pasta (ex.: `npm run qr`);
 - o termpad já está instalado e rodando no Linux, ligado à mesma conta do **Tailscale** (a rede privada que liga seus aparelhos) que o iPad;
 - o app nativo do termpad está instalado no iPad (para o passo 12, tenha também o Mac salvo na lista de servidores do app);
-- para os passos de blocos e agentes, rode antes no Linux `npm run blocks:setup` (se quiser testar os blocos) e deixe um agente de IA instalado e configurado (por exemplo, Claude Code com `npm run notify:setup` e `npm run agents:setup`, ou Codex com `npm run codex:setup`).
+- para os passos de blocos e agentes, rode antes no Linux `~/termpad/termpad blocks:setup` (se quiser testar os blocos) e deixe um agente de IA instalado e configurado (por exemplo, Claude Code com `~/termpad/termpad notify:setup` e `~/termpad/termpad agents:setup`, ou Codex com `~/termpad/termpad codex:setup`).
 
 Siga um passo por vez e confira se o resultado bate.
 
 1. **Parear pelo QR**
-   - **Faça:** No Linux, rode `npm run qr` dentro da pasta do termpad. No app do termpad no iPad, aperte **⌘,** (Command + vírgula) para abrir a lista de servidores — se não houver nenhum servidor salvo, essa tela já aparece sozinha. Toque em **Escanear QR Code do Mac** (o botão da câmera), aponte para o QR do Linux e toque em **Conectar** no aviso que confirma o endereço.
+   - **Faça:** No Linux, rode `~/termpad/termpad qr`. No app do termpad no iPad, aperte **⌘,** (Command + vírgula) para abrir a lista de servidores — se não houver nenhum servidor salvo, essa tela já aparece sozinha. Toque em **Escanear QR Code do Mac ou servidor** (o botão da câmera), aponte para o QR do Linux e toque em **Conectar** no aviso que confirma o endereço.
    - **Deve acontecer:** O Linux entra em **Servidores salvos (Keychain)** (o cofre seguro do iPad), a janela fecha e o terminal do Linux abre conectado (ponto verde no topo). Os textos da tela do terminal passam a falar em "servidor" em vez de "Mac".
 
 2. **Abas**
@@ -123,8 +124,8 @@ Siga um passo por vez e confira se o resultado bate.
    - **Deve acontecer:** A aba nova abre com o nome do programa de comandos (shell) do Linux — por exemplo, **bash 1** e **bash 2** (ou **zsh 1** e **zsh 2** se o Linux usar zsh). Cada aba mantém sua própria tela quando você troca entre elas.
 
 3. **Blocos de comando (`📦`)**
-   - **Faça:** Numa aba aberta depois de rodar `npm run blocks:setup` no Linux, rode um comando que funciona (`echo oi`) e um que falha (`false`). Toque em **📦** na barra de baixo e depois toque em `echo oi` na lista.
-   - **Deve acontecer:** O painel **Blocos de comando** lista cada comando (o mais novo em cima), com o resultado (`✓ 0` para o que funcionou e `✗ 1` para o que falhou) e a duração. Tocar no comando leva o terminal direto até ele. (Se os blocos estiverem desligados, o painel avisa para rodar `npm run blocks:setup` e abrir uma aba nova.)
+   - **Faça:** Numa aba aberta depois de rodar `~/termpad/termpad blocks:setup` no Linux, rode um comando que funciona (`echo oi`) e um que falha (`false`). Toque em **📦** na barra de baixo e depois toque em `echo oi` na lista.
+   - **Deve acontecer:** O painel **Blocos de comando** lista cada comando (o mais novo em cima), com o resultado (`✓ 0` para o que funcionou e `✗ 1` para o que falhou) e a duração. Tocar no comando leva o terminal direto até ele. (Se os blocos estiverem desligados, o painel avisa para rodar `~/termpad/termpad blocks:setup` e abrir uma aba nova.)
 
 4. **Arquivos (`🗂`)**
    - **Faça:** Toque em **🗂** na barra de baixo, abra uma pasta e toque num arquivo de texto de teste. Mude uma palavra, toque em **Salvar**, confira a mensagem, e depois toque em **Desfazer último salvar** e em **Voltar à pasta**.
@@ -143,7 +144,7 @@ Siga um passo por vez e confira se o resultado bate.
    - **Deve acontecer:** O painel **Agentes** mostra a aba com o nome do agente, o estado (**Rodando**, **Pedindo aprovação**, **Esperando você** ou **Terminou**) e há quanto tempo mudou; quando precisa de você, aparece um número no selo do botão **🤖**. Tocar na linha abre aquela aba.
 
 8. **Cartão de aprovação com mini-diff**
-   - **Faça:** Com o agente rodando no Linux (ex.: Claude Code com `npm run notify:setup` feito), peça para ele editar uma linha de um arquivo de teste (algo que exija aprovação). Confira o cartão que aparece e teste **Permitir uma vez**; em outro pedido, teste **Negar** ou **Abrir aba**.
+   - **Faça:** Com o agente rodando no Linux (ex.: Claude Code com `~/termpad/termpad notify:setup` feito), peça para ele editar uma linha de um arquivo de teste (algo que exija aprovação). Confira o cartão que aparece e teste **Permitir uma vez**; em outro pedido, teste **Negar** ou **Abrir aba**.
    - **Deve acontecer:** O cartão mostra o pedido junto com um **mini-diff** (as linhas exatas que serão removidas e adicionadas antes de você aceitar) e os botões **Permitir uma vez**, **Negar** e **Abrir aba**. **Permitir uma vez** deixa o agente aplicar a mudança; **Negar** impede aquele passo.
 
 9. **Colar imagem com ⌘V**
