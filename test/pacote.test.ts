@@ -78,3 +78,11 @@ test("pacote: avisa quando o binário do Linux só abriria em sistema novo", () 
   assert.equal(glibcWarning(bin("2.35")), null);
   assert.match(glibcWarning(bin("2.34", "2.42")) ?? "", /2\.42[^]*Ubuntu 22\.04/);
 });
+
+test("pacote: o app do iPad vai só no do Mac, e nunca com a assinatura pessoal", () => {
+  assert.ok(belongsInPackage("ios/Termpad/ContentView.swift", "darwin-arm64"));
+  assert.ok(belongsInPackage("ios/Config/Local.xcconfig.example", "darwin-x64"));
+  assert.ok(!belongsInPackage("ios/Config/Local.xcconfig", "darwin-arm64"));
+  assert.ok(!belongsInPackage("ios/Termpad/ContentView.swift", "linux-x64"));
+  assert.ok(!belongsInPackage("test/auth.test.ts", "darwin-arm64"));
+});

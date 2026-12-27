@@ -52,7 +52,7 @@ main() {
 
   # COMMAND_LINE_INSTALL: instalação pelo comando `installer` (CI), sem ninguém para responder.
   if [ -z "${COMMAND_LINE_INSTALL:-}" ]; then
-    open "$destino/instalador/mac/perguntas.command" || true
+    open "$destino/instalador/mac/TermPad.app" || true
   fi
 }
 

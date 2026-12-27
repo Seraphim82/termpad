@@ -7,7 +7,7 @@
  * no Linux ele é compilado, então o pacote do Linux precisa ser montado num Linux do mesmo processador.
  *
  * Só entra arquivo que está no último commit do Git e na lista abaixo: `ios/Config/Local.xcconfig` (assinatura
- * pessoal), testes, documentos e o app do iPad (exige Xcode) ficam de fora.
+ * pessoal), testes e documentos ficam de fora. O app do iPad (`ios/`, exige Xcode) só vai no pacote do Mac.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -32,14 +32,15 @@ export type Alvo = keyof typeof NODE_SHA256;
 export const PACKAGE_MARKER = "pacote.json";
 
 const FOLDERS = ["src/", "public/", "shell/"];
-const FILES = new Set(["instalador/mac/perguntas.command", "package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md"]);
+const FILES = new Set(["package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md"]);
 
 export function isAlvo(value: string | undefined): value is Alvo {
   return value !== undefined && Object.hasOwn(NODE_SHA256, value);
 }
 
 /** O arquivo versionado entra no pacote? */
-export function belongsInPackage(path: string): boolean {
+export function belongsInPackage(path: string, alvo?: Alvo): boolean {
+  if (path.startsWith("ios/")) return alvo?.startsWith("darwin-") === true && path !== "ios/Config/Local.xcconfig";
   return FILES.has(path) || FOLDERS.some((f) => path.startsWith(f));
 }
 
@@ -95,12 +96,28 @@ function filesUnder(dir: string, prefix = ""): string[] {
   );
 }
 
+/** TermPad.app: as perguntas em janelas, compilado para o processador do alvo (assinatura local, sem conta paga). */
+export function buildSetupApp(projectDir: string, alvo: Alvo, version: string, dest: string): string {
+  const source = join(projectDir, "instalador", "mac", "app");
+  const bundle = join(dest, "TermPad.app");
+  const contents = join(bundle, "Contents");
+  mkdirSync(join(contents, "MacOS"), { recursive: true });
+  mkdirSync(join(contents, "Resources"));
+  writeFileSync(join(contents, "Info.plist"), readFileSync(join(source, "Info.plist"), "utf8").replaceAll("@VERSAO@", version));
+  const icon = join(projectDir, "ios", "Termpad", "Assets.xcassets", "AppIcon.appiconset", "AppIcon.png");
+  run("sips", ["-s", "format", "icns", icon, "--out", join(contents, "Resources", "TermPad.icns")], dest);
+  const arch = alvo === "darwin-arm64" ? "arm64" : "x86_64";
+  run("swiftc", ["-O", "-target", `${arch}-apple-macos13.5`, join(source, "main.swift"), "-o", join(contents, "MacOS", "TermPad")], dest);
+  run("codesign", ["--force", "--sign", "-", bundle], dest);
+  return bundle;
+}
+
 /** Monta a pasta `termpad` pronta para rodar dentro de `work` e devolve o caminho dela. */
 async function assemble(projectDir: string, alvo: Alvo, work: string): Promise<string> {
   const app = join(work, "termpad");
   mkdirSync(app);
 
-  const files = run("git", ["ls-tree", "-r", "--name-only", "-z", "HEAD"], projectDir).split("\0").filter(belongsInPackage);
+  const files = run("git", ["ls-tree", "-r", "--name-only", "-z", "HEAD"], projectDir).split("\0").filter((f) => belongsInPackage(f, alvo));
   const source = join(work, "codigo.tar");
   run("git", ["archive", "--format=tar", "-o", source, "HEAD", "--", ...files], projectDir);
   run("tar", ["-xf", source, "-C", app], work);
@@ -130,6 +147,7 @@ async function assemble(projectDir: string, alvo: Alvo, work: string): Promise<s
 
   const { version } = JSON.parse(readFileSync(join(app, "package.json"), "utf8")) as { version: string };
   const commit = run("git", ["rev-parse", "HEAD"], projectDir).trim();
+  if (alvo.startsWith("darwin-")) buildSetupApp(projectDir, alvo, version, join(app, "instalador", "mac"));
   writeFileSync(join(app, PACKAGE_MARKER), `${JSON.stringify({ version, commit, alvo, node: NODE_VERSION }, null, 2)}\n`);
   return app;
 }

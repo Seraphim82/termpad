@@ -70,7 +70,7 @@ test("pkg: instala do zero o pacote do processador certo, limpa a sobra e abre a
     assert.equal(r.code, 0, r.err);
     assert.equal(arch(r.home), "arm64");
     assert.ok(!existsSync(join(r.home, "Library", "Caches", "termpad-instalador")));
-    assert.match(r.opened, /termpad\/instalador\/mac\/perguntas\.command/);
+    assert.match(r.opened, /termpad\/instalador\/mac\/TermPad\.app/);
   });
   install({ arm: false }, (r) => assert.equal(arch(r.home), "x64"));
 });
@@ -128,7 +128,6 @@ test("pkg: só na conta da pessoa, sem senha de administrador", () => {
   assert.match(xml, /enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/);
   assert.doesNotMatch(readFileSync(postinstall, "utf8"), /\bsudo\b|curl/);
   assert.ok(statSync(postinstall).mode & 0o100);
-  assert.ok(statSync(join(mac, "perguntas.command")).mode & 0o100);
 });
 
 test("pkg: a conferência do começo barra Mac antigo, cópia do GitHub e pasta de outra coisa", () => {
