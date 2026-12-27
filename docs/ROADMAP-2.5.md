@@ -51,6 +51,9 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - 2026-12-27, no iPad físico (app nativo) ligado à VM: com os três, o cartão apareceu, **Permitir uma vez** valeu e **Negar** também (arquivos
   conferidos na VM). Com o Claude Code, também o mini-diff, o 🤖 marcando 1 pedido e o aviso com o iPad bloqueado. **Falta** copiar e colar
   com o trackpad em cada um, e o aviso do Codex e do agy com o iPad bloqueado.
+- Copiar e colar com o trackpad na VM (2026-12-27): agy certo. Codex falhou na primeira tentativa e funcionou na segunda, **sem nada ter sido
+  mudado**: causa desconhecida. Conferido: ele copia ao soltar o botão, e na VM mandou a cópia (OSC 52) nas 10 linhas com texto de uma
+  seleção simulada, com e sem área de trabalho. Se voltar, anotar se apareceu o aviso "copiado pelo programa da aba".
 - Cuidado com o agy: sair da tela de login dele apaga o login salvo da conta inteira. Fazer login com um único agy aberto.
 - Na VM Ubuntu: Claude Code, Codex e agy instalados na conta, com o login feito pelo usuário.
 - `notify:setup`, `agents:setup`, `blocks:setup` e `codex:setup` de verdade.
