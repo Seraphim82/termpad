@@ -406,7 +406,11 @@ Plano aprovado em 2026-12-26 (`.pkg` com perguntas em janelas no Mac; pacote pel
 1. ✅ Pacote pronto, com Node e `node-pty` (`npm run pacote`, `src/pacote.ts`). Mac arm64 montado e testado; Mac Intel montado,
    não testado; Linux **PENDENTE** (montar e testar na VM do mini PC).
 2. ⬜ `.pkg` do Mac. Se `~/termpad` já for cópia do git, para sem tocar em nada.
-3. ⬜ Perguntas do `setup` em janelas. Desenhos em `docs/instalador/` (esperando a opinião do usuário).
+3. ⬜ Perguntas do `setup` em janelas. Desenhos em `docs/instalador/`. A primeira (ideia do usuário, 2026-12-26) pergunta
+   "Como você prefere instalar o TermPad no iPad?", com dois cartões que explicam cada caminho: Safari (recomendado) ou Xcode
+   (app nativo, usando o `ios:deploy`). O instalador segue só pelo escolhido, e do caminho do Xcode dá para voltar ao Safari.
+   Para isso o pacote do Mac passa a levar `ios/` (só os arquivos do Git, nunca o `Local.xcconfig`). Conferir se dá para achar
+   sozinho o Team ID da conta que a pessoa ligou no Xcode. Sideloadly e parecidos ficam fora (decisão de 2026-12-26).
 4. ⬜ `install-linux.sh` usando o pacote pronto.
 5. ⬜ `update` e desinstalar sem git, e o comando `termpad`.
 6. ⬜ CI monta e testa os arquivos e deixa a Release em rascunho.
