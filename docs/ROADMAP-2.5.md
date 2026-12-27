@@ -129,9 +129,15 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   vieram; isso confundiu os testes. Cuidado: no ntfy o texto passa pelo servidor dele, então decidir o que pode sair.
 - ✅ **Aviso de término do Claude Code e do Codex na VM:** repetido com o iPad inscrito no canal; os dois chegaram (usuário, 2026-12-27) e os
   envios foram conferidos no ntfy.
-- ⬜ **Aviso em dobro no app nativo (usuário, 2026-12-27):** logo depois de bloquear, chegam dois: o do ntfy e o do próprio app
+- 🟡 **(feito pelo Claude em 2026-12-27; falta conferir no iPad)** **Aviso em dobro no app nativo (usuário, 2026-12-27):** logo depois de bloquear, chegam dois: o do ntfy e o do próprio app
   (`termpadNotify`, em `public/app.js`), que ainda está ativo por um tempo. Mandar um só sem perder nenhum: por exemplo, o app confirma que
   mostrou e o servidor só manda pelo ntfy se a confirmação não vier em poucos segundos.
+  - A primeira ideia não serve: o usuário pode ter outros aparelhos no mesmo canal ("preservar todos os avisos"). A versão do Codex com ela não
+    foi juntada; ficou sem commit em `termpad-codex`.
+  - Feito, aprovado pelo usuário: quem se cala é o iPad. Ao tocar em "Já assinei: testar", ele guarda o canal; o servidor manda `np` antes do aviso
+    que também sai por push, e o app não repete na notificação local. Sem reinstalar o app. Risco aceito: canal removido só no ntfy = sem aviso
+    com o iPad bloqueado.
+  - Junto: no app nativo, o 🔔 ligado mostra o nome do canal, com "Desligar avisos", em vez de desligar no toque.
 
 ## Fica para depois
 

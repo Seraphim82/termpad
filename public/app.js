@@ -23,6 +23,7 @@ import {
   bindProgramCopy,
   createTerminalClipboard,
   hasNativeBridge,
+  ntfyCoversNotice,
   onPress,
   pairCodeFromHash,
   formatCountdown,
@@ -148,6 +149,7 @@ const STORE = {
   /** Boas-vindas já vistas (uma vez cada): no Safari e no ícone da Tela de Início. */
   welcomeInstall: "termpad.welcome.install",
   welcomeNotify: "termpad.welcome.notify",
+  ntfyHere: "termpad.ntfy.here", // canal do ntfy que ESTE iPad confirmou que assina
 };
 /** Código de uso único que este Safari deixou no #p= para o ícone da Tela de Início levar. */
 const HANDOFF_KEY = "termpad.handoff";
@@ -361,6 +363,7 @@ function applyFontSize(nextSize, announce = false) {
  * @property {ReturnType<typeof createInputFilter>} inputFilter
  * @property {ReturnType<typeof createIdleNotifier>} idleNotifier
  * @property {number | undefined} holdTimer
+ * @property {boolean} [pushNext] o próximo aviso desta aba também sai por push (`np`)
  * @property {boolean} [claudeHooks] já recebeu aviso de verdade do Claude (desliga o "palpite" de fim de tarefa)
  * @property {ReturnType<typeof createBlockTracker<any>>} blocks blocos de comando da aba (item 7)
  * @property {string | null} blocksKey chave dos marcadores desta sessão (vem no { t: "s" })
@@ -509,9 +512,10 @@ function hideNotice() {
 
 /**
  * Mostra o aviso da IA (Claude ou Codex) no topo e, se o app não estiver olhando para essa
- * aba, notificação local. @param {Tab} tab @param {string} kind @param {unknown} [agent]
+ * aba, notificação local. `quiet`: o ntfy deste iPad já mostra este aviso, então sem notificação local.
+ * @param {Tab} tab @param {boolean} quiet @param {string} kind @param {unknown} [agent]
  */
-function showClaudeNotice(tab, kind, agent) {
+function showClaudeNotice(tab, quiet, kind, agent) {
   const who = knownAgent(agent); // lista fechada: qualquer outra coisa = Claude
   const n = claudeNotice(kind, tab.name, who);
   if (!n) return;
@@ -531,7 +535,7 @@ function showClaudeNotice(tab, kind, agent) {
   noticeTextEl.textContent = n.text;
   noticeEl.hidden = false;
   if (n.autoHideMs > 0) noticeTimer = window.setTimeout(hideNotice, n.autoHideMs);
-  if (tab !== activeTab || document.hidden) {
+  if (!quiet && (tab !== activeTab || document.hidden)) {
     try {
       g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title: `termpad · ${tab.name}`, body: n.text });
     } catch {}
@@ -705,7 +709,7 @@ function showApproval(tab, msg) {
   }
   if (noticeTab === tab && noticeEl.classList.contains("permission")) hideNotice();
   renderApproval();
-  if (tab !== activeTab || document.hidden) {
+  if (!ntfyShows(tab.pushNext) && (tab !== activeTab || document.hidden)) {
     // Notificação local só com o texto fixo: o comando fica dentro do app.
     const n = claudeNotice("permission", tab.name, card.agent);
     try {
@@ -725,7 +729,7 @@ function finishApproval(tab, id, r) {
   renderApproval();
   const out = approvalOutcome(r);
   if (!out) return;
-  if (out.keys) showClaudeNotice(tab, "permission", item?.card.agent);
+  if (out.keys) showClaudeNotice(tab, false, "permission", item?.card.agent);
   else if (item || r === "invalid") flashStatus(out.text, 3000);
 }
 
@@ -878,9 +882,14 @@ function connectTab(tab) {
       updateAgents(msg.s);
       void checkAway(); // conexão de volta: tenta o resumo que a rede ainda não deixou buscar
     } else if (msg.t === "n") {
-      showClaudeNotice(tab, msg.kind, msg.agent);
+      const quiet = ntfyShows(tab.pushNext);
+      tab.pushNext = false;
+      showClaudeNotice(tab, quiet, msg.kind, msg.agent);
+    } else if (msg.t === "np") {
+      tab.pushNext = true; // o próximo aviso desta aba também sai por push
     } else if (msg.t === "a") {
       showApproval(tab, msg);
+      tab.pushNext = false;
     } else if (msg.t === "ad") {
       finishApproval(tab, msg.id, msg.r);
     } else if (msg.t === "x") {
@@ -4552,12 +4561,17 @@ if (mode === "webpush" || mode === "install") {
   navigator.serviceWorker.register("/sw.js").catch(() => {});
 }
 
+/** O ntfy deste iPad já mostra este aviso? (só no app nativo) @param {unknown} pushed */
+function ntfyShows(pushed) {
+  return mode === "ntfy" && ntfyCoversNotice(pushed, pushConfig, store.get(STORE.ntfyHere));
+}
+
 function renderNotifyBtn() {
   notifyBtn.textContent = pushOn ? "🔔" : "🔕";
   notifyBtn.classList.toggle("on", pushOn);
   const what = pushOn ? "ligados" : "desligados";
   notifyBtn.setAttribute("aria-label", `Avisos do Claude no iPad: ${what}`);
-  notifyBtn.title = `Avisos do Claude com o iPad bloqueado: ${what} (toque para ${pushOn ? "desligar" : "ligar"})`;
+  notifyBtn.title = `Avisos do Claude com o iPad bloqueado: ${what} (toque para ${!pushOn ? "ligar" : mode === "ntfy" ? "ver o canal ou desligar" : "desligar"})`;
 }
 
 /**
@@ -4723,20 +4737,30 @@ async function turnOffWebPush() {
 async function turnOnNtfy() {
   const r = await pushApi("ntfy", "POST");
   pushOn = true;
+  if (pushConfig) pushConfig.ntfy = { enabled: true, topic: r.topic, server: r.server };
   renderNotifyBtn();
   await askInstallHooks();
+  showNtfyPanel(r, false);
+}
+
+/** Nome do canal e o que fazer com ele. `on`: já estava ligado (🔔), então oferece desligar.
+ * @param {{ topic: string | null, server: string }} r @param {boolean} on */
+function showNtfyPanel(r, on) {
+  const topic = r.topic ?? "";
   showPushPanel(
     "No app nativo, os avisos com o iPad bloqueado chegam pelo app gratuito ntfy (regra da Apple para contas gratuitas).\n\nNo ntfy: toque em +, cole o nome abaixo em “Topic name” e toque em Subscribe." +
       (r.server !== "https://ntfy.sh" ? `\nUse o servidor: ${r.server}` : "") +
+      "\n\nDepois toque em “Já assinei: testar”: este iPad passa a mostrar cada aviso uma vez só, pelo ntfy. Se tirar o canal do ntfy, desligue aqui também." +
       "\n\nDica: o termpad pelo ícone da Tela de Início recebe avisos sem o ntfy.",
-    r.topic,
+    topic,
     [
+      ...(on ? [{ label: "Desligar avisos", run: async () => { hidePushPanel(); await turnOffNtfy().catch(() => flashStatus("não consegui mudar os avisos agora; tente de novo")); } }] : []),
       {
         label: "Copiar nome",
         gesture: true,
         run: async () => {
           try {
-            await navigator.clipboard.writeText(r.topic);
+            await navigator.clipboard.writeText(topic);
             flashStatus("nome do canal copiado");
           } catch {
             flashStatus("não consegui copiar: selecione o nome e copie");
@@ -4748,6 +4772,7 @@ async function turnOnNtfy() {
         primary: true,
         run: async () => {
           hidePushPanel();
+          store.set(STORE.ntfyHere, topic);
           await sendTestPush();
           flashStatus("teste enviado: deve chegar no ntfy em alguns segundos", 5000);
         },
@@ -4759,6 +4784,8 @@ async function turnOnNtfy() {
 async function turnOffNtfy() {
   await pushApi("ntfy", "DELETE");
   pushOn = false;
+  store.del(STORE.ntfyHere);
+  if (pushConfig) pushConfig.ntfy = { ...pushConfig.ntfy, enabled: false, topic: null };
   renderNotifyBtn();
   flashStatus("avisos pelo ntfy desligados (pode remover a assinatura no app ntfy)");
 }
@@ -4781,7 +4808,7 @@ async function togglePush() {
   pushBusy = true;
   try {
     if (mode === "webpush") await (pushOn ? turnOffWebPush() : turnOnWebPush());
-    else if (mode === "ntfy") await (pushOn ? turnOffNtfy() : turnOnNtfy());
+    else if (mode === "ntfy") await (pushOn && pushConfig ? showNtfyPanel(pushConfig.ntfy, true) : turnOnNtfy());
   } catch {
     flashStatus("não consegui mudar os avisos agora; tente de novo");
   } finally {

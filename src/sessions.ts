@@ -50,7 +50,7 @@ export interface Viewer {
   resumed?(plan: ResumePlan): void;
   exit(code: number): void;
   /** Aviso do Claude Code ou do Codex nesta sessão (terminou / pede aprovação / esperando). */
-  notify?(kind: NotifyKind, agent: NotifyAgent): void;
+  notify?(kind: NotifyKind, agent: NotifyAgent, pushed: boolean): void;
   /** Pedido de aprovação desta sessão esperando a decisão do iPad. */
   approval?(req: ApprovalView): void;
   /** O pedido terminou (decidido, expirou, cancelado): o app esconde os botões. */
@@ -271,11 +271,11 @@ export class Session {
   }
 
   /** Entrega um aviso a quem está assistindo esta sessão; devolve quantos receberam. */
-  notify(kind: NotifyKind, agent: NotifyAgent = "claude"): number {
+  notify(kind: NotifyKind, agent: NotifyAgent = "claude", pushed = false): number {
     let delivered = 0;
     for (const v of this.viewers) {
       if (v.notify) {
-        v.notify(kind, agent);
+        v.notify(kind, agent, pushed);
         delivered++;
       }
     }
