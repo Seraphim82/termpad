@@ -38,6 +38,7 @@ test("pedido cancelado depois de um terminou/esperando não ressuscita o rodando
     const prev: AgentStatus = { agent: "claude", state, since: 1 };
     assert.equal(nextAgentStatus(prev, { type: "approval-done", agent: "claude", outcome: "cancelled", pendingLeft: 0 }, 2), prev);
   }
+  assert.equal(nextAgentStatus(null, { type: "approval-done", agent: "agy", outcome: "cancelled", pendingLeft: 0 }, 2), null);
 });
 
 test("AgentBoard: aplica, avisa só quando muda, view com ago, remove ao fechar a aba", () => {

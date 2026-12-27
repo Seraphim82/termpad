@@ -81,8 +81,8 @@ export function nextAgentStatus(prev: AgentStatus | null, ev: AgentEvent, now: n
       if (ev.pendingLeft > 0) state = "permission";
       else if (ev.outcome === "expired") state = "waiting";
       else {
-        // Pedido que terminou depois de um "terminou"/"esperando" (eles cancelam os pedidos) não volta a "rodando".
-        if (prev && prev.state !== "permission") return prev;
+        // Pedido que terminou depois de um "terminou"/"esperando" (ou `idle`) não volta a "rodando".
+        if ((!prev && ev.outcome === "cancelled") || (prev && prev.state !== "permission")) return prev;
         state = "running";
       }
       break;
