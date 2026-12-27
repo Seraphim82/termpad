@@ -11,7 +11,7 @@
 - **App reinstallation explained when connected to Linux:** since only a Mac with Xcode can reinstall the native iPad app, tapping reinstall (or seeing the 7-day expiry alert) while connected to Linux now explains directly that reinstallation must be done from a Mac — in both the native app and the web page. On the Mac, the `ios:deploy` expiry message also clarifies automatic renewal in the last 48 hours versus `-- --renovar` before that.
 - **Tab names on Linux:** new tabs now take the name of the machine's shell (for example, **bash 1**, **bash 2** on Ubuntu) instead of always showing **zsh 1**. On a Mac using zsh, nothing changes.
 - **Linux one-line install and updated guides:** the one-line GitHub installer was verified on Ubuntu with the ready-made package (install, QR, automatic service, API protection and uninstall), and the Portuguese and English guides were updated for Linux users on the ready-made package (no `npm`, `node` or `git`).
-- **AI agents on the Linux server:** Claude Code, Codex and agy checked on Ubuntu from the iPad app: the approval request shows up as a card, and **Permitir uma vez** (allow once) and **Negar** (deny) take effect on the machine. The steps to install them and sign in are in [AGENTES-NO-LINUX.md](./AGENTES-NO-LINUX.md) (in Portuguese).
+- **AI agents on the Linux server:** Claude Code, Codex and agy checked on Ubuntu from the iPad app: the approval request shows up as a card, and **Permitir uma vez** (allow once) and **Negar** (deny) take effect on the machine. The steps to install them and sign in are in [AGENTES-NO-LINUX.en.md](./AGENTES-NO-LINUX.en.md).
 
 ## To check before publishing
 
