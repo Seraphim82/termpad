@@ -8,10 +8,10 @@
 import { idioma, tr } from "./idioma.ts";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, cpSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { isIP } from "node:net";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { loadConfig } from "./config.ts";
 import { plistEnv, plistPathForHome } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses } from "./qr.ts";
@@ -109,7 +109,7 @@ export function isWorkDir(work: string, projectDir: string): boolean {
  * Troca a pasta e reinicia. `restart` devolve se o servidor voltou.
  * Arquivo que a pessoa guardou na pasta não vai embora com a versão antiga: ela fica guardada ao lado.
  */
-export async function applyUpdate(projectDir: string, work: string, restart: () => Promise<boolean>, log: (l: string) => void): Promise<boolean> {
+export async function applyUpdate(projectDir: string, work: string, restart: () => Promise<boolean>, log: (l: string) => void, failureReason: () => string | null = () => null): Promise<boolean> {
   const next = join(work, "termpad");
   const previous = join(work, "anterior");
   const signing = join("ios", "Config", "Local.xcconfig");
@@ -128,7 +128,8 @@ export async function applyUpdate(projectDir: string, work: string, restart: () 
     renameSync(previous, projectDir);
     const back = await restart();
     rmSync(work, { recursive: true, force: true });
-    log(back ? tr("❌ Não deu para atualizar. A versão anterior voltou e está funcionando.", "❌ The update did not work. The previous version is back and running.") : tr("❌ Não deu para atualizar. A versão anterior voltou, mas não ligou: rode ~/termpad/termpad service:install", "❌ The update did not work. The previous version is back but did not start: run ~/termpad/termpad service:install"));
+    const reason = failureReason();
+    log((back ? tr("❌ Não deu para atualizar. A versão anterior voltou e está funcionando.", "❌ The update did not work. The previous version is back and running.") : tr("❌ Não deu para atualizar. A versão anterior voltou, mas não ligou: rode ~/termpad/termpad service:install", "❌ The update did not work. The previous version is back but did not start: run ~/termpad/termpad service:install")) + (reason ? ` ${reason}` : ""));
     return false;
   }
   const extras = readdirSync(previous).filter((n) => n !== ".DS_Store" && !existsSync(join(projectDir, n)));
@@ -143,45 +144,101 @@ export async function applyUpdate(projectDir: string, work: string, restart: () 
 }
 
 /** Arquivo do serviço que roda a partir desta pasta; null = nenhum. */
-function serviceEnv(projectDir: string): Record<string, string> | null {
-  const mac = process.platform === "darwin";
-  const file = mac ? plistPathForHome(homedir()) : unitPathForHome(homedir());
+export function serviceEnv(projectDir: string, platform: NodeJS.Platform = process.platform, home = homedir()): Record<string, string> | null {
+  const mac = platform === "darwin";
+  const file = mac ? plistPathForHome(home) : unitPathForHome(home);
   if (!existsSync(file)) return null;
   const text = readFileSync(file, "utf8");
   return text.includes(join(projectDir, "src", "main.ts")) ? (mac ? plistEnv(text) : unitEnv(text)) : null;
+}
+
+/** Só atualizar conserva a escolha anterior. Instalar explicitamente continua redetectando a rede. */
+export function updateRestartEnv(previous: Record<string, string> | null, base: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+  const env = { ...base };
+  for (const k of ["TERMPAD_HOST", "TERMPAD_PORT", "TERMPAD_PUBLIC_URL"]) delete env[k];
+  const host = previous?.TERMPAD_HOST?.trim() ?? "";
+  // Arquivo antigo/incompleto: nunca inferir um bind mais amplo pela rede atual.
+  const dns = /^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?\.?$/i.test(host);
+  env.TERMPAD_HOST = isIP(host) || dns ? host : "127.0.0.1";
+  const port = Number(previous?.TERMPAD_PORT);
+  env.TERMPAD_PORT = Number.isInteger(port) && port > 0 && port <= 65535 ? String(port) : "7681";
+  if (previous?.TERMPAD_PUBLIC_URL) env.TERMPAD_PUBLIC_URL = previous.TERMPAD_PUBLIC_URL;
+  return env;
+}
+
+/** Posição anterior à tentativa: não atribuir um erro velho a esta atualização. */
+export function serviceLogCursor(home = homedir()): { file: string; size: number; ino: number } {
+  const file = join(home, ".termpad", "server.err.log");
+  try { const s = statSync(file); return { file, size: s.size, ino: s.ino }; }
+  catch { return { file, size: 0, ino: 0 }; }
+}
+
+/** Só devolve motivo conhecido e reconstruído, nunca linhas do log (podem conter credenciais). */
+export function serviceFailure(cursor: ReturnType<typeof serviceLogCursor>, port: number): string | null {
+  let fd: number | undefined;
+  try {
+    fd = openSync(cursor.file, "r");
+    const s = fstatSync(fd);
+    const start = Math.max(s.ino === cursor.ino && s.size >= cursor.size ? cursor.size : 0, s.size - 65_536);
+    const buf = Buffer.alloc(s.size - start);
+    readSync(fd, buf, 0, buf.length, start);
+    if (new RegExp(`Porta ${port} ocupada\\b|\\bEADDRINUSE\\b`).test(buf.toString("utf8"))) {
+      return tr(`Porta ${port} ocupada.`, `Port ${port} is already in use.`);
+    }
+  } catch { /* log ausente ou inacessível: motivo desconhecido */ }
+  finally { if (fd !== undefined) closeSync(fd); }
+  return null;
 }
 
 /** O servidor responde em algum dos endereços? Espera até 10 s. */
 export async function serverAnswers(port: number, hosts: (string | null | undefined)[]): Promise<boolean> {
   for (let i = 0; i < 40; i++) {
     for (const host of hosts) {
-      if (host && (await fetch(`http://${host}:${port}/`, { signal: AbortSignal.timeout(1000) }).then((r) => r.ok, () => false))) return true;
+      if (host && (await fetch(`http://${isIP(host) === 6 ? `[${host}]` : host}:${port}/`, { signal: AbortSignal.timeout(1000) }).then((r) => r.ok, () => false))) return true;
     }
     await new Promise((r) => setTimeout(r, 250));
   }
   return false;
 }
 
-async function restartService(projectDir: string): Promise<boolean> {
+export async function restartService(projectDir: string, deps: {
+  run?: typeof execFileSync;
+  readEnv?: typeof serviceEnv;
+  addresses?: typeof localAddresses;
+  answers?: typeof serverAnswers;
+  previousEnv?: Record<string, string> | null;
+  nodePath?: string;
+  onFailure?: (reason: string | null) => void;
+  home?: string;
+} = {}): Promise<boolean> {
+  const run = deps.run ?? execFileSync;
+  const readEnv = deps.readEnv ?? serviceEnv;
+  const env = updateRestartEnv(deps.previousEnv === undefined ? readEnv(projectDir) : deps.previousEnv);
+  const cursor = serviceLogCursor(deps.home);
+  const port = Number(env.TERMPAD_PORT);
+  const failed = () => { deps.onFailure?.(serviceFailure(cursor, port)); return false; };
   try {
-    execFileSync(join(projectDir, "runtime", "bin", "node"), [join(projectDir, "src", "service.ts"), "install"], { cwd: projectDir, stdio: "ignore", timeout: 180_000 });
+    run(deps.nodePath ?? join(projectDir, "runtime", "bin", "node"), [join(projectDir, "src", "service.ts"), "install"], { cwd: projectDir, env, stdio: "ignore", timeout: 180_000 });
   } catch {
-    return false;
+    return failed();
   }
-  const env = serviceEnv(projectDir) ?? {};
-  const addresses = localAddresses();
-  const host = env.TERMPAD_HOST;
+  const addresses = (deps.addresses ?? localAddresses)();
+  const host = env.TERMPAD_HOST!;
   // Tailscale desligado: o servidor espera por ele, e não responder não quer dizer que quebrou.
-  if (host && !["127.0.0.1", "0.0.0.0", "::", "localhost"].includes(host) && !addresses.includes(host)) return true;
-  return serverAnswers(loadConfig({ ...process.env, ...env }, { addresses }).port, ["127.0.0.1", host === "0.0.0.0" ? null : host, findTailscaleIp(addresses)]);
+  if (findTailscaleIp([host]) === host && !addresses.includes(host)) return serviceFailure(cursor, port) ? failed() : true;
+  // Não confundir outro servidor no IP do Tailscale com a instalação que deveria voltar no loopback.
+  const probeHost = host === "0.0.0.0" ? "127.0.0.1" : host === "::" ? "::1" : host;
+  return (await (deps.answers ?? serverAnswers)(port, [probeHost])) || failed();
 }
 
 /** Troca a versão agora, neste processo. */
 export async function finishUpdate(projectDir: string, work: string, log: (l: string) => void): Promise<boolean> {
   if (!isWorkDir(work, projectDir)) throw new UpdateError(tr("Pasta de atualização inválida. Nada foi alterado.", "Invalid update folder. Nothing was changed."));
   process.chdir(homedir()); // a pasta atual pode ser a que vai sair do lugar
-  const hasService = serviceEnv(projectDir) !== null;
-  if (!(await applyUpdate(projectDir, work, hasService ? () => restartService(projectDir) : async () => true, log))) return false;
+  const previousEnv = serviceEnv(projectDir);
+  const hasService = previousEnv !== null;
+  let reason: string | null = null;
+  if (!(await applyUpdate(projectDir, work, hasService ? () => restartService(projectDir, { previousEnv, onFailure: (r) => { reason = r ?? reason; } }) : async () => true, log, () => reason))) return false;
   log(tr(`✅ termpad atualizado para a versão ${installedMarker(projectDir)?.version ?? "nova"}!`, `✅ termpad updated to version ${installedMarker(projectDir)?.version ?? "new"}!`));
   if (!hasService) log(tr("   (Se o termpad estiver aberto em outra janela, feche e abra de novo.)", "   (If termpad is open in another window, close it and open it again.)"));
   return true;
