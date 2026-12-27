@@ -412,13 +412,14 @@ Plano aprovado em 2026-12-26 (`.pkg` com perguntas em janelas no Mac; pacote pel
    do Mac (`instalador/mac/icone.swift`, `test/icone-mac.test.ts`). Aviso do macOS conferido pelo
    usuário em 2026-12-27 (macOS 27.4, `.pkg` baixado pelo Safari): bloqueio, Abrir Mesmo Assim, e o instalador para sozinho
    quando `~/termpad` é cópia do GitHub.
-3. 🟨 Perguntas em janelas: `src/setup-janelas.ts` (o que perguntar e fazer) e `TermPad.app` (`instalador/mac/app`, só a tela).
+3. ✅ Perguntas em janelas: `src/setup-janelas.ts` (o que perguntar e fazer) e `TermPad.app` (`instalador/mac/app`, só a tela).
    A primeira (ideia do usuário, 2026-12-26) pergunta "Como você prefere instalar o TermPad no iPad?", com dois cartões que
    explicam cada caminho: Safari (recomendado) ou Xcode (app nativo, pelo `ios:deploy`). O instalador segue só pelo escolhido,
    e do Xcode dá para voltar ao Safari. O time da conta da Apple é achado sozinho no Xcode. O pacote do Mac leva `ios/` (só os
    arquivos do Git, nunca o `Local.xcconfig`). Se outro TermPad já funciona no Mac, avisa e para. `--demo` mostra tudo sem
-   mudar nada. Sideloadly e parecidos ficam fora (decisão de 2026-12-26). **PENDENTE:** o usuário clicar na demonstração;
-   caminho do Xcode com iPad de verdade.
+   mudar nada. Sideloadly e parecidos ficam fora (decisão de 2026-12-26). Demonstração aprovada pelo
+   usuário e `ios:deploy` pelo cabo conferido no iPad em 2026-12-27. Não testado: o caminho do Xcode inteiro, do zero, num Mac
+   sem o TermPad.
 4. ✅ `install-linux.sh` usando o pacote pronto; git e compilador ficam de reserva (sem pacote publicado ou sistema sem suporte).
    Testado de verdade na VM (Ubuntu 26.04, conta sem sudo), 2026-12-26: do zero ao QR em 8 s; por cima da instalação (mesmo
    token, serviço reiniciado); recusar; arquivo adulterado; desinstalar; reserva sem pacote. Instalar por cima troca a pasta
