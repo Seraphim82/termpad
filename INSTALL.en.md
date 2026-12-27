@@ -15,7 +15,7 @@ This guide shows how to install **Termpad** on your Mac from scratch and use it 
 You need macOS 13.5 or newer. It does not ask for an administrator password, Node.js, git or Homebrew.
 
 1. Download **[TermPad.pkg](https://github.com/Seraphim82/termpad/releases/latest/download/TermPad.pkg)** and double-click it.
-2. macOS says it could not verify the file. This happens because TermPad does not have Apple's paid signature. Close the warning **without moving the file to the Trash**.
+2. macOS says it could not verify the file. This happens because TermPad does not have Apple's paid signature. Click **Done** (or **OK**), not “Move to Trash”, which is the highlighted button. If you opened it from Safari, Safari then says it cannot open the file: it is the same block, click **OK** there too.
 3. Open **System Settings → Privacy & Security**, scroll down to the message about TermPad.pkg and click **Open Anyway**. Confirm with your Mac password or Touch ID.
 4. Follow the installer to the end. The TermPad windows then open, and the first one asks how you would like to use it on the iPad:
    - **With Safari** (recommended): it becomes an icon on the Home Screen and never expires.
