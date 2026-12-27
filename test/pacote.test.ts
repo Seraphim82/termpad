@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { belongsInPackage, checkSha256, hostProblem, isAlvo, keepInNodePty, NODE_SHA256, NODE_VERSION, nodeArchive } from "../src/pacote.ts";
+import { belongsInPackage, checkSha256, glibcNeeded, glibcWarning, hostProblem, isAlvo, keepInNodePty, NODE_SHA256, NODE_VERSION, nodeArchive } from "../src/pacote.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -68,4 +68,13 @@ test("pacote: só monta onde dá certo (Linux compila no próprio processador)",
   assert.match(hostProblem("linux-arm64", "linux", "x64") ?? "", /arm64/);
   assert.match(hostProblem("linux-x64", "darwin", "x64") ?? "", /Linux/);
   assert.match(hostProblem("darwin-arm64", "linux", "arm64") ?? "", /Mac/);
+});
+
+test("pacote: avisa quando o binário do Linux só abriria em sistema novo", () => {
+  const bin = (...v: string[]) => Buffer.from(`\0ELF\0${v.map((x) => `GLIBC_${x}`).join("\0")}\0GLIBCXX_3.4.30\0`);
+  assert.equal(glibcNeeded(bin("2.4", "2.34", "2.9")), "2.34", "compara número, não texto");
+  assert.equal(glibcNeeded(Buffer.from("nada")), null);
+  assert.equal(glibcWarning(bin("2.34")), null);
+  assert.equal(glibcWarning(bin("2.35")), null);
+  assert.match(glibcWarning(bin("2.34", "2.42")) ?? "", /2\.42[^]*Ubuntu 22\.04/);
 });

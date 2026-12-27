@@ -61,6 +61,25 @@ export function keepInNodePty(path: string, alvo: Alvo): boolean {
   return path === "build/Release/pty.node";
 }
 
+/** O pacote do Linux tem de abrir em sistemas com esta glibc (Ubuntu 22.04) ou mais nova. */
+export const MAX_GLIBC = "2.35";
+
+/** Maior versão da glibc que um binário pede (null = nenhuma). Quem compila num Linux novo exige um Linux novo. */
+export function glibcNeeded(binary: Uint8Array): string | null {
+  const found = [...Buffer.from(binary).toString("latin1").matchAll(/GLIBC_(\d+)\.(\d+)/g)].map((m) => [Number(m[1]), Number(m[2])] as const);
+  const top = found.sort((a, b) => b[0] - a[0] || b[1] - a[1])[0];
+  return top ? `${top[0]}.${top[1]}` : null;
+}
+
+/** Aviso quando o pacote só abriria em Linux novo (null = tudo certo). */
+export function glibcWarning(binary: Uint8Array): string | null {
+  const need = glibcNeeded(binary);
+  if (!need) return null;
+  const [a, b] = need.split(".").map(Number) as [number, number];
+  const [c, d] = MAX_GLIBC.split(".").map(Number) as [number, number];
+  return a > c || (a === c && b > d) ? `Este pacote só abre em Linux com glibc ${need} ou mais nova. Para publicar, monte num Ubuntu 22.04.` : null;
+}
+
 export function checkSha256(data: Uint8Array, expected: string): void {
   const got = createHash("sha256").update(data).digest("hex");
   if (got !== expected) throw new Error(`O arquivo baixado não confere com o SHA-256 esperado (${got}). Nada foi montado.`);
@@ -139,6 +158,11 @@ export async function buildPackage(projectDir: string, alvo: Alvo, outDir: strin
       console.log("✅ O Node e o terminal do pacote funcionam neste computador.");
     } else {
       console.log("⚠️ Pacote de outro processador: montado, mas não testado aqui.");
+    }
+    if (alvo.startsWith("linux-")) {
+      const warning = glibcWarning(readFileSync(join(app, "node_modules", "node-pty", "build", "Release", "pty.node")));
+      if (warning && process.env.CI) throw new Error(warning);
+      if (warning) console.log(`⚠️ ${warning}`);
     }
     mkdirSync(outDir, { recursive: true });
     const name = `termpad-${alvo}.tar.gz`;

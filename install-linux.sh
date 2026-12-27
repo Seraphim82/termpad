@@ -5,6 +5,10 @@
 #
 # O que ele faz, nesta ordem (e nada além disso):
 #   1. confere que é Linux e que você NÃO está como root;
+#   2. se você aceitar, baixa o pacote pronto da última versão (já traz o Node.js), confere o SHA-256,
+#      instala em ~/termpad e abre o instalador guiado, que pergunta cada passo. Fim.
+#
+# Sem pacote pronto para esta máquina, ou se ~/termpad já for uma cópia do GitHub, o caminho é este:
 #   2. confere git, python3, make e g++ (o node-pty é compilado aqui). Faltou? Mostra o comando e para;
 #   3. garante Node.js 23.6+ (se você aceitar, baixa o oficial só para a sua conta e confere o SHA-256);
 #   4. baixa o termpad em ~/termpad (ou atualiza, se já existir) e instala as dependências (npm ci);
@@ -18,6 +22,7 @@
 set -euo pipefail
 
 TERMPAD_REPO="https://github.com/Seraphim82/termpad.git"
+TERMPAD_RELEASE="https://github.com/Seraphim82/termpad/releases/latest/download"
 NODE_DIST="https://nodejs.org/dist/latest-v24.x"
 NODE_MIN_MAJOR=23
 NODE_MIN_MINOR=6
@@ -90,6 +95,55 @@ install_node() {
   rm -rf "$tmp"
 }
 
+has_keyboard() {
+  { exec 3</dev/tty; } 2>/dev/null || return 1
+  exec 3<&-
+}
+
+# Instala o pacote pronto em $1. Devolve 1 se não houver pacote que sirva (aí vale o caminho que compila).
+# SHA-256 errado nunca vira "tenta de outro jeito": para tudo.
+install_package() {
+  local dir="$1" arch file work tool base="${TERMPAD_PACOTE_URL:-$TERMPAD_RELEASE}" # TERMPAD_PACOTE_URL: só para os testes
+  case "$(uname -m)" in
+    x86_64 | amd64) arch="x64" ;;
+    aarch64 | arm64) arch="arm64" ;;
+    *) return 1 ;;
+  esac
+  for tool in curl tar gzip sha256sum mktemp; do
+    command -v "$tool" >/dev/null 2>&1 || return 1
+  done
+  file="termpad-linux-${arch}.tar.gz"
+  # Ao lado do destino: a troca é só mudar nomes.
+  mkdir -p "$(dirname "$dir")" || fail "Não consegui criar $(dirname "$dir")."
+  work="$(mktemp -d "$(dirname "$dir")/.termpad-instalando.XXXXXX")" || fail "Não consegui criar uma pasta ao lado de $dir."
+
+  say "Baixando o termpad…"
+  if ! curl -fsSL -o "$work/$file" "$base/$file" || ! curl -fsSL -o "$work/$file.sha256" "$base/$file.sha256"; then
+    rm -rf "$work"
+    say "Não achei um pacote pronto. Vou pelo caminho que compila aqui."
+    return 1
+  fi
+  if ! (cd "$work" && sha256sum -c "$file.sha256" >/dev/null 2>&1); then
+    rm -rf "$work"
+    fail "O arquivo baixado não confere com o SHA-256. Nada foi instalado."
+  fi
+  say "✅ Arquivo conferido (SHA-256)"
+  if ! tar -xzf "$work/$file" -C "$work" || ! (cd "$work/termpad" && ./runtime/bin/node -e 'require("node-pty")' >/dev/null 2>&1 </dev/null); then
+    rm -rf "$work"
+    say "O pacote pronto não funciona neste Linux. Vou pelo caminho que compila aqui."
+    return 1
+  fi
+
+  if [ -d "$dir" ]; then mv "$dir" "$work/anterior" || fail "Não consegui trocar a pasta $dir. Nada foi alterado."; fi
+  if ! mv "$work/termpad" "$dir"; then
+    if [ -d "$work/anterior" ]; then mv "$work/anterior" "$dir"; fi
+    rm -rf "$work"
+    fail "Não consegui criar $dir."
+  fi
+  rm -rf "$work"
+  say "✅ Instalado em $dir"
+}
+
 main() {
   say ""
   say "=== Instalador do termpad (Linux) ==="
@@ -97,6 +151,25 @@ main() {
 
   [ "$(uname -s)" = "Linux" ] || fail "Este instalador é para Linux. No Mac, use o install.sh (veja o README)."
   [ "$(id -u)" -ne 0 ] || fail "Não rode como root. Rode de novo com a sua conta, sem sudo: o termpad vive nela."
+
+  local dir="${TERMPAD_DIR:-$HOME/termpad}"
+  case "$dir" in
+    /*) ;;
+    *) fail "TERMPAD_DIR precisa ser um caminho completo (começando com /)." ;;
+  esac
+
+  # Pacote pronto: só com alguém no teclado para aceitar, e nunca por cima de uma cópia do GitHub ou de outra coisa.
+  if [ ! -L "$dir" ] && [ ! -e "$dir/.git" ] && { [ -f "$dir/pacote.json" ] || [ -z "$(ls -A "$dir" 2>/dev/null)" ]; } && has_keyboard; then
+    ask_yes "Baixar e instalar o termpad em ${dir}?" || fail "Nada foi instalado."
+    if install_package "$dir"; then
+      say ""
+      (cd "$dir" && ./runtime/bin/node src/setup.ts </dev/tty)
+      say ""
+      say "Para atualizar depois, cole o mesmo comando de novo."
+      say "Para desinstalar:  cd \"$dir\" && ./runtime/bin/node src/uninstall.ts"
+      return 0
+    fi
+  fi
 
   local missing="" tool
   for tool in git python3 make g++; do
@@ -128,11 +201,6 @@ main() {
   export PATH
   say "✅ Node.js: $(node -v)"
 
-  local dir="${TERMPAD_DIR:-$HOME/termpad}"
-  case "$dir" in
-    /*) ;;
-    *) fail "TERMPAD_DIR precisa ser um caminho completo (começando com /)." ;;
-  esac
   if [ -d "$dir/.git" ]; then
     local remote
     remote="$(git -C "$dir" remote get-url origin 2>/dev/null || true)"
@@ -142,6 +210,8 @@ main() {
     esac
     say "Atualizando o termpad em ${dir}…"
     git -C "$dir" pull --ff-only || fail "Não consegui atualizar $dir (há mudanças locais?). Rode lá: git status"
+  elif [ -f "$dir/pacote.json" ]; then
+    fail "$dir foi instalado pelo pacote pronto, e não consegui baixar o novo. Nada foi alterado; tente de novo mais tarde."
   elif [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
     fail "$dir já existe e não está vazia. Use outra pasta: TERMPAD_DIR=~/termpad2"
   else
