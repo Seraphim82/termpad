@@ -1,0 +1,140 @@
+# Instalar e ligar os agentes de IA no Linux (sem navegador)
+
+Este guia mostra, um passo por vez, como instalar e entrar na conta do **Claude Code**, do **Codex** e do **agy** numa máquina Linux **sem navegador** (por exemplo, uma máquina virtual Ubuntu acessada pelo terminal), usando uma conta comum **sem `sudo`**, e depois ligá-los ao termpad.
+
+> **Comandos do termpad:** se você instalou o termpad pelo pacote pronto do Linux (onde não existe `npm`), os comandos usam `~/termpad/termpad ...`. Se instalou pelo código do GitHub (com `npm`), pode usar `npm run ...` dentro da pasta `~/termpad`.
+>
+> **PATH da conta:** os instaladores abaixo colocam os programas em `~/.local/bin`. Se depois de instalar o Linux disser `command not found` ("comando não encontrado"), rode `export PATH="$HOME/.local/bin:$PATH"` na aba atual e coloque essa linha no fim do `~/.bashrc` (ou `~/.zshrc`).
+
+---
+
+## Parte 1 — Claude Code
+
+Documentação oficial consultada em 2026-12-27:
+- Instalação: <https://code.claude.com/docs/en/setup>
+- Autenticação: <https://code.claude.com/docs/en/authentication>
+
+1. **Instalar sem `sudo`**
+   - **Faça:** No terminal do Linux, rode:
+     ```bash
+     curl -fsSL https://claude.ai/install.sh | bash
+     ```
+     Depois feche e abra uma aba nova (ou recarregue o shell) e rode `claude --version`.
+   - **Deve acontecer:** O instalador grava o `claude` na sua conta (sem pedir senha de administrador) e `claude --version` mostra o número da versão.
+
+2. **Entrar na conta sem navegador**
+   - **Faça:** Escolha um dos jeitos abaixo:
+     - **Jeito A (pelo link no outro aparelho):** rode `claude` na máquina Linux. Copie o link que aparecer no terminal, abra no navegador do Mac ou do iPad, entre na sua conta Claude e cole o código de verificação de volta no terminal do Linux.
+     - **Jeito B (token gerado num computador com navegador):** no Mac (onde o Claude Code já abre o navegador), rode `claude setup-token`, conclua o login no navegador e copie o token gerado. No Linux, exporte `CLAUDE_CODE_OAUTH_TOKEN` (no `~/.bashrc` ou `~/.zshrc`, com permissão `600`).
+     - **Jeito C (chave de API da Anthropic):** se usar cobrança por uso no Console, exporte `ANTHROPIC_API_KEY` no Linux.
+   - **Deve acontecer:** Ao abrir `claude` numa pasta qualquer, ele entra pronto para conversar, sem pedir login de novo. *(**A conferir** na máquina Linux sem cofre gráfico/keyring: se o Jeito A mantém o login depois de reiniciar o terminal ou se exige o Jeito B.)*
+
+---
+
+## Parte 2 — Codex (OpenAI)
+
+Documentação oficial consultada em 2026-12-27:
+- CLI: <https://developers.openai.com/codex/cli>
+- Autenticação: <https://developers.openai.com/codex/auth>
+- Hooks: <https://developers.openai.com/codex/hooks>
+
+1. **Instalar sem `sudo`**
+   - **Faça:** No terminal do Linux, rode o instalador independente (que não depende de `npm`):
+     ```bash
+     curl -fsSL https://chatgpt.com/codex/install.sh | sh
+     ```
+     *(**A conferir** na máquina Linux se a URL do instalador independente continua ativa e se o binário vai para `~/.local/bin`; se sua máquina tiver Node e `npm` na conta, a alternativa oficial é `npm install -g @openai/codex`.)*
+     Depois rode `codex --version`.
+   - **Deve acontecer:** O `codex` é instalado na sua conta sem `sudo` e `codex --version` mostra a versão instalada.
+
+2. **Entrar na conta sem navegador**
+   - **Faça:**
+     - **Pela conta ChatGPT (código de aparelho):** antes, confira nas configurações da sua conta ChatGPT (**Profile → Settings → Security → Device code authorization**) que a autorização por código de aparelho está ligada. No Linux, rode:
+       ```bash
+       codex login --device-auth
+       ```
+       Abra o link exibido no navegador do Mac ou do iPad, entre na conta e digite o código curto mostrado no terminal.
+     - **Ou por chave de API:** rode `printenv OPENAI_API_KEY | codex login --with-api-key` (com a variável `OPENAI_API_KEY` definida).
+     Depois confira com `codex login status`.
+   - **Deve acontecer:** `codex login status` confirma que a conta está conectada, sem precisar de navegador no Linux.
+
+---
+
+## Parte 3 — agy (Google Antigravity CLI)
+
+Documentação oficial consultada em 2026-12-27:
+- Início rápido: <https://antigravity.google/docs/getting-started>
+- Referência do CLI: <https://antigravity.google/docs/cli/reference>
+
+1. **Instalar sem `sudo`**
+   - **Faça:** No terminal do Linux, rode:
+     ```bash
+     curl -fsSL https://antigravity.google/cli/install.sh | bash
+     ```
+     *(**A conferir** na máquina Linux se o instalador pede alguma biblioteca do sistema num Ubuntu mínimo.)*
+     Depois abra uma aba nova e rode `agy --version` (ou `agy --help`).
+   - **Deve acontecer:** O `agy` fica instalado em `~/.local/bin/agy` sem `sudo` e responde com a versão/ajuda.
+
+2. **Entrar na conta sem navegador**
+   - **Faça:** Rode `agy` no terminal do Linux. Como não há navegador local, siga o link de autorização que ele mostrar na tela, abrindo-o no navegador do Mac ou do iPad com sua conta Google, e conclua o passo pedido de volta no terminal.
+   - **Deve acontecer:** O `agy` conclui o login e cria a pasta da conta (`~/.gemini/antigravity-cli`). *(**A conferir** na máquina Linux: se nesta versão o login sem navegador aceita a flag `agy login --no-browser` ou só o fluxo interativo ao rodar `agy`, e se a sessão permanece salva sem cofre gráfico/keyring.)*
+
+---
+
+## Parte 4 — Ligar os agentes ao termpad
+
+Rode os quatro comandos abaixo no terminal do Linux (só depois de instalar e entrar na conta dos agentes que você quiser usar; se instalar algum agente depois, basta rodar `notify:setup` e `agents:setup` de novo).
+
+1. **Ligar avisos e cartões de aprovação (`notify:setup`)**
+   - **Faça:** Rode:
+     ```bash
+     ~/termpad/termpad notify:setup
+     ```
+     Leia o resumo dos hooks mostrados para Claude Code, Codex e agy e confirme com `s`.
+   - **Deve acontecer:** O termpad grava os hooks de cada agente encontrado usando o Node embutido do próprio termpad (sem precisar de `node` ou `npm` no sistema) e salva backups ao lado dos arquivos que já existiam.
+
+2. **Ligar a checagem de commit nos agentes (`agents:setup`)**
+   - **Faça:** Rode:
+     ```bash
+     ~/termpad/termpad agents:setup
+     ```
+     Confirme com `s`.
+   - **Deve acontecer:** O termpad grava as instruções da checagem de commit em `~/.claude/rules/termpad.md`, `~/.codex/AGENTS.md` (ou `AGENTS.override.md`) e `~/.gemini/config/rules/termpad.md` — só nos agentes que existem na conta.
+
+3. **Ligar os blocos de comando (`blocks:setup`)**
+   - **Faça:** Rode:
+     ```bash
+     ~/termpad/termpad blocks:setup
+     ```
+     Confirme com `s`. Se aparecer o aviso de que seu perfil do bash não carrega o `~/.bashrc`, acrescente a linha mostrada ao `~/.bash_profile` (ou `~/.profile`).
+   - **Deve acontecer:** O bloco do termpad entra no fim do `~/.bashrc` (no bash) ou do `~/.zshrc` (no zsh), sem alterar o resto do arquivo.
+
+4. **Ajustar o Codex para responder na aba certa (`codex:setup`)**
+   - **Faça:** Rode:
+     ```bash
+     ~/termpad/termpad codex:setup
+     ```
+     Confirme com `s`.
+   - **Deve acontecer:** O bloco do Codex entra no fim do `~/.bashrc` (ou `~/.zshrc`). Ao abrir uma **aba nova** no iPad, o `codex` passa a rodar ligado àquela aba para que os cartões de aprovação cheguem ao iPad.
+
+5. **Abrir uma aba nova no iPad**
+   - **Faça:** No app do termpad no iPad conectado ao Linux, toque em **+** (ou **⌘T**) para abrir uma aba nova.
+   - **Deve acontecer:** Os ajustes de shell (blocos e Codex) passam a valer nessa aba nova.
+
+---
+
+## Parte 5 — Teste curto de cada agente pelo iPad
+
+Crie uma pasta descartável no Linux (por exemplo `mkdir -p ~/teste-agentes && cd ~/teste-agentes && echo "linha 1" > nota.txt`) para não mexer em arquivos reais. Se algum agente não rodar no Linux, anote o motivo sem forçar.
+
+### 1. Claude Code
+- **Faça:** Numa aba nova do iPad dentro de `~/teste-agentes`, rode `claude`. Peça para ele trocar `linha 1` por `linha 2` em `nota.txt` (algo que peça aprovação). Toque em **🤖** enquanto ele trabalha; quando o cartão aparecer, confira o **mini-diff** (as linhas que saem e entram) e toque em **Permitir uma vez**. Depois peça para ele rodar `echo teste` e toque em **Negar**. Por fim, peça uma pergunta curta e **bloqueie o iPad**.
+- **Deve acontecer:** O painel **🤖** mostra **Claude · Rodando**, depois **Pedindo aprovação** e no fim **Terminou**. O cartão mostra o mini-diff antes de aplicar; **Permitir uma vez** aplica a edição, **Negar** recusa o comando, e com o iPad bloqueado chega a notificação de aviso.
+
+### 2. Codex
+- **Faça:** Numa aba nova do iPad dentro de `~/teste-agentes`, rode `codex`. Se ele mostrar **"Hooks need review"** na primeira abertura, escolha **"Trust all and continue"** (ou revise em `/hooks`) — sem isso o Codex não executa os hooks. Repita um pedido de edição em `nota.txt` para testar **Permitir uma vez** (com mini-diff), outro pedido para testar **Negar**, e confira o estado no painel **🤖** e o aviso com o iPad bloqueado.
+- **Deve acontecer:** O cartão do Codex aparece no iPad ligado à aba certa, **Permitir uma vez** e **Negar** valem no Codex, o painel **🤖** mostra **Codex** nos estados corretos e a notificação chega com o iPad bloqueado.
+
+### 3. agy
+- **Faça:** Numa aba nova do iPad dentro de `~/teste-agentes`, rode `agy`. Peça uma edição em `nota.txt` ou um comando simples que exija aprovação. Confira o painel **🤖**, o cartão com mini-diff (quando for edição de arquivo), teste **Permitir uma vez** e **Negar**, e confira o aviso quando ele esperar por você ou terminar.
+- **Deve acontecer:** O painel **🤖** acompanha o estado do **agy**, o cartão aparece quando o agy pede aprovação no terminal (**Permitir uma vez** envia `1` e **Negar** envia `Esc` na aba) e os avisos chegam normalmente.

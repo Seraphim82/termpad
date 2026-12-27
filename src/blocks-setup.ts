@@ -58,7 +58,12 @@ export function blocksScript(projectDir: string, shell: BlocksShell = "zsh"): st
 /** O termpad abre `bash -l`, que não lê o .bashrc sozinho: o perfil precisa chamá-lo. */
 export function bashProfileLoadsRc(home: string): boolean {
   const profile = [".bash_profile", ".bash_login", ".profile"].map((f) => join(home, f)).find((f) => existsSync(f));
-  return profile !== undefined && /\.bashrc/.test(readText(profile) ?? "");
+  if (!profile) return false;
+  try {
+    return /\.bashrc/.test(readText(profile) ?? "");
+  } catch {
+    return false;
+  }
 }
 
 /**
