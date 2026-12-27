@@ -134,7 +134,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   mandar o push, para todas as IAs.
 - ⬜ **Aprovação reenviada na reconexão vai sem `np`** (achado do agy, não conferido): quem reconecta olhando outra aba pode receber o aviso do
   app além do ntfy (`ApprovalStore.pendingFor`, `src/approvals.ts`).
-- ⬜ **Escolher os avisos na primeira conexão (aprovado pelo usuário, 2026-12-27):** quem usa só o app nativo não recebe aviso com o iPad
+- 🟡 **(feito pelo Codex em 2026-12-27, revisado e juntado; provado na página real no Chrome; não precisa reinstalar o app; falta ver no iPad)** **Escolher os avisos na primeira conexão (aprovado pelo usuário, 2026-12-27):** quem usa só o app nativo não recebe aviso com o iPad
   bloqueado sem o ntfy, e o app só explica isso ao ligar o 🔔. Oferecer a escolha ao conectar em cada servidor: ícone da Tela de Início
   (direto, sem outro app; recomendado) ou ntfy. Se o ntfy já estiver ligado, dar um jeito de ver o nome do canal sem desligar e religar.
 - 🟡 **(feito pelo Claude em 2026-12-27 com o símbolo do sistema, 🍎 ou 🐧, no título; o nome da máquina não sai dela; falta ver no iPad)** **Nome do computador no aviso (aprovado pelo usuário, 2026-12-27):** com Mac e Linux juntos, os avisos são iguais e não dizem de onde
