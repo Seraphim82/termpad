@@ -55,6 +55,16 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 ### 6. Versão 2.5.0 — ⬜
 - `package.json`, guias em português e inglês, PDFs, tag e Release. Push, PR e tag com autorização; quem publica é o usuário.
 
+## Correções achadas no caminho
+
+- ⬜ **Selecionar, copiar e colar no iPad (relato do usuário, 2026-12-27):** "no ipad ele não reconhece o selecionar copiar e colar". Falta
+  saber se foi com o dedo ou com o trackpad, e no app ou no Safari. Lido no código, ainda não reproduzido:
+  - Com um programa que captura o mouse (o Claude Code pode fazer isso), arrastar com o trackpad não seleciona no termpad: só com
+    Option (⌥) + arrastar. Se o programa seleciona sozinho e copia por OSC 52, o termpad ignora.
+  - No app nativo, a cópia com o dedo vai pelo canal `termpadCopy`, porque a gravação pela página dizia "copiado" e o iPad ficava com o
+    texto antigo (item 11 da 2.0). A cópia com mouse ou trackpad (`createTerminalClipboard`, `public/keys.js`) ainda usa a gravação pela página.
+  - Ideia: a cópia com trackpad usar o mesmo canal do app; aceitar OSC 52 só para gravar (nunca responder leitura), com limite e aviso.
+
 ## Fica para depois
 
 | O quê | Onde |
