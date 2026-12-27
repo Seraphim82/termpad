@@ -42,12 +42,16 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - Corrigido junto: no Linux, a página dizia que a reinstalação "só funciona no servidor com Xcode" (a troca automática de "Mac").
 - O texto de `describeProvisionExpiry` foi corrigido pelo agy, revisado e juntado em 2026-12-27.
 
-### 3. Agentes no Linux — ⬜
+### 3. Agentes no Linux — 🟡 (aprovações conferidas no iPad; falta copiar e colar)
 - Preparo feito pelo agy e revisado em 2026-12-27: os quatro comandos conferidos na VM em HOME temporário (59 testes) e guia
   `docs/AGENTES-NO-LINUX.md`.
 - 2026-12-27, na VM Ubuntu, sem `sudo`: instalados Claude Code 2.1.358, Codex 0.180.0 e agy 1.6.4, todos em `~/.local/bin`, com o termpad do
   pacote montado pela CI no PR #55. Login das três contas feito com o usuário; os quatro comandos do termpad aplicados; os três respondem
-  também fora do SSH (o agy só com `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, explicado no guia). **Falta** o teste pelo iPad.
+  também fora do SSH (o agy só com `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, explicado no guia).
+- 2026-12-27, no iPad físico (app nativo) ligado à VM: com os três, o cartão apareceu, **Permitir uma vez** valeu e **Negar** também (arquivos
+  conferidos na VM). Com o Claude Code, também o mini-diff, o 🤖 marcando 1 pedido e o aviso com o iPad bloqueado. **Falta** copiar e colar
+  com o trackpad em cada um, e o aviso do Codex e do agy com o iPad bloqueado.
+- Cuidado com o agy: sair da tela de login dele apaga o login salvo da conta inteira. Fazer login com um único agy aberto.
 - Na VM Ubuntu: Claude Code, Codex e agy instalados na conta, com o login feito pelo usuário.
 - `notify:setup`, `agents:setup`, `blocks:setup` e `codex:setup` de verdade.
 - Aceite: com cada agente, aviso, pedido aprovado e negado pelo cartão, mini-diff e estado no painel 🤖. Agente que não rodar no
@@ -95,6 +99,9 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   Com o `tailscale serve` desligado, a atualização refez o serviço no IP do Tailscale, onde o termpad de outra conta da mesma máquina já usava a
   porta 7681: nem a versão nova nem a anterior ligaram ("Porta 7681 ocupada"). Contorno: religar o `tailscale serve` e rodar
   `termpad service:install`. A corrigir: a atualização não deveria trocar o endereço, e a mensagem final deveria dizer o motivo.
+
+- ⬜ **Mensagens do app que só citam `npm run` (achado do agy, 2026-12-27):** token recusado, QR ou link inválido e erros de pareamento
+  (`ContentView.swift`, `ConnectionConfig.swift`). No Linux pelo pacote o comando é `termpad ...`. Precisa reinstalar o app.
 
 ## Fica para depois
 

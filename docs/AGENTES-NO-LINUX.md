@@ -86,6 +86,7 @@ Documentação oficial consultada em 2026-12-27:
    - **Faça:** Rode `agy`, escolha **Continue with Google** e abra o link no navegador do Mac ou do iPad. Copie o link **inteiro**: ele ocupa várias linhas. Entre na conta, copie o código que a página mostra e cole **no mesmo agy** que gerou o link.
    - **Deve acontecer:** O agy pergunta as cores, os termos de uso (com a opção de compartilhar dados já marcada: desmarque se não quiser) e se você confia na pasta.
    - **Deu `invalid_grant`?** O código serve uma vez só, e só para o agy que gerou aquele link. Comece de novo pelo link novo.
+   - **Um agy por vez:** faça o login com um único agy aberto. Sair da tela de login apaga o login salvo da conta, até o que já tinha dado certo.
 
 ---
 

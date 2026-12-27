@@ -11,6 +11,7 @@
 - **Reinstalação do app explicada quando está ligado ao Linux:** como só um Mac com Xcode reinstala o app nativo do iPad, ao tocar em reinstalar (ou no aviso de vencimento de 7 dias) enquanto conectado ao Linux, o app e a página agora explicam claramente que a reinstalação deve ser feita pelo Mac. No Mac, a mensagem de validade do `ios:deploy` também ficou mais clara sobre a renovação automática nas últimas 48 h e a opção `-- --renovar` antes disso.
 - **Nome das abas no Linux:** as abas novas agora recebem o nome do shell em uso na máquina (por exemplo, **bash 1**, **bash 2** no Ubuntu), em vez de aparecerem sempre como **zsh 1**. No Mac com zsh nada muda.
 - **Instalação e guias no Linux:** o comando de uma linha do GitHub foi conferido no Ubuntu com o pacote pronto (instalação, QR, serviço automático, proteção da API e desinstalação), e os guias em português e inglês foram atualizados para quem usa Linux pelo pacote pronto (sem `npm`, `node` nem `git`).
+- **Agentes de IA no servidor Linux:** Claude Code, Codex e agy conferidos no Ubuntu, pelo app do iPad: o pedido de aprovação aparece num cartão, e **Permitir uma vez** e **Negar** valem na máquina. O passo a passo para instalar e entrar nas contas está em [AGENTES-NO-LINUX.md](./AGENTES-NO-LINUX.md).
 
 ## A conferir antes de publicar
 
@@ -18,7 +19,6 @@ Estes pontos ainda não foram testados de ponta a ponta e precisam ser conferido
 
 - **App nativo no iPad físico ligado ao Linux:** reinstalar o app, parear pelo QR e testar abas, blocos (`📦`), arquivos (`🗂`), Git (`🔀`), portas (`🔌`), painel dos agentes (`🤖`), cartão de aprovação com mini-diff, colar imagem com ⌘V, tela ligada, aviso com o iPad bloqueado e a troca entre Mac e Linux.
 - **Copiar e colar com o trackpad ligado ao Linux:** testar no iPad com o servidor Linux (no terminal comum e dentro do Claude Code, Codex e agy, conferindo quais agentes disparam a cópia ao arrastar).
-- **Agentes de IA no Linux com conta real:** instalar Claude Code, Codex e agy na máquina Linux e conferir pelo iPad `notify:setup`, `agents:setup`, `blocks:setup` e `codex:setup` (aviso bloqueado, aprovar/negar pelo cartão, mini-diff e estado no painel `🤖`).
 - **Liberar porta pelo `🔌` no Linux:** testar com o operador do Tailscale configurado (`sudo tailscale set --operator=$USER`) e sem ele.
-- **Fedora e Arch no GitHub Actions:** rodar os testes automáticos de pacote e `systemd` depois do push (uso com máquina real e iPad nessas duas distribuições segue pendente).
+- **Fedora e Arch:** os testes automáticos do pacote e do `systemd` passaram no GitHub; o uso com máquina real e iPad nessas duas segue pendente.
 - **Fechamento da versão:** atualizar o número da versão no `package.json`, atualizar e gerar os PDFs em português e inglês, criar a tag e publicar a Release.
