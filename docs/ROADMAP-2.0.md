@@ -399,6 +399,7 @@ sem empurrar a tela no app; segurar/arrastar/soltar copiando e colando na outra 
 
 ### 12. Instalador fácil (Mac pelo GitHub, iPad pelo TestFlight) — ⬜
 Proposta do usuário (2026-12-18): instalar sem Terminal, no estilo "avançar, avançar, aceitar", baixando pelo GitHub.
+**Próximo item (decisão do usuário em 2026-12-26):** vem antes da publicação do vídeo.
 Hoje já existem `install.sh` (1 linha no Terminal, sem sudo), `npm run setup` (instalador guiado) e `npm run uninstall:all`.
 Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as fases B e C só depois dos testes pendentes
 (agy fora do modo automático, item 2).
@@ -481,8 +482,10 @@ mostra só "Esperando você", sem "venceu". Não testado no iPad: o cartão abai
 
 ### 16. Divulgação: vídeo, GIF e GitHub em português e inglês — 🟨 (branch `feat/video-readme`)
 Só depois do item 13, que é a melhor cena da demonstração.
-- **Vídeo (decisão do usuário em 2026-12-26):** deitado, com narração por IA em português e inglês. Narração em `docs/VIDEO-NARRACAO.md`,
-  cenas em `docs/VIDEO-GRAVACAO.md`. O GIF sai da mesma gravação.
+- **Vídeo (decisão do usuário em 2026-12-26):** deitado, com narração por IA em português e inglês. Narração em `docs/VIDEO-NARRACAO.md`.
+  A versão com tela gravada (`docs/VIDEO-GRAVACAO.md`) foi trocada por uma animação, sem ninguém em cena. Primeira versão pronta nos
+  dois idiomas (68 s e 60 s), fora do Git; falta a opinião do usuário. **Só publicar depois do instalador (item 12)**, com tudo pronto.
+  O GIF sai da mesma animação.
 - **Português e inglês em tudo no GitHub (pedido do usuário em 2026-12-26), depois do vídeo:** README, guias de instalação (Mac, Linux e
   iPad), roteiro de teste, PDFs e descrição do repositório. README em inglês; o texto atual vai para `README.pt-BR.md`, com link entre os
   dois. Instaladores e telas do app também só falam português: decidir com o usuário se entram.
