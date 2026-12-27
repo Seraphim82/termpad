@@ -46,8 +46,8 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - Preparo feito pelo agy e revisado em 2026-12-27: os quatro comandos conferidos na VM em HOME temporário (59 testes) e guia
   `docs/AGENTES-NO-LINUX.md`.
 - 2026-12-27, na VM Ubuntu, sem `sudo`: instalados Claude Code 2.1.358, Codex 0.180.0 e agy 1.6.4, todos em `~/.local/bin`, com o termpad do
-  pacote montado pela CI no PR #55. `blocks:setup` e `codex:setup` aplicados. **Falta** o login do usuário, `notify:setup` e `agents:setup`
-  (depois do login) e o teste pelo iPad.
+  pacote montado pela CI no PR #55. Login das três contas feito com o usuário; os quatro comandos do termpad aplicados; os três respondem
+  também fora do SSH (o agy só com `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, explicado no guia). **Falta** o teste pelo iPad.
 - Na VM Ubuntu: Claude Code, Codex e agy instalados na conta, com o login feito pelo usuário.
 - `notify:setup`, `agents:setup`, `blocks:setup` e `codex:setup` de verdade.
 - Aceite: com cada agente, aviso, pedido aprovado e negado pelo cartão, mini-diff e estado no painel 🤖. Agente que não rodar no
@@ -64,7 +64,9 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 
 - Comando de uma linha do GitHub: rodado na VM Ubuntu em 2026-12-27 com a 2.0.0 publicada (QR, serviço ligado, `/` = 200, API sem senha =
   401, desinstalação). A volta sozinha do serviço após SIGKILL também passou lá. Workflow próprio `instalador-publicado.yml`, à mão ou ao publicar.
-- systemd de verdade no Fedora e no Arch: job `testar-linux-systemd` pronto (Codex). **Falta** rodar no GitHub (depois do push).
+- systemd de verdade no Fedora e no Arch: job `testar-linux-systemd` (Codex) verde no GitHub em 2026-12-27 (PR #55).
+- 🔌 no Linux (Codex, revisado em 2026-12-27): ciclo completo com `/proc` real passou na VM com um `tailscale` falso; recusas do Tailscale e textos
+  corrigidos; `termpad` atrás de link simbólico também. **Falta** liberar e fechar com o Tailscale real, pelo iPad.
 
 ### 5. iPad físico com o servidor na VM Ubuntu — ⬜
 - Reinstalar o app e parear pelo QR; abas, blocos 📦, 🗂, 🔀, 🔌, painel 🤖, cartão com mini-diff, colar imagem com ⌘V, tela

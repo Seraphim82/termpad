@@ -27,7 +27,7 @@ Documentação oficial consultada em 2026-12-27:
      - **Jeito A (pelo link no outro aparelho):** rode `claude` na máquina Linux. Copie o link que aparecer no terminal, abra no navegador do Mac ou do iPad, entre na sua conta Claude e cole o código de verificação de volta no terminal do Linux.
      - **Jeito B (token gerado num computador com navegador):** no Mac (onde o Claude Code já abre o navegador), rode `claude setup-token`, conclua o login no navegador e copie o token gerado. No Linux, exporte `CLAUDE_CODE_OAUTH_TOKEN` (no `~/.bashrc` ou `~/.zshrc`, com permissão `600`).
      - **Jeito C (chave de API da Anthropic):** se usar cobrança por uso no Console, exporte `ANTHROPIC_API_KEY` no Linux.
-   - **Deve acontecer:** Ao abrir `claude` numa pasta qualquer, ele entra pronto para conversar, sem pedir login de novo. *(**A conferir** na máquina Linux sem cofre gráfico/keyring: se o Jeito A mantém o login depois de reiniciar o terminal ou se exige o Jeito B.)*
+   - **Deve acontecer:** Ao abrir `claude` numa pasta qualquer, ele entra pronto para conversar, sem pedir login de novo. *(Jeito A conferido no Ubuntu 26.04 em 2026-12-27: o login fica em `~/.claude/.credentials.json` e vale também fora do SSH.)*
 
 ---
 
@@ -75,9 +75,17 @@ Documentação oficial consultada em 2026-12-27:
      Depois abra uma aba nova e rode `agy --version` (ou `agy --help`).
    - **Deve acontecer:** O `agy` fica instalado em `~/.local/bin/agy` sem `sudo` e responde com a versão/ajuda.
 
-2. **Entrar na conta sem navegador**
-   - **Faça:** Rode `agy` no terminal do Linux. Como não há navegador local, siga o link de autorização que ele mostrar na tela, abrindo-o no navegador do Mac ou do iPad com sua conta Google, e conclua o passo pedido de volta no terminal.
-   - **Deve acontecer:** O `agy` conclui o login e cria a pasta da conta (`~/.gemini/antigravity-cli`). *(**A conferir** na máquina Linux: se nesta versão o login sem navegador aceita a flag `agy login --no-browser` ou só o fluxo interativo ao rodar `agy`, e se a sessão permanece salva sem cofre gráfico/keyring.)*
+2. **Guardar o login em arquivo**
+   - **Faça:** Rode e depois abra uma aba nova (no zsh, use `~/.zshrc`):
+     ```bash
+     echo 'export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1' >> ~/.bashrc
+     ```
+   - **Por quê:** por SSH o agy guarda o login num arquivo da conta; fora do SSH, como numa aba do termpad, ele procura no chaveiro da área de trabalho e pede login de novo. Com a opção, os dois usam o mesmo arquivo. *(Conferido no agy 1.6.4 em 2026-12-27; a opção existe no programa, mas não a encontramos na documentação oficial.)*
+
+3. **Entrar na conta sem navegador**
+   - **Faça:** Rode `agy`, escolha **Continue with Google** e abra o link no navegador do Mac ou do iPad. Copie o link **inteiro**: ele ocupa várias linhas. Entre na conta, copie o código que a página mostra e cole **no mesmo agy** que gerou o link.
+   - **Deve acontecer:** O agy pergunta as cores, os termos de uso (com a opção de compartilhar dados já marcada: desmarque se não quiser) e se você confia na pasta.
+   - **Deu `invalid_grant`?** O código serve uma vez só, e só para o agy que gerou aquele link. Comece de novo pelo link novo.
 
 ---
 
