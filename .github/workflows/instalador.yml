@@ -49,7 +49,8 @@ jobs:
           retention-days: 7
 
   testar-linux:
-    needs: montar-linux
+    # O rascunho já depende deste job: aguarda também Fedora e Arch.
+    needs: [montar-linux, testar-linux-distros]
     strategy:
       fail-fast: false
       matrix:
@@ -71,6 +72,37 @@ jobs:
           echo "XDG_RUNTIME_DIR=/run/user/$(id -u)" >> "$GITHUB_ENV"
           for i in $(seq 20); do [ -S "/run/user/$(id -u)/bus" ] && break; sleep 0.5; done
       - run: bash instalador/testar.sh pacotes
+
+  testar-linux-distros:
+    needs: montar-linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        imagem: ["fedora:latest", "archlinux:latest"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v8
+        with:
+          name: pacotes-ubuntu-22.04
+          path: pacotes
+      # Sem systemd no contêiner: servidor iniciado à mão; serviço e iPad PENDENTES.
+      # Root só prepara a imagem. A instalação e a desinstalação rodam como usuário comum.
+      - name: Pacote pronto, SHA-256, HTTP e desinstalação (serviço PENDENTE)
+        env:
+          IMAGEM: ${{ matrix.imagem }}
+        run: |
+          docker run --rm -v "$PWD:/trabalho:ro" "$IMAGEM" bash -euc '
+            if command -v dnf >/dev/null; then
+              dnf install -y curl-minimal python3 tar gzip shadow-utils util-linux coreutils libstdc++ diffutils
+            else
+              pacman -Syu --noconfirm --needed curl python tar gzip shadow util-linux coreutils gcc-libs diffutils
+            fi
+            useradd --create-home --shell /bin/bash termpad-ci
+            runuser -u termpad-ci -- env HOME=/home/termpad-ci SHELL=/bin/bash GITHUB_ACTIONS=true \
+              bash /trabalho/instalador/testar-distros.sh /trabalho/pacotes
+          '
 
   testar-mac:
     needs: montar-mac
