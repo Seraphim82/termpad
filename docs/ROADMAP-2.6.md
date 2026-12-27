@@ -26,7 +26,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   linha das teclas. Sistema operando = colorido; fora do ar = apagado. Tocar troca o servidor. O topo da tela e o ⌘, (Configurar servidor…)
   continuam iguais.
 - **Bolinha verde (usuário, 2026-12-27):** "o sistema que estiver operando fica com uma bolinha verde dentro da caixa dele os outros não".
-  Lido como: a bolinha marca o sistema em uso na tela, um só por vez; a cor continua dizendo quais estão no ar. Confirmar com ele no protótipo.
+  A bolinha marca o sistema em uso na tela, um só por vez; a cor diz quais estão no ar. Confirmado por ele.
 - A decidir com ele: o que faz o toque num apagado; dois servidores do mesmo sistema; WINDOWS
   aparece apagado até a 3.0; onde ficam os botões quando faltar espaço (iPad em pé, teclado virtual).
 - A estudar: os botões podem vir antes das duas páginas vivas, trocando como hoje (recarrega a página), se ele quiser mais cedo.
