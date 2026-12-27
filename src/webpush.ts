@@ -254,7 +254,7 @@ export function encryptPayload(
 }
 
 /** Texto do push de teste (ao ligar o 🔔). */
-export const WEBPUSH_TEST_TEXT = "Avisos ligados. Você vai receber quando o Claude ou o Codex terminar ou pedir aprovação.";
+export const WEBPUSH_TEST_TEXT = "Avisos ligados. Você vai receber quando o agy, o Claude ou o Codex terminar ou pedir aprovação.";
 
 export function buildPushRequest(
   sub: PushSubscriptionJSON,

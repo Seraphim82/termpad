@@ -159,7 +159,7 @@ Installed from the package? Replace `npm run` with `~/termpad/termpad` (for exam
 
 ## Claude Code (and Codex) alerts on the iPad
 
-When Claude Code or Codex **finishes a task**, **asks for approval** or **is waiting for you** in a termpad tab:
+When Claude Code, Codex or agy **finishes a task**, **asks for approval** or **is waiting for you** in a termpad tab:
 
 - **with termpad open on the iPad**, an alert with the tab's name appears at the top;
 - **approval request**: the iPad shows what is being approved (the tool and the command or file) with **Permitir uma vez** (allow once), **Negar** (deny) and **Abrir aba** (open tab). The question also appears in the terminal at the same time: answer wherever is easier (answering in the terminal closes the request on the iPad). The iPad accepts the answer for up to **90 s**; after that nothing is approved, the panel goes away and the alert comes back with the keys **1 · Sim / Esc** (Claude) or **y · Sim / Esc** (Codex), which answer in the terminal ("Sim" means yes). Each decision counts once, only for that request. There is no "always allow" button: you choose that in the terminal itself;
@@ -185,7 +185,7 @@ Privacy and security:
 - the hook uses its own key (`TERMPAD_NOTIFY_KEY`, new each time the server starts) that **only** works for `POST /api/notify` and `POST /api/approval`: it does not open the terminal or other routes, and it decides nothing (the decision only comes from the iPad, through the WebSocket with the main token). The main token stays out of the shells;
 - the hook only acts inside a termpad shell; Claude in the Mac's Terminal is not affected. Alerts never block the AI (2 s limit). The approval hook waits up to 90 s **only** when an iPad has the tab open or push is on; with nobody to see it, it answers right away. It only writes the decision; with no decision it writes nothing, which Claude and Codex read as "no decision", and the normal question appears in the terminal;
 - "finished" only becomes a push when no device has the tab open; approval and waiting always become a push. There is an anti-spam limit: the same alert from the same tab at most every 10 s, except approval requests, which only have 1.5 s (approve one command and another soon follows: both arrive).
-- agy (Antigravity) is turned on only by `~/termpad/termpad notify:setup` (or `npm run notify:setup` in a copy from GitHub; the 🔔 in the app handles Claude Code and Codex): its request opens the same card on the iPad, and your answer types the right key at the question already in the terminal.
+- agy (Antigravity) already alerts on its own when it finishes or waits for an answer (through the terminal, OSC 7501, with no hook needed: turning on **🔔** on the iPad is enough); its **approval card** depends on the hook installed by `~/termpad/termpad notify:setup` (or `npm run notify:setup` in a copy from GitHub; the 🔔 in the app installs the Claude Code and Codex hooks): its request opens the same card on the iPad, and your answer types the right key at the question already in the terminal (without the hook, a permission prompt only triggers the "agy está esperando você" alert).
 
 ## Security
 

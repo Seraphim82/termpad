@@ -2910,6 +2910,8 @@ function updateAgents(raw, withFolders = false) {
   const old = new Map(agentsById);
   agentsById.clear();
   for (const r of rows) agentsById.set(r.id, withFolders ? r : { ...r, folder: old.get(r.id)?.folder ?? null });
+  // O agy informa o estado pelo terminal (sem hook): desliga o palpite já na primeira tarefa ou após Esc.
+  for (const t of tabs) if (t.sessionId && agentsById.get(t.sessionId)?.agent === "agy") t.claudeHooks = true;
   // Abas que você está vendo agora contam como vistas.
   if (!document.hidden) markAgentsSeen(visibleTabs(), false);
   const pruned = pruneSeen(agentsSeen, agentsById.keys());
@@ -4582,8 +4584,8 @@ function renderNotifyBtn() {
   notifyBtn.textContent = pushOn ? "🔔" : "🔕";
   notifyBtn.classList.toggle("on", pushOn);
   const what = pushOn ? "ligados" : "desligados";
-  notifyBtn.setAttribute("aria-label", `Avisos do Claude no iPad: ${what}`);
-  notifyBtn.title = `Avisos do Claude com o iPad bloqueado: ${what} (toque para ${!pushOn ? "ligar" : mode === "ntfy" ? "ver o canal ou desligar" : "desligar"})`;
+  notifyBtn.setAttribute("aria-label", `Avisos das IAs no iPad: ${what}`);
+  notifyBtn.title = `Avisos das IAs com o iPad bloqueado: ${what} (toque para ${!pushOn ? "ligar" : mode === "ntfy" ? "ver o canal ou desligar" : "desligar"})`;
 }
 
 /**
@@ -4668,9 +4670,9 @@ function askInstallHooks() {
     const withCodex = pushConfig.codexHooksInstalled === false;
     showPushPanel(
       (withCodex ? "Ligar os avisos no Claude Code e no Codex deste Mac?" : "Ligar os avisos no Claude Code deste Mac?") +
-        "\n\nO termpad acrescenta 3 hooks (Stop, Notification e PermissionRequest) em ~/.claude/settings.json" +
-        (withCodex ? " e 2 (PermissionRequest e Stop) em ~/.codex/hooks.json" : "") +
-        ", com backup, sem mexer nas suas outras configurações. Pedidos de aprovação mostram o comando só aqui no app, com Permitir uma vez ou Negar: nada é aprovado sem o seu toque. A pergunta também fica no terminal, e responder lá fecha o pedido no iPad. Os avisos valem para abas abertas depois disso.",
+        "\n\nO termpad acrescenta 4 hooks (Stop, Notification, PermissionRequest e UserPromptSubmit) em ~/.claude/settings.json" +
+        (withCodex ? " e 3 (PermissionRequest, Stop e UserPromptSubmit) em ~/.codex/hooks.json" : "") +
+        ", com backup, sem mexer nas suas outras configurações. Pedidos de aprovação mostram o comando só aqui no app, com Permitir uma vez ou Negar: nada é aprovado sem o seu toque. A pergunta também fica no terminal, e responder lá fecha o pedido no iPad. O agy já avisa quando termina ou espera sem precisar de hook; para o cartão de aprovação dele, rode notify:setup no terminal. Os avisos valem para abas abertas depois disso.",
       null,
       [
         { label: "Agora não", run: () => { hidePushPanel(); resolve(false); } },
@@ -5140,7 +5142,7 @@ function showNotifyWelcome() {
   };
   showPushPanel(
     "Tudo pronto! ✅ O termpad está conectado ao seu Mac.\n\n" +
-      "Quer um aviso quando o Claude terminar uma tarefa ou pedir sua aprovação, mesmo com o iPad bloqueado ou em outro app?\n\n" +
+      "Quer um aviso quando o Claude, o Codex ou o agy terminar uma tarefa ou pedir sua aprovação, mesmo com o iPad bloqueado ou em outro app?\n\n" +
       "Dá para mudar depois no sino (🔔) lá em cima.",
     null,
     [

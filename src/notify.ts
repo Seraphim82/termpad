@@ -192,7 +192,7 @@ export function ntfyServer(env: Record<string, string | undefined>): string | nu
 /** Texto do push de teste (`npm run notify:setup` e `npm run notify:test`). */
 export const NOTIFY_TEST_TEXT = {
   title: "termpad",
-  message: "Avisos do termpad ligados. Você vai receber quando o Claude ou o Codex terminar ou pedir aprovação.",
+  message: "Avisos do termpad ligados. Você vai receber quando o agy, o Claude ou o Codex terminar ou pedir aprovação.",
   priority: 3,
   tags: ["bell"],
 } as const;
