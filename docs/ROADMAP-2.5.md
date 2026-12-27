@@ -60,20 +60,22 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - Aceite: com cada agente, aviso, pedido aprovado e negado pelo cartão, mini-diff e estado no painel 🤖. Agente que não rodar no
   Linux fica anotado, sem forçar.
 
-### 4. Instalação e portas — ⬜
+### 4. Instalação e portas — ✅ (iPad com Fedora e Arch segue PENDENTE, sem máquina)
 - O comando de uma linha puxado do GitHub, numa conta limpa: do zero ao QR, e a desinstalação deixa a conta como estava.
 - Fedora e Arch em contêiner na CI. O serviço (systemd) e o iPad nessas duas ficam **PENDENTES** se não houver máquina.
 - Liberar porta pelo 🔌 com o operador do Tailscale configurado (pede `sudo` uma vez, feito pelo usuário) e a mensagem certa sem ele.
 
 - Fedora e Arch: job `testar-linux-distros` feito pelo Codex, revisado e juntado em 2026-12-27. O mesmo roteiro passou no Fedora 45 e no
-  Arch de verdade, isolados na VM (`bwrap`), com o pacote publicado da 2.0.0. **Falta** o job rodar no GitHub (depois do push); serviço
-  (systemd) e iPad nessas duas seguem PENDENTES.
+  Arch de verdade, isolados na VM (`bwrap`), com o pacote publicado da 2.0.0. O job passou no GitHub (PR #55); o iPad
+  nessas duas segue PENDENTE.
 
 - Comando de uma linha do GitHub: rodado na VM Ubuntu em 2026-12-27 com a 2.0.0 publicada (QR, serviço ligado, `/` = 200, API sem senha =
   401, desinstalação). A volta sozinha do serviço após SIGKILL também passou lá. Workflow próprio `instalador-publicado.yml`, à mão ou ao publicar.
 - systemd de verdade no Fedora e no Arch: job `testar-linux-systemd` (Codex) verde no GitHub em 2026-12-27 (PR #55).
 - 🔌 no Linux (Codex, revisado em 2026-12-27): ciclo completo com `/proc` real passou na VM com um `tailscale` falso; recusas do Tailscale e textos
-  corrigidos; `termpad` atrás de link simbólico também. **Falta** liberar e fechar com o Tailscale real, pelo iPad.
+  corrigidos; `termpad` atrás de link simbólico também. Com o Tailscale real,
+  pelo iPad ligado à VM (usuário, 2026-12-27): a página abriu ao liberar e não abriu mais ao parar; conferido na VM que só a 443 ficou
+  publicada e o Funnel desligado. A mensagem sem o operador foi conferida só com o `tailscale` falso.
 
 ### 5. iPad físico com o servidor na VM Ubuntu — ⬜
 - Reinstalar o app e parear pelo QR; abas, blocos 📦, 🗂, 🔀, 🔌, painel 🤖, cartão com mini-diff, colar imagem com ⌘V, tela
