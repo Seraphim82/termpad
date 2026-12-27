@@ -73,7 +73,7 @@
   <div class="grid3 stats">
     <div class="card stat"><div class="n">994 / 994</div><div class="l">Testes (Node + Swift + Red Team)</div></div>
     <div class="card stat"><div class="n">0</div><div class="l">Vulnerabilidades &amp; Telemetria</div></div>
-    <div class="card stat"><div class="n">100%</div><div class="l">Seu Mac · Seu Controle</div></div>
+    <div class="card stat"><div class="n">100%</div><div class="l">Seu Computador · Seu Controle</div></div>
   </div>
 
   <div class="footer"><span>termpad v2.0.0 · Guia do Produto</span><span><a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a></span></div>
@@ -89,9 +89,9 @@
   <div class="card flow">
     <div class="node"><b>iPad (Tela + Teclado)</b><span>Ícone da Tela de Início ou App Nativo</span></div>
     <div class="arrow">── WebSocket + Token ──▶<small>(HTTPS · WireGuard / Tailscale)</small></div>
-    <div class="node"><b>Mac (termpad)</b><span>launchd + caffeinate -s</span></div>
+    <div class="node"><b>Mac ou Linux (termpad)</b><span>launchd + caffeinate · systemd</span></div>
     <div class="arrow">── PTY Real ──▶</div>
-    <div class="node"><b>Seu Shell (zsh)</b><span>claude · agy · git · dev</span></div>
+    <div class="node"><b>Seu Shell (zsh / bash)</b><span>claude · agy · git · dev</span></div>
   </div>
 
   <h2 class="mt">A base do termpad</h2>
@@ -99,12 +99,12 @@
     <div class="card feat"><span class="tag g">Produtividade</span><h3>Múltiplas Abas &amp; Sessões Persistentes</h3><p>Abra quantas abas precisar (<code>claude</code>, <code>server</code>, <code>git</code>). Bloqueou o iPad ou trocou de app? As sessões continuam vivas no Mac (24 h paradas; com o Claude trabalhando, não expiram) com histórico, busca (<code>⌕</code>) e Split View (<code>◫</code>); o <code>⚡</code> retoma Claude, agy e Codex.</p></div>
     <div class="card feat"><span class="tag p">Dois jeitos de usar</span><h3>Ícone na Tela de Início ou App Nativo</h3><p><b>Recomendado:</b> o ícone pelo Safari (PWA) instala em 1 minuto, nunca expira e recebe avisos. <b>Opcional:</b> o app nativo (Xcode, renova a cada 7 dias) libera <code>Cmd+T</code>, <code>Cmd+W</code>, <code>Cmd+1..9</code> e <code>Cmd+F</code> no Magic Keyboard.</p></div>
     <div class="card feat"><span class="tag g">Status ao vivo</span><h3>Luz de Conexão com o Mac</h3><p>Ao lado da lupa: <span class="dot g"></span><b>online</b>, <span class="dot a"></span><b>conectando</b> ou <span class="dot r"></span><b>offline</b> (Mac desligado, dormindo ou iPad sem internet). Tocar quando offline reconecta na hora; depois de 30 s, explica o que conferir (Tailscale, Mac ligado).</p></div>
-    <div class="card feat"><span class="tag a">App nativo · Sempre em dia</span><h3>Renovação do App em 1 Toque</h3><p>Conta Apple gratuita assina o app por 7 dias. Um dia antes, o app avisa e oferece <b>Reinstalar agora</b>: o Mac roda <code>npm run ios:deploy</code> sozinho pelo Wi-Fi — e se falhar, o app avisa ao reabrir. Também em <b>Ajuda ▸ Reinstalar app</b>.</p></div>
-    <div class="card feat"><span class="tag b">Visual &amp; Conforto</span><h3>13 Temas + Zoom + Versão Visível</h3><p>Do OLED a três neon, escolhidos numa lista com amostra das cores; fonte via <code>A-</code>/<code>A+</code> ou <code>Cmd+</code>/<code>Cmd-</code>. No app nativo, a versão do app e do Mac aparece em <b>Ajuda</b>, com aviso se estiver desatualizado.</p></div>
+    <div class="card feat"><span class="tag a">App nativo · Sempre em dia</span><h3>Renovação do App em 1 Toque</h3><p>Conta Apple gratuita assina o app por 7 dias. Um dia antes, o app nativo oferece <b>Reinstalar agora</b> (nas últimas 48 h o <code>ios:deploy</code> renova sozinho; antes, use <code>-- --renovar</code>). Ligado ao Linux, explica que a reinstalação é feita pelo Mac.</p></div>
+    <div class="card feat"><span class="tag b">Visual &amp; Conforto</span><h3>13 Temas + Zoom + Versão Visível</h3><p>Do OLED a três neon, escolhidos numa lista com amostra das cores; fonte via <code>A-</code>/<code>A+</code> ou <code>Cmd+</code>/<code>Cmd-</code>. No app nativo, a versão do app e do Mac ou servidor aparece em <b>Ajuda</b>, com aviso se estiver desatualizado.</p></div>
     <div class="card feat"><span class="tag b">Dev Experience</span><h3>Links Clicáveis + Rewrite de localhost</h3><p>Toque em qualquer URL do terminal para abrir no Safari. Links <code>localhost:3000</code> ou <code>127.0.0.1:5173</code> são reescritos para o endereço do Mac — preview instantâneo!</p></div>
     <div class="card feat"><span class="tag p">Arquivos &amp; Nuvem</span><h3>Upload 📎, Download 📥 + Drives</h3><p>Envie fotos e arquivos de qualquer drive do iPad para o Mac e baixe arquivos do Mac direto para o app Arquivos (com bloqueio de segredos). <code>npm run drives:setup</code> mapeia seus drives em <code>~/termpad-drives/</code>.</p></div>
     <div class="card feat new"><span class="tag g">Zero Fricção</span><h3>Instalador em Janelas + Pareamento Seguro</h3><p>O <code>TermPad.pkg</code> traz tudo, sem Terminal, e pergunta em janelas: Tailscale, HTTPS, serviço, avisos e um QR Code de <b>uso único (3 min)</b>. O ícone da Tela de Início já entra conectado.</p></div>
-    <div class="card feat"><span class="tag a">Multi-host</span><h3>Leitor de QR &amp; Troca de Token</h3><p>No ícone, <b>📷 Ler QR Code</b> abre a câmera dentro do termpad (leitor servido pelo Mac). No app nativo, câmera com confirmação do host e vários Macs no Keychain. Depois de <code>token:rotate</code>, basta ler o QR de novo.</p></div>
+    <div class="card feat"><span class="tag a">Multi-host</span><h3>Leitor de QR &amp; Troca de Token</h3><p>No ícone, <b>📷 Ler QR Code</b> abre a câmera no termpad. No app nativo, <b>Escanear QR Code do Mac ou servidor</b> confirma o host e guarda Mac e Linux lado a lado no Keychain. Depois de <code>token:rotate</code>, basta ler o QR.</p></div>
     <div class="card feat new"><span class="tag p">Agentes de IA</span><h3>Avisos do Claude Code, do Codex e do agy 🔔</h3><p>Terminou, precisa de aprovação ou está esperando: o aviso chega <b>mesmo com o iPad bloqueado</b> (Web Push, sem app de terceiros), e o pedido de aprovação mostra o comando com <b>Permitir uma vez / Negar</b>: nada é aprovado sem o seu toque.</p></div>
   </div>
 
@@ -129,11 +129,11 @@
     <div class="card feat"><span class="tag g">Git 🔀</span><h3>Revise, faça commit e push</h3><p>Diff colorido, preparar ou tirar por arquivo, commit e push em dois toques, nunca com <code>--force</code>. O commit é barrado se tiver segredo, conflito, arquivo protegido ou acima de 5 MB.</p></div>
     <div class="card feat"><span class="tag b">Arquivos 🗂</span><h3>Navegador e editor</h3><p>Abra, edite e salve arquivos do computador. A versão anterior fica guardada por 7 dias, com <b>Desfazer</b>, e o termpad avisa se o arquivo mudou enquanto você editava.</p></div>
     <div class="card feat"><span class="tag p">Portas 🔌</span><h3>Veja o site no iPad</h3><p>Lista o que está rodando e abre com um toque. O que só atende no próprio computador pode ganhar um HTTPS temporário dentro do seu Tailscale, que se fecha em até 8 h.</p></div>
-    <div class="card feat"><span class="tag a">Colar</span><h3>Texto seguro e imagem com ⌘V</h3><p>Texto com várias linhas passa por um editor antes de chegar ao shell. Uma captura colada vira arquivo e o caminho entra na linha, pronto para a IA ler.</p></div>
+    <div class="card feat"><span class="tag a">Colar e copiar</span><h3>Texto seguro, imagem (⌘V) e trackpad</h3><p>Texto com várias linhas passa por um editor; imagem colada vira arquivo. No app nativo, arrastar com o trackpad copia direto para o iPad — inclusive no Claude Code, Codex e agy (via OSC 52, só gravação).</p></div>
     <div class="card feat"><span class="tag g">Paleta ⌘</span><h3>Ache tudo pelo nome</h3><p>Ações, abas, temas e comandos rápidos. Os <b>workspaces</b> reabrem as abas de um projeto, cada uma na sua pasta, sem executar nada.</p></div>
-    <div class="card feat"><span class="tag b">Blocos 📦 · opcional</span><h3>Cada comando num card</h3><p>Código de saída, duração e botões para copiar o comando ou a saída. Liga com <code>npm run blocks:setup</code>.</p></div>
+    <div class="card feat"><span class="tag b">Blocos 📦 · opcional</span><h3>Cada comando num card</h3><p>Código de saída, duração e botões para copiar. Funciona em zsh e bash 5+ (Linux); liga com <code>~/termpad/termpad blocks:setup</code> ou <code>npm run blocks:setup</code>.</p></div>
     <div class="card feat"><span class="tag p">Tela dividida ◫</span><h3>Pares de abas</h3><p>Divida a tela com duas abas lado a lado e guarde vários pares. Ao reabrir, eles voltam como estavam.</p></div>
-    <div class="card feat"><span class="tag a">Mac e Linux</span><h3>Servidor nos dois</h3><p>No Linux, um comando baixa o pacote pronto e cria um serviço do <code>systemd</code> da sua conta, sem sudo. Instalador em português e inglês.</p></div>
+    <div class="card feat"><span class="tag a">Mac e Linux</span><h3>Servidor nos dois</h3><p>No Linux, um comando baixa o pacote pronto e cria o serviço <code>systemd</code> sem sudo. O app mostra "Mac" ou "servidor", as abas seguem o shell e os agentes já funcionam no Ubuntu.</p></div>
   </div>
 
   <div class="footer"><span>termpad v2.0.0 · Novidades da 2.0</span><span>Página 3 de 5</span></div>
@@ -164,14 +164,14 @@
   <h2 class="mt">Comandos no Terminal (pelo pacote: <code>~/termpad/termpad qr</code>, <code>update</code>…)</h2>
   <table>
     <tr><th style="width:52mm">Comando</th><th>O que faz</th></tr>
-    <tr><td><code>npm run setup</code></td><td>Instalador guiado (Node, Tailscale, HTTPS, drives, launchd e QR Code)</td></tr>
+    <tr><td><code>npm run setup</code></td><td>Instalador guiado (Node, Tailscale, HTTPS, drives, <code>launchd</code>/<code>systemd</code> e QR Code)</td></tr>
     <tr><td><code>npm start</code></td><td>Sobe o servidor no terminal atual e exibe links + QR Code</td></tr>
     <tr><td><code>npm run qr</code> · <code>token:rotate</code></td><td>QR Code de uso único (3 min, um aparelho) ou token novo, reiniciando o serviço</td></tr>
-    <tr><td><code>npm run drives:setup</code></td><td>Vincula iCloud, Google Drive, OneDrive e Dropbox em <code>~/termpad-drives/</code></td></tr>
-    <tr><td><code>npm run service:install</code></td><td>Instala/reinicia o serviço <code>launchd</code> + <code>caffeinate -s</code>, mantendo o HTTPS ativo</td></tr>
+    <tr><td><code>npm run drives:setup</code></td><td>Vincula iCloud, Google Drive, OneDrive e Dropbox em <code>~/termpad-drives/</code> (Linux: <code>~/Dropbox</code>)</td></tr>
+    <tr><td><code>npm run service:install</code></td><td>Instala/reinicia o serviço (<code>launchd</code> + <code>caffeinate</code> no Mac; <code>systemd</code> no Linux), mantendo HTTPS</td></tr>
     <tr><td><code>npm run service:status</code></td><td>Status do serviço (PID, IP Tailscale); <code>service:uninstall</code> remove só o serviço</td></tr>
-    <tr><td><code>npm run uninstall:all</code></td><td>Desinstala tudo do Mac, perguntando antes (seus arquivos enviados ficam)</td></tr>
-    <tr><td><code>npm run ios:deploy</code></td><td>Compila e instala/renova o app no iPad (cabo ou mesmo Wi-Fi); avisa antes se o iPad não estiver acessível e mostra até quando o app vale</td></tr>
+    <tr><td><code>npm run uninstall:all</code></td><td>Desinstala tudo da máquina, perguntando antes (seus arquivos enviados ficam)</td></tr>
+    <tr><td><code>npm run ios:deploy</code></td><td>Só no Mac (com Xcode): compila e instala/renova o app no iPad (renova sozinho nas últimas 48 h; <code>-- --renovar</code> antes)</td></tr>
     <tr><td><code>npm run update</code></td><td>Atualiza tudo: <code>git pull</code>, <code>npm ci</code> e reinício do serviço; avisa se o app do iPad precisa de <code>ios:deploy</code></td></tr>
     <tr><td><code>npm run verify</code></td><td>Verificação completa (igual à CI): testes, e2e com zsh real, Swift em 3 fusos e build do iOS</td></tr>
     <tr><td><code>npm run check</code></td><td><code>tsc --noEmit</code>, a sintaxe dos arquivos de <code>public/</code> e os 994 testes</td></tr>
@@ -203,7 +203,7 @@
     <div class="card l-green"><h3>Anti-CSWSH, DNS Rebinding &amp; Rate Limit</h3><p>Valida <code>Host</code> permitido e <code>Origin</code> (<code>403</code> para sites externos). Bloqueio <code>429</code> após 20 falhas/min, separado por cliente mesmo atrás do <code>tailscale serve</code>.</p></div>
     <div class="card l-purple"><h3>Downloads sem Oráculo de Segredos</h3><p>Caminhos sensíveis (<code>.ssh</code>, Keychains, <code>.env</code>, <code>.aws</code>, <code>gh</code>) ou fora da pasta respondem <code>403</code> <b>exista o arquivo ou não</b>, sem diferenciar maiúsculas, inclusive via symlink.</p></div>
     <div class="card l-purple"><h3>Uploads em Stream &amp; Logs Privados</h3><p>Uploads gravados direto em disco (<code>O_EXCL</code>, <code>0600</code>, máx. 20 MB) com nomes sanitizados. Logs do serviço nascem com <code>0600</code> (<code>Umask 077</code>).</p></div>
-    <div class="card"><h3>Hardening HTTP &amp; Zero XSS</h3><p><code>Content-Security-Policy</code>, <code>X-Frame-Options: DENY</code>, <code>nosniff</code>, <code>no-referrer</code>, <code>no-store</code> e zero <code>innerHTML</code>/<code>eval</code> com dados dinâmicos.</p></div>
+    <div class="card"><h3>HTTP, XSS &amp; Área de Transferência</h3><p><code>CSP</code>, <code>X-Frame-Options: DENY</code>, <code>nosniff</code>, <code>no-referrer</code>, <code>no-store</code> e zero <code>innerHTML</code>. Cópia OSC 52 é só gravação (nunca leitura), na aba ativa e sem replay.</p></div>
     <div class="card"><h3>Acesso Guardado no iPad + Zero Telemetria</h3><p>O QR nunca leva o token. No ícone, o acesso fica no armazenamento isolado do próprio ícone; no app nativo, no Keychain criptografado. Nada sai da sua rede Tailscale — 0 rastreadores.</p></div>
   </div>
 

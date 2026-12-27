@@ -41,11 +41,11 @@
     <tr><td><code>src/pty.ts</code></td><td><code>node-pty</code> spawner + <code>HIDDEN_ENV</code> (the shell never sees <code>TERMPAD_TOKEN</code>).</td></tr>
     <tr><td><code>src/auth.ts</code> · <code>rotate-token.ts</code></td><td>CSPRNG token (192 bits, <code>0600</code>), <code>verifyToken</code> (SHA-256 + <code>timingSafeEqual</code>) and rotation.</td></tr>
     <tr><td><code>src/protocol.ts</code></td><td>Strict validation of the WebSocket JSON (<code>MIN_DIM=2</code>, <code>MAX_DIM=1000</code>, <code>MAX_INPUT_CHARS</code>).</td></tr>
-    <tr><td><code>src/static.ts</code></td><td>Closed <code>ROUTES</code> list (no directory listing) + <code>__VERSION__</code> cache busting.</td></tr>
+    <tr><td><code>src/static.ts</code></td><td>Closed <code>ROUTES</code> list (no directory listing), <code>__VERSION__</code> cache busting and <code>applyHostName</code> ("Mac" → "servidor" on Linux).</td></tr>
     <tr><td><code>src/uploads.ts</code> · <code>downloads.ts</code></td><td><code>streamUpload</code> (<code>O_EXCL</code>, <code>0600</code>, 20 MB); <code>resolveSafeDownloadPath</code> with a lexical check <b>before</b> <code>realpath</code> (403 with no existence oracle, 50 MB).</td></tr>
     <tr><td><code>src/launchd.ts</code> · <code>service.ts</code></td><td>Plist (<code>caffeinate -s</code>, <code>Umask 077</code>), <code>collectServiceEnv</code>, which keeps the <code>tailscale serve</code> HTTPS, and <code>reloadLaunchdService</code> (waits for <code>bootout</code>, retries on errors 5/37).</td></tr>
     <tr><td><code>src/net.ts</code> · <code>tailscale-serve.ts</code></td><td><code>isTailscaleIp</code> (<code>100.64.0.0/10</code>), detecting/enabling <code>tailscale serve --https=443</code> and the QR code.</td></tr>
-    <tr><td><code>src/version.ts</code> · <code>redeploy.ts</code> · <code>update.ts</code></td><td>Version (<code>/api/version</code>); reinstall from the iPad (fixed command, one at a time, 10 s/60 s wait, personal data masked in the status); <code>npm run update</code>.</td></tr>
+    <tr><td><code>src/version.ts</code> · <code>redeploy.ts</code> · <code>update.ts</code></td><td>Version (<code>/api/version</code> + <code>X-Termpad-Platform</code> header); reinstall from the iPad (fixed command, one at a time, 10 s/60 s wait, personal data masked); <code>npm run update</code>.</td></tr>
     <tr><td><code>src/drives.ts</code> · <code>setup.ts</code></td><td>Cloud drives + guided setup (Tailscale, HTTPS, service and QR).</td></tr>
     <tr><td><code>src/ios-deploy.ts</code></td><td><code>xcrun devicectl</code> (iPad reachable by cable/Wi-Fi), <code>xcodebuild</code>, installation and expiry from <code>embedded.mobileprovision</code>.</td></tr>
     <tr><td><code>public/*</code></td><td>Multi-tab <code>xterm.js</code> client; <code>keys.js</code> (PT-BR keys, shortcuts, URLs, token change), <code>connection.js</code> (connection light), <code>themes.js</code>, <code>snippets.js</code>.</td></tr>
@@ -66,7 +66,7 @@
 { <span class="b">"t"</span>: <span class="g">"r"</span>, <span class="b">"cols"</span>: 120, <span class="b">"rows"</span>: 40 }    <span class="cm">// resize (2 to 1000)</span>
 
 <span class="cm">// Server → Client</span>
-{ <span class="b">"t"</span>: <span class="g">"s"</span>, <span class="b">"id"</span>: <span class="g">"&lt;uuid&gt;"</span>, <span class="b">"name"</span>: <span class="g">"zsh 1"</span> }   <span class="cm">// active session; optional fields:</span>
+{ <span class="b">"t"</span>: <span class="g">"s"</span>, <span class="b">"id"</span>: <span class="g">"&lt;uuid&gt;"</span>, <span class="b">"name"</span>: <span class="g">"zsh 1"</span> }   <span class="cm">// active session (zsh/bash); optional:</span>
     <span class="cm">// "lost": true = the requested one is gone · "r": "resume" = only what is missing</span>
     <span class="cm">// "r": "gap", "gap": N = N characters lost</span>
 { <span class="b">"t"</span>: <span class="g">"o"</span>, <span class="b">"d"</span>: <span class="g">"..."</span>, <span class="b">"n"</span>: 4567 }            <span class="cm">// PTY output; n = position in the session's stream</span>
@@ -79,7 +79,7 @@
     <tr><td><code>POST /auth</code></td><td>Bearer</td><td><code>204</code></td><td><code>401</code> · <code>429</code></td></tr>
     <tr><td><code>POST /api/pair</code></td><td><code>{ code }</code> · <code>/new</code>: Bearer</td><td><code>200 { token }</code> · <code>201 { code }</code></td><td><code>401</code> · <code>429</code> · <code>503</code></td></tr>
     <tr><td><code>/api/push/*</code> · <code>/api/notify</code></td><td>Bearer · alerts key</td><td><code>200</code> · <code>201</code> · <code>202</code></td><td><code>400</code> · <code>401</code> · <code>429</code></td></tr>
-    <tr><td><code>GET /api/version</code></td><td>Bearer</td><td><code>200 { version }</code></td><td><code>401</code> · <code>429</code></td></tr>
+    <tr><td><code>GET /api/version</code></td><td>Bearer</td><td><code>200 { version }</code> + <code>X-Termpad-Platform</code></td><td><code>401</code> · <code>429</code></td></tr>
     <tr><td><code>GET /api/sessions</code></td><td>Bearer</td><td><code>200 { sessions }</code></td><td><code>401</code> · <code>429</code></td></tr>
     <tr><td><code>PATCH /api/sessions/:id</code></td><td>JSON <code>{ name }</code> (≤4 KB)</td><td><code>200 { session }</code></td><td><code>400</code> · <code>401</code> · <code>404</code> · <code>429</code></td></tr>
     <tr><td><code>DELETE /api/sessions/:id</code></td><td>Bearer</td><td><code>204</code></td><td><code>400</code> · <code>401</code> · <code>404</code> · <code>429</code></td></tr>
@@ -115,9 +115,9 @@
       <li>Removes accent previews leaked by iPadOS and turns NBSP into a space; drops duplicate composition echo.</li>
       <li><code>visualViewport</code> fixes the height with the on-screen keyboard; <code>fit()</code> with a 150 ms debounce.</li>
       <li><code>resolveClickableUrl</code> accepts only <code>http:</code>/<code>https:</code> and rewrites <code>localhost</code> to the Mac.</li></ul></div>
-    <div class="card new"><h3>Connection &amp; Token</h3><ul>
-      <li><code>describeConnection</code> (<code>connection.js</code>) turns the active tab's <code>readyState</code> + <code>navigator.onLine</code> into <code>online</code>/<code>connecting</code>/<code>offline</code> (DOM only through <code>textContent</code>).</li>
-      <li><code>hashTokenChange</code> + <code>hashchange</code>: scanning the QR again changes only <code>#t=</code>, with no reload; the client saves the new token and reloads.</li></ul></div>
+    <div class="card new"><h3>Connection, Token &amp; Copy (OSC 52)</h3><ul>
+      <li><code>describeConnection</code> (<code>connection.js</code>) turns <code>readyState</code> + <code>navigator.onLine</code> into <code>online</code>/<code>connecting</code>/<code>offline</code> (DOM via <code>textContent</code> only); <code>hashTokenChange</code> updates <code>#t=</code> cleanly.</li>
+      <li>Trackpad copy in the app uses <code>termpadCopy</code>; OSC 52 is write-only (never read), active tab only, up to 200k chars and ignores reconnect replay (3 s).</li></ul></div>
   </div>
 
   <h2 class="mt">7. Native iPadOS App Architecture (<code>ios/Termpad/</code>)</h2>
@@ -131,12 +131,12 @@
 
   <div class="grid2 mt-s">
     <div class="card l-purple"><h3>Tokens &amp; Servers (<code>ServerVault</code>)</h3><ul>
-      <li><code>upsert</code> identifies the server by <code>serverKey</code> (scheme + host + port + path): scanning the QR again updates the token, with no duplicates.</li>
-      <li><code>pruneOthers</code>: once the Mac accepts the token (<code>/api/version</code> = 200), removes old entries for the same Mac.</li>
+      <li><code>upsert</code> identifies the server by <code>serverKey</code> and keeps optional <code>platform</code> (<code>HostSystem</code>: "Mac" or "servidor"; backward-compatible in Keychain).</li>
+      <li><code>pruneOthers</code>: once the server accepts the token (<code>/api/version</code> = 200), removes old entries for the same address.</li>
       <li><code>tokenStatus</code>: only <code>401</code> counts as revoked; <code>429</code>/5xx/network errors never delete anything.</li></ul></div>
     <div class="card l-purple"><h3>Expiry &amp; Renewal</h3><ul>
       <li><code>provisionExpiry</code> reads <code>ExpirationDate</code> from <code>embedded.mobileprovision</code>.</li>
-      <li>Pop-up 1 day before (<code>expiryWarning</code>) and notification 24h before; <b>Reinstalar agora</b> (reinstall now) calls <code>POST /api/redeploy</code>.</li>
+      <li>Pop-up 1 day before (<code>expiryWarning</code>) and notification 24 h before; on Mac calls <code>POST /api/redeploy</code>; on Linux explains reinstalling is done from a Mac.</li>
       <li><code>CommandGroup(replacing: .appSettings)</code> removes the <code>_UIMenuBuilderError</code> caused by repeated shortcuts.</li></ul></div>
   </div>
 
@@ -171,8 +171,8 @@
       <li><code>service:install</code> waits for <code>bootout</code> to finish and keeps <code>127.0.0.1</code> + <code>https://…ts.net</code> if <code>tailscale serve</code> is on.</li>
       <li>Verified by restarting the Mac: the iPad reconnects by itself.</li></ul></div>
     <div class="card"><h3>iPadOS Deploy &amp; CI</h3><ul>
-      <li><code>ios:deploy</code> only builds if the iPad is reachable (cable or same Wi-Fi) and tells how long the app lasts (free account: 7 days).</li>
-      <li><code>.github/workflows/ci.yml</code>: <code>npm ci &amp;&amp; npm run verify</code> on <code>macos-latest</code> (Node 24) at every push/PR, including e2e, Swift in 3 time zones and the iOS build.</li>
+      <li><code>ios:deploy</code> only builds when the iPad is reachable and shows expiry (auto-renews in the last 48 h; <code>-- --renovar</code> earlier).</li>
+      <li>CI (<code>ci.yml</code>, <code>instalador.yml</code>, <code>instalador-publicado.yml</code>): macOS (<code>npm run verify</code>), Ubuntu, Fedora and Arch (package + <code>systemd</code>).</li>
       <li><code>AGENTS.md</code>: never commit a personal <code>DEVELOPMENT_TEAM</code> or bundle ID.</li></ul></div>
   </div>
 
@@ -227,7 +227,7 @@ $ npm run check
   <table>
     <tr><th>Threat</th><th>Mitigation in place</th></tr>
     <tr><td>Approving by accident</td><td>Only a tap approves, once, one request. There is no "always allow", and invisible characters in the command show up as symbols.</td></tr>
-    <tr><td>Text posing as a command</td><td>Multi-line paste goes through the editor; OSC markers only count with the tab's key and never run anything.</td></tr>
+    <tr><td>Text posing as a command / OSC 52</td><td>Multi-line paste goes through the editor; OSC 133 requires the tab's key; OSC 52 is write-only (never read), active tab only, up to 200 KB and ignores replay (3 s).</td></tr>
     <tr><td>Malicious repository</td><td>Hooks and filters in <code>.git/config</code> do not run in the iPad's Git.</td></tr>
     <tr><td>Tampered package</td><td>SHA-256 checked when downloading Node.js, installing and updating.</td></tr>
   </table>

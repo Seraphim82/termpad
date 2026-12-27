@@ -41,11 +41,11 @@
     <tr><td><code>src/pty.ts</code></td><td>Spawner <code>node-pty</code> + <code>HIDDEN_ENV</code> (o shell nunca vê <code>TERMPAD_TOKEN</code>).</td></tr>
     <tr><td><code>src/auth.ts</code> · <code>rotate-token.ts</code></td><td>Token CSPRNG (192 bits, <code>0600</code>), <code>verifyToken</code> (SHA-256 + <code>timingSafeEqual</code>) e rotação.</td></tr>
     <tr><td><code>src/protocol.ts</code></td><td>Validação estrita do JSON WebSocket (<code>MIN_DIM=2</code>, <code>MAX_DIM=1000</code>, <code>MAX_INPUT_CHARS</code>).</td></tr>
-    <tr><td><code>src/static.ts</code></td><td>Lista fechada <code>ROUTES</code> (sem directory listing) + cache-busting <code>__VERSION__</code>.</td></tr>
+    <tr><td><code>src/static.ts</code></td><td>Lista fechada <code>ROUTES</code> (sem directory listing), cache-busting <code>__VERSION__</code> e <code>applyHostName</code> ("Mac" → "servidor" no Linux).</td></tr>
     <tr><td><code>src/uploads.ts</code> · <code>downloads.ts</code></td><td><code>streamUpload</code> (<code>O_EXCL</code>, <code>0600</code>, 20 MB); <code>resolveSafeDownloadPath</code> com checagem léxica <b>antes</b> do <code>realpath</code> (403 sem oráculo de existência, 50 MB).</td></tr>
     <tr><td><code>src/launchd.ts</code> · <code>service.ts</code></td><td>Plist (<code>caffeinate -s</code>, <code>Umask 077</code>), <code>collectServiceEnv</code> que preserva o HTTPS do <code>tailscale serve</code> e <code>reloadLaunchdService</code> (espera o <code>bootout</code>, retry nos erros 5/37).</td></tr>
     <tr><td><code>src/net.ts</code> · <code>tailscale-serve.ts</code></td><td><code>isTailscaleIp</code> (<code>100.64.0.0/10</code>), detecção/ativação de <code>tailscale serve --https=443</code> e QR Code.</td></tr>
-    <tr><td><code>src/version.ts</code> · <code>redeploy.ts</code> · <code>update.ts</code></td><td>Versão (<code>/api/version</code>); reinstalação pelo iPad (comando fixo, um por vez, espera de 10 s/60 s, status com dados pessoais mascarados); <code>npm run update</code>.</td></tr>
+    <tr><td><code>src/version.ts</code> · <code>redeploy.ts</code> · <code>update.ts</code></td><td>Versão (<code>/api/version</code> + cabeçalho <code>X-Termpad-Platform</code>); reinstalação pelo iPad (comando fixo, um por vez, 10 s/60 s, dados mascarados); <code>npm run update</code>.</td></tr>
     <tr><td><code>src/drives.ts</code> · <code>setup.ts</code></td><td>Drives em nuvem + instalador guiado (Tailscale, HTTPS, serviço e QR).</td></tr>
     <tr><td><code>src/ios-deploy.ts</code></td><td><code>xcrun devicectl</code> (iPad acessível por cabo/Wi-Fi), <code>xcodebuild</code>, instalação e validade do <code>embedded.mobileprovision</code>.</td></tr>
     <tr><td><code>public/*</code></td><td>Cliente <code>xterm.js</code> multi-abas; <code>keys.js</code> (teclas PT-BR, atalhos, URLs, troca de token), <code>connection.js</code> (luz de conexão), <code>themes.js</code>, <code>snippets.js</code>.</td></tr>
@@ -66,7 +66,7 @@
 { <span class="b">"t"</span>: <span class="g">"r"</span>, <span class="b">"cols"</span>: 120, <span class="b">"rows"</span>: 40 }    <span class="cm">// redimensionamento (2 a 1000)</span>
 
 <span class="cm">// Servidor → Cliente</span>
-{ <span class="b">"t"</span>: <span class="g">"s"</span>, <span class="b">"id"</span>: <span class="g">"&lt;uuid&gt;"</span>, <span class="b">"name"</span>: <span class="g">"zsh 1"</span> }   <span class="cm">// sessão ativa; campos opcionais:</span>
+{ <span class="b">"t"</span>: <span class="g">"s"</span>, <span class="b">"id"</span>: <span class="g">"&lt;uuid&gt;"</span>, <span class="b">"name"</span>: <span class="g">"zsh 1"</span> }   <span class="cm">// sessão ativa (zsh/bash); opcionais:</span>
     <span class="cm">// "lost": true = a pedida sumiu · "r": "resume" = só o que falta, não apague</span>
     <span class="cm">// "r": "gap", "gap": N = N caracteres perdidos</span>
 { <span class="b">"t"</span>: <span class="g">"o"</span>, <span class="b">"d"</span>: <span class="g">"..."</span>, <span class="b">"n"</span>: 4567 }            <span class="cm">// saída do PTY; n = posição no fluxo da sessão (inclui replay)</span>
@@ -79,7 +79,7 @@
     <tr><td><code>POST /auth</code></td><td>Bearer</td><td><code>204</code></td><td><code>401</code> · <code>429</code></td></tr>
     <tr><td><code>POST /api/pair</code></td><td><code>{ code }</code> · <code>/new</code>: Bearer</td><td><code>200 { token }</code> · <code>201 { code }</code></td><td><code>401</code> · <code>429</code> · <code>503</code></td></tr>
     <tr><td><code>/api/push/*</code> · <code>/api/notify</code></td><td>Bearer · chave de avisos</td><td><code>200</code> · <code>201</code> · <code>202</code></td><td><code>400</code> · <code>401</code> · <code>429</code></td></tr>
-    <tr><td><code>GET /api/version</code></td><td>Bearer</td><td><code>200 { version }</code></td><td><code>401</code> · <code>429</code></td></tr>
+    <tr><td><code>GET /api/version</code></td><td>Bearer</td><td><code>200 { version }</code> + <code>X-Termpad-Platform</code></td><td><code>401</code> · <code>429</code></td></tr>
     <tr><td><code>GET /api/sessions</code></td><td>Bearer</td><td><code>200 { sessions }</code></td><td><code>401</code> · <code>429</code></td></tr>
     <tr><td><code>PATCH /api/sessions/:id</code></td><td>JSON <code>{ name }</code> (≤4 KB)</td><td><code>200 { session }</code></td><td><code>400</code> · <code>401</code> · <code>404</code> · <code>429</code></td></tr>
     <tr><td><code>DELETE /api/sessions/:id</code></td><td>Bearer</td><td><code>204</code></td><td><code>400</code> · <code>401</code> · <code>404</code> · <code>429</code></td></tr>
@@ -115,9 +115,9 @@
       <li>Remove prévias de acento que o iPadOS vaza e converte NBSP em espaço; descarta eco duplicado de composição.</li>
       <li><code>visualViewport</code> fixa a altura com o teclado virtual; <code>fit()</code> com debounce de 150 ms.</li>
       <li><code>resolveClickableUrl</code> aceita só <code>http:</code>/<code>https:</code> e reescreve <code>localhost</code> para o Mac.</li></ul></div>
-    <div class="card new"><h3>Conexão &amp; Token</h3><ul>
-      <li><code>describeConnection</code> (<code>connection.js</code>) converte o <code>readyState</code> da aba ativa + <code>navigator.onLine</code> em <code>online</code>/<code>connecting</code>/<code>offline</code> (DOM só com <code>textContent</code>).</li>
-      <li><code>hashTokenChange</code> + <code>hashchange</code>: QR reescaneado troca só o <code>#t=</code>, sem recarregar; o cliente salva o token novo e recarrega.</li></ul></div>
+    <div class="card new"><h3>Conexão, Token &amp; Cópia (OSC 52)</h3><ul>
+      <li><code>describeConnection</code> (<code>connection.js</code>) converte <code>readyState</code> + <code>navigator.onLine</code> em <code>online</code>/<code>connecting</code>/<code>offline</code> (DOM só com <code>textContent</code>); <code>hashTokenChange</code> troca <code>#t=</code> sem recarregar.</li>
+      <li>Trackpad no app usa <code>termpadCopy</code>; OSC 52 é só gravação (nunca leitura), só na aba ativa, até 200 mil caracteres e ignora replay nos 3 s iniciais.</li></ul></div>
   </div>
 
   <h2 class="mt">7. Arquitetura do App Nativo iPadOS (<code>ios/Termpad/</code>)</h2>
@@ -131,12 +131,12 @@
 
   <div class="grid2 mt-s">
     <div class="card l-purple"><h3>Tokens &amp; Servidores (<code>ServerVault</code>)</h3><ul>
-      <li><code>upsert</code> identifica o servidor por <code>serverKey</code> (esquema + host + porta + caminho): reescanear o QR atualiza o token, sem duplicar.</li>
-      <li><code>pruneOthers</code>: depois que o Mac aceita o token (<code>/api/version</code> = 200), apaga as entradas antigas do mesmo Mac.</li>
+      <li><code>upsert</code> identifica o servidor por <code>serverKey</code> e guarda <code>platform</code> opcional (<code>HostSystem</code>: "Mac" ou "servidor"; retrocompatível no Keychain).</li>
+      <li><code>pruneOthers</code>: depois que o servidor aceita o token (<code>/api/version</code> = 200), apaga entradas antigas do mesmo endereço.</li>
       <li><code>tokenStatus</code>: só <code>401</code> conta como revogado; <code>429</code>/5xx/rede nunca apagam nada.</li></ul></div>
     <div class="card l-purple"><h3>Validade &amp; Renovação</h3><ul>
       <li><code>provisionExpiry</code> lê <code>ExpirationDate</code> do <code>embedded.mobileprovision</code>.</li>
-      <li>Pop-up 1 dia antes (<code>expiryWarning</code>) e notificação 24h antes; <b>Reinstalar agora</b> chama <code>POST /api/redeploy</code>.</li>
+      <li>Pop-up 1 dia antes (<code>expiryWarning</code>) e notificação 24 h antes; no Mac chama <code>POST /api/redeploy</code>; no Linux explica que a reinstalação é feita pelo Mac.</li>
       <li><code>CommandGroup(replacing: .appSettings)</code> elimina o <code>_UIMenuBuilderError</code> de atalhos repetidos.</li></ul></div>
   </div>
 
@@ -171,8 +171,8 @@
       <li><code>service:install</code> espera o <code>bootout</code> terminar e mantém <code>127.0.0.1</code> + <code>https://…ts.net</code> se o <code>tailscale serve</code> estiver ativo.</li>
       <li>Validado com reinício do Mac: o iPad reconecta sozinho.</li></ul></div>
     <div class="card"><h3>Deploy iPadOS &amp; CI</h3><ul>
-      <li><code>ios:deploy</code> só compila se o iPad estiver acessível (cabo ou mesmo Wi-Fi) e informa a validade (conta gratuita: 7 dias).</li>
-      <li><code>.github/workflows/ci.yml</code>: <code>npm ci &amp;&amp; npm run verify</code> em <code>macos-latest</code> (Node 24) a cada push/PR — inclui e2e, Swift em 3 fusos e build do iOS.</li>
+      <li><code>ios:deploy</code> só compila com o iPad acessível e informa a validade (renova sozinho nas últimas 48 h; <code>-- --renovar</code> antes).</li>
+      <li>CI (<code>ci.yml</code>, <code>instalador.yml</code>, <code>instalador-publicado.yml</code>): macOS (<code>npm run verify</code>), Ubuntu, Fedora e Arch (pacote + <code>systemd</code>).</li>
       <li><code>AGENTS.md</code>: nunca commitar <code>DEVELOPMENT_TEAM</code> ou bundle ID pessoal.</li></ul></div>
   </div>
 
@@ -227,7 +227,7 @@ $ npm run check
   <table>
     <tr><th>Ameaça</th><th>Mitigação implementada</th></tr>
     <tr><td>Aprovar sem querer</td><td>Só um toque aprova, uma vez, um pedido. Não existe "permitir sempre", e caracteres invisíveis do comando aparecem como símbolos.</td></tr>
-    <tr><td>Texto que finge ser comando</td><td>Colagem com várias linhas passa pelo editor; marcadores OSC só valem com a chave da aba e nunca executam nada.</td></tr>
+    <tr><td>Texto que finge ser comando / OSC 52</td><td>Colagem com várias linhas passa pelo editor; OSC 133 exige a chave da aba; OSC 52 só grava (nunca lê), na aba ativa, até 200 KB e sem replay (3 s).</td></tr>
     <tr><td>Repositório malicioso</td><td>Hooks e filtros do <code>.git/config</code> não rodam no Git do iPad.</td></tr>
     <tr><td>Pacote adulterado</td><td>SHA-256 conferido ao baixar o Node.js, ao instalar e ao atualizar.</td></tr>
   </table>
