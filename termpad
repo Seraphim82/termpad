@@ -8,7 +8,7 @@ while [ -L "$arquivo" ]; do
     *) arquivo=$(dirname "$arquivo")/$alvo ;;
   esac
 done
-pasta=$(cd "$(dirname "$arquivo")" && pwd) || exit 1
+pasta=$(cd "$(dirname "$arquivo")" && pwd -P) || exit 1
 node="$pasta/runtime/bin/node"
 [ -x "$node" ] || node="${XDG_DATA_HOME:-$HOME/.local/share}/termpad-node/bin/node" # baixado pelo install-linux.sh
 [ -x "$node" ] || node=node
