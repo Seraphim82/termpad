@@ -7,7 +7,7 @@
 <p align="center"><a href="./README.md">Português</a> · <b>English</b></p>
 
 <p align="center">
-  <strong>A native-quality terminal on the iPad, connected to your Mac's real shell.</strong><br>
+  <strong>A native-quality terminal on the iPad, connected to your Mac or Linux computer's real shell.</strong><br>
   Run <code>claude</code>, <code>agy</code>, <code>git</code>, dev servers and everything else, at home or away, through Tailscale.
 </p>
 
@@ -34,10 +34,10 @@
 ---
 
 ```text
-iPad (native SwiftUI app or PWA) ──WebSocket + Bearer Token (Tailscale)──▶ Mac (termpad) ──▶ zsh
+iPad (native SwiftUI app or PWA) ──WebSocket + Bearer Token (Tailscale)──▶ Mac or Linux (termpad) ──▶ zsh / bash
 ```
 
-iPadOS keeps apps in a sandbox and cannot run Node, Docker, Claude Code or Antigravity locally. With **termpad**, the work happens on your Mac and the iPad becomes a fast, responsive screen with real keyboard shortcuts.
+iPadOS keeps apps in a sandbox and cannot run Node, Docker, Claude Code or Antigravity locally. With **termpad**, the work happens on your Mac or Linux computer and the iPad becomes a fast, responsive screen with real keyboard shortcuts.
 
 > **Language:** the installer speaks English and Portuguese, but the iPad app is still in Portuguese only. Buttons are quoted here by their Portuguese name, with the meaning next to it.
 
@@ -52,14 +52,14 @@ iPadOS keeps apps in a sandbox and cannot run Node, Docker, Claude Code or Antig
 - **Paste an image with ⌘V:** copy a screenshot (marked up or not) or an image from any app and paste it in the terminal. It goes to `~/termpad-uploads/` and its path is typed on the line, without Enter, ready for the AI to read. PNG, JPEG, GIF or WebP, up to 20 MB; if text was copied too, the text wins. Images stay on the Mac until you delete them.
 - **F1 to F12 keys:** the iPad keyboard does not have them; in the `⌘` palette, search for "F2", for example.
 - **Files both ways (`📎` / `📥`) + cloud drives:** send files from the iPad to `~/termpad-uploads/` or download files from the Mac (`GET /api/download`, with `realpath` validation and secrets blocked), plus `npm run drives:setup` to map drives in `~/termpad-drives/`.
-- **Git and diff (`🔀`):** review what the agent changed before you approve it: status of the tab's repository, colored diff (staged or not; tapping a line number opens the editor), **Preparar**/**Tirar** (stage/unstage) per file, commit and push in two taps (never `--force`; no reset/clean button). The commit only goes through if what is staged is what you reviewed, and it runs TermPad's checks (secret, conflict marker, protected file, file over 5 MB, short message); repository hooks and settings that run programs do not run. The same checks work in the terminal: `npm --prefix ~/termpad run git:check` in the repository folder.
+- **Git and diff (`🔀`):** review what the agent changed before you approve it: status of the tab's repository, colored diff (staged or not; tapping a line number opens the editor), **Preparar**/**Tirar** (stage/unstage) per file, commit and push in two taps (never `--force`; no reset/clean button). The commit only goes through if what is staged is what you reviewed, and it runs TermPad's checks (secret, conflict marker, protected file, file over 5 MB, short message); repository hooks and settings that run programs do not run. The same checks work in the terminal: `~/termpad/termpad git:check` (or `npm --prefix ~/termpad run git:check` in a copy from GitHub) in the repository folder.
 - **Ports / preview (`🔌`):** see what is running on the Mac (port, program and project folder) and open it on the iPad with one tap. A port that only answers on the Mac itself (`127.0.0.1`, common with Vite) can be opened in two taps: a temporary HTTPS address only inside your Tailscale (`tailscale serve`, never Funnel), which closes with **Fechar** (close), after 8 h, when the program exits or when termpad stops. While open, the port is visible to every device with access to the Mac on your tailnet, **without the termpad token**. If Vite refuses the address, add `.ts.net` to `server.allowedHosts`.
 - **Agents panel (`🤖`):** every tab on the Mac and what the AI is doing in each: **asking for approval** (yellow), **waiting for you** (blue), **finished** (green) or **running** (pulsing gray), with the folder and for how long. The most urgent comes first; the badge on 🤖 counts what needs you ("finished" leaves the badge when you open the tab). A tap opens the tab, including one from a session opened by another device. The panel never approves or types anything: the approval request appears in the tab, as always. Also in the palette (⌘ → "Painel dos agentes"), and each tab's dot in the bar gets the same color. Claude Code and Codex report through hooks (`UserPromptSubmit` marks "running"; turn alerts on again with 🔔 if your installation is old). agy (Antigravity CLI 1.6+) reports through the terminal itself (OSC 7501): termpad sets `AGY_CLI_OSC7501=on` and `AGY_CLI_OSC7501_MESSAGES=brief` in new tabs (if you already set these variables, yours win). Only the kind of state is kept, in the Mac's memory: the AI's text never goes to the panel. A program that prints agy's sequence can change what the panel shows for that tab, and nothing else.
 - **Answer in the tab (`💬`):** for agents without termpad integration (e.g. Aider). The panel shows the end of the tab's screen live and buttons for **y, n, 1, 2, 3, ↑, ↓, Esc** and **Enter**. Each tap sends a single key, and Enter is always a separate tap: you see the letter at the prompt before confirming. If the screen changes, the buttons lock until it settles; with no connection, or with an approval card open in the tab, nothing is sent. termpad does not tell you when these agents ask something: you read the question and open the panel. Also in the palette (⌘ → "Responder à pergunta na tela").
 - **Themes (`◐`):** 13 dark themes, from OLED to three neon ones (SynthWave '84, Neon and Neon Boate, with letters glowing like a sign). The list shows a color sample and a tap applies it right away, with the terminal in view. Also in the palette (⌘ → "Tema: …").
 - **While you were away:** when you come back after 5 minutes or more outside the app, a card shows, per tab, who finished, who is waiting for you and which approval requests expired, with the time. If nothing happened, it does not appear. Tapping a line opens the tab; the card never approves or types anything. The history stays only in the Mac's memory (up to 24 h, without the AI's text) and is lost if the service restarts or the tab closes.
 - **Screen on while an AI works:** in the 🤖 panel, the button **Manter a tela ligada enquanto uma IA trabalha** (keep the screen on while an AI works; off at first, only for that device) stops the iPad from locking by itself while a tab is running or asking for approval, with TermPad in front and connected to the Mac. When the AI finishes or waits for you, or after 30 minutes without a tap or key, the iPad locks as usual again. In the browser it needs the HTTPS address; in the native app, a version installed after this feature. With the screen on, the terminal is in view: do not leave the iPad alone in public. If the iPad does not lock even with the AI idle, check whether **Universal Control** (the Mac's mouse and keyboard on the iPad) is on: it keeps the iPad awake, with or without termpad.
-- **Command blocks (`📦`, optional):** with `npm run blocks:setup`, each zsh command becomes a card with its exit code and duration, and the prompt gets a stripe in the margin (green = worked, red = error, blue = running). Tap a card to go to it on the screen; **Copiar comando** (copy command) and **Copiar saída** (copy output) only copy when you tap. zsh marks commands with OSC 133 and a key that changes with each tab: a file or program that prints a fake marker does not create a card, and no marker runs, types or copies anything by itself. In full-screen apps (vim, Claude Code, Codex) nothing changes. It applies to new tabs; `npm run blocks:remove` turns it off.
+- **Command blocks (`📦`, optional):** with `~/termpad/termpad blocks:setup` (or `npm run blocks:setup` in a copy from GitHub), each zsh (or bash 5+ on Linux) command becomes a card with its exit code and duration, and the prompt gets a stripe in the margin (green = worked, red = error, blue = running). Tap a card to go to it on the screen; **Copiar comando** (copy command) and **Copiar saída** (copy output) only copy when you tap. The shell marks commands with OSC 133 and a key that changes with each tab: a file or program that prints a fake marker does not create a card, and no marker runs, types or copies anything by itself. In full-screen apps (vim, Claude Code, Codex) nothing changes. It applies to new tabs; `~/termpad/termpad blocks:remove` (or `npm run blocks:remove`) turns it off.
 - **Command palette and workspaces (`⌘`, `Ctrl+Shift+P`, `Cmd+Shift+P` in the native app):** find actions, tabs, snippets and workspaces by typing part of the name (initials work too); arrows choose, Enter runs, Esc closes. Nothing runs without Enter or a tap. **Salvar workspace…** (save workspace) keeps the open tabs (up to 9) with each one's name and current folder, the active tab and the split, in `~/.termpad/workspaces.json` on the Mac (Safari and the native app see the same list). **Abrir workspace** (open workspace) opens new tabs next to the current ones, each in its folder: **no command is stored or run**, and no open tab is closed. A folder outside the files root, protected or deleted opens in the default folder with a warning. Deleting asks for confirmation.
 - **Easy setup on the Mac + automatic HTTPS:** guided setup (`npm run setup`) with optional automatic HTTPS through `tailscale serve --https=443`, a `launchd` service + `caffeinate -s` with retries at startup and a QR code in the terminal (`npm run qr`).
 
@@ -109,35 +109,35 @@ curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install-lin
 - It downloads a ready-made package, with Node.js included, and checks its SHA-256: it only needs `curl`. This covers 64-bit Linux (x64 or arm64) with glibc 2.35 or newer, such as Ubuntu 22.04. Afterwards, use `~/termpad/termpad` (`qr`, `update`, `status`, `uninstall`, `help`).
 - On an older system, or if `~/termpad` is already a copy from GitHub, it builds on the spot and then needs `git`, `python3`, `make` and `g++` (Ubuntu/Debian: `sudo apt install git python3 build-essential`). The installer never uses sudo: it shows the command and stops.
 - On that path, without Node.js 23.6+, it offers to download the official one just for your account (`~/.local/share/termpad-node`), checking the SHA-256.
-- `npm run service:install` creates a systemd service **for your account** (`~/.config/systemd/user/termpad.service`) that starts with the machine. `service:status`, `service:uninstall`, `update`, `token:rotate` and `uninstall:all` work as on the Mac.
+- `~/termpad/termpad service:install` (or `npm run service:install` in a copy from GitHub) creates a systemd service **for your account** (`~/.config/systemd/user/termpad.service`) that starts with the machine. `status`, `service:uninstall`, `update`, `token:rotate` and `uninstall` work as on the Mac.
 - Tailscale HTTPS and opening ports with `🔌` need permission once: `sudo tailscale set --operator=$USER`. This gives your account control of Tailscale on that machine.
 - Command blocks (`📦`) work in zsh and bash 5+. In bash, a command repeated right after itself or starting with a space does not go to the history (`HISTCONTROL=ignoreboth`, Ubuntu's default) and the card appears without its text.
 - Mac only: `caffeinate` (termpad does not keep Linux awake), installing the iPad app (`ios:deploy`) and the QR code window (on Linux it appears in the terminal).
 
 ## Commands
 
-Installed from the package? Replace `npm run` with `~/termpad/termpad`: `~/termpad/termpad qr`, for example. `check` is only for the copy from GitHub.
+Installed from the package? Replace `npm run` with `~/termpad/termpad` (for example, `~/termpad/termpad qr`; `npm start` becomes `~/termpad/termpad start`). `check` is only for the copy from GitHub, and `ios:deploy` only works on a Mac with Xcode.
 
 | Command | Description |
 |---|---|
-| `npm run setup` | Guided setup (Node, Tailscale, drives, `launchd` and QR code) |
+| `npm run setup` | Guided setup (Node, Tailscale, drives, `launchd` on Mac or `systemd` on Linux, and QR code) |
 | `npm start` | Starts the server in the current terminal and shows links + QR code |
-| `npm run qr` | Shows a new pairing QR code (one use, lasts 3 minutes) in the Terminal and in a large browser window (`-- --no-window` to skip it) |
+| `npm run qr` | Shows a new pairing QR code (one use, lasts 3 minutes) in the Terminal and, on a Mac, in a large browser window (`-- --no-window` to skip it) |
 | `npm run token:rotate` | Creates a new token (`0600`), restarts the service and shows the new QR code |
 | `npm run notify:setup` | Turns on Claude Code and Codex alerts on the iPad (hooks + push through ntfy) and sends a test |
 | `npm run notify:test` | Sends a test push through the ntfy app (with the Home Screen icon, the test arrives when you turn alerts on) |
 | `npm run notify:remove` | Turns alerts off: removes termpad's hooks from Claude Code and Codex and deletes the ntfy channel |
 | `npm run agents:setup` | Teaches Claude Code, Codex and agy to use TermPad's commit check (global instructions; shows the text and asks first) |
 | `npm run agents:remove` | Removes those instructions from the three agents; the rest of your files stays the same |
-| `npm run blocks:setup` | Turns on command blocks: adds a marked block at the end of `~/.zshrc` (or `$ZDOTDIR/.zshrc`), active only inside termpad; shows the text and asks first, with a backup |
-| `npm run blocks:remove` | Removes that block; the rest of `.zshrc` stays the same |
+| `npm run blocks:setup` | Turns on command blocks: adds a marked block at the end of `~/.zshrc` (or `$ZDOTDIR/.zshrc`) or `~/.bashrc` (Linux with bash), active only inside termpad; shows the text and asks first, with a backup |
+| `npm run blocks:remove` | Removes that block; the rest of `.zshrc` or `.bashrc` stays the same |
 | `npm run codex:setup` | Makes `codex` in termpad tabs send approval requests to the right tab and ask you (marked block in `~/.zshrc` or `~/.bashrc`; with a backup). `npm run codex:remove` removes it |
-| `npm run drives:setup` | Links iCloud Drive, Google Drive, OneDrive and Dropbox in `~/termpad-drives/` |
-| `npm run service:install` | Installs and starts the background service (`launchd` + `caffeinate -s`) |
+| `npm run drives:setup` | Links iCloud Drive, Google Drive, OneDrive and Dropbox in `~/termpad-drives/` (on Linux, detects `~/Dropbox`) |
+| `npm run service:install` | Installs and starts the background service (`launchd` + `caffeinate -s` on Mac; your account's `systemd` on Linux) |
 | `npm run service:status` | Shows the service status and the Tailscale address |
 | `npm run service:uninstall` | Stops and removes the background service |
-| `npm run uninstall:all` | Uninstalls everything so you can start over: service, termpad's Tailscale HTTPS, Claude Code and Codex alerts, agent instructions, command blocks in `.zshrc` and `~/.termpad` (your files in `~/termpad-uploads` stay) |
-| `npm run ios:deploy` | Builds and installs the native app on the iPad over Wi-Fi or cable and says how long it is valid. Close to the expiry it asks for a new signature; `-- --renovar` asks before that. If the iPad does not open the app, trust the developer in Settings → General → VPN & Device Management |
+| `npm run uninstall:all` | Uninstalls everything so you can start over: service, termpad's Tailscale HTTPS, Claude Code and Codex alerts, agent instructions, command blocks and Codex setting in `.zshrc`/`.bashrc`, and `~/.termpad` (your files in `~/termpad-uploads` stay) |
+| `npm run ios:deploy` | Mac only (with Xcode): builds and installs the native app on the iPad over Wi-Fi or cable and says how long it is valid. Close to the expiry it asks for a new signature; `-- --renovar` asks before that. If the iPad does not open the app, trust the developer in Settings → General → VPN & Device Management |
 | `npm run check` | Runs `tsc --noEmit`, the syntax of every `.js` in `public/` and the whole test suite |
 
 ## Configuration (environment variables)
@@ -167,13 +167,13 @@ When Claude Code or Codex **finishes a task**, **asks for approval** or **is wai
 
 | How you open termpad | What 🔕 does |
 |---|---|
-| **From the Home Screen icon** (Safari › Share › Add to Home Screen), with HTTPS | **Web Push**: the iPad asks to allow notifications, and that is it. **No extra app.** The Mac talks directly to Apple's push service and the message is encrypted end to end |
+| **From the Home Screen icon** (Safari › Share › Add to Home Screen), with HTTPS | **Web Push**: the iPad asks to allow notifications, and that is it. **No extra app.** The server talks directly to Apple's push service and the message is encrypted end to end |
 | **Native app** (Xcode / `npm run ios:deploy`) | Shows the name of a channel in the free **ntfy** app to subscribe to once (iOS only delivers push to an app from a paid Apple account) |
 | **Regular Safari** | Explains how to add it to the Home Screen |
 
-The first time, termpad asks whether it may turn on alerts in this Mac's Claude Code (four hooks, `Stop`, `Notification`, `PermissionRequest` and `UserPromptSubmit`, in `~/.claude/settings.json`, with a backup and without touching your other hooks; `PermissionRequest` shows the request on the iPad and only approves or denies if you tap, with a 100 s limit; it works alongside apps such as NotchNook). If Codex is on this Mac (`~/.codex` or `CODEX_HOME`), it also turns on three hooks there (`PermissionRequest`, `Stop` and `UserPromptSubmit`, in `~/.codex/hooks.json`, with a backup). `UserPromptSubmit` is only for the agents panel 🤖 (it shows "running"): it never sends a push and does not read your prompt. **Codex needs one more step, only once:** for safety it does not run a new hook without your approval. When it opens, it shows *"Hooks need review"*: choose **Trust all and continue** (or review them in `/hooks`). termpad never approves this for you. Tapping **🔔** again turns alerts off. After turning them on, tabs that were already open must be closed and opened again.
+The first time, termpad asks whether it may turn on alerts in Claude Code on this Mac or Linux server (four hooks, `Stop`, `Notification`, `PermissionRequest` and `UserPromptSubmit`, in `~/.claude/settings.json`, with a backup and without touching your other hooks; `PermissionRequest` shows the request on the iPad and only approves or denies if you tap, with a 100 s limit; it works alongside apps such as NotchNook). If Codex is on the machine (`~/.codex` or `CODEX_HOME`), it also turns on three hooks there (`PermissionRequest`, `Stop` and `UserPromptSubmit`, in `~/.codex/hooks.json`, with a backup). `UserPromptSubmit` is only for the agents panel 🤖 (it shows "running"): it never sends a push and does not read your prompt. **Codex needs one more step, only once:** for safety it does not run a new hook without your approval. When it opens, it shows *"Hooks need review"*: choose **Trust all and continue** (or review them in `/hooks`). termpad never approves this for you. Tapping **🔔** again turns alerts off. After turning them on, tabs that were already open must be closed and opened again.
 
-It also works from the Mac's Terminal: `npm run notify:setup` (Claude and Codex hooks + ntfy), `npm run notify:test` and `npm run notify:remove`.
+It also works from the Mac or Linux terminal: `~/termpad/termpad notify:setup` (or `npm run notify:setup` in a copy from GitHub), `notify:test` and `notify:remove`.
 
 Privacy and security:
 
@@ -185,7 +185,7 @@ Privacy and security:
 - the hook uses its own key (`TERMPAD_NOTIFY_KEY`, new each time the server starts) that **only** works for `POST /api/notify` and `POST /api/approval`: it does not open the terminal or other routes, and it decides nothing (the decision only comes from the iPad, through the WebSocket with the main token). The main token stays out of the shells;
 - the hook only acts inside a termpad shell; Claude in the Mac's Terminal is not affected. Alerts never block the AI (2 s limit). The approval hook waits up to 90 s **only** when an iPad has the tab open or push is on; with nobody to see it, it answers right away. It only writes the decision; with no decision it writes nothing, which Claude and Codex read as "no decision", and the normal question appears in the terminal;
 - "finished" only becomes a push when no device has the tab open; approval and waiting always become a push. There is an anti-spam limit: the same alert from the same tab at most every 10 s, except approval requests, which only have 1.5 s (approve one command and another soon follows: both arrive).
-- agy (Antigravity) is turned on only by `npm run notify:setup` (the 🔔 in the app handles Claude Code and Codex): its request opens the same card on the iPad, and your answer types the right key at the question already in the terminal.
+- agy (Antigravity) is turned on only by `~/termpad/termpad notify:setup` (or `npm run notify:setup` in a copy from GitHub; the 🔔 in the app handles Claude Code and Codex): its request opens the same card on the iPad, and your answer types the right key at the question already in the terminal.
 
 ## Security
 
@@ -204,8 +204,8 @@ Privacy and security:
 ```text
 src/
   auth.ts         creates and checks the token in constant time
-  blocks-setup.ts turns command blocks on/off in .zshrc (npm run blocks:setup)
-  codex-setup.ts  turns the Codex setting on/off in the tabs (npm run codex:setup)
+  blocks-setup.ts turns command blocks on/off in .zshrc or .bashrc (blocks:setup)
+  codex-setup.ts  turns the Codex setting on/off in the tabs (codex:setup)
   config.ts       typed reading of environment variables
   drives.ts       finds and links cloud drives (~/termpad-drives)
   ios-deploy.ts   builds and installs the native app on the iPad over USB/Wi-Fi
@@ -218,14 +218,14 @@ src/
   qr.ts           network addresses and QR code drawing in the terminal
   server.ts       HTTP + WebSocket + REST + rate limiter + headers
   session-cwd.ts  starting folder of a new tab (workspaces), always inside the root
-  service.ts      CLI that manages the launchd service
+  service.ts      CLI that manages the background service (launchd on Mac, systemd on Linux)
   sessions.ts     persistent PTY sessions and scrollback
   setup.ts        interactive guided setup (npm run setup)
   static.ts       closed allowlist of served files
   uploads.ts      sanitizes and atomically writes uploads from the iPad
   workspaces.ts   workspaces saved on the Mac (validation, limits, atomic swap)
 public/           web client (xterm.js, tabs, themes, PT-BR keys, upload, safe paste in paste.js, blocks in blocks.js, palette in palette.js, workspaces in workspaces.js)
-shell/            termpad-blocks.zsh (OSC 133 markers for command blocks)
+shell/            termpad-blocks.zsh, termpad-blocks.bash and termpad-codex.sh (OSC 133 blocks and Codex setting)
 ios/              native iPadOS app in SwiftUI + WKWebView + Keychain + QR scanner
 test/             automated suite (unit, security, E2E and Swift logic)
 ```
