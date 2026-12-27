@@ -7,10 +7,13 @@
  */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { setTimeout as sleep } from "node:timers/promises";
 import WebSocket from "ws";
+import { NOTIFY_TEST_TEXT } from "../src/notify.ts";
 import { createServer } from "../src/server.ts";
+import { WEBPUSH_TEST_TEXT } from "../src/webpush.ts";
 import { FakePty } from "./helpers.ts";
 
 const TOKEN = "token-de-teste-agy-e2e-1234567890ab";
@@ -212,6 +215,22 @@ test("sequências reais do agy 1.6.4: pasta nova, aprovação permitida/negada p
     assert.deepEqual(pushes, ["agy|stop"]);
     tab.ws.close();
   }
+});
+
+test("revisão crítica 3: página desliga o palpite 'Tarefa concluída' assim que o painel informa agy na aba, e textos incluem o agy", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../public/index.html", import.meta.url), "utf8");
+  // Quando o agy começa a primeira tarefa (ou é interrompido com Esc), { t: "ag" } já sabe que a aba tem agy, antes de qualquer { t: "n" }.
+  const fnStart = app.indexOf("function updateAgents(");
+  assert.ok(fnStart >= 0);
+  assert.match(app.slice(fnStart, fnStart + 900), /claudeHooks\s*=\s*true/, "updateAgents silencia o palpite na aba do agy");
+  // Textos do aviso de teste e do 🔔 mencionam o agy sem quebrar 'Claude ou o Codex'.
+  assert.match(NOTIFY_TEST_TEXT.message, /agy/);
+  assert.match(NOTIFY_TEST_TEXT.message, /Claude ou o Codex/);
+  assert.match(WEBPUSH_TEST_TEXT, /agy/);
+  assert.match(WEBPUSH_TEST_TEXT, /Claude ou o Codex/);
+  assert.doesNotMatch(html, /Avisos do Claude no iPad/, "botão 🔔 não fala só do Claude");
+  assert.match(app, /O agy já avisa quando termina ou espera sem precisar de hook/);
 });
 
 test("regressão: avisos e aprovações do Claude Code, do Codex e do Gemini continuam idênticos", async () => {
