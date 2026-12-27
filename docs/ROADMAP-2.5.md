@@ -114,7 +114,13 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 
 - ✅ **O agy não avisava quando terminava (usuário, 2026-12-27, na VM com o iPad bloqueado; no Mac era igual):** o servidor só mandava aviso no
   pedido de aprovação. Agora avisa também quando termina e quando pergunta no meio da tarefa (`src/server.ts`, `test/agy-aviso-fim.test.ts`).
-  Conferido pelo usuário no iPad em 2026-12-27, ligado à VM, pelo ntfy. Revisão completa dos avisos do agy: tarefa 5 dele.
+  Conferido pelo usuário no iPad em 2026-12-27, ligado à VM, pelo ntfy. Tarefa 5 do agy: a cota dele acabou antes
+  das correções; o Claude terminou com as gravações que ele fez do agy 1.6.4 real (viraram testes em `test/agy-aviso-fim.test.ts`).
+  - Corrigido: o agy de hoje informa erro como `error`, e o servidor só entendia `failed`, então não avisava. O nome veio da leitura do
+    programa; um erro de verdade **não foi provocado**.
+  - Corrigido: um aviso visto só na tela segurava por 10 s o push seguinte. No Claude Code e no Codex (`/api/notify`) isso continua.
+  - Conferido e certo: subagente, tarefa em segundo plano e fila dão um término só; Esc, Ctrl+C, sair e retomar não avisam.
+  - Para decidir depois: "terminou uma tarefa" também aparece quando deu erro; tarefa que acaba enquanto o iPad está bloqueando avisa só na aba.
 - ✅ **Avisos do Linux com o app aberto no Mac (usuário, 2026-12-27):** com o iPad de volta ao Mac, os avisos da VM continuam chegando pelo ntfy.
 - ⬜ **Escolher os avisos na primeira conexão (aprovado pelo usuário, 2026-12-27):** quem usa só o app nativo não recebe aviso com o iPad
   bloqueado sem o ntfy, e o app só explica isso ao ligar o 🔔. Oferecer a escolha ao conectar em cada servidor: ícone da Tela de Início

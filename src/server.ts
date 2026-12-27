@@ -369,9 +369,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
 
   /** Aviso na aba + push (textos fixos), com o mesmo limite de excesso dos hooks. */
   function deliverNotice(session: Session, kind: NotifyKind, agent: NotifyAgent): void {
-    if (!notifyThrottle.allow(`${agent}|${kind}|${session.id}`)) return;
+    // O aviso visto só na tela não gasta a vez do push: a pessoa pode bloquear o iPad logo depois.
+    const push = shouldPush(kind, session.visibleViewerCount);
+    if (!notifyThrottle.allow(`${agent}|${kind}|${session.id}|${push ? "push" : "aba"}`)) return;
     session.notify(kind, agent);
-    if (opts.push && shouldPush(kind, session.visibleViewerCount)) void opts.push(kind, agent).catch(() => {});
+    if (opts.push && push) void opts.push(kind, agent).catch(() => {});
   }
 
   /**

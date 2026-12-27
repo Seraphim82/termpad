@@ -68,3 +68,44 @@ test("agy: pergunta no meio da tarefa = 'está esperando você'", async () => {
 test("agy: abrir, entrar na conta e ficar parado não avisam", async () => {
   assert.deepEqual(await run(["state=idle", "state=blocked:kind=auth", "state=idle", "state=done"]), { push: [], tab: [] });
 });
+
+/** Sequências gravadas do agy 1.6.4 de verdade (2026-12-27), só estado e tipo. Ao abrir ele passa por `auth` por uns 50 ms. */
+const OPEN = ["state=blocked:kind=auth", "state=idle"];
+const REAL: [string, string[], string[]][] = [
+  ["tarefa simples", ["state=working", "state=done"], ["agy|stop"]],
+  ["pergunta respondida", ["state=working", "state=blocked:kind=question", "state=working", "state=done"], ["agy|waiting", "agy|stop"]],
+  ["permissão negada", ["state=working", "state=blocked:kind=permission", "state=idle"], ["agy|waiting"]],
+  ["interrompido com Esc ou Ctrl+C", ["state=working", "state=idle"], []],
+  ["só abriu, retomou a conversa ou saiu", ["state=idle"], []],
+];
+for (const [name, states, expected] of REAL) {
+  test(`agy 1.6.4, iPad bloqueado: ${name}`, async () => {
+    assert.deepEqual((await run([...OPEN, ...states])).push, expected);
+  });
+}
+
+test("agy 1.6.4: o erro vem como `error` e avisa como o antigo `failed`", async () => {
+  assert.deepEqual((await run(["state=working", "state=error"])).push, ["agy|stop"]);
+});
+
+test("agy: terminou com você olhando, bloqueou e terminou outra em segundos = o segundo aviso sai", async () => {
+  pushes.length = 0;
+  const ws = new WebSocket(`ws://${base}/ws?token=${TOKEN}`);
+  const msgs: Msg[] = [];
+  ws.on("message", (d) => msgs.push(JSON.parse(d.toString())));
+  for (let i = 0; i < 300 && !msgs.some((m) => m.t === "s"); i++) await sleep(10);
+  const pty = ptys[ptys.length - 1]!;
+  const task = async () => {
+    for (const s of ["state=working", "state=done"]) pty.emit(osc(s));
+    await sleep(50);
+  };
+  await task();
+  assert.deepEqual(pushes, [], "na tela: só o aviso da aba");
+  ws.send(JSON.stringify({ t: "v", visible: false }));
+  await sleep(50);
+  await task();
+  assert.deepEqual(pushes, ["agy|stop"]);
+  await task();
+  assert.deepEqual(pushes, ["agy|stop"], "repetido em seguida continua segurado");
+  ws.close();
+});
