@@ -38,10 +38,15 @@ export function isAlvo(value: string | undefined): value is Alvo {
   return value !== undefined && Object.hasOwn(NODE_SHA256, value);
 }
 
-/** O arquivo versionado entra no pacote? */
-export function belongsInPackage(path: string, alvo?: Alvo): boolean {
-  if (path.startsWith("ios/")) return alvo?.startsWith("darwin-") === true && path !== "ios/Config/Local.xcconfig";
+/** O arquivo versionado entra em todos os pacotes? */
+export function belongsInPackage(path: string): boolean {
   return FILES.has(path) || FOLDERS.some((f) => path.startsWith(f));
+}
+
+/** O arquivo versionado entra no pacote deste alvo? */
+export function belongsInTarget(path: string, alvo: Alvo): boolean {
+  if (path.startsWith("ios/")) return alvo.startsWith("darwin-") && path !== "ios/Config/Local.xcconfig";
+  return belongsInPackage(path);
 }
 
 export function nodeArchive(alvo: Alvo): { url: string; folder: string; sha256: string } {
@@ -105,7 +110,14 @@ export function buildSetupApp(projectDir: string, alvo: Alvo, version: string, d
   mkdirSync(join(contents, "Resources"));
   writeFileSync(join(contents, "Info.plist"), readFileSync(join(source, "Info.plist"), "utf8").replaceAll("@VERSAO@", version));
   const icon = join(projectDir, "ios", "Termpad", "Assets.xcassets", "AppIcon.appiconset", "AppIcon.png");
-  run("sips", ["-s", "format", "icns", icon, "--out", join(contents, "Resources", "TermPad.icns")], dest);
+  const iconset = join(mkdtempSync(join(tmpdir(), "termpad-icone-")), "TermPad.iconset");
+  mkdirSync(iconset);
+  for (const size of [16, 32, 128, 256, 512]) {
+    run("sips", ["-z", `${size}`, `${size}`, icon, "--out", join(iconset, `icon_${size}x${size}.png`)], dest);
+    run("sips", ["-z", `${size * 2}`, `${size * 2}`, icon, "--out", join(iconset, `icon_${size}x${size}@2x.png`)], dest);
+  }
+  run("iconutil", ["-c", "icns", iconset, "-o", join(contents, "Resources", "TermPad.icns")], dest);
+  rmSync(dirname(iconset), { recursive: true });
   const arch = alvo === "darwin-arm64" ? "arm64" : "x86_64";
   run("swiftc", ["-O", "-target", `${arch}-apple-macos13.5`, join(source, "main.swift"), "-o", join(contents, "MacOS", "TermPad")], dest);
   run("codesign", ["--force", "--sign", "-", bundle], dest);
@@ -117,7 +129,7 @@ async function assemble(projectDir: string, alvo: Alvo, work: string): Promise<s
   const app = join(work, "termpad");
   mkdirSync(app);
 
-  const files = run("git", ["ls-tree", "-r", "--name-only", "-z", "HEAD"], projectDir).split("\0").filter((f) => belongsInPackage(f, alvo));
+  const files = run("git", ["ls-tree", "-r", "--name-only", "-z", "HEAD"], projectDir).split("\0").filter((f) => belongsInTarget(f, alvo));
   const source = join(work, "codigo.tar");
   run("git", ["archive", "--format=tar", "-o", source, "HEAD", "--", ...files], projectDir);
   run("tar", ["-xf", source, "-C", app], work);

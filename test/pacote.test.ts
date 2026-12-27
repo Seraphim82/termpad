@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
-import { belongsInPackage, checkSha256, glibcNeeded, glibcWarning, hostProblem, isAlvo, keepInNodePty, NODE_SHA256, NODE_VERSION, nodeArchive } from "../src/pacote.ts";
+import { belongsInPackage, belongsInTarget, checkSha256, glibcNeeded, glibcWarning, hostProblem, isAlvo, keepInNodePty, NODE_SHA256, NODE_VERSION, nodeArchive } from "../src/pacote.ts";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 
@@ -80,9 +80,9 @@ test("pacote: avisa quando o binário do Linux só abriria em sistema novo", () 
 });
 
 test("pacote: o app do iPad vai só no do Mac, e nunca com a assinatura pessoal", () => {
-  assert.ok(belongsInPackage("ios/Termpad/ContentView.swift", "darwin-arm64"));
-  assert.ok(belongsInPackage("ios/Config/Local.xcconfig.example", "darwin-x64"));
-  assert.ok(!belongsInPackage("ios/Config/Local.xcconfig", "darwin-arm64"));
-  assert.ok(!belongsInPackage("ios/Termpad/ContentView.swift", "linux-x64"));
-  assert.ok(!belongsInPackage("test/auth.test.ts", "darwin-arm64"));
+  assert.ok(belongsInTarget("ios/Termpad/ContentView.swift", "darwin-arm64"));
+  assert.ok(belongsInTarget("ios/Config/Local.xcconfig.example", "darwin-x64"));
+  assert.ok(!belongsInTarget("ios/Config/Local.xcconfig", "darwin-arm64"));
+  assert.ok(!belongsInTarget("ios/Termpad/ContentView.swift", "linux-x64"));
+  assert.ok(!belongsInTarget("test/auth.test.ts", "darwin-arm64"));
 });
