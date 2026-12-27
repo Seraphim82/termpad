@@ -18,6 +18,29 @@ enum HostClassification: Equatable {
     case publicHost
 }
 
+/// Sistema do servidor (2.5, item 2), pelo cabeçalho `X-Termpad-Platform` do `/api/version`. Só o Mac tem
+/// Xcode, então só ele reinstala o app. Servidor antigo não manda o cabeçalho: vale "Mac", como sempre foi.
+enum HostSystem: Equatable {
+    case mac
+    case other
+
+    static func from(platform: String?) -> HostSystem {
+        guard let platform, !platform.isEmpty else { return .mac }
+        return platform == "darwin" ? .mac : .other
+    }
+
+    /// Valor do cabeçalho pronto para guardar: só nome curto em letras minúsculas e números; o resto vira nil.
+    static func cleanPlatform(_ raw: String?) -> String? {
+        guard let raw, (1...16).contains(raw.count),
+              raw.allSatisfy({ $0.isASCII && ($0.isLowercase || $0.isNumber) })
+        else { return nil }
+        return raw
+    }
+
+    /// "Mac" ou "servidor", para o meio da frase.
+    var noun: String { self == .mac ? "Mac" : "servidor" }
+}
+
 /// QR de pareamento: endereço do Mac + código de uso único.
 struct PairingLink: Equatable {
     let baseURL: String
@@ -62,10 +85,14 @@ struct ConnectionConfig: Codable, Equatable {
     }
 
     /// Mensagem de aviso quando o Mac roda uma versão mais nova que o app instalado.
-    static func outdatedAppMessage(appVersion: String, serverVersion: String) -> String? {
+    static func outdatedAppMessage(appVersion: String, serverVersion: String, system: HostSystem = .mac) -> String? {
         guard parseVersion(appVersion) != nil, parseVersion(serverVersion) != nil,
               compareVersions(appVersion, serverVersion) < 0
         else { return nil }
+        if system == .other {
+            return "O servidor está na versão \(serverVersion) e este app está na \(appVersion). "
+                + "Algumas funções podem não funcionar. O app é atualizado por um Mac: atualize o termpad nele e rode `npm run ios:deploy` com o iPad conectado."
+        }
         return "O Mac está na versão \(serverVersion) e este app está na \(appVersion). "
             + "Algumas funções podem não funcionar. Para atualizar, rode `npm run ios:deploy` no Mac com o iPad conectado."
     }
@@ -88,7 +115,9 @@ struct ConnectionConfig: Codable, Equatable {
     }
 
     /// Texto do pop-up a partir de 1 dia antes de vencer. Depois de vencido o app nem abre, então nil.
-    static func expiryWarning(expiry: Date, now: Date = Date(), calendar: Calendar = .current) -> String? {
+    static func expiryWarning(
+        expiry: Date, now: Date = Date(), calendar: Calendar = .current, system: HostSystem = .mac
+    ) -> String? {
         guard expiry > now else { return nil }
         let days = calendarDaysUntil(expiry, now: now, calendar: calendar)
         guard days <= 1 else { return nil }
@@ -101,9 +130,24 @@ struct ConnectionConfig: Codable, Equatable {
         case ...0: when = "vence hoje (\(formatter.string(from: expiry)))"
         default: when = "vence em \(formatter.string(from: expiry)) — falta 1 dia"
         }
+        if system == .other {
+            return "A assinatura deste app \(when). Depois disso ele não abre até ser reinstalado. " + reinstallOnMac
+        }
         return "A assinatura deste app \(when). Depois disso ele não abre até ser reinstalado. "
             + "Toque em Reinstalar agora (o Mac roda `npm run ios:deploy`; o iPad precisa estar no mesmo Wi-Fi). "
             + "O app fecha sozinho ao terminar; é só abrir de novo."
+    }
+
+    /// Ligado a um servidor sem Xcode (Linux): quem reinstala o app é o Mac.
+    static let reinstallOnMac = "Quem reinstala o app é um Mac com Xcode, não este servidor. "
+        + "Em Servidores, conecte ao Mac e peça Reinstalar app agora, ou rode `npm run ios:deploy` no Mac, com o iPad no mesmo Wi-Fi."
+
+    /// Texto do lembrete (notificação local) da véspera do vencimento.
+    static func expiryReminderBody(system: HostSystem = .mac) -> String {
+        if system == .other {
+            return "Conecte o termpad ao seu Mac e peça Reinstalar app agora para renovar. Depois de vencido, abra o endereço do Mac no Safari: ⌘ → Reinstalar o app."
+        }
+        return "Abra o termpad e toque em Reinstalar agora para renovar. Depois de vencido, peça pelo Safari: ⌘ → Reinstalar o app."
     }
 
     /// Quando disparar o lembrete (notificação local): 24h antes de vencer; nil se já passou disso.
@@ -125,7 +169,8 @@ struct ConnectionConfig: Codable, Equatable {
     }
 
     /// Mensagem mostrada depois de tocar em "Reinstalar agora" (nil = sem resposta do Mac).
-    static func redeployResultMessage(httpStatus: Int?) -> String {
+    static func redeployResultMessage(httpStatus: Int?, system: HostSystem = .mac) -> String {
+        if system == .other { return reinstallOnMac }
         switch httpStatus {
         case 202:
             return "O Mac começou a reinstalar o app. Em 1 a 2 minutos o termpad fecha sozinho; é só abrir de novo. "
@@ -325,12 +370,12 @@ struct ConnectionConfig: Codable, Equatable {
     }
 
     /// Texto curto de versão mostrado na tela de servidores.
-    static func versionLabel(appVersion: String, serverVersion: String?) -> String {
+    static func versionLabel(appVersion: String, serverVersion: String?, system: HostSystem = .mac) -> String {
         guard let serverVersion, parseVersion(serverVersion) != nil else {
             return "termpad \(appVersion)"
         }
         let outdated = outdatedAppMessage(appVersion: appVersion, serverVersion: serverVersion) != nil
-        return "termpad \(appVersion) · Mac \(serverVersion)" + (outdated ? " (atualize o app)" : "")
+        return "termpad \(appVersion) · \(system.noun) \(serverVersion)" + (outdated ? " (atualize o app)" : "")
     }
 
     /// Endpoint autenticado que devolve a versão do servidor.
@@ -457,15 +502,15 @@ struct ConnectionConfig: Codable, Equatable {
     /// Mensagem quando a troca do código falha (nil = status desconhecido, use a genérica).
     static func pairFailureMessage(httpStatus: Int?) -> String {
         guard let status = httpStatus else {
-            return "Não consegui falar com o Mac. Confira o Tailscale e escaneie o QR de novo."
+            return "Não consegui falar com o Mac ou servidor. Confira o Tailscale e escaneie o QR de novo."
         }
         switch status {
         case 401:
-            return "Este QR Code já foi usado ou expirou (vale 3 minutos e para um aparelho). No Mac, rode npm run qr e escaneie de novo."
+            return "Este QR Code já foi usado ou expirou (vale 3 minutos e para um aparelho). No Mac ou servidor, rode npm run qr e escaneie de novo."
         case 429:
             return "Muitas tentativas. Aguarde um minuto e escaneie um QR novo (npm run qr)."
         default:
-            return "O Mac recusou o pareamento (HTTP \(status)). Rode npm run qr e tente de novo."
+            return "O Mac ou servidor recusou o pareamento (HTTP \(status)). Rode npm run qr e tente de novo."
         }
     }
 
@@ -509,6 +554,11 @@ struct ServerProfile: Codable, Equatable, Identifiable {
     var name: String
     var baseURL: String
     var token: String
+    /// Sistema informado pelo servidor ("darwin", "linux"). Opcional: a lista salva antes da 2.5 não tem, e
+    /// sem ele a leitura do Keychain não pode falhar (perderia os servidores).
+    var platform: String? = nil
+
+    var system: HostSystem { HostSystem.from(platform: platform) }
 
     var launchURL: URL? {
         guard var components = URLComponents(string: baseURL) else { return nil }
@@ -644,6 +694,15 @@ struct ServerVault: Codable, Equatable {
             self.activeID = id
         }
         return profiles.count != before
+    }
+
+    /// Guarda o sistema que o servidor `id` informou. Devolve se mudou algo (só aí vale gravar no Keychain).
+    @discardableResult
+    mutating func setPlatform(_ raw: String?, for id: UUID) -> Bool {
+        let clean = HostSystem.cleanPlatform(raw)
+        guard let idx = profiles.firstIndex(where: { $0.id == id }), profiles[idx].platform != clean else { return false }
+        profiles[idx].platform = clean
+        return true
     }
 
     mutating func select(_ id: UUID) {

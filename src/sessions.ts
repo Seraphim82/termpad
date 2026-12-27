@@ -77,6 +77,8 @@ export type ResumePlan =
 export interface SessionOptions {
   ttlMs: number;
   scrollbackChars: number;
+  /** Prefixo do nome automático da aba ("bash" → "bash 1"); ausente = "zsh". */
+  shellName?: string;
 }
 
 export interface SessionInfo {
@@ -340,9 +342,12 @@ export class SessionManager {
   private readonly listeners = new Set<(change: SessionChange) => void>();
   private readonly agyListeners = new Set<(sessionId: string, status: AgyStatus) => void>();
 
+  private readonly shellName: string;
+
   constructor(spawn: SpawnPty, opts: SessionOptions) {
     this.spawn = spawn;
     this.opts = opts;
+    this.shellName = opts.shellName ?? "zsh";
   }
 
   /** Avisa quando uma aba abre, fecha ou muda de nome (painel dos agentes, item 9). */
@@ -375,7 +380,7 @@ export class SessionManager {
       existing.resize(cols, rows);
       return existing;
     }
-    const name = `zsh ${this.lowestFreeNumber()}`;
+    const name = `${this.shellName} ${this.lowestFreeNumber()}`;
     // O id nasce antes do shell para ir no ambiente dele (o hook do Claude avisa qual aba é).
     const newId = randomUUID();
     const nonce = newBlocksNonce();
@@ -397,15 +402,15 @@ export class SessionManager {
   }
 
   /**
-   * Menor número livre entre as abas "zsh N" abertas: fechou a zsh 2 e abriu outra,
+   * Menor número livre entre as abas "zsh N" (ou "bash N", conforme o shell) abertas: fechou a zsh 2 e abriu outra,
    * ela volta a ser zsh 2 (em vez de contar para sempre: zsh 6, 7, 11…).
    * Abas renomeadas não ocupam número.
    */
   private lowestFreeNumber(): number {
     const used = new Set<number>();
     for (const s of this.sessions.values()) {
-      const m = /^zsh ([1-9]\d{0,5})$/.exec(s.name);
-      if (m) used.add(Number(m[1]));
+      const [shell, number, ...rest] = s.name.split(" ");
+      if (shell === this.shellName && rest.length === 0 && /^[1-9]\d{0,5}$/.test(number ?? "")) used.add(Number(number));
     }
     let n = 1;
     while (used.has(n)) n++;

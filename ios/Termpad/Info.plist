@@ -26,9 +26,9 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>O termpad usa a câmera apenas para escanear o QR Code de pareamento do seu Mac.</string>
+	<string>O termpad usa a câmera apenas para escanear o QR Code de pareamento do seu Mac ou servidor.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>O termpad precisa acessar a rede local para conectar ao servidor no seu Mac.</string>
+	<string>O termpad precisa acessar a rede local para conectar ao seu Mac ou servidor.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

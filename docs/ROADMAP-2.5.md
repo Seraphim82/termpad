@@ -1,7 +1,7 @@
 # TermPad 2.5 — Linux completo
 
 **Objetivo:** tudo o que o termpad faz hoje no Mac pronto e testado com o servidor no **Linux**, inclusive pelo app nativo do iPad.
-Só depois vem o Windows, sozinho, na 3.0 (`docs/ROADMAP-3.0.md`).
+Depois vêm a 2.6, vários sistemas ao mesmo tempo (`docs/ROADMAP-2.6.md`), e o Windows, sozinho, na 3.0 (`docs/ROADMAP-3.0.md`).
 
 Ordem e versões decididas pelo usuário em 2026-12-27: "primeiro temos que fazer o linux"; ao terminar, versão **2.5**; o
 Windows fica para a **3.0**. Plano aprovado por ele no mesmo dia.
@@ -21,18 +21,26 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 
 ## Itens, em ordem
 
-### 1. Servidor — ⬜
+### 1. Servidor — ✅ (branch `feat/linux-servidor`; testado na VM Ubuntu em 2026-12-27)
 - `GET /api/version` informa também o sistema, sem mudar o campo `version` (app antigo continua funcionando).
 - O nome automático da aba segue o shell em uso.
 - Aceite: testes novos dos dois; no Mac com zsh a aba continua "zsh N".
+- Feito: o sistema vai no cabeçalho `X-Termpad-Platform` (`darwin` ou `linux`) e o corpo da resposta não muda, porque os testes de hoje
+  exigem o corpo exato. A aba nova pode mostrar "zsh N" por um instante, até o servidor mandar o nome.
 
-### 2. App do iPad — ⬜
+### 2. App do iPad — 🟡 (código pronto na `feat/app-linux`; falta o iPad físico)
 - Textos "Mac" ou "servidor" conforme o servidor conectado. Servidor antigo, que não informa o sistema: continua "Mac".
 - "Reinstalar agora" e o aviso de vencimento, ligados ao Linux, explicam que a reinstalação é feita pelo Mac.
 - Mac e Linux lado a lado na lista, trocando de um para o outro sem perder o token.
-- Junto: o texto do `src/ios-deploy.ts` que manda renovar antes do vencimento, o que não funciona (conferido em 2026-12-25). Rever
-  o aviso do app pelo mesmo motivo.
+- Junto: o texto de `describeProvisionExpiry` (`src/ios-deploy.ts`). Renovar antes do vencimento **funciona** desde 2026-12-26 (PR #49):
+  nas últimas 48 h o comando pede assinatura nova sozinho; antes disso, só com `npm run ios:deploy -- --renovar`. O texto para mais de
+  2 dias ainda manda rodar o comando simples, que não renova. O aviso do app, na véspera, está certo.
 - Aceite: testes da lógica do Swift e build do iOS verdes. O teste no iPad é o item 5.
+- Feito em 2026-12-27: o app lê o `X-Termpad-Platform` e guarda o sistema no servidor salvo (campo opcional: a lista antiga do Keychain
+  continua abrindo). Ligado ao Linux, "Reinstalar app agora" e o aviso de vencimento explicam que é pelo Mac, sem pedir nada ao servidor.
+  Antes de conhecer o sistema (QR, pareamento), os textos dizem "Mac ou servidor".
+- Corrigido junto: no Linux, a página dizia que a reinstalação "só funciona no servidor com Xcode" (a troca automática de "Mac").
+- O texto de `describeProvisionExpiry` foi corrigido pelo agy, revisado e juntado em 2026-12-27.
 
 ### 3. Agentes no Linux — ⬜
 - Na VM Ubuntu: Claude Code, Codex e agy instalados na conta, com o login feito pelo usuário.
@@ -45,12 +53,33 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - Fedora e Arch em contêiner na CI. O serviço (systemd) e o iPad nessas duas ficam **PENDENTES** se não houver máquina.
 - Liberar porta pelo 🔌 com o operador do Tailscale configurado (pede `sudo` uma vez, feito pelo usuário) e a mensagem certa sem ele.
 
+- Fedora e Arch: job `testar-linux-distros` feito pelo Codex, revisado e juntado em 2026-12-27. O mesmo roteiro passou no Fedora 45 e no
+  Arch de verdade, isolados na VM (`bwrap`), com o pacote publicado da 2.0.0. **Falta** o job rodar no GitHub (depois do push); serviço
+  (systemd) e iPad nessas duas seguem PENDENTES.
+
 ### 5. iPad físico com o servidor na VM Ubuntu — ⬜
 - Reinstalar o app e parear pelo QR; abas, blocos 📦, 🗂, 🔀, 🔌, painel 🤖, cartão com mini-diff, colar imagem com ⌘V, tela
   ligada, aviso com o iPad bloqueado; trocar para o Mac e voltar.
 
 ### 6. Versão 2.5.0 — ⬜
 - `package.json`, guias em português e inglês, PDFs, tag e Release. Push, PR e tag com autorização; quem publica é o usuário.
+
+## Correções achadas no caminho
+
+- ✅ **Selecionar, copiar e colar no iPad (relato do usuário, 2026-12-27):** "no ipad ele não reconhece o selecionar copiar e colar". Foi
+  com o trackpad, no app nativo. Corrigido na `feat/app-linux`
+  e conferido no iPad físico em 2026-12-27, ligado ao Mac: com o Claude Code aberto e no shell puro. Falta com o servidor Linux (item 5).
+  - Causa conferida com o Claude Code 2.1.358 de verdade: ele pega o mouse, seleciona sozinho e copia por OSC 52 (e pelo `pbcopy`, que só
+    alcança o Mac). O termpad ignorava o OSC 52. Agora grava no iPad, com o aviso "copiado pelo programa da aba".
+  - Só grava: pedido de leitura nunca é respondido. Só da aba ativa e na tela, até 200 mil caracteres, e o histórico reenviado ao
+    reconectar (3 s) não conta.
+  - No app nativo, a cópia com o trackpad passou a usar o canal `termpadCopy`, como a do dedo. O código do app não mudou.
+- ⬜ **Avisos do termpad que mandam rodar `npm run …`:** o Linux instalado pelo pacote não tem `npm`; lá é `~/termpad/termpad …`. Visto na
+  mensagem dos blocos desligados (`public/blocks.js`) e nos textos do instalador (`src/setup.ts`).
+- ⬜ **A mesma correção nos outros sistemas (pedido do usuário, 2026-12-27; anotado, não fazer agora):**
+  - **Linux:** a correção está na página, então o servidor Linux já a recebe. Conferir no item 3 (Claude Code, Codex e agy na VM: arrastar
+    com o trackpad e ver se cada um manda OSC 52) e no item 5 (iPad com a VM: copiar e colar no Notas e em outra aba).
+  - **2.6 e Windows (3.0):** anotado nos roteiros deles.
 
 ## Fica para depois
 

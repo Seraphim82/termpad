@@ -834,3 +834,49 @@ export function createTerminalClipboard(opts) {
     },
   };
 }
+
+/** Maior texto que um programa pode copiar de uma vez (o app nativo recusa acima disso). */
+export const MAX_PROGRAM_COPY_CHARS = 200_000;
+
+/**
+ * Lê um OSC 52 (o que vem depois de "52;"): `<destinos>;<base64 em UTF-8>`. Só gravação: o pedido de
+ * leitura (`?`) nunca é atendido, porque entregaria ao programa o que o usuário copiou.
+ * null = nada a fazer (leitura, vazio, formato estranho, só a seleção primária do X11).
+ * @param {unknown} data
+ * @returns {{ text: string } | { tooBig: true } | null}
+ */
+export function parseProgramCopy(data) {
+  if (typeof data !== "string") return null;
+  const sep = data.indexOf(";");
+  if (sep < 0 || sep > 12) return null;
+  const targets = data.slice(0, sep);
+  if (!/^[cpqs0-7]*$/.test(targets) || (targets !== "" && !/[cs]/.test(targets))) return null;
+  // Um caractere ocupa no máximo 3 bytes por unidade UTF-16, e 3 bytes viram 4 letras de base64.
+  if (data.length - sep - 1 > MAX_PROGRAM_COPY_CHARS * 4 + 4) return { tooBig: true };
+  const b64 = data.slice(sep + 1);
+  if (!b64 || !/^[A-Za-z0-9+/]+={0,2}$/.test(b64)) return null;
+  try {
+    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+    const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+    if (!text) return null;
+    return text.length > MAX_PROGRAM_COPY_CHARS ? { tooBig: true } : { text };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Cópia feita pelo programa da aba (OSC 52). Sempre consome a sequência e nunca responde a ela.
+ * `allowed` decide na hora: aba em segundo plano, página escondida e histórico reenviado não copiam.
+ * @param {{ parser: { registerOscHandler(id: number, cb: (data: string) => boolean): unknown } }} term
+ * @param {{ allowed: () => boolean, onCopy: (text: string) => void, onTooBig?: () => void }} opts
+ */
+export function bindProgramCopy(term, opts) {
+  term.parser.registerOscHandler(52, (data) => {
+    if (!opts.allowed()) return true;
+    const copy = parseProgramCopy(data);
+    if (copy && "text" in copy) opts.onCopy(copy.text);
+    else if (copy) opts.onTooBig?.();
+    return true;
+  });
+}

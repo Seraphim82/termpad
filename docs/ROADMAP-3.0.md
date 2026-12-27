@@ -1,7 +1,8 @@
 # TermPad 3.0 — Roteiro de evolução
 
 **Objetivo:** o termpad no **Windows**. Mac e Linux ficam prontos antes: o que falta no Linux, inclusive o app nativo do iPad ligado
-a ele, é a versão 2.5 (`docs/ROADMAP-2.5.md`). A 3.0 só começa depois dela (ordem decidida pelo usuário em 2026-12-27).
+a ele, é a versão 2.5 (`docs/ROADMAP-2.5.md`). Depois dela vem a 2.6, vários sistemas ao mesmo
+tempo (`docs/ROADMAP-2.6.md`), e só então a 3.0 (ordem decidida pelo usuário em 2026-12-27).
 Mesmo método da 2.0: cada item (ou fase) é feito **numa janela de contexto separada**, em ordem, um de cada vez. Este
 arquivo é a fonte da verdade do plano da 3.0; o `docs/ROADMAP-2.0.md` continua valendo para o que ficou pendente lá.
 
@@ -93,6 +94,8 @@ Escopo: Windows 10/11 de 64 bits (x64). Shell da aba: PowerShell 7 (`pwsh`) se e
   agentes que rodam no Windows. Conferir na documentação de cada um (Claude Code, Codex, agy) se roda no Windows e como
   chama os hooks (aspas, caminho com espaço, `node.exe`). Agente que não rodar no Windows fica anotado, sem forçar.
   Aceite: pedido real do Claude Code na VM aprovado e negado pelo cartão do iPad.
+  Conferir junto o selecionar, copiar e colar (corrigido na 2.5): se o ConPTY deixa passar o OSC 52 dos agentes, se arrastar com o
+  trackpad copia para o iPad com o agente aberto e no PowerShell puro, e se colar várias linhas mantém as quebras.
 - **Fase E — pacote do Windows:** alvo `win32-x64` em `src/pacote.ts` (Node oficial para Windows, binário do `node-pty`
   mantido, `termpad.cmd`), montado e testado na CI (`windows-latest`) e anexado à Release. Guia `INSTALL-WINDOWS.md` em
   português e inglês (`*.en.md`, coberto pelo `test/guias-idiomas.test.ts`) e o Windows no README.

@@ -58,6 +58,10 @@ export interface ServerOptions {
   spawn: SpawnPty;
   sessionTtlMs: number;
   scrollbackChars: number;
+  /** Prefixo do nome automático das abas (padrão "zsh"). */
+  shellName?: string;
+  /** Sistema informado ao app em GET /api/version (padrão: o deste computador). */
+  platform?: NodeJS.Platform;
   /** Reinstalação do app iOS pelo botão do iPad (só no macOS; ausente = 503). */
   redeploy?: RedeployRunner;
   /** Pasta onde uploads do iPad são salvos (opcional; padrão ~/termpad-uploads). */
@@ -310,6 +314,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
   const sessions = new SessionManager(opts.spawn, {
     ttlMs: opts.sessionTtlMs,
     scrollbackChars: opts.scrollbackChars,
+    shellName: opts.shellName,
   });
 
   // Painel dos agentes (item 9): estado de cada aba, para TODOS os aparelhos conectados.
@@ -733,6 +738,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
     // Versão do servidor (o app iOS avisa quando está desatualizado em relação ao Mac).
     if (pathname === "/api/version" && req.method === "GET") {
       if (!checkHttpAuth(req, res)) return;
+      // O sistema vai no cabeçalho: o corpo continua igual para o app antigo.
+      res.setHeader("X-Termpad-Platform", opts.platform ?? process.platform);
       sendJson(res, 200, { version: TERMPAD_VERSION });
       return;
     }

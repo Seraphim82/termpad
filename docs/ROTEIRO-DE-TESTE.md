@@ -103,6 +103,76 @@ Ele mostra o que vai remover e pergunta antes. Seus arquivos enviados (`~/termpa
 
 ---
 
+## Parte 6 — Testar o iPad com servidor Linux (app nativo)
+
+Esta parte confere se tudo o que já funciona no Mac também funciona quando o servidor do termpad roda num **Linux** (como uma máquina virtual ou PC com Ubuntu), usando o **app nativo** do termpad no iPad.
+
+**Antes de começar:**
+- os comandos abaixo são os do Linux instalado pelo pacote pronto, que não tem `npm`. Se `~/termpad` for uma cópia do GitHub, use `npm run` dentro da pasta (ex.: `npm run qr`);
+- o termpad já está instalado e rodando no Linux, ligado à mesma conta do **Tailscale** (a rede privada que liga seus aparelhos) que o iPad;
+- o app nativo do termpad está instalado no iPad (para o passo 12, tenha também o Mac salvo na lista de servidores do app);
+- para os passos de blocos e agentes, rode antes no Linux `~/termpad/termpad blocks:setup` (se quiser testar os blocos) e deixe um agente de IA instalado e configurado (por exemplo, Claude Code com `~/termpad/termpad notify:setup` e `~/termpad/termpad agents:setup`, ou Codex com `~/termpad/termpad codex:setup`).
+
+Siga um passo por vez e confira se o resultado bate.
+
+1. **Parear pelo QR**
+   - **Faça:** No Linux, rode `~/termpad/termpad qr`. No app do termpad no iPad, aperte **⌘,** (Command + vírgula) para abrir a lista de servidores — se não houver nenhum servidor salvo, essa tela já aparece sozinha. Toque em **Escanear QR Code do Mac ou servidor** (o botão da câmera), aponte para o QR do Linux e toque em **Conectar** no aviso que confirma o endereço.
+   - **Deve acontecer:** O Linux entra em **Servidores salvos (Keychain)** (o cofre seguro do iPad), a janela fecha e o terminal do Linux abre conectado (ponto verde no topo). Os textos da tela do terminal passam a falar em "servidor" em vez de "Mac".
+
+2. **Abas**
+   - **Faça:** Toque em **+** no canto superior direito (ou aperte **⌘T**) para abrir uma aba nova; digite `pwd` e aperte Enter. Depois toque na primeira aba e volte para a nova.
+   - **Deve acontecer:** A aba nova abre com o nome do programa de comandos (shell) do Linux — por exemplo, **bash 1** e **bash 2** (ou **zsh 1** e **zsh 2** se o Linux usar zsh). Cada aba mantém sua própria tela quando você troca entre elas.
+
+3. **Blocos de comando (`📦`)**
+   - **Faça:** Numa aba aberta depois de rodar `~/termpad/termpad blocks:setup` no Linux, rode um comando que funciona (`echo oi`) e um que falha (`false`). Toque em **📦** na barra de baixo e depois toque em `echo oi` na lista.
+   - **Deve acontecer:** O painel **Blocos de comando** lista cada comando (o mais novo em cima), com o resultado (`✓ 0` para o que funcionou e `✗ 1` para o que falhou) e a duração. Tocar no comando leva o terminal direto até ele. (Se os blocos estiverem desligados, o painel avisa para rodar `~/termpad/termpad blocks:setup` e abrir uma aba nova.)
+
+4. **Arquivos (`🗂`)**
+   - **Faça:** Toque em **🗂** na barra de baixo, abra uma pasta e toque num arquivo de texto de teste. Mude uma palavra, toque em **Salvar**, confira a mensagem, e depois toque em **Desfazer último salvar** e em **Voltar à pasta**.
+   - **Deve acontecer:** As pastas e arquivos do Linux aparecem normalmente; **Salvar** grava a mudança no Linux e **Desfazer último salvar** volta o arquivo ao estado anterior.
+
+5. **Git (`🔀`)**
+   - **Faça:** Numa aba que esteja dentro de uma pasta controlada pelo Git (um repositório) com algum arquivo alterado, toque em **🔀** na barra de baixo. Toque num arquivo listado para ver a comparação de linhas (o *diff*, que mostra o que saiu e o que entrou). Opcional: toque em **Preparar**, escreva uma mensagem em **Mensagem do commit** e toque em **Commit**.
+   - **Deve acontecer:** O painel **Git** mostra os arquivos alterados e, ao tocar em um deles, exibe as linhas removidas e adicionadas. **Preparar** e **Commit** funcionam no repositório do Linux (a checagem automática barra segredos, conflitos ou arquivos protegidos).
+
+6. **Portas (`🔌`)**
+   - **Faça:** Numa aba do Linux, suba um servidor web simples só na máquina local — por exemplo `python3 -m http.server 8000 --bind 127.0.0.1` — e toque em **🔌** na barra de baixo. Na linha da porta `8000`, toque em **Liberar no Tailscale**, leia o aviso e toque em **Confirmar** (em até 5 segundos). Depois toque em **Abrir** e, ao terminar, toque em **Fechar**.
+   - **Deve acontecer:** A porta `8000` aparece como disponível só no servidor (`só neste servidor`). Depois de confirmar, o Tailscale libera um endereço privado só para os seus aparelhos (por até 8 horas, nunca na internet pública), **Abrir** abre a página no iPad e **Fechar** desliga o acesso. (Se o Linux ainda não autorizou sua conta a controlar o Tailscale, aparece a instrução para rodar uma vez `sudo tailscale set --operator=$USER` no Linux.)
+
+7. **Painel dos agentes (`🤖`)**
+   - **Faça:** Abra um agente de IA numa aba do Linux (ex.: `claude` ou `codex`), peça uma tarefa curta e toque em **🤖** na barra de baixo enquanto ele trabalha e quando terminar. Toque na linha da aba dentro do painel.
+   - **Deve acontecer:** O painel **Agentes** mostra a aba com o nome do agente, o estado (**Rodando**, **Pedindo aprovação**, **Esperando você** ou **Terminou**) e há quanto tempo mudou; quando precisa de você, aparece um número no selo do botão **🤖**. Tocar na linha abre aquela aba.
+
+8. **Cartão de aprovação com mini-diff**
+   - **Faça:** Com o agente rodando no Linux (ex.: Claude Code com `~/termpad/termpad notify:setup` feito), peça para ele editar uma linha de um arquivo de teste (algo que exija aprovação). Confira o cartão que aparece e teste **Permitir uma vez**; em outro pedido, teste **Negar** ou **Abrir aba**.
+   - **Deve acontecer:** O cartão mostra o pedido junto com um **mini-diff** (as linhas exatas que serão removidas e adicionadas antes de você aceitar) e os botões **Permitir uma vez**, **Negar** e **Abrir aba**. **Permitir uma vez** deixa o agente aplicar a mudança; **Negar** impede aquele passo.
+
+9. **Colar imagem com ⌘V**
+   - **Faça:** Copie uma foto ou captura de tela no iPad, volte para o terminal do termpad (na linha de comando ou no agente) e aperte **⌘V**.
+   - **Deve acontecer:** O termpad envia a imagem para `~/termpad-uploads` no Linux (com nome `colado-...`), mostra `salvo: ...` e escreve o caminho completo do arquivo na linha do terminal, **sem apertar Enter** (nada roda sozinho).
+
+10. **Manter a tela ligada**
+    - **Faça:** Toque em **🤖** na barra de baixo e marque **Manter a tela ligada enquanto uma IA trabalha**. Enquanto uma IA estiver rodando (ou pedindo aprovação), deixe o iPad parado por mais tempo do que o bloqueio normal da tela. Depois espere a IA terminar e olhe a linha abaixo da caixa.
+    - **Deve acontecer:** Com a IA trabalhando, a linha mostra **Tela ligada agora. Volta ao normal após 30 min sem toque.** e o iPad não apaga a tela. Quando nenhuma IA está rodando, muda para **Nenhuma IA rodando: bloqueio normal.** e o iPad volta a bloquear normalmente.
+
+11. **Aviso com o iPad bloqueado**
+    - **Faça:** Confira se os avisos estão ligados no botão do sino (**🔔** no topo; se estiver **🔕**, toque e permita as notificações). Peça uma tarefa curta ao agente numa aba do Linux e **bloqueie o iPad** em seguida.
+    - **Deve acontecer:** Quando o agente terminar ou pedir aprovação, a notificação chega na tela bloqueada do iPad.
+
+12. **Trocar para o Mac e voltar para o Linux**
+    - **Faça:** Aperte **⌘,** para abrir **Servidores salvos (Keychain)**, toque no servidor do **Mac** e veja o terminal do Mac carregar. Depois aperte **⌘,** de novo e toque no servidor **Linux**.
+    - **Deve acontecer:** O app troca para o Mac e volta para o Linux sem pedir QR Code nem token de novo; cada servidor mantém suas próprias abas e o token guardado em separado no Keychain.
+
+13. **Copiar com o trackpad (no shell puro e com o agente aberto)**
+    - **Faça:**
+      - **No shell puro (linha de comando comum, sem agente aberto):** rode `echo teste-shell-linux`, arraste com o trackpad sobre o texto para selecionar (ao soltar ele já copia; você também pode apertar **⌘C**) e cole no app Notas do iPad ou em outra aba com **⌘V**.
+      - **Com o agente aberto (ex.: Claude Code, Codex ou agy):** abra o agente numa aba do Linux, arraste com o trackpad sobre um trecho da resposta dele para selecionar e copiar, e cole no app Notas ou em outra aba com **⌘V**.
+    - **Deve acontecer:**
+      - No shell puro, aparece o aviso rápido **copiado** e o texto colado no Notas ou na outra aba é exatamente o que você selecionou.
+      - Com o agente aberto (quando o próprio programa captura o mouse e pede a cópia pelo terminal, usando um comando interno chamado OSC 52), aparece o aviso rápido **copiado pelo programa da aba** e o texto cola no Notas ou na outra aba. Se algum agente no Linux não disparar a cópia ao arrastar, anote qual agente foi.
+
+---
+
 ## Modelo de relatório
 
 Copie, preencha e mande:
