@@ -1,7 +1,8 @@
 # TermPad 3.0 — Roteiro de evolução
 
 **Objetivo:** o termpad no **Windows**. Mac e Linux ficam prontos antes: o que falta no Linux, inclusive o app nativo do iPad ligado
-a ele, é a versão 2.5 (`docs/ROADMAP-2.5.md`). A 3.0 só começa depois dela (ordem decidida pelo usuário em 2026-12-27).
+a ele, é a versão 2.5 (`docs/ROADMAP-2.5.md`). Depois dela vem a 2.6, vários sistemas ao mesmo
+tempo (`docs/ROADMAP-2.6.md`), e só então a 3.0 (ordem decidida pelo usuário em 2026-12-27).
 Mesmo método da 2.0: cada item (ou fase) é feito **numa janela de contexto separada**, em ordem, um de cada vez. Este
 arquivo é a fonte da verdade do plano da 3.0; o `docs/ROADMAP-2.0.md` continua valendo para o que ficou pendente lá.
 

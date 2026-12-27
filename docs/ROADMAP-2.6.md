@@ -1,0 +1,43 @@
+# TermPad 2.6 — Vários sistemas ao mesmo tempo
+
+**Objetivo:** o iPad como central: um agente trabalhando no Mac, outro no Linux e, na 3.0, outro no Windows, tudo na mesma tela.
+
+Ideia do usuário em 2026-12-27: "hoje trabalhamos com mais de um agente e se trabalharmos com mais de um sistema ao mesmo
+tempo?". Ele aprovou o registro como versão **2.6**, depois da 2.5 (`docs/ROADMAP-2.5.md`) e antes do Windows (`docs/ROADMAP-3.0.md`).
+**O plano de cada item ainda precisa da aprovação dele antes de implementar.** Valem as regras do `docs/ROADMAP-3.0.md`.
+
+## Como é hoje (lido no código em 2026-12-27)
+
+- O app guarda vários servidores (`ServerVault`, `ios/Termpad/ConnectionConfig.swift`), mas só um fica ativo (`activeProfile`), numa página só.
+- A página fala só com o servidor de onde veio: WebSocket e rotas `/api` no mesmo endereço, e o servidor recusa WebSocket de outra
+  origem (`isAllowedOrigin`, `src/server.ts`).
+- O painel 🤖 lista só as abas do servidor conectado (`GET /api/agents` e a mensagem `ag`).
+
+## Caminho proposto
+
+O app nativo mantém **uma página viva por sistema**. Cada página continua falando só com o próprio servidor, com o próprio token:
+nenhum token passa de um sistema para outro, e a conferência de origem não é afrouxada.
+
+## Itens, em ordem
+
+### 1. Protótipo da troca instantânea — ⬜
+- Mac e Linux abertos ao mesmo tempo, com uma barra para pular de um para o outro sem recarregar.
+- Medir no iPad físico a memória, a bateria e o que acontece ao bloquear e voltar, com dois sistemas.
+- Aceite: o usuário experimenta no iPad e decide se segue. Se não ficar bom, a 2.6 para aqui.
+
+### 2. Tela dividida entre sistemas — ⬜
+- Um sistema de cada lado, sempre com o nome do sistema visível. Teclado, colar e atalhos vão só para o lado ativo.
+- Definir como convive com os pares de abas que já existem dentro de cada página.
+
+### 3. Painel 🤖 único — ⬜
+- Agentes de todos os sistemas numa lista só (ex.: "Linux · Codex · esperando aprovação"); um toque leva à aba certa.
+- O cartão de aprovação diz de qual sistema é o pedido, e a resposta vai só para ele. Sistema fora do ar aparece como desligado.
+
+### 4. Arquivo de um sistema para o outro — ⬜ (a estudar)
+- Só por gesto explícito, com confirmação do destino e as mesmas proteções de envio e download de hoje.
+
+## Limites
+
+- Só no app nativo. No Safari seria preciso juntar servidores e tokens numa página só, mais trabalhoso e menos seguro.
+- Em segundo plano o iPadOS suspende as conexões; com o app fechado, os avisos continuam sendo as notificações de cada servidor.
+- Mais de dois sistemas ao mesmo tempo só depois da medição do item 1.

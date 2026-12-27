@@ -1,7 +1,7 @@
 # TermPad 2.5 — Linux completo
 
 **Objetivo:** tudo o que o termpad faz hoje no Mac pronto e testado com o servidor no **Linux**, inclusive pelo app nativo do iPad.
-Só depois vem o Windows, sozinho, na 3.0 (`docs/ROADMAP-3.0.md`).
+Depois vêm a 2.6, vários sistemas ao mesmo tempo (`docs/ROADMAP-2.6.md`), e o Windows, sozinho, na 3.0 (`docs/ROADMAP-3.0.md`).
 
 Ordem e versões decididas pelo usuário em 2026-12-27: "primeiro temos que fazer o linux"; ao terminar, versão **2.5**; o
 Windows fica para a **3.0**. Plano aprovado por ele no mesmo dia.
