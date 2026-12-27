@@ -137,6 +137,9 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   - Feito, aprovado pelo usuário: quem se cala é o iPad. Ao tocar em "Já assinei: testar", ele guarda o canal; o servidor manda `np` antes do aviso
     que também sai por push, e o app não repete na notificação local. Sem reinstalar o app. Risco aceito: canal removido só no ntfy = sem aviso
     com o iPad bloqueado.
+  - 2026-12-27, a pedido do usuário, conferido pelo Claude com a página real num Chrome separado, app e ntfy falsos: antes de confirmar, dois
+    avisos; depois, um só no término, na espera e na aprovação, também após reabrir. Desligado o ntfy, o app volta a avisar. Aprovação que vence
+    (90 s) ainda gera um lembrete do app, de propósito. **Falta** ver no iPad de verdade.
   - Junto: no app nativo, o 🔔 ligado mostra o nome do canal, com "Desligar avisos", em vez de desligar no toque.
 
 ## Fica para depois
