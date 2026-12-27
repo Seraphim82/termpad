@@ -32,7 +32,7 @@ no_ar() {
 instalar() {
   if [ "$sistema" = Darwin ]; then
     if ! installer -verboseR -pkg "$arquivos/TermPad.pkg" -target CurrentUserHomeDirectory; then
-      grep -hiE "termpad|postinstall" /var/log/install.log "$HOME/Library/Logs/install.log" 2>/dev/null | tail -n 60 || true
+      grep -h "TermPad" /var/log/install.log 2>/dev/null | tail -n 20 || true
       falha "o .pkg não instalou"
     fi
     "$app/termpad" service:install

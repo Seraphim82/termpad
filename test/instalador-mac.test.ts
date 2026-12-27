@@ -46,7 +46,7 @@ function install(o: Opts, check: (r: { code: number | null; err: string; home: s
     for (const arch of ["arm64", "x64"]) {
       const src = join(box, arch);
       put(join(src, "termpad", "pacote.json"), JSON.stringify({ arch }));
-      put(join(src, "termpad", "runtime", "bin", "node"), `#!/bin/bash\nexit ${o.nodeOk === false ? 1 : 0}\n`, 0o755);
+      put(join(src, "termpad", "runtime", "bin", "node"), `#!/bin/bash\n[ -f pacote.json ] || exit 1 # o require só acha o node-pty de dentro da pasta do pacote\nexit ${o.nodeOk === false ? 1 : 0}\n`, 0o755);
       const tar = join(cache, `termpad-darwin-${arch}.tar.gz`);
       execFileSync("tar", ["-czf", tar, "-C", src, "termpad"]);
       const sum = o.badSum ? "0".repeat(64) : createHash("sha256").update(readFileSync(tar)).digest("hex");
@@ -55,6 +55,7 @@ function install(o: Opts, check: (r: { code: number | null; err: string; home: s
     o.before?.(home);
     const r = spawnSync("/bin/bash", [postinstall], {
       encoding: "utf8",
+      cwd: box, // o macOS roda o script de uma pasta qualquer, nunca do projeto
       env: { HOME: home, PATH: `${bin}:/usr/bin:/bin`, ...(o.cli ? { COMMAND_LINE_INSTALL: "1" } : {}) },
     });
     check({ code: r.status, err: r.stderr, home, opened: existsSync(log) ? readFileSync(log, "utf8") : "" });

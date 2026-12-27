@@ -30,8 +30,9 @@ main() {
   (cd "$origem" && shasum -a 256 -c "$(basename "$pacote").sha256" >/dev/null) || fail "o arquivo não confere com o SHA-256. Nada foi alterado."
 
   # Mesma pasta-mãe do destino: a troca é só mudar nomes.
+  # Entrar na pasta importa: o require procura o node-pty a partir de onde se está.
   obra="$(mktemp -d "$HOME/.termpad-instalando.XXXXXX")"
-  if ! tar -xzf "$pacote" -C "$obra" || ! "$obra/termpad/runtime/bin/node" -e 'require("node-pty")' >/dev/null 2>&1 </dev/null; then
+  if ! tar -xzf "$pacote" -C "$obra" || ! (cd "$obra/termpad" && ./runtime/bin/node -e 'require("node-pty")' >/dev/null 2>&1 </dev/null); then
     rm -rf "$obra"
     fail "o TermPad não abriu neste Mac. Nada foi alterado."
   fi
