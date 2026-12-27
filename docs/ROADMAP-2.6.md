@@ -27,6 +27,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   continuam iguais.
 - **Bolinha verde (usuário, 2026-12-27):** "o sistema que estiver operando fica com uma bolinha verde dentro da caixa dele os outros não".
   A bolinha marca o sistema em uso na tela, um só por vez; a cor diz quais estão no ar. Confirmado por ele.
+- **Ícone no lugar do texto (usuário, 2026-12-27):** cada botão mostra o símbolo do sistema, sem escrever MAC, LINUX ou WINDOWS. O usuário vai
+  mandar os ícones originais. O nome fica só para o leitor de tela. Antes de publicar, conferir as regras de uso das marcas da Apple e da Microsoft.
 - A decidir com ele: o que faz o toque num apagado; dois servidores do mesmo sistema; WINDOWS
   aparece apagado até a 3.0; onde ficam os botões quando faltar espaço (iPad em pé, teclado virtual).
 - A estudar: os botões podem vir antes das duas páginas vivas, trocando como hoje (recarrega a página), se ele quiser mais cedo.

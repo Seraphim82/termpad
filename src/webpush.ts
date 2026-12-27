@@ -24,7 +24,7 @@ import {
 } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { type NotifyAgent, type NotifyKind, notifyText } from "./notify.ts";
+import { type NotifyAgent, type NotifyKind, markedTitle, notifyText } from "./notify.ts";
 
 const b64u = {
   enc: (b: Buffer | Uint8Array) => Buffer.from(b).toString("base64url"),
@@ -261,11 +261,12 @@ export function buildPushRequest(
   kind: NotifyKind | "test",
   keys: VapidKeys,
   agent: NotifyAgent = "claude",
+  mark = "",
 ): { url: string; headers: Record<string, string>; body: Buffer } {
   const text = kind === "test" ? WEBPUSH_TEST_TEXT : notifyText(kind, agent).message;
   // A etiqueta agrupa no iPad: um aviso novo do mesmo tipo e da mesma IA substitui o anterior.
   const tag = kind === "test" || agent === "claude" ? `termpad-${kind}` : `termpad-${agent}-${kind}`;
-  const payload = Buffer.from(JSON.stringify({ title: "termpad", body: text, tag }));
+  const payload = Buffer.from(JSON.stringify({ title: markedTitle("termpad", mark), body: text, tag }));
   return {
     url: sub.endpoint,
     headers: {
@@ -286,6 +287,7 @@ export function buildPushRequest(
 export async function sendWebPush(opts: {
   kind: NotifyKind | "test";
   agent?: NotifyAgent;
+  mark?: string;
   keysFile: string;
   subscriptionsFile: string;
   fetchImpl?: typeof fetch;
@@ -302,7 +304,7 @@ export async function sendWebPush(opts: {
     subs.map(async (sub) => {
       const host = new URL(sub.endpoint).hostname;
       try {
-        const r = buildPushRequest(sub, opts.kind, keys, opts.agent);
+        const r = buildPushRequest(sub, opts.kind, keys, opts.agent, opts.mark);
         const res = await fetchImpl(r.url, {
           method: "POST",
           headers: r.headers,

@@ -13,7 +13,7 @@ import { clampDim, encode, parseClientMessage, parseResumeFrom, MAX_INPUT_CHARS 
 import { localAddresses } from "./qr.ts";
 import { type Session, SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from "./sessions.ts";
 import type { AgyStatus } from "./osc-status.ts";
-import { applyHostName, hasHostTexts, applyVersion, assetVersion, resolveRoute } from "./static.ts";
+import { applyHostMark, applyHostName, hasHostTexts, applyVersion, assetVersion, resolveRoute } from "./static.ts";
 import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
 import { displayPath, listDir, MAX_TEXT_BYTES, readText, undoLastSave, writeTextAtomic, type FileError } from "./files.ts";
@@ -49,7 +49,7 @@ import {
   parseAgentPromptRequest,
   parseApprovalRequest,
 } from "./approvals.ts";
-import { createNotifyThrottle, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush } from "./notify.ts";
+import { createNotifyThrottle, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush, systemMark } from "./notify.ts";
 import { AgentBoard, type AgentEvent } from "./agent-state.ts";
 import type { AgentsRow } from "./protocol.ts";
 
@@ -932,7 +932,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
     res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": file.type });
     if (file.template || (process.platform === "linux" && hasHostTexts(file))) {
       const text = applyHostName(readFileSync(file.path, "utf8"));
-      res.end(file.template ? applyVersion(text, assetVersion()) : text);
+      res.end(file.template ? applyHostMark(applyVersion(text, assetVersion()), systemMark(opts.platform)) : text);
       return;
     }
     createReadStream(file.path)

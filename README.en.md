@@ -177,7 +177,7 @@ It also works from the Mac or Linux terminal: `~/termpad/termpad notify:setup` (
 
 Privacy and security:
 
-- the push carries **only fixed texts**, in Portuguese ("Claude terminou uma tarefa.", "Codex precisa da sua aprovação.", "Claude está esperando você."). Nothing the AI wrote, no command, path, project name or tab name leaves the Mac;
+- the push carries **only fixed texts**, in Portuguese ("Claude terminou uma tarefa.", "Codex precisa da sua aprovação.", "Claude está esperando você."). Nothing the AI wrote, no command, path, project name or tab name leaves the Mac. The title only carries the system symbol (🍎 Mac, 🐧 Linux), so you know where it came from; the computer name is not sent;
 - Web Push: VAPID keys in `~/.termpad/vapid.json` and subscriptions in `~/.termpad/push-subscriptions.json` (`0600`); the Mac only sends to known push services (Apple, Google, Mozilla, Microsoft) and the message is encrypted (RFC 8291/8292; the implementation matches the RFC's official example byte for byte);
 - the ntfy channel is a random name (`termpad-xxxx-xxxx-xxxx-xxxx`) in `~/.termpad/ntfy-topic` (`0600`), never written to a log;
 - the 🔔 routes (`/api/push/*`) require the main token; the shells' alert key does not work for them;

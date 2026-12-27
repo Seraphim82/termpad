@@ -62,6 +62,19 @@ export function notifyText(kind: NotifyKind, agent: NotifyAgent = "claude"): Fix
   return (TEXTS[agent] ?? TEXTS.claude)[kind];
 }
 
+/**
+ * Símbolo do sistema no título dos avisos, para saber de qual computador vieram. Só o sistema: o nome da
+ * máquina não sai dela.
+ */
+export function systemMark(platform: NodeJS.Platform = process.platform): string {
+  return platform === "darwin" ? "🍎" : platform === "linux" ? "🐧" : platform === "win32" ? "🪟" : "";
+}
+
+/** "termpad" ou "🐧 termpad". */
+export function markedTitle(title: string, mark = ""): string {
+  return mark ? `${mark} ${title}` : title;
+}
+
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
@@ -205,11 +218,12 @@ export function buildNtfyPublish(
   topic: string,
   kindOrText: NotifyKind | NtfyText,
   agent: NotifyAgent = "claude",
+  mark = "",
 ): { url: string; body: string } {
   const t = typeof kindOrText === "string" ? notifyText(kindOrText, agent) : kindOrText;
   return {
     url: `${server}/`,
-    body: JSON.stringify({ topic, title: t.title, message: t.message, priority: t.priority, tags: [...t.tags] }),
+    body: JSON.stringify({ topic, title: markedTitle(t.title, mark), message: t.message, priority: t.priority, tags: [...t.tags] }),
   };
 }
 
@@ -219,10 +233,11 @@ export async function sendNtfy(opts: {
   topic: string;
   text: NotifyKind | NtfyText;
   agent?: NotifyAgent;
+  mark?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<{ result: "sent" | "failed"; reason?: string }> {
-  const { url, body } = buildNtfyPublish(opts.server, opts.topic, opts.text, opts.agent);
+  const { url, body } = buildNtfyPublish(opts.server, opts.topic, opts.text, opts.agent, opts.mark);
   try {
     const res = await (opts.fetchImpl ?? fetch)(url, {
       method: "POST",
@@ -242,6 +257,7 @@ export type PushResult = "sent" | "disabled" | "failed";
 /** Cria a função que manda o push. Lê o canal a cada envio (ativar/desativar não exige reinício). */
 export function createNtfyNotifier(opts: {
   topicFile: string;
+  mark?: string;
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
@@ -255,7 +271,7 @@ export function createNtfyNotifier(opts: {
       opts.onError?.("TERMPAD_NTFY_URL inválida (use https://...); push não enviado.");
       return "failed";
     }
-    const r = await sendNtfy({ server, topic, text: kind, agent, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs });
+    const r = await sendNtfy({ server, topic, text: kind, agent, mark: opts.mark, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs });
     if (r.result === "failed") opts.onError?.(`${r.reason}; push não entregue.`);
     return r.result;
   };
