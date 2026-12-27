@@ -106,7 +106,9 @@ export function applyVersion(content: string, version: string): string {
  */
 export function applyHostName(content: string, platform: NodeJS.Platform = process.platform): string {
   if (platform !== "linux") return content;
-  return content.replace(/(^|["'`>])Mac\b/gm, "$1Servidor").replace(/\bMac\b/g, "servidor");
+  return content
+    .replace("O painel de portas só funciona com o termpad rodando no macOS.", "O servidor não disponibilizou o painel de portas. Atualize o termpad e tente de novo.")
+    .replace(/(^|["'`>])Mac\b/gm, "$1Servidor").replace(/\bMac\b/g, "servidor");
 }
 
 /** Arquivo com textos do termpad para a tela? */

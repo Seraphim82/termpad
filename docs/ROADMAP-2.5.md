@@ -42,30 +42,48 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - Corrigido junto: no Linux, a página dizia que a reinstalação "só funciona no servidor com Xcode" (a troca automática de "Mac").
 - O texto de `describeProvisionExpiry` foi corrigido pelo agy, revisado e juntado em 2026-12-27.
 
-### 3. Agentes no Linux — ⬜
+### 3. Agentes no Linux — ✅ (Claude Code, Codex e agy conferidos no iPad ligado à VM em 2026-12-27)
 - Preparo feito pelo agy e revisado em 2026-12-27: os quatro comandos conferidos na VM em HOME temporário (59 testes) e guia
-  `docs/AGENTES-NO-LINUX.md`. **Falta** instalar os agentes na VM, com o login do usuário, e testar pelo iPad.
+  `docs/AGENTES-NO-LINUX.md`.
+- 2026-12-27, na VM Ubuntu, sem `sudo`: instalados Claude Code 2.1.358, Codex 0.180.0 e agy 1.6.4, todos em `~/.local/bin`, com o termpad do
+  pacote montado pela CI no PR #55. Login das três contas feito com o usuário; os quatro comandos do termpad aplicados; os três respondem
+  também fora do SSH (o agy só com `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, explicado no guia).
+- 2026-12-27, no iPad físico (app nativo) ligado à VM: com os três, o cartão apareceu, **Permitir uma vez** valeu e **Negar** também (arquivos
+  conferidos na VM). Com o Claude Code, também o mini-diff, o 🤖 marcando 1 pedido e o aviso com o iPad bloqueado. Copiar e colar
+  com o trackpad: certo nos três e na linha de comando.
+- Copiar e colar com o trackpad na VM (2026-12-27): agy certo. Codex falhou na primeira tentativa e funcionou na segunda, **sem nada ter sido
+  mudado**: causa desconhecida. Conferido: ele copia ao soltar o botão, e na VM mandou a cópia (OSC 52) nas 10 linhas com texto de uma
+  seleção simulada, com e sem área de trabalho. Se voltar, anotar se apareceu o aviso "copiado pelo programa da aba".
+- Cuidado com o agy: sair da tela de login dele apaga o login salvo da conta inteira. Fazer login com um único agy aberto.
 - Na VM Ubuntu: Claude Code, Codex e agy instalados na conta, com o login feito pelo usuário.
 - `notify:setup`, `agents:setup`, `blocks:setup` e `codex:setup` de verdade.
 - Aceite: com cada agente, aviso, pedido aprovado e negado pelo cartão, mini-diff e estado no painel 🤖. Agente que não rodar no
   Linux fica anotado, sem forçar.
 
-### 4. Instalação e portas — ⬜
+### 4. Instalação e portas — ✅ (iPad com Fedora e Arch segue PENDENTE, sem máquina)
 - O comando de uma linha puxado do GitHub, numa conta limpa: do zero ao QR, e a desinstalação deixa a conta como estava.
 - Fedora e Arch em contêiner na CI. O serviço (systemd) e o iPad nessas duas ficam **PENDENTES** se não houver máquina.
 - Liberar porta pelo 🔌 com o operador do Tailscale configurado (pede `sudo` uma vez, feito pelo usuário) e a mensagem certa sem ele.
 
 - Fedora e Arch: job `testar-linux-distros` feito pelo Codex, revisado e juntado em 2026-12-27. O mesmo roteiro passou no Fedora 45 e no
-  Arch de verdade, isolados na VM (`bwrap`), com o pacote publicado da 2.0.0. **Falta** o job rodar no GitHub (depois do push); serviço
-  (systemd) e iPad nessas duas seguem PENDENTES.
+  Arch de verdade, isolados na VM (`bwrap`), com o pacote publicado da 2.0.0. O job passou no GitHub (PR #55); o iPad
+  nessas duas segue PENDENTE.
 
 - Comando de uma linha do GitHub: rodado na VM Ubuntu em 2026-12-27 com a 2.0.0 publicada (QR, serviço ligado, `/` = 200, API sem senha =
   401, desinstalação). A volta sozinha do serviço após SIGKILL também passou lá. Workflow próprio `instalador-publicado.yml`, à mão ou ao publicar.
-- systemd de verdade no Fedora e no Arch: job `testar-linux-systemd` pronto (Codex). **Falta** rodar no GitHub (depois do push).
+- systemd de verdade no Fedora e no Arch: job `testar-linux-systemd` (Codex) verde no GitHub em 2026-12-27 (PR #55).
+- 🔌 no Linux (Codex, revisado em 2026-12-27): ciclo completo com `/proc` real passou na VM com um `tailscale` falso; recusas do Tailscale e textos
+  corrigidos; `termpad` atrás de link simbólico também. Com o Tailscale real,
+  pelo iPad ligado à VM (usuário, 2026-12-27): a página abriu ao liberar e não abriu mais ao parar; conferido na VM que só a 443 ficou
+  publicada e o Funnel desligado. A mensagem sem o operador foi conferida só com o `tailscale` falso.
 
-### 5. iPad físico com o servidor na VM Ubuntu — ⬜
+### 5. iPad físico com o servidor na VM Ubuntu — 🟡 (servidor conferido; falta olhar no iPad com o app novo)
 - Reinstalar o app e parear pelo QR; abas, blocos 📦, 🗂, 🔀, 🔌, painel 🤖, cartão com mini-diff, colar imagem com ⌘V, tela
   ligada, aviso com o iPad bloqueado; trocar para o Mac e voltar.
+
+- 2026-12-27, a pedido do usuário, feito pelo Claude **sem o iPad**: os mesmos pedidos do app, pelo HTTPS do Tailscale, contra a VM. Certos:
+  marcas dos blocos 📦, 🔀 (status e diff), 🗂 (lista e leitura com acento), envio de imagem íntegro, sair 8 s e voltar à mesma aba, e 401 sem
+  senha. **Falta no iPad**, quando o app for reinstalado: ver essas telas, ⌘V de imagem, tela ligada e trocar para o Mac e voltar.
 
 ### 6. Versão 2.5.0 — ⬜
 - `package.json`, guias em português e inglês, PDFs, tag e Release. Push, PR e tag com autorização; quem publica é o usuário.
@@ -84,6 +102,45 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   - **Linux:** a correção está na página, então o servidor Linux já a recebe. Conferir no item 3 (Claude Code, Codex e agy na VM: arrastar
     com o trackpad e ver se cada um manda OSC 52) e no item 5 (iPad com a VM: copiar e colar no Notas e em outra aba).
   - **2.6 e Windows (3.0):** anotado nos roteiros deles.
+
+- ✅ **Copiar e colar com Codex e agy no iPad (servidor no Mac):** conferido pelo usuário em 2026-12-27, junto com o Claude Code e a aba vazia.
+- ✅ **(corrigido pelo Codex; atualização real provada na VM em 2026-12-27 com o HTTPS desligado: a versão quebrada de propósito voltou sozinha, a boa entrou, e endereço, porta e URL não mudaram; no Mac com launchd, só os testes automáticos)** **Atualizar com o HTTPS do Tailscale desligado troca o endereço do serviço (2026-12-27, na VM):** o serviço usava `127.0.0.1` com HTTPS.
+  Com o `tailscale serve` desligado, a atualização refez o serviço no IP do Tailscale, onde o termpad de outra conta da mesma máquina já usava a
+  porta 7681: nem a versão nova nem a anterior ligaram ("Porta 7681 ocupada"). Contorno: religar o `tailscale serve` e rodar
+  `termpad service:install`. A corrigir: a atualização não deveria trocar o endereço, e a mensagem final deveria dizer o motivo.
+
+- 🟡 **(corrigido pelo Codex, revisado e juntado; falta reinstalar o app)** **Mensagens do app que só citam `npm run` (achado do agy, 2026-12-27):** token recusado, QR ou link inválido e erros de pareamento
+  (`ContentView.swift`, `ConnectionConfig.swift`). No Linux pelo pacote o comando é `termpad ...`. Precisa reinstalar o app.
+
+- ✅ **O agy não avisava quando terminava (usuário, 2026-12-27, na VM com o iPad bloqueado; no Mac era igual):** o servidor só mandava aviso no
+  pedido de aprovação. Agora avisa também quando termina e quando pergunta no meio da tarefa (`src/server.ts`, `test/agy-aviso-fim.test.ts`).
+  Conferido pelo usuário no iPad em 2026-12-27, ligado à VM, pelo ntfy. Tarefa 5 do agy: a cota dele acabou antes
+  das correções; o Claude terminou com as gravações que ele fez do agy 1.6.4 real (viraram testes em `test/agy-aviso-fim.test.ts`).
+  - Corrigido: o agy de hoje informa erro como `error`, e o servidor só entendia `failed`, então não avisava. O nome veio da leitura do
+    programa; um erro de verdade **não foi provocado**.
+  - Corrigido: um aviso visto só na tela segurava por 10 s o push seguinte. No Claude Code e no Codex (`/api/notify`) isso continua.
+  - Conferido e certo: subagente, tarefa em segundo plano e fila dão um término só; Esc, Ctrl+C, sair e retomar não avisam.
+  - Para decidir depois: "terminou uma tarefa" também aparece quando deu erro; tarefa que acaba enquanto o iPad está bloqueando avisa só na aba.
+- ✅ **Avisos do Linux com o app aberto no Mac (usuário, 2026-12-27):** com o iPad de volta ao Mac, os avisos da VM continuam chegando pelo ntfy.
+- ⬜ **Escolher os avisos na primeira conexão (aprovado pelo usuário, 2026-12-27):** quem usa só o app nativo não recebe aviso com o iPad
+  bloqueado sem o ntfy, e o app só explica isso ao ligar o 🔔. Oferecer a escolha ao conectar em cada servidor: ícone da Tela de Início
+  (direto, sem outro app; recomendado) ou ntfy. Se o ntfy já estiver ligado, dar um jeito de ver o nome do canal sem desligar e religar.
+- ⬜ **Nome do computador no aviso (aprovado pelo usuário, 2026-12-27):** com Mac e Linux juntos, os avisos são iguais e não dizem de onde
+  vieram; isso confundiu os testes. Cuidado: no ntfy o texto passa pelo servidor dele, então decidir o que pode sair.
+- ✅ **Aviso de término do Claude Code e do Codex na VM:** repetido com o iPad inscrito no canal; os dois chegaram (usuário, 2026-12-27) e os
+  envios foram conferidos no ntfy.
+- 🟡 **(feito pelo Claude em 2026-12-27; falta conferir no iPad)** **Aviso em dobro no app nativo (usuário, 2026-12-27):** logo depois de bloquear, chegam dois: o do ntfy e o do próprio app
+  (`termpadNotify`, em `public/app.js`), que ainda está ativo por um tempo. Mandar um só sem perder nenhum: por exemplo, o app confirma que
+  mostrou e o servidor só manda pelo ntfy se a confirmação não vier em poucos segundos.
+  - A primeira ideia não serve: o usuário pode ter outros aparelhos no mesmo canal ("preservar todos os avisos"). A versão do Codex com ela não
+    foi juntada; ficou sem commit em `termpad-codex`.
+  - Feito, aprovado pelo usuário: quem se cala é o iPad. Ao tocar em "Já assinei: testar", ele guarda o canal; o servidor manda `np` antes do aviso
+    que também sai por push, e o app não repete na notificação local. Sem reinstalar o app. Risco aceito: canal removido só no ntfy = sem aviso
+    com o iPad bloqueado.
+  - 2026-12-27, a pedido do usuário, conferido pelo Claude com a página real num Chrome separado, app e ntfy falsos: antes de confirmar, dois
+    avisos; depois, um só no término, na espera e na aprovação, também após reabrir. Desligado o ntfy, o app volta a avisar. Aprovação que vence
+    (90 s) ainda gera um lembrete do app, de propósito. **Falta** ver no iPad de verdade.
+  - Junto: no app nativo, o 🔔 ligado mostra o nome do canal, com "Desligar avisos", em vez de desligar no toque.
 
 ## Fica para depois
 

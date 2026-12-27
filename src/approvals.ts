@@ -240,6 +240,8 @@ export interface ApprovalView {
   /** true = sem botão "Permitir" (Gemini). Ausente = os dois botões. */
   noAllow?: boolean;
   diff?: ApprovalDiff;
+  /** true = este pedido também sai por push (o app decide se ainda precisa da notificação local). */
+  pushed?: boolean;
 }
 
 interface Pending {

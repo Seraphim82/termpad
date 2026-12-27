@@ -29,6 +29,9 @@
  *   { t: "x", code: 0 }                      o shell terminou
  *   { t: "n", kind: "stop", agent: "codex" } aviso da IA nesta aba (stop | permission | waiting;
  *                                            agent: claude | codex | agy | gemini, ausente = claude)
+ *   { t: "np" }                              vem logo antes de um "n" ou "a": esse aviso também sai
+ *                                            por push. O iPad que assina o canal do ntfy não repete
+ *                                            na notificação local (app antigo ignora)
  *   { t: "a", id, agent, tool, detail, ms }  pedido de aprovação desta aba esperando o iPad
  *                                            (ms = quanto falta; detail = comando/arquivo;
  *                                            noAllow: true = sem "Permitir", só Negar: Gemini)
@@ -59,6 +62,7 @@ export type ServerMessage =
   | { t: "o"; d: string; n?: number }
   | { t: "x"; code: number }
   | { t: "n"; kind: NotifyKind; agent?: NotifyAgent }
+  | { t: "np" }
   | { t: "a"; id: string; agent: NotifyAgent; tool: string; detail: string; ms: number; noAllow?: true; diff?: ApprovalDiff }
   | { t: "ad"; id: string; r: ApprovalOutcome | "invalid" }
   | { t: "ag"; s: AgentsRow[] };

@@ -39,6 +39,8 @@ enum HostSystem: Equatable {
 
     /// "Mac" ou "servidor", para o meio da frase.
     var noun: String { self == .mac ? "Mac" : "servidor" }
+
+    var rotateTokenCommand: String { self == .mac ? "npm run token:rotate" : "termpad token:rotate" }
 }
 
 /// QR de pareamento: endereço do Mac + código de uso único.
@@ -500,17 +502,23 @@ struct ConnectionConfig: Codable, Equatable {
     }
 
     /// Mensagem quando a troca do código falha (nil = status desconhecido, use a genérica).
-    static func pairFailureMessage(httpStatus: Int?) -> String {
+    static let invalidQRCodeMessage = "QR Code inválido. Escaneie o QR gerado por `npm run qr` no Mac ou `termpad qr` no Linux instalado pelo pacote."
+    static let invalidLinkMessage = "Link inválido. Cole o link do `npm run qr` no Mac ou `termpad qr` no Linux instalado pelo pacote (com #p=), ou o link completo com #t=TOKEN."
+
+    static func pairFailureMessage(httpStatus: Int?, system: HostSystem? = nil) -> String {
+        let host = system?.noun ?? "Mac ou servidor"
+        let command = system == .other ? "termpad qr" : "npm run qr"
+        let packageHint = system == nil ? " No Linux instalado pelo pacote, use termpad qr." : ""
         guard let status = httpStatus else {
-            return "Não consegui falar com o Mac ou servidor. Confira o Tailscale e escaneie o QR de novo."
+            return "Não consegui falar com o \(host). Confira o Tailscale e escaneie o QR de novo."
         }
         switch status {
         case 401:
-            return "Este QR Code já foi usado ou expirou (vale 3 minutos e para um aparelho). No Mac ou servidor, rode npm run qr e escaneie de novo."
+            return "Este QR Code já foi usado ou expirou (vale 3 minutos e para um aparelho). No \(host), rode \(command) e escaneie de novo." + packageHint
         case 429:
-            return "Muitas tentativas. Aguarde um minuto e escaneie um QR novo (npm run qr)."
+            return "Muitas tentativas. Aguarde um minuto e escaneie um QR novo (\(command))." + packageHint
         default:
-            return "O Mac ou servidor recusou o pareamento (HTTP \(status)). Rode npm run qr e tente de novo."
+            return "O \(host) recusou o pareamento (HTTP \(status)). Rode \(command) e tente de novo." + packageHint
         }
     }
 

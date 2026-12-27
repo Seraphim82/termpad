@@ -610,6 +610,19 @@ export function pushMode(env) {
   return "unsupported";
 }
 
+/**
+ * O ntfy deste iPad já vai mostrar este aviso? Então o app não repete na notificação local.
+ * Só quando o servidor disse que o aviso sai por push E este iPad confirmou ("Já assinei") o canal
+ * que está ligado agora: canal desligado ou trocado = o app volta a avisar sozinho.
+ * @param {unknown} pushed veio um `{ t: "np" }` logo antes do aviso
+ * @param {{ ntfy?: { enabled?: boolean, topic?: string | null } } | null} config
+ * @param {string | null} confirmedTopic
+ */
+export function ntfyCoversNotice(pushed, config, confirmedTopic) {
+  const topic = config?.ntfy?.enabled ? config.ntfy.topic : null;
+  return pushed === true && Boolean(topic) && topic === confirmedTopic;
+}
+
 /** Chave VAPID (base64url) em bytes, como o pushManager.subscribe espera. @param {string} s */
 export function base64UrlToBytes(s) {
   const b64 = s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4);

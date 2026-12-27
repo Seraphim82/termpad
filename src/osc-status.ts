@@ -3,14 +3,14 @@
  *
  * Formato (gravado do agy 1.6.0 de verdade, 2026-12-18):
  *   ESC ] 7501 ; state=<s>[:kind=<k>]:app=antigravity[:msg=<base64>] BEL   (ou ST = ESC \)
- *   s = idle | working | done | failed | blocked;  k (com blocked) = question | permission | auth | …
+ *   s = idle | working | done | error (`failed` nas versões antigas) | blocked;  k (com blocked) = question | permission | auth | …
  *
  * Regras:
  * - Só vira estado o que está na lista fechada; qualquer outra coisa é ignorada.
  * - `msg` traz texto do agy (título da conversa, a pergunta, a própria resposta): nunca é lido,
  *   guardado ou enviado. Os shells do termpad também pedem `AGY_CLI_OSC7501_MESSAGES=brief`.
  * - Qualquer programa que imprima no terminal pode escrever esta sequência (um `cat`): o efeito é só
- *   o estado mostrado no painel. Nada aqui aprova, digita ou executa coisa alguma.
+ *   o estado no painel e um aviso de texto fixo, com limite de repetição. Nada aqui aprova, digita ou executa coisa alguma.
  * - A sequência pode chegar cortada entre dois pedaços da saída: o leitor guarda o começo (com limite).
  */
 
@@ -21,7 +21,7 @@ const PREFIX = "\x1b]7501;";
 /** Maior sequência aceita (o `msg` sem `brief` pode ser longo); acima disso, descarta. */
 export const MAX_OSC_STATUS_LEN = 16 * 1024;
 
-const STATES = new Set(["idle", "working", "done", "failed", "blocked"]);
+const STATES = new Set(["idle", "working", "done", "failed", "error", "blocked"]);
 const KIND_RE = /^[a-z_]{1,32}$/;
 
 /** Lê o corpo de uma sequência (o que vem depois de `7501;`). null = não é um estado válido do agy. */
@@ -38,6 +38,7 @@ export function parseOscStatusBody(body: string): AgyStatus | null {
   if (fields.get("app") !== "antigravity") return null;
   const state = fields.get("state") ?? "";
   if (!STATES.has(state)) return null;
+  if (state === "error") return "failed"; // nome usado pelo agy 1.6.4
   if (state !== "blocked") return state as AgyStatus;
   const kind = fields.get("kind") ?? "";
   if (!KIND_RE.test(kind)) return null;

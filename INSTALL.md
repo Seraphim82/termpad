@@ -109,7 +109,7 @@ Ideal para começar em 30 segundos, sem cabo e sem renovação de certificado:
 5. **No iPad (apenas na 1ª vez):**
    - **Ajustes → Privacidade e Segurança → Modo de Desenvolvedor** → Ativar (o iPad reinicia para confirmar).
    - **Ajustes → Geral → Gestão de VPN e Dispositivos** → toque no seu e-mail → **Confiar**.
-6. Abra o app **Termpad** no iPad, toque em **Escanear QR Code do Mac** e aponte para o QR do Terminal!
+6. Abra o app **Termpad** no iPad, toque em **Escanear QR Code do Mac ou servidor** e aponte para o QR do Terminal!
 
 #### Ativar instalação e renovação SEM CABO (Wi-Fi)
 > **Sobre a regra dos 7 dias da Apple:** com conta Apple gratuita, a assinatura do app no iPad vale por **7 dias** (seus dados e o Keychain nunca se perdem). Com conta **Apple Developer Program (US\$ 99/ano)**, vale **1 ano** (ou **TestFlight** sem cabo/Xcode).

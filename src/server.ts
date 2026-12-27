@@ -350,8 +350,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
     agents.apply(id, { type, agent: "agy" });
     // Saiu da pergunta (respondeu no terminal, o agy seguiu): o cartão perde o sentido e nada é digitado.
     if (prev === "permission" && status !== "permission") approvals.cancelSession(id);
-    if (status !== "permission" || prev === "permission") return;
     const session = sessions.get(id);
+    // Terminou, ou parou para perguntar no meio da tarefa: o mesmo aviso que o Claude e o Codex mandam pelos hooks.
+    // Só saindo de "trabalhando": abrir o agy, entrar na conta ou ficar parado não avisam.
+    if (session && prev === "working" && (type === "stop" || type === "waiting")) deliverNotice(session, type, "agy");
+    if (status !== "permission" || prev === "permission") return;
     if (!session || approvals.pendingFor(id).length > 0) return;
     const cand = agyCandidates.get(id);
     agyCandidates.delete(id);
@@ -366,9 +369,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
 
   /** Aviso na aba + push (textos fixos), com o mesmo limite de excesso dos hooks. */
   function deliverNotice(session: Session, kind: NotifyKind, agent: NotifyAgent): void {
-    if (!notifyThrottle.allow(`${agent}|${kind}|${session.id}`)) return;
-    session.notify(kind, agent);
-    if (opts.push && shouldPush(kind, session.visibleViewerCount)) void opts.push(kind, agent).catch(() => {});
+    // O aviso visto só na tela não gasta a vez do push: a pessoa pode bloquear o iPad logo depois.
+    const push = shouldPush(kind, session.visibleViewerCount);
+    if (!notifyThrottle.allow(`${agent}|${kind}|${session.id}|${push ? "push" : "aba"}`)) return;
+    session.notify(kind, agent, Boolean(opts.push) && push);
+    if (opts.push && push) void opts.push(kind, agent).catch(() => {});
   }
 
   /**
@@ -395,9 +400,10 @@ export function createServer(opts: ServerOptions): TermpadServer {
     });
     if (!view) return;
     agents.apply(session.id, hookEvent("permission", req.agent));
-    session.requestApproval(view);
+    const pushed = Boolean(opts.push) && notifyThrottle.allow(`${req.agent}|permission|${session.id}`, PERMISSION_REPEAT_MS);
+    session.requestApproval({ ...view, pushed });
     if (!opts.push) push = "disabled";
-    else if (notifyThrottle.allow(`${req.agent}|permission|${session.id}`, PERMISSION_REPEAT_MS)) {
+    else if (pushed) {
       push = await opts.push("permission", req.agent).catch((): PushResult => "failed");
     } else push = "throttled";
   }
@@ -502,8 +508,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
             sendJson(res, 429, { error: "too_many_notifications" });
             return;
           }
-          const delivered = session ? session.notify(parsed.kind, parsed.agent) : 0;
           const willPush = Boolean(opts.push) && shouldPush(parsed.kind, session?.visibleViewerCount ?? 0);
+          const delivered = session ? session.notify(parsed.kind, parsed.agent, willPush) : 0;
           if (willPush) void opts.push!(parsed.kind, parsed.agent).catch(() => {});
           sendJson(res, 202, { delivered, push: willPush });
         })
@@ -564,11 +570,12 @@ export function createServer(opts: ServerOptions): TermpadServer {
             if (!finished) approvals.cancel(view.id);
           });
           agents.apply(session.id, hookEvent("permission", parsed.agent));
-          session.requestApproval(view);
+          const pushed = Boolean(opts.push) && notifyThrottle.allow(`${parsed.agent}|permission|${session.id}`, PERMISSION_REPEAT_MS);
+          session.requestApproval({ ...view, pushed });
           // Push só com o texto fixo de sempre ("precisa da sua aprovação"); nunca o comando.
           if (!opts.push) {
             push = "disabled";
-          } else if (notifyThrottle.allow(`${parsed.agent}|permission|${session.id}`, PERMISSION_REPEAT_MS)) {
+          } else if (pushed) {
             push = await opts.push("permission", parsed.agent).catch((): PushResult => "failed");
           } else {
             push = "throttled";
@@ -1350,9 +1357,14 @@ export function createServer(opts: ServerOptions): TermpadServer {
         ws.close(1000, "shell exited");
       },
       // Claude sem `agent` (como sempre foi); Codex leva o nome para o iPad usar as teclas certas.
-      notify: (kind, agent) => send(encode(agent === "claude" ? { t: "n", kind } : { t: "n", kind, agent })),
-      approval: (a) =>
-        send(encode({ t: "a", id: a.id, agent: a.agent, tool: a.tool, detail: a.detail, ms: a.ms, ...(a.noAllow ? { noAllow: true as const } : {}), ...(a.diff ? { diff: a.diff } : {}) })),
+      notify: (kind, agent, pushed) => {
+        if (pushed) send(encode({ t: "np" }));
+        send(encode(agent === "claude" ? { t: "n", kind } : { t: "n", kind, agent }));
+      },
+      approval: (a) => {
+        if (a.pushed) send(encode({ t: "np" }));
+        send(encode({ t: "a", id: a.id, agent: a.agent, tool: a.tool, detail: a.detail, ms: a.ms, ...(a.noAllow ? { noAllow: true as const } : {}), ...(a.diff ? { diff: a.diff } : {}) }));
+      },
       approvalDone: (id, r) => send(encode({ t: "ad", id, r })),
     };
 
