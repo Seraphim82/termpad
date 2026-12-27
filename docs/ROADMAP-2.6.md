@@ -28,6 +28,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 ### 2. Tela dividida entre sistemas — ⬜
 - Um sistema de cada lado, sempre com o nome do sistema visível. Teclado, colar e atalhos vão só para o lado ativo.
 - Definir como convive com os pares de abas que já existem dentro de cada página.
+- Copiar e colar entre sistemas: selecionar com o trackpad num lado e colar no outro. A cópia feita pelo programa (OSC 52, `bindProgramCopy` em
+  `public/keys.js`) hoje exige a aba ativa e a página na tela; com duas páginas na tela, só a do **lado ativo** pode gravar.
 
 ### 3. Painel 🤖 único — ⬜
 - Agentes de todos os sistemas numa lista só (ex.: "Linux · Codex · esperando aprovação"); um toque leva à aba certa.

@@ -20,6 +20,7 @@ import {
   base64UrlToBytes,
   claudeNotice,
   createInputFilter,
+  bindProgramCopy,
   createTerminalClipboard,
   hasNativeBridge,
   onPress,
@@ -1128,6 +1129,14 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     return true;
   });
 
+  // Programa que seleciona e copia sozinho (OSC 52, ex.: Claude Code pegando o mouse). Só a aba ativa e
+  // na tela; o histórico reenviado ao reconectar não traz de volta uma cópia antiga.
+  bindProgramCopy(term, {
+    allowed: () => tab === activeTab && !document.hidden && Date.now() >= tab.idleWarmUntil,
+    onCopy: (text) => void copyFromProgram(text),
+    onTooBig: () => flashStatus("o programa tentou copiar um texto grande demais", 2500),
+  });
+
   // Tocar na outra metade do par passa o foco para ela (as duas continuam nos mesmos lados).
   pane.addEventListener("pointerdown", () => {
     if (tab !== activeTab && visibleTabs().includes(tab)) activateTab(tab);
@@ -1481,7 +1490,10 @@ function renderTabs() {
 // Copiar/colar com mouse e pela barra de menus do iPad (Editar › Copiar / Colar).
 const terminalClipboard = createTerminalClipboard({
   getTerm: () => activeTab?.term,
-  writeText: (text) => navigator.clipboard.writeText(text),
+  // No app nativo a gravação pela página não chega ao iPad: vai pelo canal do app, como a do dedo.
+  writeText: async (text) => {
+    if (!sendCopyToApp(text)) await navigator.clipboard.writeText(text);
+  },
   onCopied: () => flashStatus("copiado", 1500),
   clean: plainSymbols,
 });
@@ -1506,17 +1518,10 @@ function hideTouchCopy() {
 async function copyTouchSelection(text) {
   text = plainSymbols(text);
   if (!text) return;
-  // App nativo: ele grava direto na área de transferência do iPad (a gravação pela página não chegava lá).
-  const appCopy = g.webkit?.messageHandlers?.termpadCopy;
-  if (appCopy && text.length <= MAX_APP_COPY_CHARS) {
-    try {
-      appCopy.postMessage({ text });
-      hideTouchCopy();
-      flashStatus("copiado", 1500);
-      return;
-    } catch {
-      // segue pelo caminho do navegador
-    }
+  if (sendCopyToApp(text)) {
+    hideTouchCopy();
+    flashStatus("copiado", 1500);
+    return;
   }
   try {
     await navigator.clipboard.writeText(text);
@@ -1528,6 +1533,29 @@ async function copyTouchSelection(text) {
     clearTimeout(touchCopyTimer);
     touchCopyTimer = window.setTimeout(hideTouchCopy, 10_000);
   }
+}
+/**
+ * App nativo: ele grava direto na área de transferência do iPad (a gravação pela página não chegava lá).
+ * false = não é o app, ou ele recusaria: seguir pelo caminho do navegador.
+ * @param {string} text
+ */
+function sendCopyToApp(text) {
+  const appCopy = g.webkit?.messageHandlers?.termpadCopy;
+  if (appCopy && text.length <= MAX_APP_COPY_CHARS) {
+    try {
+      appCopy.postMessage({ text });
+      return true;
+    } catch {
+      // segue pelo caminho do navegador
+    }
+  }
+  return false;
+}
+/** Cópia pedida pelo programa da aba: o aviso diz quem copiou. @param {string} text */
+async function copyFromProgram(text) {
+  await copyTouchSelection(text);
+  // Navegador recusou (sem toque): o botão "Copiar" ficou na tela, e nada foi copiado ainda.
+  if (touchCopyBtn.hidden) flashStatus("copiado pelo programa da aba", 1500);
 }
 // pointerdown só segura o foco (o teclado não fecha); copiar fica no click, o toque que o iOS aceita.
 touchCopyBtn.addEventListener("pointerdown", (ev) => ev.preventDefault());

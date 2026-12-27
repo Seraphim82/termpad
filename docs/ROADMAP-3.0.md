@@ -94,6 +94,8 @@ Escopo: Windows 10/11 de 64 bits (x64). Shell da aba: PowerShell 7 (`pwsh`) se e
   agentes que rodam no Windows. Conferir na documentação de cada um (Claude Code, Codex, agy) se roda no Windows e como
   chama os hooks (aspas, caminho com espaço, `node.exe`). Agente que não rodar no Windows fica anotado, sem forçar.
   Aceite: pedido real do Claude Code na VM aprovado e negado pelo cartão do iPad.
+  Conferir junto o selecionar, copiar e colar (corrigido na 2.5): se o ConPTY deixa passar o OSC 52 dos agentes, se arrastar com o
+  trackpad copia para o iPad com o agente aberto e no PowerShell puro, e se colar várias linhas mantém as quebras.
 - **Fase E — pacote do Windows:** alvo `win32-x64` em `src/pacote.ts` (Node oficial para Windows, binário do `node-pty`
   mantido, `termpad.cmd`), montado e testado na CI (`windows-latest`) e anexado à Release. Guia `INSTALL-WINDOWS.md` em
   português e inglês (`*.en.md`, coberto pelo `test/guias-idiomas.test.ts`) e o Windows no README.

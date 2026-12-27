@@ -57,13 +57,17 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 
 ## Correções achadas no caminho
 
-- ⬜ **Selecionar, copiar e colar no iPad (relato do usuário, 2026-12-27):** "no ipad ele não reconhece o selecionar copiar e colar". Foi
-  com o trackpad, no app nativo. Corrigir junto com o item 2. Lido no código, ainda não reproduzido:
-  - Com um programa que captura o mouse (o Claude Code pode fazer isso), arrastar com o trackpad não seleciona no termpad: só com
-    Option (⌥) + arrastar. Se o programa seleciona sozinho e copia por OSC 52, o termpad ignora.
-  - No app nativo, a cópia com o dedo vai pelo canal `termpadCopy`, porque a gravação pela página dizia "copiado" e o iPad ficava com o
-    texto antigo (item 11 da 2.0). A cópia com mouse ou trackpad (`createTerminalClipboard`, `public/keys.js`) ainda usa a gravação pela página.
-  - Ideia: a cópia com trackpad usar o mesmo canal do app; aceitar OSC 52 só para gravar (nunca responder leitura), com limite e aviso.
+- 🟡 **Selecionar, copiar e colar no iPad (relato do usuário, 2026-12-27):** "no ipad ele não reconhece o selecionar copiar e colar". Foi
+  com o trackpad, no app nativo. Código pronto na `feat/app-linux`; **falta conferir no iPad físico**, junto com o item 2.
+  - Causa conferida com o Claude Code 2.1.358 de verdade: ele pega o mouse, seleciona sozinho e copia por OSC 52 (e pelo `pbcopy`, que só
+    alcança o Mac). O termpad ignorava o OSC 52. Agora grava no iPad, com o aviso "copiado pelo programa da aba".
+  - Só grava: pedido de leitura nunca é respondido. Só da aba ativa e na tela, até 200 mil caracteres, e o histórico reenviado ao
+    reconectar (3 s) não conta.
+  - No app nativo, a cópia com o trackpad passou a usar o canal `termpadCopy`, como a do dedo. O código do app não mudou.
+- ⬜ **A mesma correção nos outros sistemas (pedido do usuário, 2026-12-27; anotado, não fazer agora):**
+  - **Linux:** a correção está na página, então o servidor Linux já a recebe. Conferir no item 3 (Claude Code, Codex e agy na VM: arrastar
+    com o trackpad e ver se cada um manda OSC 52) e no item 5 (iPad com a VM: copiar e colar no Notas e em outra aba).
+  - **2.6 e Windows (3.0):** anotado nos roteiros deles.
 
 ## Fica para depois
 
