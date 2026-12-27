@@ -400,6 +400,8 @@ sem empurrar a tela no app; segurar/arrastar/soltar copiando e colando na outra 
 ### 12. Instalador fácil (Mac pelo GitHub, iPad pelo TestFlight) — ⬜
 Proposta do usuário (2026-12-18): instalar sem Terminal, no estilo "avançar, avançar, aceitar", baixando pelo GitHub.
 **Próximo item (decisão do usuário em 2026-12-26):** vem antes da publicação do vídeo.
+**Escopo decidido pelo usuário em 2026-12-26:** instalador do Mac sem conta paga da Apple (fase B) e instalador do Linux também.
+As fases A e C, que dependem da conta paga, ficam de fora por enquanto.
 Hoje já existem `install.sh` (1 linha no Terminal, sem sudo), `npm run setup` (instalador guiado) e `npm run uninstall:all`.
 Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as fases B e C só depois dos testes pendentes
 (agy fora do modo automático, item 2).
