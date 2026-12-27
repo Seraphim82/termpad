@@ -74,8 +74,6 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   - Só grava: pedido de leitura nunca é respondido. Só da aba ativa e na tela, até 200 mil caracteres, e o histórico reenviado ao
     reconectar (3 s) não conta.
   - No app nativo, a cópia com o trackpad passou a usar o canal `termpadCopy`, como a do dedo. O código do app não mudou.
-- ⬜ **Avisos do termpad que mandam rodar `npm run …`:** o Linux instalado pelo pacote não tem `npm`; lá é `~/termpad/termpad …`. Visto na
-  mensagem dos blocos desligados (`public/blocks.js`) e nos textos do instalador (`src/setup.ts`).
 - ⬜ **A mesma correção nos outros sistemas (pedido do usuário, 2026-12-27; anotado, não fazer agora):**
   - **Linux:** a correção está na página, então o servidor Linux já a recebe. Conferir no item 3 (Claude Code, Codex e agy na VM: arrastar
     com o trackpad e ver se cada um manda OSC 52) e no item 5 (iPad com a VM: copiar e colar no Notas e em outra aba).
