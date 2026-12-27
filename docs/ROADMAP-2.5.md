@@ -44,7 +44,10 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 
 ### 3. Agentes no Linux — ⬜
 - Preparo feito pelo agy e revisado em 2026-12-27: os quatro comandos conferidos na VM em HOME temporário (59 testes) e guia
-  `docs/AGENTES-NO-LINUX.md`. **Falta** instalar os agentes na VM, com o login do usuário, e testar pelo iPad.
+  `docs/AGENTES-NO-LINUX.md`.
+- 2026-12-27, na VM Ubuntu, sem `sudo`: instalados Claude Code 2.1.358, Codex 0.180.0 e agy 1.6.4, todos em `~/.local/bin`, com o termpad do
+  pacote montado pela CI no PR #55. `blocks:setup` e `codex:setup` aplicados. **Falta** o login do usuário, `notify:setup` e `agents:setup`
+  (depois do login) e o teste pelo iPad.
 - Na VM Ubuntu: Claude Code, Codex e agy instalados na conta, com o login feito pelo usuário.
 - `notify:setup`, `agents:setup`, `blocks:setup` e `codex:setup` de verdade.
 - Aceite: com cada agente, aviso, pedido aprovado e negado pelo cartão, mini-diff e estado no painel 🤖. Agente que não rodar no
@@ -84,6 +87,12 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   - **Linux:** a correção está na página, então o servidor Linux já a recebe. Conferir no item 3 (Claude Code, Codex e agy na VM: arrastar
     com o trackpad e ver se cada um manda OSC 52) e no item 5 (iPad com a VM: copiar e colar no Notas e em outra aba).
   - **2.6 e Windows (3.0):** anotado nos roteiros deles.
+
+- ✅ **Copiar e colar com Codex e agy no iPad (servidor no Mac):** conferido pelo usuário em 2026-12-27, junto com o Claude Code e a aba vazia.
+- ⬜ **Atualizar com o HTTPS do Tailscale desligado troca o endereço do serviço (2026-12-27, na VM):** o serviço usava `127.0.0.1` com HTTPS.
+  Com o `tailscale serve` desligado, a atualização refez o serviço no IP do Tailscale, onde o termpad de outra conta da mesma máquina já usava a
+  porta 7681: nem a versão nova nem a anterior ligaram ("Porta 7681 ocupada"). Contorno: religar o `tailscale serve` e rodar
+  `termpad service:install`. A corrigir: a atualização não deveria trocar o endereço, e a mensagem final deveria dizer o motivo.
 
 ## Fica para depois
 

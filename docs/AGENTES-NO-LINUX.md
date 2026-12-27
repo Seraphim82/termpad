@@ -43,7 +43,7 @@ Documentação oficial consultada em 2026-12-27:
      ```bash
      curl -fsSL https://chatgpt.com/codex/install.sh | sh
      ```
-     *(**A conferir** na máquina Linux se a URL do instalador independente continua ativa e se o binário vai para `~/.local/bin`; se sua máquina tiver Node e `npm` na conta, a alternativa oficial é `npm install -g @openai/codex`.)*
+     *(Conferido no Ubuntu 26.04 em 2026-12-27: o programa vai para `~/.local/bin` e o instalador acrescenta o PATH ao `~/.bashrc`. Se sua máquina tiver Node e `npm` na conta, a alternativa oficial é `npm install -g @openai/codex`.)*
      Depois rode `codex --version`.
    - **Deve acontecer:** O `codex` é instalado na sua conta sem `sudo` e `codex --version` mostra a versão instalada.
 
@@ -71,7 +71,7 @@ Documentação oficial consultada em 2026-12-27:
      ```bash
      curl -fsSL https://antigravity.google/cli/install.sh | bash
      ```
-     *(**A conferir** na máquina Linux se o instalador pede alguma biblioteca do sistema num Ubuntu mínimo.)*
+     *(Conferido no Ubuntu 26.04 em 2026-12-27, sem instalar nada a mais no sistema. Num Ubuntu mínimo, **a conferir**.)*
      Depois abra uma aba nova e rode `agy --version` (ou `agy --help`).
    - **Deve acontecer:** O `agy` fica instalado em `~/.local/bin/agy` sem `sudo` e responde com a versão/ajuda.
 
