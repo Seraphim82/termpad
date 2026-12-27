@@ -42,15 +42,15 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - Corrigido junto: no Linux, a página dizia que a reinstalação "só funciona no servidor com Xcode" (a troca automática de "Mac").
 - O texto de `describeProvisionExpiry` foi corrigido pelo agy, revisado e juntado em 2026-12-27.
 
-### 3. Agentes no Linux — 🟡 (aprovações conferidas no iPad; falta copiar e colar)
+### 3. Agentes no Linux — 🟡 (aprovações, copiar e colar e aviso do agy conferidos no iPad; falta repetir o aviso de término do Claude e do Codex)
 - Preparo feito pelo agy e revisado em 2026-12-27: os quatro comandos conferidos na VM em HOME temporário (59 testes) e guia
   `docs/AGENTES-NO-LINUX.md`.
 - 2026-12-27, na VM Ubuntu, sem `sudo`: instalados Claude Code 2.1.358, Codex 0.180.0 e agy 1.6.4, todos em `~/.local/bin`, com o termpad do
   pacote montado pela CI no PR #55. Login das três contas feito com o usuário; os quatro comandos do termpad aplicados; os três respondem
   também fora do SSH (o agy só com `AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1`, explicado no guia).
 - 2026-12-27, no iPad físico (app nativo) ligado à VM: com os três, o cartão apareceu, **Permitir uma vez** valeu e **Negar** também (arquivos
-  conferidos na VM). Com o Claude Code, também o mini-diff, o 🤖 marcando 1 pedido e o aviso com o iPad bloqueado. **Falta** copiar e colar
-  com o trackpad em cada um, e o aviso do Codex e do agy com o iPad bloqueado.
+  conferidos na VM). Com o Claude Code, também o mini-diff, o 🤖 marcando 1 pedido e o aviso com o iPad bloqueado. Copiar e colar
+  com o trackpad: certo nos três e na linha de comando.
 - Copiar e colar com o trackpad na VM (2026-12-27): agy certo. Codex falhou na primeira tentativa e funcionou na segunda, **sem nada ter sido
   mudado**: causa desconhecida. Conferido: ele copia ao soltar o botão, e na VM mandou a cópia (OSC 52) nas 10 linhas com texto de uma
   seleção simulada, com e sem área de trabalho. Se voltar, anotar se apareceu o aviso "copiado pelo programa da aba".
@@ -98,17 +98,24 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   - **2.6 e Windows (3.0):** anotado nos roteiros deles.
 
 - ✅ **Copiar e colar com Codex e agy no iPad (servidor no Mac):** conferido pelo usuário em 2026-12-27, junto com o Claude Code e a aba vazia.
-- ⬜ **Atualizar com o HTTPS do Tailscale desligado troca o endereço do serviço (2026-12-27, na VM):** o serviço usava `127.0.0.1` com HTTPS.
+- 🟡 **(corrigido pelo Codex, revisado e juntado; falta a atualização real na VM)** **Atualizar com o HTTPS do Tailscale desligado troca o endereço do serviço (2026-12-27, na VM):** o serviço usava `127.0.0.1` com HTTPS.
   Com o `tailscale serve` desligado, a atualização refez o serviço no IP do Tailscale, onde o termpad de outra conta da mesma máquina já usava a
   porta 7681: nem a versão nova nem a anterior ligaram ("Porta 7681 ocupada"). Contorno: religar o `tailscale serve` e rodar
   `termpad service:install`. A corrigir: a atualização não deveria trocar o endereço, e a mensagem final deveria dizer o motivo.
 
-- ⬜ **Mensagens do app que só citam `npm run` (achado do agy, 2026-12-27):** token recusado, QR ou link inválido e erros de pareamento
+- 🟡 **(corrigido pelo Codex, revisado e juntado; falta reinstalar o app)** **Mensagens do app que só citam `npm run` (achado do agy, 2026-12-27):** token recusado, QR ou link inválido e erros de pareamento
   (`ContentView.swift`, `ConnectionConfig.swift`). No Linux pelo pacote o comando é `termpad ...`. Precisa reinstalar o app.
 
 - ✅ **O agy não avisava quando terminava (usuário, 2026-12-27, na VM com o iPad bloqueado; no Mac era igual):** o servidor só mandava aviso no
   pedido de aprovação. Agora avisa também quando termina e quando pergunta no meio da tarefa (`src/server.ts`, `test/agy-aviso-fim.test.ts`).
-  **Falta** conferir no iPad com a VM atualizada.
+  Conferido pelo usuário no iPad em 2026-12-27, ligado à VM, pelo ntfy. Revisão completa dos avisos do agy: tarefa 5 dele.
+- ⬜ **Escolher os avisos na primeira conexão (aprovado pelo usuário, 2026-12-27):** quem usa só o app nativo não recebe aviso com o iPad
+  bloqueado sem o ntfy, e o app só explica isso ao ligar o 🔔. Oferecer a escolha ao conectar em cada servidor: ícone da Tela de Início
+  (direto, sem outro app; recomendado) ou ntfy. Se o ntfy já estiver ligado, dar um jeito de ver o nome do canal sem desligar e religar.
+- ⬜ **Nome do computador no aviso (aprovado pelo usuário, 2026-12-27):** com Mac e Linux juntos, os avisos são iguais e não dizem de onde
+  vieram; isso confundiu os testes. Cuidado: no ntfy o texto passa pelo servidor dele, então decidir o que pode sair.
+- ⬜ **Repetir o aviso de término do Claude Code e do Codex na VM:** o canal do ntfy da VM só foi assinado no iPad depois daqueles testes, então
+  o que chegou pode ter vindo do Mac.
 
 ## Fica para depois
 
