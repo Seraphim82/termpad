@@ -22,6 +22,11 @@
   <img src="https://img.shields.io/badge/iPadOS-PWA%20%2B%20SwiftUI-blue.svg" alt="iPadOS PWA + SwiftUI">
 </p>
 
+<p align="center">
+  <a href="https://github.com/Seraphim82/termpad/releases/download/v1.5.2/termpad-pt.mp4"><img src="docs/video/capa-pt.jpg" alt="Vídeo de apresentação do TermPad" width="640"></a><br>
+  <a href="https://github.com/Seraphim82/termpad/releases/download/v1.5.2/termpad-pt.mp4">▶️ Vídeo de apresentação (1 min 8 s, com som)</a>
+</p>
+
 ---
 
 ```text

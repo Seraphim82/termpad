@@ -515,7 +515,8 @@ mostra só "Esperando você", sem "venceu". Não testado no iPad: o cartão abai
 Só depois do item 13, que é a melhor cena da demonstração.
 - **Vídeo (decisão do usuário em 2026-12-26):** deitado, com narração por IA em português e inglês. Narração em `docs/VIDEO-NARRACAO.md`.
   A versão com tela gravada (`docs/VIDEO-GRAVACAO.md`) foi trocada por uma animação, sem ninguém em cena. Primeira versão pronta nos
-  dois idiomas (68 s e 60 s), fora do Git; falta a opinião do usuário. **Só publicar depois do instalador (item 12)**, com tudo pronto.
+  dois idiomas (68 s e 60 s), fora do Git. ✅ Aprovados pelo usuário e publicados em 2026-12-26, anexados à versão v1.5.2 no GitHub; a capa com link nos READMEs vai no
+  PR do instalador.
   O GIF sai da mesma animação.
 - **Português e inglês em tudo no GitHub (pedido do usuário em 2026-12-26), depois do vídeo:** README, guias de instalação (Mac, Linux e
   iPad), roteiro de teste, PDFs e descrição do repositório. README e guias em inglês (`*.en.md`) e
