@@ -1,7 +1,7 @@
 # TermPad 3.0 — Roteiro de evolução
 
-**Objetivo:** o termpad nos três sistemas. Hoje ele roda no Mac e no Linux; a 3.0 traz o **Windows**, o **app nativo do
-iPad ligado a um servidor Linux** e a **instalação de uma linha** igual no Mac, no Linux e no Windows.
+**Objetivo:** o termpad no **Windows**. Mac e Linux ficam prontos antes: o que falta no Linux, inclusive o app nativo do iPad ligado
+a ele, é a versão 2.5 (`docs/ROADMAP-2.5.md`). A 3.0 só começa depois dela (ordem decidida pelo usuário em 2026-12-27).
 Mesmo método da 2.0: cada item (ou fase) é feito **numa janela de contexto separada**, em ordem, um de cada vez. Este
 arquivo é a fonte da verdade do plano da 3.0; o `docs/ROADMAP-2.0.md` continua valendo para o que ficou pendente lá.
 
@@ -37,7 +37,7 @@ o item como feito aqui.
 - Se faltar iPad físico, Xcode, VM ou host para testar: marcar **PENDENTE**, nunca fingir que testou.
 - Máquinas de teste: a VM Windows 11 do mini PC (com Claude Code, aparece como "Windows-vm"), a VM Ubuntu do mini PC (item 10
   da 2.0), o Mac do usuário e o iPad físico. A CI ganha um job em `windows-latest`.
-- Ao fim dos três itens: versão **3.0.0** (`package.json`, tag e Release). Publicar a Release é decisão do usuário.
+- Ao fim dos dois itens: versão **3.0.0** (`package.json`, tag e Release). Publicar a Release é decisão do usuário.
 
 ## Itens, em ordem
 
@@ -64,8 +64,7 @@ Escopo: Windows 10/11 de 64 bits (x64). Shell da aba: PowerShell 7 (`pwsh`) se e
 
 - **Fase A — servidor e aba:**
   - `npm install` e `npm start` funcionando numa cópia do GitHub na VM (scripts do `package.json` que rodem no `cmd.exe`).
-  - Aba com PowerShell pelo ConPTY; o nome automático da aba segue o shell (corrige junto o achado do item 10 da 2.0: no
-    Linux com bash a aba ainda se chama "zsh N").
+  - Aba com PowerShell pelo ConPTY; o nome automático da aba segue o shell (feito para o Linux no item 1 da 2.5).
   - Caminhos do Windows (`C:\...`, `\`, letra de unidade, maiúsculas e minúsculas) no navegador de arquivos 🗂, no editor, no
     Git 🔀 e em `caminho:linha` (`src/safe-path.ts`, `src/files.ts`, `src/git-safe.ts`): a raiz padrão é a pasta do usuário,
     e `..`, links para fora, caminho UNC (`\\servidor\...`) e nomes reservados (`CON`, `NUL`...) são recusados, com teste.
@@ -97,33 +96,15 @@ Escopo: Windows 10/11 de 64 bits (x64). Shell da aba: PowerShell 7 (`pwsh`) se e
 - **Fase E — pacote do Windows:** alvo `win32-x64` em `src/pacote.ts` (Node oficial para Windows, binário do `node-pty`
   mantido, `termpad.cmd`), montado e testado na CI (`windows-latest`) e anexado à Release. Guia `INSTALL-WINDOWS.md` em
   português e inglês (`*.en.md`, coberto pelo `test/guias-idiomas.test.ts`) e o Windows no README.
+- Depois da fase E: o app nativo do iPad ligado ao Windows, com o mesmo teste do item 5 da 2.5.
 - Não entra: Windows arm64 (sem máquina para testar; fica PENDENTE) e WSL (o objetivo é o Windows de verdade; quem usa
   WSL pode tentar o caminho do Linux, sem garantia).
 
-### 2. App nativo do iPad ligado a um servidor Linux — ⬜
-Hoje o Linux funciona pelo Safari e pelo ícone da Tela de Início; o app nativo ligado ao Linux está **PENDENTE** no item 10 da 2.0.
-Lido no código em 2026-12-27:
-- O app tem textos fixos com "Mac" (`ios/Termpad/ConnectionConfig.swift`, nome padrão "Meu Mac" em `KeychainStore.swift`). O
-  `applyHostName` troca só os textos da página, não os do app.
-- "Reinstalar agora" pede ao servidor para rodar `npm run ios:deploy`, que só existe no Mac (`src/main.ts`, `src/ios-deploy.ts`).
-  Ligado ao Linux, o app precisa dizer com clareza que a reinstalação é feita pelo Mac.
-- Instalar o app continua exigindo um Mac com Xcode (sem conta paga da Apple, o app vale 7 dias). Quem tem só o Linux segue
-  pelo Safari; o TestFlight (fase A do item 12 da 2.0) depende da conta paga e não entra aqui.
-
-O que fazer:
-- O servidor informa o sistema dele (ex.: no `GET /api/version`), e o app escolhe "Mac" ou "servidor" nos textos.
-- Mac e Linux salvos lado a lado na lista de servidores do app, trocando de um para o outro sem perder o token.
-- Reinstalação: no Linux, o botão explica que é pelo Mac (e o aviso de vencimento também), sem prometer o que não faz.
-- Aceite (iPad físico pelo app nativo, servidor na VM Ubuntu): parear pelo QR; abas, blocos 📦, 🗂, 🔀, 🔌, painel 🤖,
-  cartão de aprovação com mini-diff, colar imagem com ⌘V, tela ligada, push com o iPad bloqueado; trocar para o Mac e voltar.
-- Depois do item 1: o mesmo teste com o servidor no Windows.
-
-### 3. Instalação de uma linha nos três sistemas — ⬜
+### 2. Instalação de uma linha nos três sistemas — ⬜
 Um comando só, colado no terminal, instala o termpad e termina no QR, sem administrador, sem git e sem npm.
 Lido no código em 2026-12-27:
 - **Linux:** o comando já existe (`curl ... install-linux.sh | bash`) e baixa o pacote pronto da Release com conferência do
-  SHA-256 (item 12 da 2.0). PENDENTE do item 10 da 2.0: o comando de verdade, puxado do GitHub, numa conta nova (antes só valia
-  depois do merge, que já aconteceu); Fedora e Arch.
+  SHA-256 (item 12 da 2.0). O teste numa conta limpa, Fedora e Arch são o item 4 da 2.5.
 - **Mac:** o comando existe (`curl ... install.sh | bash`), mas ainda baixa pelo git, pede o Homebrew para o Node e roda
   `npm ci`. O `.pkg` já usa o pacote pronto; o comando de uma linha ainda não.
 - **Windows:** não existe.
