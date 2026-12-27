@@ -579,7 +579,7 @@ export function approvalOutcome(r) {
 /**
  * Texto do aviso da IA mostrado dentro do app (o nome da aba só aparece aqui, no iPad; o
  * push usa só textos fixos).
- * @param {string} kind "stop" | "permission" | "waiting"
+ * @param {string} kind "stop" | "error" | "permission" | "waiting"
  * @param {string} tabName
  * @param {unknown} [agent] "claude" (padrão) | "codex" | "agy" | "gemini"
  * @returns {{ text: string, approval: boolean, autoHideMs: number } | null}
@@ -589,6 +589,7 @@ export function claudeNotice(kind, tabName, agent) {
   const who = agentName(agent);
   if (kind === "permission") return { text: `${who} precisa da sua aprovação · ${name}`, approval: true, autoHideMs: 0 };
   if (kind === "waiting") return { text: `${who} está esperando você · ${name}`, approval: false, autoHideMs: 0 };
+  if (kind === "error") return { text: `${who} parou com um erro · ${name}`, approval: false, autoHideMs: 0 };
   if (kind === "stop") return { text: `${who} terminou · ${name}`, approval: false, autoHideMs: 8000 };
   return null;
 }

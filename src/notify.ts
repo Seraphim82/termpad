@@ -13,15 +13,17 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-export type NotifyKind = "stop" | "permission" | "waiting";
+/** "error" (a IA parou com erro) só nasce no servidor, pelo estado que o agy informa: hook nenhum manda. */
+export type NotifyKind = "stop" | "error" | "permission" | "waiting";
 
-export const NOTIFY_KINDS: readonly NotifyKind[] = ["stop", "permission", "waiting"];
+/** Avisos que um hook pode pedir. */
+export const NOTIFY_KINDS: readonly Exclude<NotifyKind, "error">[] = ["stop", "permission", "waiting"];
 
 /**
  * O que o hook pode mandar a `POST /api/notify`: os avisos e "start" (item 9, `UserPromptSubmit`:
  * você mandou um pedido à IA). "start" só muda o painel dos agentes: nunca vira aviso nem push.
  */
-export type HookKind = NotifyKind | "start";
+export type HookKind = Exclude<NotifyKind, "error"> | "start";
 
 export const HOOK_KINDS: readonly HookKind[] = [...NOTIFY_KINDS, "start"];
 
@@ -42,6 +44,7 @@ function textsFor(agent: NotifyAgent): Readonly<Record<NotifyKind, FixedText>> {
   const who = AGENT_LABEL[agent];
   return {
     stop: { title: "termpad", message: `${who} terminou uma tarefa.`, priority: 3, tags: ["white_check_mark"] },
+    error: { title: "termpad", message: `${who} parou com um erro.`, priority: 4, tags: ["x"] },
     permission: { title: "termpad", message: `${who} precisa da sua aprovação.`, priority: 4, tags: ["warning"] },
     waiting: { title: "termpad", message: `${who} está esperando você.`, priority: 3, tags: ["hourglass"] },
   };
@@ -106,7 +109,7 @@ export function parseNotifyRequest(
  * as que travam o trabalho se você não vir.
  */
 export function shouldPush(kind: NotifyKind, viewersOfSession: number): boolean {
-  if (kind === "stop") return viewersOfSession === 0;
+  if (kind === "stop" || kind === "error") return viewersOfSession === 0;
   return true;
 }
 

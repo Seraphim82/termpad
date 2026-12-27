@@ -127,8 +127,10 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - ✅ **Avisos do agy, revisão final (agy, 2026-12-27, revisado e juntado pelo Claude):** negar com Esc deixava o painel 🤖 preso em "Rodando";
   `done` repetido contava a tarefa duas vezes no "Enquanto você saiu"; textos do 🔔 e guias citam o agy. Provado com o agy 1.6.4 real no Mac,
   inclusive o `error` de verdade. **Falta** repetir na VM e no iPad depois de instalar.
-- ⬜ **Propostas do agy, para o usuário decidir:** (1) aviso próprio quando dá erro, "agy parou com um erro", em vez de "terminou uma tarefa"
-  (muda dois testes que fixam o texto de hoje); (2) tarefa que termina enquanto o iPad ainda está bloqueando: conferir de novo em ~1,8 s e aí
+- ✅ **"agy parou com um erro"** em vez de "terminou uma tarefa" (proposta do agy, aprovada pelo usuário em 2026-12-27, com a mudança dos dois
+  testes que fixavam o texto antigo). Só push com a tela fechada, como o término; na tela, a faixa fica até ser fechada. O painel 🤖 ainda
+  mostra "Terminou". Falta instalar.
+- ⬜ **Proposta do agy, para o usuário decidir:** tarefa que termina enquanto o iPad ainda está bloqueando: conferir de novo em ~1,8 s e aí
   mandar o push, para todas as IAs.
 - ⬜ **Aprovação reenviada na reconexão vai sem `np`** (achado do agy, não conferido): quem reconecta olhando outra aba pode receber o aviso do
   app além do ntfy (`ApprovalStore.pendingFor`, `src/approvals.ts`).

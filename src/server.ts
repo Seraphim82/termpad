@@ -49,7 +49,7 @@ import {
   parseAgentPromptRequest,
   parseApprovalRequest,
 } from "./approvals.ts";
-import { createNotifyThrottle, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush, systemMark } from "./notify.ts";
+import { createNotifyThrottle, type HookKind, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush, systemMark } from "./notify.ts";
 import { AgentBoard, type AgentEvent } from "./agent-state.ts";
 import type { AgentsRow } from "./protocol.ts";
 
@@ -355,7 +355,9 @@ export function createServer(opts: ServerOptions): TermpadServer {
     const session = sessions.get(id);
     // Terminou, ou parou para perguntar no meio da tarefa: o mesmo aviso que o Claude e o Codex mandam pelos hooks.
     // Só saindo de "trabalhando": abrir o agy, entrar na conta ou ficar parado não avisam.
-    if (session && prev === "working" && (type === "stop" || type === "waiting")) deliverNotice(session, type, "agy");
+    if (session && prev === "working" && (type === "stop" || type === "waiting")) {
+      deliverNotice(session, status === "failed" ? "error" : type, "agy");
+    }
     if (status !== "permission" || prev === "permission") return;
     if (!session || approvals.pendingFor(id).length > 0) return;
     const cand = agyCandidates.get(id);
@@ -419,7 +421,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
   }
 
   /** Evento do painel a partir de um aviso do hook. */
-  const hookEvent = (kind: NotifyKind | "start", agent: NotifyAgent): AgentEvent => ({ type: kind, agent });
+  const hookEvent = (kind: HookKind, agent: NotifyAgent): AgentEvent => ({ type: kind, agent });
 
   /** `extraSecret`: segredo adicional aceito só pela rota que o passar (ex.: chave de avisos). */
   function checkHttpAuth(req: IncomingMessage, res: ServerResponse, extraSecret?: string): boolean {

@@ -30,6 +30,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Ícone no lugar do texto (usuário, 2026-12-27):** cada botão mostra o símbolo do sistema, sem escrever MAC, LINUX ou WINDOWS. Ícones
   escolhidos por ele em `docs/icones-2.6/` (`mac.svg`, `linux.svg`, `windows.svg`): conjuntos Boxicons e Ant Design, pelo nome dos arquivos. São
   de uma cor só e seguem a cor do botão (`currentColor`); conferir a licença dos dois conjuntos e dar o crédito. O nome fica só para o leitor de tela. Antes de publicar, conferir as regras de uso das marcas da Apple e da Microsoft.
+- **Cores com o sistema ligado (usuário, 2026-12-27):** Apple **branco**, Linux **amarelo**, Windows **azul**. Desligado = apagado, em cinza.
 - A decidir com ele: o que faz o toque num apagado; dois servidores do mesmo sistema; WINDOWS
   aparece apagado até a 3.0; onde ficam os botões quando faltar espaço (iPad em pé, teclado virtual).
 - A estudar: os botões podem vir antes das duas páginas vivas, trocando como hoje (recarrega a página), se ele quiser mais cedo.
