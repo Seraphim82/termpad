@@ -42,7 +42,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - Corrigido junto: no Linux, a página dizia que a reinstalação "só funciona no servidor com Xcode" (a troca automática de "Mac").
 - O texto de `describeProvisionExpiry` foi corrigido pelo agy, revisado e juntado em 2026-12-27.
 
-### 3. Agentes no Linux — 🟡 (aprovações, copiar e colar e aviso do agy conferidos no iPad; falta repetir o aviso de término do Claude e do Codex)
+### 3. Agentes no Linux — ✅ (Claude Code, Codex e agy conferidos no iPad ligado à VM em 2026-12-27)
 - Preparo feito pelo agy e revisado em 2026-12-27: os quatro comandos conferidos na VM em HOME temporário (59 testes) e guia
   `docs/AGENTES-NO-LINUX.md`.
 - 2026-12-27, na VM Ubuntu, sem `sudo`: instalados Claude Code 2.1.358, Codex 0.180.0 e agy 1.6.4, todos em `~/.local/bin`, com o termpad do
@@ -115,8 +115,11 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   (direto, sem outro app; recomendado) ou ntfy. Se o ntfy já estiver ligado, dar um jeito de ver o nome do canal sem desligar e religar.
 - ⬜ **Nome do computador no aviso (aprovado pelo usuário, 2026-12-27):** com Mac e Linux juntos, os avisos são iguais e não dizem de onde
   vieram; isso confundiu os testes. Cuidado: no ntfy o texto passa pelo servidor dele, então decidir o que pode sair.
-- ⬜ **Repetir o aviso de término do Claude Code e do Codex na VM:** o canal do ntfy da VM só foi assinado no iPad depois daqueles testes, então
-  o que chegou pode ter vindo do Mac.
+- ✅ **Aviso de término do Claude Code e do Codex na VM:** repetido com o iPad inscrito no canal; os dois chegaram (usuário, 2026-12-27) e os
+  envios foram conferidos no ntfy.
+- ⬜ **Aviso em dobro no app nativo (usuário, 2026-12-27):** logo depois de bloquear, chegam dois: o do ntfy e o do próprio app
+  (`termpadNotify`, em `public/app.js`), que ainda está ativo por um tempo. Mandar um só sem perder nenhum: por exemplo, o app confirma que
+  mostrou e o servidor só manda pelo ntfy se a confirmação não vier em poucos segundos.
 
 ## Fica para depois
 
