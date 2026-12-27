@@ -82,6 +82,11 @@ export function agyHooksFile(home: string): string {
   return join(home, ".gemini", "config", "hooks.json");
 }
 
+/** O agy já está instalado nesta conta? (Mesmo critério de src/agents-setup.ts.) */
+export function hasAgyInstall(home: string): boolean {
+  return existsSync(dirname(agyHooksFile(home))) || existsSync(join(home, ".gemini", "antigravity-cli"));
+}
+
 /** O grupo do termpad no hooks.json do agy (idempotente; os outros grupos ficam como estão). */
 export function addAgyHooks(settings: unknown, commandFor: (arg: string) => string): { settings: Record<string, unknown>; changed: boolean } {
   const out = asSettingsObject(settings);
@@ -416,9 +421,9 @@ async function setupCodex(yes: boolean, commandFor: (arg: string) => string): Pr
   console.log(`👉 ${CODEX_SHELL_HINT}`);
 }
 
-/** agy: só se ele estiver neste Mac (pasta ~/.gemini/config). Mostra, pergunta, backup. */
+/** agy: só se ele estiver neste computador (pasta ~/.gemini/config ou ~/.gemini/antigravity-cli). Mostra, pergunta, backup. */
 async function setupAgy(yes: boolean, commandFor: (arg: string) => string): Promise<void> {
-  if (!existsSync(dirname(agyFile))) {
+  if (!hasAgyInstall(home)) {
     console.log("\n(agy não encontrado neste computador. Instalou depois? Rode de novo.)");
     return;
   }
