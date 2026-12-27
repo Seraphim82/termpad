@@ -397,11 +397,20 @@ sem empurrar a tela no app; segurar/arrastar/soltar copiando e colando na outra 
 "Copiar" (Safari).
 
 
-### 12. Instalador fácil (Mac pelo GitHub, iPad pelo TestFlight) — ⬜
+### 12. Instalador fácil (Mac pelo GitHub, iPad pelo TestFlight) — 🟨 em andamento (branch `feat/instalador`)
 Proposta do usuário (2026-12-18): instalar sem Terminal, no estilo "avançar, avançar, aceitar", baixando pelo GitHub.
 **Próximo item (decisão do usuário em 2026-12-26):** vem antes da publicação do vídeo.
 **Escopo decidido pelo usuário em 2026-12-26:** instalador do Mac sem conta paga da Apple (fase B) e instalador do Linux também.
 As fases A e C, que dependem da conta paga, ficam de fora por enquanto.
+Plano aprovado em 2026-12-26 (`.pkg` com perguntas em janelas no Mac; pacote pela linha de comando no Linux). Etapas:
+1. ✅ Pacote pronto, com Node e `node-pty` (`npm run pacote`, `src/pacote.ts`). Mac arm64 montado e testado; Mac Intel montado,
+   não testado; Linux **PENDENTE** (montar e testar na VM do mini PC).
+2. ⬜ `.pkg` do Mac. Se `~/termpad` já for cópia do git, para sem tocar em nada.
+3. ⬜ Perguntas do `setup` em janelas. Desenhos em `docs/instalador/` (esperando a opinião do usuário).
+4. ⬜ `install-linux.sh` usando o pacote pronto.
+5. ⬜ `update` e desinstalar sem git, e o comando `termpad`.
+6. ⬜ CI monta e testa os arquivos e deixa a Release em rascunho.
+7. ⬜ Guias e README.
 Hoje já existem `install.sh` (1 linha no Terminal, sem sudo), `npm run setup` (instalador guiado) e `npm run uninstall:all`.
 Ordem decidida pelo usuário: a fase A (TestFlight) pode entrar na pauta já; as fases B e C só depois dos testes pendentes
 (agy fora do modo automático, item 2).

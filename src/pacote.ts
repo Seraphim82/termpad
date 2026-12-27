@@ -1,0 +1,168 @@
+/**
+ * Monta o pacote pronto do termpad (`npm run pacote -- <alvo> [pasta de saída]`): código, Node.js oficial e
+ * node-pty já compilado, para instalar sem git, Homebrew, npm nem compilador.
+ *
+ * Alvos: darwin-arm64, darwin-x64, linux-x64, linux-arm64. O node-pty traz binário pronto só para o Mac;
+ * no Linux ele é compilado, então o pacote do Linux precisa ser montado num Linux do mesmo processador.
+ *
+ * Só entra arquivo que está no último commit do Git e na lista abaixo: `ios/Config/Local.xcconfig` (assinatura
+ * pessoal), testes, documentos e o app do iPad (exige Xcode) ficam de fora.
+ */
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const NODE_VERSION = "24.24.0";
+
+/** SHA-256 do arquivo oficial de cada alvo (https://nodejs.org/dist/v<versão>/SHASUMS256.txt). */
+export const NODE_SHA256 = {
+  "darwin-arm64": "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14",
+  "darwin-x64": "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272",
+  "linux-arm64": "b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8",
+  "linux-x64": "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937",
+} as const;
+
+export type Alvo = keyof typeof NODE_SHA256;
+
+/** Nome do arquivo que identifica uma instalação feita por pacote (sem Git). */
+export const PACKAGE_MARKER = "pacote.json";
+
+const FOLDERS = ["src/", "public/", "shell/"];
+const FILES = new Set(["package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md"]);
+
+export function isAlvo(value: string | undefined): value is Alvo {
+  return value !== undefined && Object.hasOwn(NODE_SHA256, value);
+}
+
+/** O arquivo versionado entra no pacote? */
+export function belongsInPackage(path: string): boolean {
+  return FILES.has(path) || FOLDERS.some((f) => path.startsWith(f));
+}
+
+export function nodeArchive(alvo: Alvo): { url: string; folder: string; sha256: string } {
+  const folder = `node-v${NODE_VERSION}-${alvo}`;
+  return { url: `https://nodejs.org/dist/v${NODE_VERSION}/${folder}.tar.gz`, folder, sha256: NODE_SHA256[alvo] };
+}
+
+/** Por que este computador não consegue montar o alvo (null = consegue). */
+export function hostProblem(alvo: Alvo, platform: string = process.platform, arch: string = process.arch): string | null {
+  if (alvo.startsWith("darwin-")) return platform === "darwin" ? null : "O pacote do Mac precisa ser montado num Mac.";
+  return `${platform}-${arch}` === alvo ? null : `O pacote ${alvo} compila o node-pty: monte num Linux ${alvo.slice(6)}.`;
+}
+
+/** O que sobra do node-pty: só o necessário para rodar no alvo (nada de Windows, fontes ou outro processador). */
+export function keepInNodePty(path: string, alvo: Alvo): boolean {
+  if (path === "package.json" || path === "LICENSE" || path.startsWith("lib/")) return !path.endsWith(".map") && !path.endsWith(".test.js");
+  if (alvo.startsWith("darwin-")) return path.startsWith(`prebuilds/${alvo}/`);
+  return path === "build/Release/pty.node";
+}
+
+export function checkSha256(data: Uint8Array, expected: string): void {
+  const got = createHash("sha256").update(data).digest("hex");
+  if (got !== expected) throw new Error(`O arquivo baixado não confere com o SHA-256 esperado (${got}). Nada foi montado.`);
+}
+
+function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  return execFileSync(file, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 * 1024 * 1024 });
+}
+
+function filesUnder(dir: string, prefix = ""): string[] {
+  return readdirSync(join(dir, prefix), { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? filesUnder(dir, `${prefix}${e.name}/`) : [`${prefix}${e.name}`],
+  );
+}
+
+/** Monta a pasta `termpad` pronta para rodar dentro de `work` e devolve o caminho dela. */
+async function assemble(projectDir: string, alvo: Alvo, work: string): Promise<string> {
+  const app = join(work, "termpad");
+  mkdirSync(app);
+
+  const files = run("git", ["ls-tree", "-r", "--name-only", "-z", "HEAD"], projectDir).split("\0").filter(belongsInPackage);
+  const source = join(work, "codigo.tar");
+  run("git", ["archive", "--format=tar", "-o", source, "HEAD", "--", ...files], projectDir);
+  run("tar", ["-xf", source, "-C", app], work);
+
+  const node = nodeArchive(alvo);
+  console.log(`Baixando ${node.url}…`);
+  const res = await fetch(node.url);
+  if (!res.ok) throw new Error(`Não consegui baixar o Node.js (HTTP ${res.status}).`);
+  const data = new Uint8Array(await res.arrayBuffer());
+  checkSha256(data, node.sha256);
+  const nodeTar = join(work, "node.tar.gz");
+  writeFileSync(nodeTar, data);
+  run("tar", ["-xzf", nodeTar, "-C", work], work);
+  mkdirSync(join(app, "runtime", "bin"), { recursive: true });
+  renameSync(join(work, node.folder, "bin", "node"), join(app, "runtime", "bin", "node"));
+  renameSync(join(work, node.folder, "LICENSE"), join(app, "runtime", "LICENSE"));
+
+  console.log("Instalando as dependências travadas…");
+  run("npm", ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"], app);
+  const pty = join(app, "node_modules", "node-pty");
+  if (alvo.startsWith("linux-")) run("npm", ["rebuild", "node-pty", "--foreground-scripts"], app);
+  const slim = join(work, "node-pty");
+  for (const f of filesUnder(pty)) if (keepInNodePty(f, alvo)) cpSync(join(pty, f), join(slim, f));
+  rmSync(pty, { recursive: true });
+  renameSync(slim, pty);
+  if (alvo.startsWith("darwin-")) chmodSync(join(pty, "prebuilds", alvo, "spawn-helper"), 0o755);
+
+  const { version } = JSON.parse(readFileSync(join(app, "package.json"), "utf8")) as { version: string };
+  const commit = run("git", ["rev-parse", "HEAD"], projectDir).trim();
+  writeFileSync(join(app, PACKAGE_MARKER), `${JSON.stringify({ version, commit, alvo, node: NODE_VERSION }, null, 2)}\n`);
+  return app;
+}
+
+/** Abre um shell de verdade com o Node e o node-pty do pacote (só quando o alvo é este computador). */
+function smokeTest(app: string): void {
+  const code = `
+    import { createRequire } from "node:module";
+    const pty = createRequire(process.cwd() + "/package.json")("node-pty");
+    let out = "";
+    const p = pty.spawn("/bin/sh", ["-c", "echo pacote-$((40 + 2))"], { cols: 80, rows: 24 });
+    p.onData((d) => (out += d));
+    p.onExit(({ exitCode }) => process.exit(exitCode === 0 && out.includes("pacote-42") ? 0 : 1));
+    setTimeout(() => process.exit(2), 10000);`;
+  run(join(app, "runtime", "bin", "node"), ["--input-type=module", "-e", code], app, { PATH: "/usr/bin:/bin" });
+}
+
+export async function buildPackage(projectDir: string, alvo: Alvo, outDir: string): Promise<string> {
+  const problem = hostProblem(alvo);
+  if (problem) throw new Error(problem);
+  const work = mkdtempSync(join(tmpdir(), "termpad-pacote-"));
+  try {
+    const app = await assemble(projectDir, alvo, work);
+    if (alvo === `${process.platform}-${process.arch}`) {
+      smokeTest(app);
+      console.log("✅ O Node e o terminal do pacote funcionam neste computador.");
+    } else {
+      console.log("⚠️ Pacote de outro processador: montado, mas não testado aqui.");
+    }
+    mkdirSync(outDir, { recursive: true });
+    const name = `termpad-${alvo}.tar.gz`;
+    const out = join(outDir, name);
+    // COPYFILE_DISABLE: sem os arquivos "._" que o tar do Mac cria.
+    run("tar", ["-czf", out, "-C", work, "termpad"], work, { ...process.env, COPYFILE_DISABLE: "1" });
+    writeFileSync(`${out}.sha256`, `${createHash("sha256").update(readFileSync(out)).digest("hex")}  ${name}\n`);
+    return out;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const [alvo, out = "pacotes"] = process.argv.slice(2);
+  const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+  if (!isAlvo(alvo)) {
+    console.error(`Uso: npm run pacote -- <${Object.keys(NODE_SHA256).join(" | ")}> [pasta de saída]`);
+    process.exit(1);
+  }
+  try {
+    if (!existsSync(join(projectDir, ".git"))) throw new Error("Monte o pacote numa cópia do GitHub (falta a pasta .git).");
+    console.log(`✅ ${await buildPackage(projectDir, alvo, resolve(out))}`);
+  } catch (err) {
+    console.error(`❌ ${(err as Error).message}`);
+    process.exit(1);
+  }
+}
