@@ -124,6 +124,14 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   - Conferido e certo: subagente, tarefa em segundo plano e fila dão um término só; Esc, Ctrl+C, sair e retomar não avisam.
   - Para decidir depois: "terminou uma tarefa" também aparece quando deu erro; tarefa que acaba enquanto o iPad está bloqueando avisa só na aba.
 - ✅ **Avisos do Linux com o app aberto no Mac (usuário, 2026-12-27):** com o iPad de volta ao Mac, os avisos da VM continuam chegando pelo ntfy.
+- ✅ **Avisos do agy, revisão final (agy, 2026-12-27, revisado e juntado pelo Claude):** negar com Esc deixava o painel 🤖 preso em "Rodando";
+  `done` repetido contava a tarefa duas vezes no "Enquanto você saiu"; textos do 🔔 e guias citam o agy. Provado com o agy 1.6.4 real no Mac,
+  inclusive o `error` de verdade. **Falta** repetir na VM e no iPad depois de instalar.
+- ⬜ **Propostas do agy, para o usuário decidir:** (1) aviso próprio quando dá erro, "agy parou com um erro", em vez de "terminou uma tarefa"
+  (muda dois testes que fixam o texto de hoje); (2) tarefa que termina enquanto o iPad ainda está bloqueando: conferir de novo em ~1,8 s e aí
+  mandar o push, para todas as IAs.
+- ⬜ **Aprovação reenviada na reconexão vai sem `np`** (achado do agy, não conferido): quem reconecta olhando outra aba pode receber o aviso do
+  app além do ntfy (`ApprovalStore.pendingFor`, `src/approvals.ts`).
 - ⬜ **Escolher os avisos na primeira conexão (aprovado pelo usuário, 2026-12-27):** quem usa só o app nativo não recebe aviso com o iPad
   bloqueado sem o ntfy, e o app só explica isso ao ligar o 🔔. Oferecer a escolha ao conectar em cada servidor: ícone da Tela de Início
   (direto, sem outro app; recomendado) ou ntfy. Se o ntfy já estiver ligado, dar um jeito de ver o nome do canal sem desligar e religar.
