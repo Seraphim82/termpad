@@ -13,7 +13,7 @@ import { clampDim, encode, parseClientMessage, parseResumeFrom, MAX_INPUT_CHARS 
 import { localAddresses } from "./qr.ts";
 import { type Session, SessionManager, sanitizeSessionName, type SpawnPty, type Viewer } from "./sessions.ts";
 import type { AgyStatus } from "./osc-status.ts";
-import { applyHostName, hasHostTexts, applyVersion, assetVersion, resolveRoute } from "./static.ts";
+import { applyHostMark, applyHostName, hasHostTexts, applyVersion, assetVersion, resolveRoute } from "./static.ts";
 import { MAX_DOWNLOAD_BYTES, resolveSafeDownloadPath } from "./downloads.ts";
 import { MAX_UPLOAD_BYTES, streamUpload } from "./uploads.ts";
 import { displayPath, listDir, MAX_TEXT_BYTES, readText, undoLastSave, writeTextAtomic, type FileError } from "./files.ts";
@@ -49,7 +49,7 @@ import {
   parseAgentPromptRequest,
   parseApprovalRequest,
 } from "./approvals.ts";
-import { createNotifyThrottle, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush } from "./notify.ts";
+import { createNotifyThrottle, type HookKind, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush, systemMark } from "./notify.ts";
 import { AgentBoard, type AgentEvent } from "./agent-state.ts";
 import type { AgentsRow } from "./protocol.ts";
 
@@ -345,15 +345,19 @@ export function createServer(opts: ServerOptions): TermpadServer {
   });
   sessions.onAgyStatus((id, status) => {
     const prev = agyStatus.get(id);
+    if (status === prev) return;
     agyStatus.set(id, status);
     const type = status === "working" ? "start" : status === "done" || status === "failed" ? "stop" : status;
-    agents.apply(id, { type, agent: "agy" });
     // Saiu da pergunta (respondeu no terminal, o agy seguiu): o cartão perde o sentido e nada é digitado.
+    // Cancela antes do estado novo para um `idle` não voltar a "rodando".
     if (prev === "permission" && status !== "permission") approvals.cancelSession(id);
+    agents.apply(id, { type, agent: "agy" });
     const session = sessions.get(id);
     // Terminou, ou parou para perguntar no meio da tarefa: o mesmo aviso que o Claude e o Codex mandam pelos hooks.
     // Só saindo de "trabalhando": abrir o agy, entrar na conta ou ficar parado não avisam.
-    if (session && prev === "working" && (type === "stop" || type === "waiting")) deliverNotice(session, type, "agy");
+    if (session && prev === "working" && (type === "stop" || type === "waiting")) {
+      deliverNotice(session, status === "failed" ? "error" : type, "agy");
+    }
     if (status !== "permission" || prev === "permission") return;
     if (!session || approvals.pendingFor(id).length > 0) return;
     const cand = agyCandidates.get(id);
@@ -417,7 +421,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
   }
 
   /** Evento do painel a partir de um aviso do hook. */
-  const hookEvent = (kind: NotifyKind | "start", agent: NotifyAgent): AgentEvent => ({ type: kind, agent });
+  const hookEvent = (kind: HookKind, agent: NotifyAgent): AgentEvent => ({ type: kind, agent });
 
   /** `extraSecret`: segredo adicional aceito só pela rota que o passar (ex.: chave de avisos). */
   function checkHttpAuth(req: IncomingMessage, res: ServerResponse, extraSecret?: string): boolean {
@@ -930,7 +934,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
     res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": file.type });
     if (file.template || (process.platform === "linux" && hasHostTexts(file))) {
       const text = applyHostName(readFileSync(file.path, "utf8"));
-      res.end(file.template ? applyVersion(text, assetVersion()) : text);
+      res.end(file.template ? applyHostMark(applyVersion(text, assetVersion()), systemMark(opts.platform)) : text);
       return;
     }
     createReadStream(file.path)
@@ -1357,6 +1361,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
         ws.close(1000, "shell exited");
       },
       // Claude sem `agent` (como sempre foi); Codex leva o nome para o iPad usar as teclas certas.
+      history: () => send(encode({ t: "h" })),
       notify: (kind, agent, pushed) => {
         if (pushed) send(encode({ t: "np" }));
         send(encode(agent === "claude" ? { t: "n", kind } : { t: "n", kind, agent }));

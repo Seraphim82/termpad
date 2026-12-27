@@ -23,7 +23,9 @@ import {
   bindProgramCopy,
   createTerminalClipboard,
   hasNativeBridge,
+  isTerminalReply,
   ntfyCoversNotice,
+  nativeNoticeStep,
   onPress,
   pairCodeFromHash,
   formatCountdown,
@@ -125,6 +127,8 @@ import {
 /** @type {any} */ const g = globalThis;
 /** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
 const isNativeApp = hasNativeBridge(g);
+/** Título das notificações do app: o símbolo diz de qual computador veio (o servidor preenche). */
+const APP_TITLE = "__HOST_MARK__ termpad".trim();
 /**
  * Cmd+1..9 trocam de aba no app nativo e no PWA da Tela de Início (que também se identifica sem
  * "Safari/"); no Safari comum o Cmd+número é do próprio navegador.
@@ -150,6 +154,7 @@ const STORE = {
   welcomeInstall: "termpad.welcome.install",
   welcomeNotify: "termpad.welcome.notify",
   ntfyHere: "termpad.ntfy.here", // canal do ntfy que ESTE iPad confirmou que assina
+  nativeNotice: "termpad.native.notice", // localStorage: uma escolha por origem (também no WKWebView)
 };
 /** Código de uso único que este Safari deixou no #p= para o ícone da Tela de Início levar. */
 const HANDOFF_KEY = "termpad.handoff";
@@ -363,6 +368,8 @@ function applyFontSize(nextSize, announce = false) {
  * @property {ReturnType<typeof createInputFilter>} inputFilter
  * @property {ReturnType<typeof createIdleNotifier>} idleNotifier
  * @property {number | undefined} holdTimer
+ * @property {boolean} [historyNext] o próximo "o" é histórico reenviado (`h`)
+ * @property {number} [replaying] pedaços de histórico que o xterm ainda está lendo
  * @property {boolean} [pushNext] o próximo aviso desta aba também sai por push (`np`)
  * @property {boolean} [claudeHooks] já recebeu aviso de verdade do Claude (desliga o "palpite" de fim de tarefa)
  * @property {ReturnType<typeof createBlockTracker<any>>} blocks blocos de comando da aba (item 7)
@@ -537,7 +544,7 @@ function showClaudeNotice(tab, quiet, kind, agent) {
   if (n.autoHideMs > 0) noticeTimer = window.setTimeout(hideNotice, n.autoHideMs);
   if (!quiet && (tab !== activeTab || document.hidden)) {
     try {
-      g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title: `termpad · ${tab.name}`, body: n.text });
+      g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title: `${APP_TITLE} · ${tab.name}`, body: n.text });
     } catch {}
   }
   if (tab !== activeTab && !tab.unread) {
@@ -713,7 +720,7 @@ function showApproval(tab, msg) {
     // Notificação local só com o texto fixo: o comando fica dentro do app.
     const n = claudeNotice("permission", tab.name, card.agent);
     try {
-      if (n) g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title: `termpad · ${tab.name}`, body: n.text });
+      if (n) g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title: `${APP_TITLE} · ${tab.name}`, body: n.text });
     } catch {}
   }
   if (tab !== activeTab && !tab.unread) {
@@ -774,7 +781,7 @@ onPress(approvalOpenBtn, () => {
 /** Envia notificação local nativa (iPadOS) quando uma aba termina uma tarefa longa. @param {Tab} tab */
 function notifyTaskFinished(tab) {
   if (tab === activeTab && !document.hidden) return;
-  const title = `termpad · ${tab.name}`;
+  const title = `${APP_TITLE} · ${tab.name}`;
   const body = "Tarefa concluída — aguardando você.";
   try {
     g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title, body });
@@ -818,6 +825,7 @@ function connectTab(tab) {
   tab.ws = sock;
   syncConnIndicator();
   let opened = false;
+  tab.historyNext = false; // a conexão anterior pode ter caído entre o `h` e o histórico
 
   sock.onopen = () => {
     if (tab.ws !== sock) return;
@@ -828,6 +836,10 @@ function connectTab(tab) {
     // A tela só é apagada (ou não) quando o Mac disser, no { t: "s" }, se dá para continuar.
     // Conectou em segundo plano (ex.: reconexão)? O Mac precisa saber para mandar o push.
     if (document.visibilityState !== "visible") send(tab, { t: "v", visible: false });
+    if (isNativeApp) {
+      if (!pushConfigReady) void refreshPush();
+      scheduleNativeNotice();
+    }
   };
 
   sock.onmessage = (ev) => {
@@ -835,7 +847,11 @@ function connectTab(tab) {
     const msg = JSON.parse(ev.data);
     if (msg.t === "o") {
       tab.outSeq = outputSeq(msg);
-      tab.term.write(symbolsAsText(msg.d));
+      if (tab.historyNext) {
+        tab.historyNext = false;
+        tab.replaying = (tab.replaying ?? 0) + 1;
+        tab.term.write(symbolsAsText(msg.d), () => { tab.replaying = (tab.replaying ?? 1) - 1; });
+      } else tab.term.write(symbolsAsText(msg.d));
       if (feedsIdleGuess({ now: Date.now(), warmUntil: tab.idleWarmUntil, isActive: tab === activeTab, hidden: document.hidden })) {
         tab.idleNotifier.onOutput(msg.d);
       }
@@ -843,6 +859,8 @@ function connectTab(tab) {
         tab.unread = true;
         renderTabs();
       }
+    } else if (msg.t === "h") {
+      tab.historyNext = true;
     } else if (msg.t === "s") {
       const start = resumeStart(msg, requestedId);
       if (start.reset) resetScreen(tab);
@@ -1273,6 +1291,8 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
 
   // Teclas digitadas → filtro de teclas mortas → servidor.
   term.onData((/** @type {string} */ raw) => {
+    // Pergunta antiga dentro do histórico reenviado: responder agora viraria texto na linha de comando.
+    if (tab.replaying && isTerminalReply(raw)) return;
     clearTimeout(tab.holdTimer);
     const data = tab.inputFilter.push(raw);
     debugLog("xterm→", raw);
@@ -2898,6 +2918,8 @@ function updateAgents(raw, withFolders = false) {
   const old = new Map(agentsById);
   agentsById.clear();
   for (const r of rows) agentsById.set(r.id, withFolders ? r : { ...r, folder: old.get(r.id)?.folder ?? null });
+  // O agy informa o estado pelo terminal (sem hook): desliga o palpite já na primeira tarefa ou após Esc.
+  for (const t of tabs) if (t.sessionId && agentsById.get(t.sessionId)?.agent === "agy") t.claudeHooks = true;
   // Abas que você está vendo agora contam como vistas.
   if (!document.hidden) markAgentsSeen(visibleTabs(), false);
   const pruned = pruneSeen(agentsSeen, agentsById.keys());
@@ -4555,6 +4577,11 @@ const mode = pushMode({
 let pushConfig = null;
 let pushOn = false;
 let pushBusy = false;
+let pushConfigReady = false;
+let pushConfigLoading = false;
+let nativeNoticeActive = false;
+let nativeNoticePending = false;
+let nativeNoticeSeen = false; // mantém a decisão nesta página se localStorage estiver indisponível
 
 if (mode === "webpush" || mode === "install") {
   // O service worker só recebe push e mostra a notificação; não mexe em mais nada da página.
@@ -4570,8 +4597,8 @@ function renderNotifyBtn() {
   notifyBtn.textContent = pushOn ? "🔔" : "🔕";
   notifyBtn.classList.toggle("on", pushOn);
   const what = pushOn ? "ligados" : "desligados";
-  notifyBtn.setAttribute("aria-label", `Avisos do Claude no iPad: ${what}`);
-  notifyBtn.title = `Avisos do Claude com o iPad bloqueado: ${what} (toque para ${!pushOn ? "ligar" : mode === "ntfy" ? "ver o canal ou desligar" : "desligar"})`;
+  notifyBtn.setAttribute("aria-label", `Avisos das IAs no iPad: ${what}`);
+  notifyBtn.title = `Avisos das IAs com o iPad bloqueado: ${what} (toque para ${!pushOn ? "ligar" : mode === "ntfy" ? "ver o canal ou desligar" : "desligar"})`;
 }
 
 /**
@@ -4581,6 +4608,7 @@ function renderNotifyBtn() {
  * @param {Array<{ label: string, primary?: boolean, gesture?: boolean, run: () => void | Promise<void> }>} actions
  */
 function showPushPanel(text, code, actions) {
+  nativeNoticeActive = false;
   pushPanelText.textContent = text;
   pushPanelCode.textContent = code ?? "";
   pushPanelCode.hidden = !code;
@@ -4604,7 +4632,8 @@ function showPushPanel(text, code, actions) {
 }
 function hidePushPanel() {
   pushPanel.hidden = true;
-  activeTab?.term.focus();
+  nativeNoticeActive = false;
+  if (!isNativeApp) activeTab?.term.focus();
 }
 
 /** @param {string} text */
@@ -4613,9 +4642,9 @@ function flashStatus(text, ms = 4000) {
   setTimeout(syncStatus, ms);
 }
 
-/** @param {string} path @param {string} method @param {unknown} [body] */
-async function pushApi(path, method = "GET", body) {
-  const init = /** @type {RequestInit} */ ({ method });
+/** @param {string} path @param {string} method @param {unknown} [body] @param {AbortSignal} [signal] */
+async function pushApi(path, method = "GET", body, signal) {
+  const init = /** @type {RequestInit} */ ({ method, signal });
   if (body !== undefined) {
     init.headers = { "Content-Type": "application/json" };
     init.body = JSON.stringify(body);
@@ -4627,14 +4656,23 @@ async function pushApi(path, method = "GET", body) {
 
 /** Lê o estado no Mac e no aparelho (ao abrir e ao voltar para o app). */
 async function refreshPush() {
+  if (pushConfigLoading) return;
   if (!token || mode === "unsupported") {
     notifyBtn.hidden = mode === "unsupported";
     return;
   }
+  pushConfigLoading = true;
+  pushConfigReady = false;
   try {
-    pushConfig = await pushApi("config");
+    const config = await pushApi("config", "GET", undefined, AbortSignal.timeout(5000));
+    if (!config || typeof config.ntfy?.enabled !== "boolean" ||
+        !(config.ntfy.topic === null || typeof config.ntfy.topic === "string")) return;
+    pushConfig = config;
+    pushConfigReady = true;
   } catch {
     return; // Mac antigo (sem /api/push) ou fora do ar: o botão fica como está
+  } finally {
+    pushConfigLoading = false;
   }
   if (!pushConfig) return;
   if (mode === "ntfy") {
@@ -4647,6 +4685,7 @@ async function refreshPush() {
     if (pushOn && sub) void pushApi("subscribe", "POST", sub.toJSON()).catch(() => {});
   }
   renderNotifyBtn();
+  scheduleNativeNotice();
 }
 
 /** Pergunta antes de mexer no Claude Code (e no Codex) deste Mac. Devolve quando a pessoa decide. */
@@ -4656,9 +4695,9 @@ function askInstallHooks() {
     const withCodex = pushConfig.codexHooksInstalled === false;
     showPushPanel(
       (withCodex ? "Ligar os avisos no Claude Code e no Codex deste Mac?" : "Ligar os avisos no Claude Code deste Mac?") +
-        "\n\nO termpad acrescenta 3 hooks (Stop, Notification e PermissionRequest) em ~/.claude/settings.json" +
-        (withCodex ? " e 2 (PermissionRequest e Stop) em ~/.codex/hooks.json" : "") +
-        ", com backup, sem mexer nas suas outras configurações. Pedidos de aprovação mostram o comando só aqui no app, com Permitir uma vez ou Negar: nada é aprovado sem o seu toque. A pergunta também fica no terminal, e responder lá fecha o pedido no iPad. Os avisos valem para abas abertas depois disso.",
+        "\n\nO termpad acrescenta 4 hooks (Stop, Notification, PermissionRequest e UserPromptSubmit) em ~/.claude/settings.json" +
+        (withCodex ? " e 3 (PermissionRequest, Stop e UserPromptSubmit) em ~/.codex/hooks.json" : "") +
+        ", com backup, sem mexer nas suas outras configurações. Pedidos de aprovação mostram o comando só aqui no app, com Permitir uma vez ou Negar: nada é aprovado sem o seu toque. A pergunta também fica no terminal, e responder lá fecha o pedido no iPad. O agy já avisa quando termina ou espera sem precisar de hook; para o cartão de aprovação dele, rode notify:setup no terminal. Os avisos valem para abas abertas depois disso.",
       null,
       [
         { label: "Agora não", run: () => { hidePushPanel(); resolve(false); } },
@@ -4777,6 +4816,7 @@ function showNtfyPanel(r, on) {
           flashStatus("teste enviado: deve chegar no ntfy em alguns segundos", 5000);
         },
       },
+      ...(isNativeApp ? [{ label: "Voltar à escolha", run: showNativeNoticeChoice }] : []),
     ],
   );
 }
@@ -4795,6 +4835,11 @@ async function turnOffNtfy() {
 notifyBtn.addEventListener("pointerdown", (ev) => ev.preventDefault());
 notifyBtn.addEventListener("click", async () => {
   if (pushBusy) return;
+  if (isNativeApp) {
+    if (nativeNoticeBlocked()) return;
+    showNativeNoticeChoice();
+    return;
+  }
   if (mode === "install") {
     showInstallGuide(false);
     return;
@@ -5010,7 +5055,17 @@ const appleTouch = isAppleTouchDevice({ userAgent: navigator.userAgent, maxTouch
 let welcomeShown = false;
 
 function maybeWelcome() {
+  if (isNativeApp) { scheduleNativeNotice(); return; }
   if (welcomeShown || !pushPanel.hidden) return;
+  // Leva ao guia mesmo quando este Safari já viu as boas-vindas antes.
+  if (!standalone && loginForm.hidden && token && new URL(location.href).searchParams.get("install") === "1") {
+    const url = new URL(location.href);
+    url.searchParams.delete("install");
+    history.replaceState(null, "", url.pathname + url.search + url.hash);
+    welcomeShown = true;
+    showInstallGuide(false);
+    return;
+  }
   const step = welcomeStep({
     connected: Boolean(token) && loginForm.hidden,
     isNativeApp,
@@ -5128,7 +5183,7 @@ function showNotifyWelcome() {
   };
   showPushPanel(
     "Tudo pronto! ✅ O termpad está conectado ao seu Mac.\n\n" +
-      "Quer um aviso quando o Claude terminar uma tarefa ou pedir sua aprovação, mesmo com o iPad bloqueado ou em outro app?\n\n" +
+      "Quer um aviso quando o Claude, o Codex ou o agy terminar uma tarefa ou pedir sua aprovação, mesmo com o iPad bloqueado ou em outro app?\n\n" +
       "Dá para mudar depois no sino (🔔) lá em cima.",
     null,
     [
@@ -5145,4 +5200,152 @@ function showNotifyWelcome() {
       },
     ],
   );
+}
+
+// ---- Escolha de avisos do app nativo: uma vez por origem, sem tomar foco do terminal ----
+
+/** Painéis existentes têm prioridade; inclui acesso, QR, edição e aprovação. */
+function nativeNoticeBlocked() {
+  return Array.from(document.querySelectorAll(
+    '[role="dialog"], [role="alertdialog"], #login, #rename, #download-modal, #snippets-panel, #search-bar, #away',
+  )).some((el) => el !== pushPanel && !/** @type {HTMLElement} */ (el).hidden) ||
+    (!pushPanel.hidden && !nativeNoticeActive);
+}
+
+/** @type {number | undefined} */
+let nativeNoticeTimer;
+
+function scheduleNativeNotice() {
+  if (!isNativeApp) return;
+  // Uma aprovação que chega depois da escolha também tem prioridade. Volta quando ela sair.
+  if (nativeNoticeActive && nativeNoticeBlocked()) {
+    nativeNoticePending = true;
+    nativeNoticeActive = false;
+    pushPanel.hidden = true;
+  }
+  clearTimeout(nativeNoticeTimer);
+  nativeNoticeTimer = window.setTimeout(() => {
+    // Web Locks serializa páginas do mesmo servidor; as abas de terminal usam a mesma página.
+    if (navigator.locks) {
+      void navigator.locks.request("termpad.native.notice", { ifAvailable: true }, (lock) => {
+        if (lock) maybeNativeNotice();
+      }).catch(() => {});
+    } else maybeNativeNotice();
+  }, 600);
+}
+
+function maybeNativeNotice() {
+  const step = nativeNoticeStep({
+    isNativeApp,
+    connected: Boolean(token) && loginForm.hidden && tabs.some((tab) => tab.ws?.readyState === WebSocket.OPEN),
+    configReady: pushConfigReady,
+    seen: !nativeNoticePending && (nativeNoticeSeen || store.get(STORE.nativeNotice) === "1"),
+    busy: pushBusy || nativeNoticeBlocked(),
+    visible: document.visibilityState === "visible",
+    ntfy: pushConfig?.ntfy ?? null,
+    confirmedTopic: store.get(STORE.ntfyHere),
+  });
+  if (step) showNativeNoticeChoice();
+}
+
+function showNativeNoticeChoice() {
+  nativeNoticeSeen = true;
+  nativeNoticePending = false;
+  store.set(STORE.nativeNotice, "1");
+  showPushPanel(
+    "Como receber avisos com o iPad bloqueado?\n\n" +
+      "Ícone na Tela de Início (recomendado): avisos com o nome do TermPad, sem outro app. Você continua usando este app; o ícone só recebe os avisos.\n\n" +
+      "App ntfy: gratuito; precisa instalar o app e assinar um canal.\n\n" +
+      "Com o ícone e o ntfy ligados, você recebe dois avisos. Sem um deles, este app não garante avisos com o iPad bloqueado.\n\n" +
+      "Pode voltar à escolha pelo 🔔.",
+    null,
+    [
+      { label: "Criar ícone na Tela de Início", primary: true, run: openNativeInstallGuide },
+      { label: "Usar app ntfy", run: async () => {
+        nativeNoticeActive = false;
+        if (pushBusy) return;
+        pushBusy = true;
+        try {
+          // Lê de novo: outro aparelho pode ter ligado o canal desde a conexão.
+          await refreshPush();
+          if (!pushConfigReady || !pushConfig) throw new Error("sem configuração");
+          if (pushConfig.ntfy.enabled) showNtfyPanel(pushConfig.ntfy, true);
+          else await turnOnNtfy();
+        } catch {
+          showPushPanel("Não consegui ler os avisos do servidor. Tente de novo pelo 🔔.", null, [
+            { label: "Voltar à escolha", run: showNativeNoticeChoice },
+            { label: "Fechar", run: hidePushPanel },
+          ]);
+        } finally { pushBusy = false; }
+      } },
+      { label: "Agora não", run: hidePushPanel },
+    ],
+  );
+  nativeNoticeActive = true;
+}
+
+async function openNativeInstallGuide() {
+  nativeNoticeActive = false;
+  if (location.protocol !== "https:") {
+    showPushPanel(
+      "O ícone precisa de um endereço HTTPS para receber avisos. Conecte a este servidor por HTTPS e volte ao 🔔, ou use o ntfy.",
+      null,
+      [{ label: "Voltar à escolha", run: showNativeNoticeChoice }],
+    );
+    return;
+  }
+  if (pushBusy) return;
+  pushBusy = true;
+  try {
+    const res = await apiFetch("/api/pair/new", { method: "POST", signal: AbortSignal.timeout(5000) });
+    if (!res.ok) throw new Error("sem código");
+    const data = await res.json();
+    if (typeof data?.code !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(data.code)) throw new Error("código inválido");
+    const link = new URL(location.pathname, location.origin);
+    link.search = "?install=1";
+    link.hash = `p=${data.code}`;
+    const expiresAt = Date.now() + (Number(data.expiresInSec) || 180) * 1000;
+    const stillValid = () => {
+      if (Date.now() < expiresAt) return true;
+      showPushPanel("O link expirou. Prepare outro para abrir o Safari conectado.", null, [
+        { label: "Preparar de novo", run: openNativeInstallGuide },
+        { label: "Voltar à escolha", run: showNativeNoticeChoice },
+      ]);
+      return false;
+    };
+    showPushPanel(
+      "Abra no Safari e toque em Preparar ícone. Siga os passos, abra o ícone novo e ative os avisos. Depois continue usando este app.\n\nSe seu navegador padrão não for Safari, copie o link e cole na barra do Safari. O link vale 3 minutos e só uma vez.\n\nSe desistir, volte à escolha aqui ou pelo 🔔.",
+      null,
+      [
+        { label: "Abrir Safari conectado", primary: true, gesture: true, run: () => {
+          // O WKUIDelegate existente abre _blank fora do app, mesmo sendo o mesmo servidor.
+          // Executa direto no toque, sem await: evita bloqueio de janela no iPad.
+          if (stillValid()) window.open(link.href, "_blank", "noopener,noreferrer");
+        } },
+        { label: "Copiar link para o Safari", gesture: true, run: async () => {
+          if (!stillValid()) return;
+          try {
+            await navigator.clipboard.writeText(link.href);
+            flashStatus("link temporário copiado: cole na barra do Safari");
+          } catch { flashStatus("não consegui copiar; tente Abrir Safari conectado"); }
+        } },
+        { label: "Preparar de novo", run: openNativeInstallGuide },
+        { label: "Voltar à escolha", run: showNativeNoticeChoice },
+        { label: "Concluir", run: hidePushPanel },
+      ],
+    );
+  } catch {
+    showPushPanel("Não consegui abrir o Safari conectado. Confira a conexão com o servidor e tente de novo.", null, [
+      { label: "Voltar à escolha", run: showNativeNoticeChoice },
+      { label: "Tentar de novo", run: openNativeInstallGuide },
+    ]);
+  } finally { pushBusy = false; }
+}
+
+if (isNativeApp) {
+  new MutationObserver(scheduleNativeNotice).observe(document.body, { subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  document.addEventListener("visibilitychange", scheduleNativeNotice);
+  // Espera uma pausa na digitação; não limpa, desfoca nem reenvia o que está no terminal.
+  document.addEventListener("keydown", scheduleNativeNotice);
+  document.addEventListener("input", scheduleNativeNotice);
 }

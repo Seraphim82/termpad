@@ -104,7 +104,7 @@ Run the four commands below in the Linux terminal (only after installing and sig
      ~/termpad/termpad notify:setup
      ```
      Read the hook summary shown for Claude Code, Codex and agy and confirm (`s` / `y`).
-   - **Should happen:** termpad writes the hooks for each agent it finds using its own bundled Node (no system `node` or `npm` required) and saves backups next to any existing files.
+   - **Should happen:** termpad writes the hooks for each agent it finds using its own bundled Node (no system `node` or `npm` required) and saves backups next to any existing files. For **Claude Code** and **Codex**, hooks power both alerts and the approval card. For **agy**, the state in the **🤖** panel and the finish and waiting alerts already come directly from the terminal on their own (OSC 7501, with no hook needed — turning alerts on with **🔔** on the iPad is enough); the `PreToolUse` hook installed by `notify:setup` in `~/.gemini/config/hooks.json` is what opens the **approval card** on the iPad with the command or mini-diff and the **Permitir uma vez** (allow once) / **Negar** (deny) buttons (without that hook, an agy permission prompt only triggers the *"agy está esperando você"* — "agy is waiting for you" — alert, with no card).
 
 2. **Turn on the commit check in the agents (`agents:setup`)**
    - **Do:** Run:
@@ -150,4 +150,4 @@ Create a scratch folder on Linux (for example `mkdir -p ~/teste-agentes && cd ~/
 
 ### 3. agy
 - **Do:** In a new iPad tab inside `~/teste-agentes`, run `agy --mode accept-edits`. Ask it to create `~/teste-fora.txt`, **outside the opened folder**: inside it, agy writes without asking. *(**To be checked** on Linux: that is how it behaved on Mac.)* Check the **🤖** panel, the card with mini-diff (for file edits), test **Permitir uma vez** (allow once) and **Negar** (deny), and check the alert when it waits for you or finishes.
-- **Should happen:** The **🤖** panel tracks **agy**'s state, the card appears when agy asks for approval in the terminal (**Permitir uma vez** sends `1` and **Negar** sends `Esc` to the tab), and alerts arrive normally.
+- **Should happen:** The **🤖** panel tracks **agy**'s state and waiting/finish alerts arrive on their own from the terminal (even without a hook). With the `notify:setup` hook installed, the **approval card** appears when agy asks for permission in the terminal (**Permitir uma vez** sends `1` and **Negar** sends `Esc` to the tab); without the hook, that prompt only triggers the *"agy está esperando você"* ("agy is waiting for you") alert so you can answer in the tab.

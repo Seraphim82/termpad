@@ -77,13 +77,15 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   pelo iPad ligado à VM (usuário, 2026-12-27): a página abriu ao liberar e não abriu mais ao parar; conferido na VM que só a 443 ficou
   publicada e o Funnel desligado. A mensagem sem o operador foi conferida só com o `tailscale` falso.
 
-### 5. iPad físico com o servidor na VM Ubuntu — 🟡 (servidor conferido; falta olhar no iPad com o app novo)
+### 5. iPad físico com o servidor na VM Ubuntu — ✅ (2026-12-27, usuário no iPad com o app novo)
 - Reinstalar o app e parear pelo QR; abas, blocos 📦, 🗂, 🔀, 🔌, painel 🤖, cartão com mini-diff, colar imagem com ⌘V, tela
   ligada, aviso com o iPad bloqueado; trocar para o Mac e voltar.
 
 - 2026-12-27, a pedido do usuário, feito pelo Claude **sem o iPad**: os mesmos pedidos do app, pelo HTTPS do Tailscale, contra a VM. Certos:
   marcas dos blocos 📦, 🔀 (status e diff), 🗂 (lista e leitura com acento), envio de imagem íntegro, sair 8 s e voltar à mesma aba, e 401 sem
-  senha. **Falta no iPad**, quando o app for reinstalado: ver essas telas, ⌘V de imagem, tela ligada e trocar para o Mac e voltar.
+  senha.
+- 2026-12-27, usuário, no iPad com o app reinstalado e a VM: 📦, 🔀 com as linhas, 🗂, ⌘V de imagem, tela ligada com a IA trabalhando e
+  trocar para o Mac e voltar sem pedir QR.
 
 ### 6. Versão 2.5.0 — ⬜
 - `package.json`, guias em português e inglês, PDFs, tag e Release. Push, PR e tag com autorização; quem publica é o usuário.
@@ -109,7 +111,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   porta 7681: nem a versão nova nem a anterior ligaram ("Porta 7681 ocupada"). Contorno: religar o `tailscale serve` e rodar
   `termpad service:install`. A corrigir: a atualização não deveria trocar o endereço, e a mensagem final deveria dizer o motivo.
 
-- 🟡 **(corrigido pelo Codex, revisado e juntado; falta reinstalar o app)** **Mensagens do app que só citam `npm run` (achado do agy, 2026-12-27):** token recusado, QR ou link inválido e erros de pareamento
+- 🟡 **(corrigido pelo Codex, revisado e juntado; app reinstalado no iPad em 2026-12-27 às 18:01, falta ver as mensagens)** **Mensagens do app que só citam `npm run` (achado do agy, 2026-12-27):** token recusado, QR ou link inválido e erros de pareamento
   (`ContentView.swift`, `ConnectionConfig.swift`). No Linux pelo pacote o comando é `termpad ...`. Precisa reinstalar o app.
 
 - ✅ **O agy não avisava quando terminava (usuário, 2026-12-27, na VM com o iPad bloqueado; no Mac era igual):** o servidor só mandava aviso no
@@ -122,14 +124,28 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   - Conferido e certo: subagente, tarefa em segundo plano e fila dão um término só; Esc, Ctrl+C, sair e retomar não avisam.
   - Para decidir depois: "terminou uma tarefa" também aparece quando deu erro; tarefa que acaba enquanto o iPad está bloqueando avisa só na aba.
 - ✅ **Avisos do Linux com o app aberto no Mac (usuário, 2026-12-27):** com o iPad de volta ao Mac, os avisos da VM continuam chegando pelo ntfy.
-- ⬜ **Escolher os avisos na primeira conexão (aprovado pelo usuário, 2026-12-27):** quem usa só o app nativo não recebe aviso com o iPad
+- ✅ **Avisos do agy, revisão final (agy, 2026-12-27, revisado e juntado pelo Claude):** negar com Esc deixava o painel 🤖 preso em "Rodando";
+  `done` repetido contava a tarefa duas vezes no "Enquanto você saiu"; textos do 🔔 e guias citam o agy. Provado com o agy 1.6.4 real no Mac,
+  inclusive o `error` de verdade. **Falta** repetir na VM e no iPad depois de instalar.
+- ✅ **"agy parou com um erro"** em vez de "terminou uma tarefa" (proposta do agy, aprovada pelo usuário em 2026-12-27, com a mudança dos dois
+  testes que fixavam o texto antigo). Só push com a tela fechada, como o término; na tela, a faixa fica até ser fechada. O painel 🤖 ainda
+  mostra "Terminou". Falta instalar.
+- ⬜ **Proposta do agy, para o usuário decidir:** tarefa que termina enquanto o iPad ainda está bloqueando: conferir de novo em ~1,8 s e aí
+  mandar o push, para todas as IAs.
+- ⬜ **Aprovação reenviada na reconexão vai sem `np`** (achado do agy, não conferido): quem reconecta olhando outra aba pode receber o aviso do
+  app além do ntfy (`ApprovalStore.pendingFor`, `src/approvals.ts`).
+- 🟡 **(feito pelo Codex em 2026-12-27, revisado e juntado; provado na página real no Chrome; não precisa reinstalar o app; falta ver no iPad)** **Escolher os avisos na primeira conexão (aprovado pelo usuário, 2026-12-27):** quem usa só o app nativo não recebe aviso com o iPad
   bloqueado sem o ntfy, e o app só explica isso ao ligar o 🔔. Oferecer a escolha ao conectar em cada servidor: ícone da Tela de Início
   (direto, sem outro app; recomendado) ou ntfy. Se o ntfy já estiver ligado, dar um jeito de ver o nome do canal sem desligar e religar.
-- ⬜ **Nome do computador no aviso (aprovado pelo usuário, 2026-12-27):** com Mac e Linux juntos, os avisos são iguais e não dizem de onde
+- 🟡 **(feito pelo Claude em 2026-12-27 com o símbolo do sistema, 🍎 ou 🐧, no título; o nome da máquina não sai dela; falta ver no iPad)** **Nome do computador no aviso (aprovado pelo usuário, 2026-12-27):** com Mac e Linux juntos, os avisos são iguais e não dizem de onde
   vieram; isso confundiu os testes. Cuidado: no ntfy o texto passa pelo servidor dele, então decidir o que pode sair.
 - ✅ **Aviso de término do Claude Code e do Codex na VM:** repetido com o iPad inscrito no canal; os dois chegaram (usuário, 2026-12-27) e os
   envios foram conferidos no ntfy.
-- 🟡 **(feito pelo Claude em 2026-12-27; falta conferir no iPad)** **Aviso em dobro no app nativo (usuário, 2026-12-27):** logo depois de bloquear, chegam dois: o do ntfy e o do próprio app
+- ✅ **(feito pelo Claude e conferido pelo usuário no iPad com a VM em 2026-12-27; falta instalar no Mac)** **Texto estranho na linha de comando ao trocar de servidor e voltar**
+  (`11;rgb:0000/0000/0000…1;2c`), achado pelo usuário. O histórico reenviado traz perguntas antigas dos programas (cor de fundo, tipo do
+  terminal); o xterm respondia de novo e a resposta caía no shell. O servidor manda `h` antes do histórico e a página cala só as respostas
+  automáticas enquanto o lê. Reproduzido e provado com a página real num Chrome separado, antes e depois. Vale para Mac e Linux.
+- ✅ **(feito pelo Claude e conferido pelo usuário no iPad ligado à VM em 2026-12-27: chega só o do ntfy)** **Aviso em dobro no app nativo (usuário, 2026-12-27):** logo depois de bloquear, chegam dois: o do ntfy e o do próprio app
   (`termpadNotify`, em `public/app.js`), que ainda está ativo por um tempo. Mandar um só sem perder nenhum: por exemplo, o app confirma que
   mostrou e o servidor só manda pelo ntfy se a confirmação não vier em poucos segundos.
   - A primeira ideia não serve: o usuário pode ter outros aparelhos no mesmo canal ("preservar todos os avisos"). A versão do Codex com ela não
@@ -139,7 +155,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
     com o iPad bloqueado.
   - 2026-12-27, a pedido do usuário, conferido pelo Claude com a página real num Chrome separado, app e ntfy falsos: antes de confirmar, dois
     avisos; depois, um só no término, na espera e na aprovação, também após reabrir. Desligado o ntfy, o app volta a avisar. Aprovação que vence
-    (90 s) ainda gera um lembrete do app, de propósito. **Falta** ver no iPad de verdade.
+    (90 s) ainda gera um lembrete do app, de propósito.
   - Junto: no app nativo, o 🔔 ligado mostra o nome do canal, com "Desligar avisos", em vez de desligar no toque.
 
 ## Fica para depois

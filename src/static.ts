@@ -94,6 +94,11 @@ export function assetVersion(): string {
   return Math.floor(newest).toString(36);
 }
 
+/** Põe o símbolo do sistema (🍎, 🐧) na página, para o título da notificação do app. */
+export function applyHostMark(content: string, mark: string): string {
+  return content.replaceAll("__HOST_MARK__", mark);
+}
+
 /** Troca o marcador de versão pelo valor atual. */
 export function applyVersion(content: string, version: string): string {
   return content.replaceAll("__VERSION__", version);

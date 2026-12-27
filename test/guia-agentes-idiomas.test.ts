@@ -26,4 +26,7 @@ test("AGENTES-NO-LINUX: comandos ~/termpad/termpad existem no CLI e notas em ing
   }
   assert.ok(read("docs/NOTAS-2.5.0.md").includes("(./AGENTES-NO-LINUX.md)"));
   assert.ok(read("docs/NOTAS-2.5.0.en.md").includes("(./AGENTES-NO-LINUX.en.md)"));
+  // Explica o que o agy avisa sozinho (OSC 7501) e o que depende do hook (PreToolUse / cartão de aprovação).
+  assert.match(read("docs/AGENTES-NO-LINUX.md"), /OSC 7501.*PreToolUse/s);
+  assert.match(read("docs/AGENTES-NO-LINUX.en.md"), /OSC 7501.*PreToolUse/s);
 });

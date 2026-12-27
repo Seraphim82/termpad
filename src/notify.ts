@@ -13,15 +13,17 @@ import { randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
-export type NotifyKind = "stop" | "permission" | "waiting";
+/** "error" (a IA parou com erro) só nasce no servidor, pelo estado que o agy informa: hook nenhum manda. */
+export type NotifyKind = "stop" | "error" | "permission" | "waiting";
 
-export const NOTIFY_KINDS: readonly NotifyKind[] = ["stop", "permission", "waiting"];
+/** Avisos que um hook pode pedir. */
+export const NOTIFY_KINDS: readonly Exclude<NotifyKind, "error">[] = ["stop", "permission", "waiting"];
 
 /**
  * O que o hook pode mandar a `POST /api/notify`: os avisos e "start" (item 9, `UserPromptSubmit`:
  * você mandou um pedido à IA). "start" só muda o painel dos agentes: nunca vira aviso nem push.
  */
-export type HookKind = NotifyKind | "start";
+export type HookKind = Exclude<NotifyKind, "error"> | "start";
 
 export const HOOK_KINDS: readonly HookKind[] = [...NOTIFY_KINDS, "start"];
 
@@ -42,6 +44,7 @@ function textsFor(agent: NotifyAgent): Readonly<Record<NotifyKind, FixedText>> {
   const who = AGENT_LABEL[agent];
   return {
     stop: { title: "termpad", message: `${who} terminou uma tarefa.`, priority: 3, tags: ["white_check_mark"] },
+    error: { title: "termpad", message: `${who} parou com um erro.`, priority: 4, tags: ["x"] },
     permission: { title: "termpad", message: `${who} precisa da sua aprovação.`, priority: 4, tags: ["warning"] },
     waiting: { title: "termpad", message: `${who} está esperando você.`, priority: 3, tags: ["hourglass"] },
   };
@@ -60,6 +63,19 @@ export const NOTIFY_TEXT = TEXTS.claude;
 /** Texto fixo de um aviso para a IA que o mandou. */
 export function notifyText(kind: NotifyKind, agent: NotifyAgent = "claude"): FixedText {
   return (TEXTS[agent] ?? TEXTS.claude)[kind];
+}
+
+/**
+ * Símbolo do sistema no título dos avisos, para saber de qual computador vieram. Só o sistema: o nome da
+ * máquina não sai dela.
+ */
+export function systemMark(platform: NodeJS.Platform = process.platform): string {
+  return platform === "darwin" ? "🍎" : platform === "linux" ? "🐧" : platform === "win32" ? "🪟" : "";
+}
+
+/** "termpad" ou "🐧 termpad". */
+export function markedTitle(title: string, mark = ""): string {
+  return mark ? `${mark} ${title}` : title;
 }
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -93,7 +109,7 @@ export function parseNotifyRequest(
  * as que travam o trabalho se você não vir.
  */
 export function shouldPush(kind: NotifyKind, viewersOfSession: number): boolean {
-  if (kind === "stop") return viewersOfSession === 0;
+  if (kind === "stop" || kind === "error") return viewersOfSession === 0;
   return true;
 }
 
@@ -192,7 +208,7 @@ export function ntfyServer(env: Record<string, string | undefined>): string | nu
 /** Texto do push de teste (`npm run notify:setup` e `npm run notify:test`). */
 export const NOTIFY_TEST_TEXT = {
   title: "termpad",
-  message: "Avisos do termpad ligados. Você vai receber quando o Claude ou o Codex terminar ou pedir aprovação.",
+  message: "Avisos do termpad ligados. Você vai receber quando o agy, o Claude ou o Codex terminar ou pedir aprovação.",
   priority: 3,
   tags: ["bell"],
 } as const;
@@ -205,11 +221,12 @@ export function buildNtfyPublish(
   topic: string,
   kindOrText: NotifyKind | NtfyText,
   agent: NotifyAgent = "claude",
+  mark = "",
 ): { url: string; body: string } {
   const t = typeof kindOrText === "string" ? notifyText(kindOrText, agent) : kindOrText;
   return {
     url: `${server}/`,
-    body: JSON.stringify({ topic, title: t.title, message: t.message, priority: t.priority, tags: [...t.tags] }),
+    body: JSON.stringify({ topic, title: markedTitle(t.title, mark), message: t.message, priority: t.priority, tags: [...t.tags] }),
   };
 }
 
@@ -219,10 +236,11 @@ export async function sendNtfy(opts: {
   topic: string;
   text: NotifyKind | NtfyText;
   agent?: NotifyAgent;
+  mark?: string;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
 }): Promise<{ result: "sent" | "failed"; reason?: string }> {
-  const { url, body } = buildNtfyPublish(opts.server, opts.topic, opts.text, opts.agent);
+  const { url, body } = buildNtfyPublish(opts.server, opts.topic, opts.text, opts.agent, opts.mark);
   try {
     const res = await (opts.fetchImpl ?? fetch)(url, {
       method: "POST",
@@ -242,6 +260,7 @@ export type PushResult = "sent" | "disabled" | "failed";
 /** Cria a função que manda o push. Lê o canal a cada envio (ativar/desativar não exige reinício). */
 export function createNtfyNotifier(opts: {
   topicFile: string;
+  mark?: string;
   env?: Record<string, string | undefined>;
   fetchImpl?: typeof fetch;
   timeoutMs?: number;
@@ -255,7 +274,7 @@ export function createNtfyNotifier(opts: {
       opts.onError?.("TERMPAD_NTFY_URL inválida (use https://...); push não enviado.");
       return "failed";
     }
-    const r = await sendNtfy({ server, topic, text: kind, agent, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs });
+    const r = await sendNtfy({ server, topic, text: kind, agent, mark: opts.mark, fetchImpl: opts.fetchImpl, timeoutMs: opts.timeoutMs });
     if (r.result === "failed") opts.onError?.(`${r.reason}; push não entregue.`);
     return r.result;
   };

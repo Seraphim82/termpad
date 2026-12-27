@@ -52,6 +52,8 @@ export interface Viewer {
   /** Aviso do Claude Code ou do Codex nesta sessão (terminou / pede aprovação / esperando). */
   notify?(kind: NotifyKind, agent: NotifyAgent, pushed: boolean): void;
   /** Pedido de aprovação desta sessão esperando a decisão do iPad. */
+  /** O próximo `output` é histórico reenviado, não saída de agora. */
+  history?(): void;
   approval?(req: ApprovalView): void;
   /** O pedido terminou (decidido, expirou, cancelado): o app esconde os botões. */
   approvalDone?(id: string, outcome: ApprovalOutcome): void;
@@ -250,7 +252,10 @@ export class Session {
     this.viewers.add(viewer);
     const { plan, data } = this.scrollback.since(from);
     viewer.resumed?.(plan);
-    if (data) viewer.output(data, this.scrollback.end);
+    if (data) {
+      viewer.history?.();
+      viewer.output(data, this.scrollback.end);
+    }
     return plan;
   }
 

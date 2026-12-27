@@ -31,7 +31,7 @@
 import { fileURLToPath } from "node:url";
 import { type BuiltDiff, buildApprovalDiff, checkUncommitted, GIT_CHECK_BUDGET_MS } from "./approval-diff.ts";
 import { APPROVAL_WAIT_MS, describeToolInput, sanitizeApprovalText, sanitizeToolName } from "./approvals.ts";
-import { type HookKind, NOTIFY_AGENTS, type NotifyAgent, type NotifyKind } from "./notify.ts";
+import { type HookKind, NOTIFY_AGENTS, type NotifyAgent } from "./notify.ts";
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -52,7 +52,7 @@ export function classifyHookEvent(event: string, payload: unknown): HookKind | n
   // "waiting" = Notification do Claude com o PermissionRequest instalado: a aprovação já foi
   // avisada por ele, então aqui só "esperando por você" (evita aviso duplicado).
   if (event === "waiting") {
-    const kind = classifyHookEvent("notification", payload) as NotifyKind | null;
+    const kind = classifyHookEvent("notification", payload);
     return kind === "permission" ? null : kind;
   }
   if (event !== "notification") return null;

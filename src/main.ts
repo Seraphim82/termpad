@@ -10,6 +10,7 @@ import { insecureBindWarning, loadConfig, shellTabName } from "./config.ts";
 import { loadOrCreateToken } from "./auth.ts";
 import { hardenLogPermissions, rotateLogIfOversized } from "./launchd.ts";
 import { homedir } from "node:os";
+import { systemMark } from "./notify.ts";
 import { createPushChannels } from "./push-channels.ts";
 import { codexHooksFile } from "./notify-setup.ts";
 import { PortShares } from "./port-share.ts";
@@ -49,6 +50,7 @@ const channels = createPushChannels({
   projectDir,
   settingsFile: join(homedir(), ".claude", "settings.json"),
   codexHooksFile: codexHooksFile(process.env, homedir()),
+  mark: systemMark(),
   onError: (msg) => console.error(`[termpad] aviso: ${msg}`),
 });
 const server = createServer({

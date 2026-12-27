@@ -22,6 +22,18 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 
 ### 1. Protótipo da troca instantânea — ⬜
 - Mac e Linux abertos ao mesmo tempo, com uma barra para pular de um para o outro sem recarregar.
+- **A barra, como o usuário pediu (2026-12-27):** três botões, **MAC**, **LINUX** e **WINDOWS**, no espaço vazio do canto inferior direito, na
+  linha das teclas. Sistema operando = colorido; fora do ar = apagado. Tocar troca o servidor. O topo da tela e o ⌘, (Configurar servidor…)
+  continuam iguais.
+- **Bolinha verde (usuário, 2026-12-27):** "o sistema que estiver operando fica com uma bolinha verde dentro da caixa dele os outros não".
+  A bolinha marca o sistema em uso na tela, um só por vez; a cor diz quais estão no ar. Confirmado por ele.
+- **Ícone no lugar do texto (usuário, 2026-12-27):** cada botão mostra o símbolo do sistema, sem escrever MAC, LINUX ou WINDOWS. Ícones
+  escolhidos por ele em `docs/icones-2.6/` (`mac.svg`, `linux.svg`, `windows.svg`): conjuntos Boxicons e Ant Design, pelo nome dos arquivos. São
+  de uma cor só e seguem a cor do botão (`currentColor`); conferir a licença dos dois conjuntos e dar o crédito. O nome fica só para o leitor de tela. Antes de publicar, conferir as regras de uso das marcas da Apple e da Microsoft.
+- **Cores com o sistema ligado (usuário, 2026-12-27):** Apple **branco**, Linux **amarelo**, Windows **azul**. Desligado = apagado, em cinza.
+- A decidir com ele: o que faz o toque num apagado; dois servidores do mesmo sistema; WINDOWS
+  aparece apagado até a 3.0; onde ficam os botões quando faltar espaço (iPad em pé, teclado virtual).
+- A estudar: os botões podem vir antes das duas páginas vivas, trocando como hoje (recarrega a página), se ele quiser mais cedo.
 - Medir no iPad físico a memória, a bateria e o que acontece ao bloquear e voltar, com dois sistemas.
 - Aceite: o usuário experimenta no iPad e decide se segue. Se não ficar bom, a 2.6 para aqui.
 

@@ -54,20 +54,23 @@ export function createPushChannels(opts: {
   /** ~/.codex/hooks.json (ausente = não liga o Codex). Só mexe se a pasta do Codex existir. */
   codexHooksFile?: string;
   env?: Record<string, string | undefined>;
+  /** Símbolo do sistema no título dos avisos (`systemMark`). */
+  mark?: string;
   fetchImpl?: typeof fetch;
   onError?: (message: string) => void;
 }): PushChannels {
+  const mark = opts.mark;
   const env = opts.env ?? process.env;
   const keysFile = join(opts.stateDir, "vapid.json");
   const subscriptionsFile = join(opts.stateDir, "push-subscriptions.json");
   const topicFile = join(opts.stateDir, "ntfy-topic");
   const commandFor = termpadHookCommandFor(opts.projectDir);
-  const ntfy = createNtfyNotifier({ topicFile, env, fetchImpl: opts.fetchImpl, onError: opts.onError });
+  const ntfy = createNtfyNotifier({ topicFile, mark, env, fetchImpl: opts.fetchImpl, onError: opts.onError });
   // Só mexe no Codex se ele estiver neste Mac (a pasta ~/.codex existe).
   const codexPresent = () => Boolean(opts.codexHooksFile) && existsSync(dirname(opts.codexHooksFile!));
 
   const webPush = (kind: NotifyKind | "test", agent?: NotifyAgent) =>
-    sendWebPush({ kind, agent, keysFile, subscriptionsFile, fetchImpl: opts.fetchImpl, onError: opts.onError });
+    sendWebPush({ kind, agent, mark, keysFile, subscriptionsFile, fetchImpl: opts.fetchImpl, onError: opts.onError });
 
   return {
     async push(kind, agent = "claude") {
@@ -114,7 +117,7 @@ export function createPushChannels(opts: {
       const [wp, nt] = await Promise.all([
         webPush("test"),
         topic && server
-          ? sendNtfy({ server, topic, text: NOTIFY_TEST_TEXT, fetchImpl: opts.fetchImpl }).then((r) => r.result)
+          ? sendNtfy({ server, topic, text: NOTIFY_TEST_TEXT, mark, fetchImpl: opts.fetchImpl }).then((r) => r.result)
           : Promise.resolve<PushResult>("disabled"),
       ]);
       return { webPush: wp.sent, ntfy: nt };

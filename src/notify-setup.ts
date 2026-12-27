@@ -17,7 +17,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { stableNodePath } from "./launchd.ts";
 import { APPROVAL_HOOK_TIMEOUT_S } from "./approvals.ts";
-import { createNtfyTopic, loadNtfyTopic, NOTIFY_TEST_TEXT, ntfyServer, sendNtfy } from "./notify.ts";
+import { createNtfyTopic, loadNtfyTopic, NOTIFY_TEST_TEXT, ntfyServer, sendNtfy, systemMark } from "./notify.ts";
 
 /** Trecho que identifica os hooks do termpad no settings.json do Claude Code. */
 export const HOOK_MARKER = "claude-hook.ts";
@@ -339,7 +339,7 @@ async function sendTest(topic: string): Promise<boolean> {
     console.error("TERMPAD_NTFY_URL inválida (use https://...).");
     return false;
   }
-  const r = await sendNtfy({ server, topic, text: NOTIFY_TEST_TEXT });
+  const r = await sendNtfy({ server, topic, text: NOTIFY_TEST_TEXT, mark: systemMark() });
   if (r.result === "sent") console.log("📨 Push de teste enviado. Ele deve aparecer no iPad em alguns segundos.");
   else console.error(`⚠️  O push de teste não foi entregue (${r.reason}). Confira a internet do computador.`);
   return r.result === "sent";

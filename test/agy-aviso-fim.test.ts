@@ -57,8 +57,9 @@ test("agy: terminou com você olhando a aba = aviso só na aba, sem push (como o
   assert.deepEqual(await run(["state=working", "state=done"], true), { push: [], tab: ["agy|stop"] });
 });
 
-test("agy: terminou com erro também avisa", async () => {
-  assert.deepEqual((await run(["state=working", "state=failed"])).push, ["agy|stop"]);
+// Decisão do usuário (2026-12-27): erro não é mais avisado como "terminou uma tarefa".
+test("agy: parou com erro avisa como erro, não como término", async () => {
+  assert.deepEqual((await run(["state=working", "state=failed"])).push, ["agy|error"]);
 });
 
 test("agy: pergunta no meio da tarefa = 'está esperando você'", async () => {
@@ -85,7 +86,7 @@ for (const [name, states, expected] of REAL) {
 }
 
 test("agy 1.6.4: o erro vem como `error` e avisa como o antigo `failed`", async () => {
-  assert.deepEqual((await run(["state=working", "state=error"])).push, ["agy|stop"]);
+  assert.deepEqual((await run(["state=working", "state=error"])).push, ["agy|error"]);
 });
 
 test("agy: terminou com você olhando, bloqueou e terminou outra em segundos = o segundo aviso sai", async () => {
