@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>termpad v2.0.0 — Full Guide &amp; Overview</title>
+<link rel="stylesheet" href="pdf.css">
+<style>
+  .hero { text-align: center; padding-top: 10mm; }
+  .logo { width: 17mm; height: 17mm; border-radius: 4mm; background: #121219; border: 1px solid #2a2a3c; margin: 0 auto 5mm; display: flex; align-items: center; justify-content: center; font-family: var(--mono); font-size: 17pt; font-weight: 800; color: var(--green); box-shadow: 0 0 22px rgba(140, 90, 220, 0.25); }
+  .hero h1 { font-size: 30pt; margin-bottom: 4mm; }
+  .hero .tagline { font-size: 10.5pt; color: #c3c3d6; line-height: 1.55; max-width: 150mm; margin: 0 auto 5mm; }
+  .pills { display: flex; flex-wrap: wrap; justify-content: center; gap: 2mm; max-width: 140mm; margin: 0 auto; }
+  .pill { font-size: 7.3pt; font-weight: 600; padding: 1.2mm 3mm; border-radius: 5mm; border: 1px solid #2c2c40; background: #13131c; color: #d6d6e4; }
+  .pill.g { color: var(--green); border-color: #245a3c; background: #0e2018; }
+  .pill.p { color: var(--purple); border-color: #48386e; background: #191326; }
+  .device { margin: 9mm auto 0; width: 170mm; border-radius: 5mm; background: #1a1a24; padding: 3mm; border: 1px solid #2b2b3d; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5); }
+  .screen { background: #050507; border-radius: 3mm; overflow: hidden; border: 1px solid #22222f; }
+  .tabs { display: flex; align-items: center; gap: 1.5mm; padding: 1.8mm 2.5mm; border-bottom: 1px solid #1c1c28; background: #0c0c12; font-size: 6.8pt; }
+  .tabs .t { padding: 0.8mm 2.5mm; border-radius: 1.2mm; color: #888; }
+  .tabs .t.on { background: #1c1c28; color: #eee; }
+  .tabs .sp { flex: 1; }
+  .tabs .btn { border: 1px solid #262636; border-radius: 1mm; padding: 0.6mm 1.6mm; color: #aaa; }
+  .tabs .conn { color: #8fd9a8; padding-right: 1mm; }
+  .term { font-family: var(--mono); font-size: 6.9pt; line-height: 1.75; padding: 3mm 4mm; color: #c8c8d8; min-height: 46mm; white-space: pre; }
+  .term .pr { color: var(--blue); } .term .g { color: var(--green); } .term .m { color: var(--dim); } .term .p { color: var(--purple); } .term .u { color: #9cc0ff; text-decoration: underline; }
+  .keys { display: flex; gap: 1.5mm; padding: 2mm 2.5mm; border-top: 1px solid #1c1c28; background: #0c0c12; }
+  .keys span { font-family: var(--mono); font-size: 6.5pt; color: #aaa; border: 1px solid #262636; border-radius: 1mm; padding: 0.8mm 2mm; }
+  .stats { margin-top: 9mm; }
+  .feat h3 { margin-bottom: 1.2mm; }
+  .feat p { font-size: 7.7pt; line-height: 1.45; }
+  .grid2.tight { gap: 2.4mm; }
+  .cta { display: flex; justify-content: space-between; align-items: center; }
+</style>
+</head>
+<body>
+
+<!-- PAGE 1 · COVER -->
+<section class="page">
+  <div class="hero">
+    <div class="logo">&gt;_</div>
+    <h1>termpad</h1>
+    <p class="tagline">Turn your iPad into the full terminal of your Mac or Linux machine.<br>Run <b>Claude Code</b>, <b>Antigravity</b>, <b>Git</b> and dev servers, at home or away, through Tailscale.</p>
+    <div class="pills">
+      <span class="pill g">Open Source · MIT</span>
+      <span class="pill p">Home Screen icon (PWA) + optional native app</span>
+      <span class="pill">994 Automated Tests</span>
+      <span class="pill">Zero-Build · Node 23.6+</span>
+      <span class="pill g">v2.0.0</span>
+    </div>
+  </div>
+
+  <div class="device">
+    <div class="screen">
+      <div class="tabs">
+        <span class="t on">claude ×</span><span class="t">● dev-server</span><span class="t">git</span>
+        <span class="sp"></span>
+        <span class="conn"><span class="dot g"></span>online</span>
+        <span class="btn">⌕</span><span class="btn">◫</span><span class="btn">A-</span><span class="btn">A+</span><span class="btn">◐</span><span class="btn">+</span>
+      </div>
+<div class="term"><span class="pr">dev@macbook</span> <span class="b">~/projects/termpad</span> <span class="m">(main)</span> % claude
+<span class="m">╭──────────────────────────────────────────────────────────────╮</span>
+<span class="m">│</span> <b>Claude Code</b> · connected to your Mac's real shell via Tailscale <span class="m">│</span>
+<span class="m">╰──────────────────────────────────────────────────────────────╯</span>
+
+› Look at the screenshot sent from the iPad: <span class="p">~/termpad-uploads/ipad-screen.png</span>
+<span class="m">✔ Reading the file saved on the Mac (0600 permission)…</span>
+<span class="m">✔ Dev server running at</span> <span class="u">http://localhost:3000</span> <span class="m">(tap to open it in Safari on the iPad!)</span>
+<span class="g">✔ 994/994 tests passing · 0 vulnerabilities</span> · ready to deploy.</div>
+      <div class="keys"><span>⚡</span><span>📎</span><span>📥</span><span>esc</span><span>tab</span><span>⇧tab</span><span>^C</span><span>ctrl</span><span>←</span><span>↑</span><span>↓</span><span>→</span></div>
+    </div>
+  </div>
+
+  <div class="grid3 stats">
+    <div class="card stat"><div class="n">994 / 994</div><div class="l">Tests (Node + Swift + Red Team)</div></div>
+    <div class="card stat"><div class="n">0</div><div class="l">Vulnerabilities &amp; Telemetry</div></div>
+    <div class="card stat"><div class="n">100%</div><div class="l">Your Mac · Your Control</div></div>
+  </div>
+
+  <p class="install-link" style="text-align:center;margin-top:7mm">The installer speaks English and Portuguese. The iPad app is in Portuguese only for now,<br>so this guide quotes its buttons by their Portuguese name, with the meaning next to it.</p>
+
+  <div class="footer"><span>termpad v2.0.0 · Product Guide</span><span><a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a></span></div>
+</section>
+
+<!-- PAGE 2 · ARCHITECTURE & FEATURES -->
+<section class="page">
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">Architecture &amp; Main Features</span></div>
+
+  <h2>Why termpad?</h2>
+  <p class="lead">iPadOS keeps apps in a sandbox and blocks Node, Docker, Claude Code and Antigravity. <b>termpad</b> solves this: the heavy work stays on your Mac, and the iPad becomes a fast, secure screen, through an encrypted tunnel.</p>
+
+  <div class="card flow">
+    <div class="node"><b>iPad (Screen + Keyboard)</b><span>Home Screen icon or native app</span></div>
+    <div class="arrow">── WebSocket + Token ──▶<small>(HTTPS · WireGuard / Tailscale)</small></div>
+    <div class="node"><b>Mac (termpad)</b><span>launchd + caffeinate -s</span></div>
+    <div class="arrow">── Real PTY ──▶</div>
+    <div class="node"><b>Your Shell (zsh)</b><span>claude · agy · git · dev</span></div>
+  </div>
+
+  <h2 class="mt">The core of termpad</h2>
+  <div class="grid2 tight">
+    <div class="card feat"><span class="tag g">Productivity</span><h3>Tabs &amp; Sessions That Stay Alive</h3><p>Open as many tabs as you need (<code>claude</code>, <code>server</code>, <code>git</code>). Locked the iPad or switched apps? Sessions live on in the Mac (24 h idle; while Claude works, they never expire) with history, search (<code>⌕</code>) and Split View (<code>◫</code>).</p></div>
+    <div class="card feat"><span class="tag p">Two ways to use it</span><h3>Home Screen Icon or Native App</h3><p><b>Recommended:</b> the Safari icon (PWA) installs in 1 minute, never expires and gets alerts. <b>Optional:</b> the native app (Xcode, renewed every 7 days) unlocks <code>Cmd+T</code>, <code>Cmd+W</code>, <code>Cmd+1..9</code> and <code>Cmd+F</code> on the Magic Keyboard.</p></div>
+    <div class="card feat"><span class="tag g">Live status</span><h3>Connection Light</h3><p>Next to the magnifier: <span class="dot g"></span><b>online</b>, <span class="dot a"></span><b>connecting</b> or <span class="dot r"></span><b>offline</b> (Mac off, asleep, or iPad without internet). Tap it when offline to reconnect; after 30 s it explains what to check.</p></div>
+    <div class="card feat"><span class="tag a">Native app · Always current</span><h3>Renew the App in 1 Tap</h3><p>A free Apple account signs the app for 7 days. One day before, the app offers <b>Reinstalar agora</b> (reinstall now): the Mac runs <code>npm run ios:deploy</code> by itself over Wi-Fi, and the app tells you if it fails.</p></div>
+    <div class="card feat"><span class="tag b">Look &amp; comfort</span><h3>13 Themes + Zoom + Visible Version</h3><p>From OLED to three neon ones, chosen from a list with color samples; font size with <code>A-</code>/<code>A+</code> or <code>Cmd+</code>/<code>Cmd-</code>. In the native app, the app and Mac versions are in <b>Ajuda</b> (help).</p></div>
+    <div class="card feat"><span class="tag b">Dev experience</span><h3>Clickable Links + localhost Rewrite</h3><p>Tap any URL in the terminal to open it in Safari. Links to <code>localhost:3000</code> or <code>127.0.0.1:5173</code> are rewritten to the Mac's address, for an instant preview.</p></div>
+    <div class="card feat"><span class="tag p">Files &amp; cloud</span><h3>Upload 📎, Download 📥 + Drives</h3><p>Send photos and files from any iPad drive to the Mac, and download files from the Mac to the Files app (secrets are blocked). <code>npm run drives:setup</code> maps your drives in <code>~/termpad-drives/</code>.</p></div>
+    <div class="card feat new"><span class="tag g">Easy setup</span><h3>Installer in Windows + Safe Pairing</h3><p><code>TermPad.pkg</code> includes everything, needs no Terminal and asks its questions in windows: Tailscale, HTTPS, service, alerts and a <b>one-time QR code (3 min)</b>. The Home Screen icon opens already connected.</p></div>
+    <div class="card feat"><span class="tag a">Multi-host</span><h3>QR Reader &amp; Token Change</h3><p>In the icon, <b>📷 Ler QR Code</b> (scan QR code) opens the camera inside termpad. In the native app, the camera confirms the host and keeps several Macs in the Keychain. After <code>token:rotate</code>, just scan again.</p></div>
+    <div class="card feat new"><span class="tag p">AI agents</span><h3>Claude Code, Codex and agy Alerts 🔔</h3><p>Finished, needs approval or waiting: the alert arrives <b>even with the iPad locked</b> (Web Push, no third-party app). Nothing is approved without your tap.</p></div>
+  </div>
+
+  <div class="footer"><span>termpad v2.0.0 · Architecture &amp; Features</span><span>Page 2 of 5</span></div>
+</section>
+
+<!-- PAGE 3 · NEW IN 2.0 -->
+<section class="page">
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">What version 2.0 brought</span></div>
+
+  <h2>Follow your AIs from afar</h2>
+  <p class="lead">The work goes on at the computer. You see what each AI is doing, read what it wants to change and decide with one tap.</p>
+  <div class="grid2 tight">
+    <div class="card feat"><span class="tag g">Approval</span><h3>A Card With What Will Change</h3><p>A request from Claude Code, Codex or agy shows the command or the <b>file diff</b>, line by line, with <b>Permitir uma vez</b> (allow once) and <b>Negar</b> (deny). With no answer in 90 s, nothing is approved and the question stays in the terminal.</p></div>
+    <div class="card feat"><span class="tag p">Panel 🤖</span><h3>Every AI on One Screen</h3><p>Each tab and its state: <b>asking for approval</b>, <b>waiting for you</b>, <b>finished</b> or <b>running</b>, and for how long. The most urgent comes first.</p></div>
+    <div class="card feat"><span class="tag b">Away</span><h3>While You Were Away</h3><p>Back after 5 minutes or more? A card tells who finished, who is waiting for you and which requests expired. You can also <b>keep the screen on</b> while an AI works.</p></div>
+    <div class="card feat"><span class="tag a">Answer 💬</span><h3>For AIs Without Integration</h3><p>Keys <code>y</code>, <code>n</code>, <code>1</code>, <code>2</code>, <code>3</code>, arrows, <code>Esc</code> and <code>Enter</code> next to the end of the screen. One tap sends one key, and <code>Enter</code> is always separate.</p></div>
+  </div>
+
+  <h2 class="mt">Work without going back to the computer</h2>
+  <div class="grid2 tight">
+    <div class="card feat"><span class="tag g">Git 🔀</span><h3>Review, Commit and Push</h3><p>Colored diff, stage or unstage per file, commit and push in two taps, never with <code>--force</code>. The commit is stopped if it has a secret, a conflict, a protected file or one over 5 MB.</p></div>
+    <div class="card feat"><span class="tag b">Files 🗂</span><h3>Browser and Editor</h3><p>Open, edit and save the computer's files. The previous version is kept for 7 days, with <b>Desfazer</b> (undo), and termpad warns you if the file changed while you were editing.</p></div>
+    <div class="card feat"><span class="tag p">Ports 🔌</span><h3>See the Site on the iPad</h3><p>Lists what is running and opens it with one tap. What only answers on the computer itself can get a temporary HTTPS address inside your Tailscale, which closes within 8 h.</p></div>
+    <div class="card feat"><span class="tag a">Paste</span><h3>Safe Text, and Images With ⌘V</h3><p>Text with several lines goes through an editor before it reaches the shell. A pasted screenshot becomes a file and its path is typed on the line, ready for the AI to read.</p></div>
+    <div class="card feat"><span class="tag g">Palette ⌘</span><h3>Find Everything by Name</h3><p>Actions, tabs, themes and quick commands. <b>Workspaces</b> reopen a project's tabs, each in its folder, without running anything.</p></div>
+    <div class="card feat"><span class="tag b">Blocks 📦 · optional</span><h3>Each Command in a Card</h3><p>Exit code, duration and buttons to copy the command or its output. Turn it on with <code>npm run blocks:setup</code>.</p></div>
+    <div class="card feat"><span class="tag p">Split screen ◫</span><h3>Pairs of Tabs</h3><p>Split the screen with two tabs side by side and keep several pairs. They come back as they were when you reopen termpad.</p></div>
+    <div class="card feat"><span class="tag a">Mac and Linux</span><h3>A Server on Both</h3><p>On Linux, one command downloads the ready-made package and creates a <code>systemd</code> service for your account, without sudo. The installer speaks English and Portuguese.</p></div>
+  </div>
+
+  <div class="footer"><span>termpad v2.0.0 · New in 2.0</span><span>Page 3 of 5</span></div>
+</section>
+
+<!-- PAGE 4 · SHORTCUTS & COMMANDS -->
+<section class="page dense tight-rows">
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">Shortcut &amp; Command Reference</span></div>
+
+  <h2>Magic Keyboard &amp; Touch Shortcuts</h2>
+  <table>
+    <tr><th>Action</th><th>Native iPadOS app</th><th>Safari PWA / Touch</th></tr>
+    <tr><td>New tab / session</td><td><code>Cmd + T</code></td><td><code>Ctrl + Shift + T</code> or the <code>+</code> button</td></tr>
+    <tr><td>Close the active tab</td><td><code>Cmd + W</code></td><td><code>Ctrl + Shift + W</code> or the <code>×</code> button</td></tr>
+    <tr><td>Go to tab 1..9</td><td><code>Cmd + 1</code> … <code>Cmd + 9</code></td><td><code>Alt + 1</code> … <code>Alt + 9</code> or tap the tab</td></tr>
+    <tr><td>Previous / next tab</td><td><code>Cmd + Shift + [</code> / <code>]</code></td><td><code>Ctrl + Shift + [</code> / <code>]</code></td></tr>
+    <tr><td>Rename a tab</td><td>Double tap the active tab</td><td>Double tap the active tab</td></tr>
+    <tr><td>Clear · Search · Split</td><td><code>Cmd+K</code> · <code>Cmd+F</code> · <code>Cmd+\</code></td><td><code>Ctrl+L</code> · <code>⌕</code> · <code>◫</code></td></tr>
+    <tr><td>Font zoom</td><td><code>Cmd + =</code> · <code>Cmd + -</code> · <code>Cmd + 0</code></td><td><code>A+</code> / <code>A-</code> buttons</td></tr>
+    <tr><td>Command palette</td><td><code>Cmd + Shift + P</code></td><td><code>Ctrl + Shift + P</code> or the <code>⌘</code> button</td></tr>
+    <tr><td>Change theme</td><td>Arquivo (file) menu → Trocar tema / <code>◐</code></td><td><code>◐</code> button</td></tr>
+    <tr><td>Set up servers</td><td><code>Cmd + ,</code></td><td>Login screen / <code>#t=TOKEN</code> URL</td></tr>
+    <tr><td>Reconnect to the Mac</td><td>Tap the <code>offline</code> light</td><td>Tap the <code>offline</code> light</td></tr>
+    <tr><td>Version · Renew the app</td><td><b>Ajuda</b> (help) menu</td><td>—</td></tr>
+    <tr><td>Upload · Download · Snippets</td><td><code>📎</code> · <code>📥</code> · <code>⚡</code> in the bottom bar</td><td><code>📎</code> · <code>📥</code> · <code>⚡</code> in the bottom bar</td></tr>
+  </table>
+
+  <h2 class="mt">Terminal commands (package: <code>~/termpad/termpad qr</code>, <code>update</code>…)</h2>
+  <table>
+    <tr><th style="width:52mm">Command</th><th>What it does</th></tr>
+    <tr><td><code>npm run setup</code></td><td>Guided setup (Node, Tailscale, HTTPS, drives, launchd and QR code)</td></tr>
+    <tr><td><code>npm start</code></td><td>Starts the server in this terminal and shows links + QR code</td></tr>
+    <tr><td><code>npm run qr</code> · <code>token:rotate</code></td><td>One-time QR code (3 min, one device), or a new token, restarting the service</td></tr>
+    <tr><td><code>npm run drives:setup</code></td><td>Links iCloud, Google Drive, OneDrive and Dropbox in <code>~/termpad-drives/</code></td></tr>
+    <tr><td><code>npm run service:install</code></td><td>Installs/restarts the <code>launchd</code> service + <code>caffeinate -s</code>, keeping HTTPS on</td></tr>
+    <tr><td><code>npm run service:status</code></td><td>Service status (PID, Tailscale IP); <code>service:uninstall</code> removes only the service</td></tr>
+    <tr><td><code>npm run uninstall:all</code></td><td>Uninstalls everything from the Mac, asking first (your uploaded files stay)</td></tr>
+    <tr><td><code>npm run ios:deploy</code></td><td>Builds and installs/renews the app on the iPad (cable or same Wi-Fi); warns first if the iPad cannot be reached and shows how long the app lasts</td></tr>
+    <tr><td><code>npm run update</code></td><td>Updates everything: <code>git pull</code>, <code>npm ci</code> and service restart; tells you if the iPad app needs <code>ios:deploy</code></td></tr>
+    <tr><td><code>npm run verify</code></td><td>Full check (same as CI): tests, e2e with a real zsh, Swift in 3 time zones and the iOS build</td></tr>
+    <tr><td><code>npm run check</code></td><td><code>tsc --noEmit</code>, the syntax of the files in <code>public/</code> and the 994 tests</td></tr>
+  </table>
+
+  <h2 class="mt">Environment Variables (Optional)</h2>
+  <table>
+    <tr><th style="width:52mm">Variable</th><th style="width:34mm">Default</th><th>Purpose</th></tr>
+    <tr><td><code>TERMPAD_HOST</code></td><td>Tailscale / <code>127.0.0.1</code></td><td>Safe default (never opens <code>0.0.0.0</code> without an explicit choice)</td></tr>
+    <tr><td><code>TERMPAD_PUBLIC_URL</code></td><td>auto (<code>tailscale serve</code>)</td><td><code>https://…ts.net</code> address used in the QR code</td></tr>
+    <tr><td><code>TERMPAD_PORT</code></td><td><code>7681</code></td><td>The server's HTTP/WebSocket port</td></tr>
+    <tr><td><code>TERMPAD_CWD</code></td><td><code>$HOME</code></td><td>Starting folder of new sessions</td></tr>
+    <tr><td><code>TERMPAD_UPLOAD_DIR</code></td><td><code>~/termpad-uploads</code></td><td>Where uploads from the iPad (<code>📎</code>) are saved</td></tr>
+    <tr><td><code>TERMPAD_SESSION_TTL_MIN</code></td><td><code>1440</code></td><td>Minutes (24 h) an idle session survives</td></tr>
+    <tr><td><code>TERMPAD_KEEP_AWAKE</code></td><td><code>1</code></td><td>Use <code>0</code> to turn off <code>caffeinate -s</code> in launchd</td></tr>
+  </table>
+
+  <div class="footer"><span>termpad v2.0.0 · Shortcuts &amp; Commands</span><span>Page 4 of 5</span></div>
+</section>
+
+<!-- PAGE 5 · SECURITY & INSTALLATION -->
+<section class="page">
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">Audited Security &amp; Quick Installation</span></div>
+
+  <h2>Security First (Red Team Audit)</h2>
+  <p class="lead">Giving access to a remote shell takes serious engineering. termpad was audited against real attack vectors (CSWSH, DNS rebinding, brute force, Slowloris, path traversal, XSS and symlinks) and tested end to end on macOS and the iPad, all covered by automated tests.</p>
+  <div class="grid2">
+    <div class="card l-green"><h3>192-bit Token + Constant Time</h3><p>Kept in <code>~/.termpad/token</code> (<code>0600</code>), checked with SHA-256 + <code>timingSafeEqual</code>. Never written to logs, never exposed to the shell and removed from the address bar after login.</p></div>
+    <div class="card l-green"><h3>Anti-CSWSH, DNS Rebinding &amp; Rate Limit</h3><p>Checks the allowed <code>Host</code> and <code>Origin</code> (<code>403</code> for outside sites). Blocks with <code>429</code> after 20 failures/min, per client even behind <code>tailscale serve</code>.</p></div>
+    <div class="card l-purple"><h3>Downloads Without a Secret Oracle</h3><p>Sensitive paths (<code>.ssh</code>, Keychains, <code>.env</code>, <code>.aws</code>, <code>gh</code>) or paths outside the folder answer <code>403</code> <b>whether the file exists or not</b>, ignoring case, symlinks included.</p></div>
+    <div class="card l-purple"><h3>Streamed Uploads &amp; Private Logs</h3><p>Uploads go straight to disk (<code>O_EXCL</code>, <code>0600</code>, up to 20 MB) with sanitized names. Service logs are created with <code>0600</code> (<code>Umask 077</code>).</p></div>
+    <div class="card"><h3>HTTP Hardening &amp; Zero XSS</h3><p><code>Content-Security-Policy</code>, <code>X-Frame-Options: DENY</code>, <code>nosniff</code>, <code>no-referrer</code>, <code>no-store</code> and zero <code>innerHTML</code>/<code>eval</code> with dynamic data.</p></div>
+    <div class="card"><h3>Access Kept on the iPad + Zero Telemetry</h3><p>The QR never carries the token. In the icon, access stays in the icon's own isolated storage; in the native app, in the encrypted Keychain. termpad has no trackers and collects nothing.</p></div>
+  </div>
+
+  <h2 class="mt">Start in 2 minutes</h2>
+  <p class="install-link" style="margin:0 0 2.5mm"><b>Mac, without the Terminal:</b> download <a href="https://github.com/Seraphim82/termpad/releases/latest/download/TermPad.pkg">TermPad.pkg</a> (macOS 13.5 or newer) and answer the questions. The first time, allow it in <b>System Settings → Privacy &amp; Security → Open Anyway</b>.</p>
+<div class="code-block"><span class="cm"># Mac, with the code from GitHub (Linux: install-linux.sh instead of install.sh)</span>
+curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install.sh | bash</div>
+  <p class="install-link">📥 <b>Installer and step by step, with the command to copy:</b> <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">github.com/Seraphim82/termpad → Quick start</a><br>
+  Want to read the installer first? <a href="https://github.com/Seraphim82/termpad/blob/main/install.sh">install.sh</a> (commented, no sudo) · Going to test it? <a href="https://github.com/Seraphim82/termpad/blob/main/docs/ROTEIRO-DE-TESTE.en.md">Test script</a></p>
+
+  <div class="grid2 mt-s">
+    <div class="card"><span class="tag g">Mode 1 · Recommended · No Xcode</span><h3>PWA on the Home Screen (Never Expires)</h3><p>Scan the QR with the iPad's camera → Safari → <b>Preparar ícone</b> (set up icon) → Share → Add to Home Screen: the icon opens already connected (or use <b>📷 Ler QR Code</b> in it). Tabs, themes, upload, download and alerts.</p></div>
+    <div class="card"><span class="tag p">Mode 2 · Optional · Native App</span><h3>SwiftUI + Full Magic Keyboard</h3><p>Plug the iPad in once and run <code>npm run ios:deploy</code>. After that it all goes over Wi-Fi, and every 7 days (free account) the app itself offers <b>Reinstalar agora</b> (reinstall now). Guide in <code>INSTALL.en.md</code>.</p></div>
+  </div>
+
+  <div class="card mt-s cta">
+    <div><span class="tag g">Open Source · Free · MIT License</span><p>Clean code, 994 tests green on GitHub Actions, ready for you to use or contribute.</p></div>
+    <b style="font-size:9pt"><a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a></b>
+  </div>
+
+  <div class="footer"><span>termpad v2.0.0 · MIT License</span><span>Page 5 of 5</span></div>
+</section>
+
+</body>
+</html>

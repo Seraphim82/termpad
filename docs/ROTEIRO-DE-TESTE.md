@@ -1,9 +1,11 @@
 # Roteiro de teste do termpad
 
+**Português** · [English](./ROTEIRO-DE-TESTE.en.md)
+
 Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber programar: é só seguir os passos e anotar o que aconteceu. No fim tem um modelo de relatório.
 
 **O que você precisa:**
-- um **Mac** (macOS 13 ou mais novo), ligado na tomada;
+- um **Mac** (macOS 13.5 ou mais novo), ligado na tomada;
 - um **iPad** (ou iPhone);
 - uma conta grátis do **Tailscale** (crie no próprio passo 2);
 - opcional: **Claude Code** instalado no Mac, para testar os avisos.
@@ -15,6 +17,12 @@ Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber pr
 ---
 
 ## Parte 1 — Instalar no Mac (⏱️ anote o tempo)
+
+Há dois jeitos. Escolha um e diga no relatório qual usou.
+
+**Pelo instalador:** baixe o [TermPad.pkg](https://github.com/Seraphim82/termpad/releases/latest/download/TermPad.pkg), abra e responda às perguntas nas janelas. Na primeira vez o macOS bloqueia: vá em **Ajustes do Sistema → Privacidade e Segurança** e clique em **Abrir Mesmo Assim**. Nesse jeito, troque `npm run` por `~/termpad/termpad` nos comandos abaixo (por exemplo, `~/termpad/termpad qr`).
+
+**Pelo Terminal:**
 
 1. Abra o **Terminal** (Cmd + Espaço, digite `Terminal`, Enter).
 2. Cole este comando e aperte Enter:
@@ -30,7 +38,7 @@ Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber pr
    - **Serviço automático:** responda **Sim**.
 4. No fim aparece um **QR Code** no Terminal e, numa **janela do navegador**, o mesmo QR **grande e nítido** (aponte a câmera para esse, é mais fácil). Ele vale **3 minutos** e **um aparelho só**. Se demorar, rode `npm run qr` dentro da pasta `~/termpad` para ganhar um novo.
 
-✅ **Deu certo se:** apareceu "Serviço … instalado e rodando" e o QR Code.
+✅ **Deu certo se:** o instalador disse que o serviço está instalado e rodando, e o QR Code apareceu.
 
 ---
 
@@ -67,6 +75,9 @@ Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber pr
 | 11b | Peça outra aprovação e **não toque em nada** por 90 s: nada é aprovado, o painel some e o aviso volta com **1 · Sim / Esc** (mexer o mouse não o esconde) | |
 | 11d | Peça outra aprovação e responda **no terminal**: o painel do iPad some sozinho | |
 | 11c | (Codex, se tiver) Repita o 11: mesmos botões, a decisão vale no Codex | |
+| 12 | Copie uma captura de tela no iPad e aperte **⌘V** no terminal: o caminho da imagem aparece na linha, sem executar nada | |
+| 13 | (Claude Code) Toque em **🤖** enquanto o Claude trabalha: a aba dele aparece como rodando e, no fim, como terminou | |
+| 14 | Numa aba dentro de um repositório Git com mudanças, toque em **🔀**: aparecem os arquivos mudados e o diff | |
 
 ---
 
@@ -84,7 +95,7 @@ Obrigado por testar! Este roteiro leva uns **20 minutos**. Não precisa saber pr
 
 ## Parte 5 — Desinstalar (opcional, para testar de novo do zero)
 
-No Mac:
+No Mac (pelo instalador, use `~/termpad/termpad uninstall`):
 ```bash
 cd ~/termpad && npm run uninstall:all
 ```
@@ -98,6 +109,7 @@ Copie, preencha e mande:
 
 ```
 Mac: (modelo e versão do macOS)       iPad: (modelo e versão do iPadOS)
+Instalou por: instalador / Terminal
 Tempo Parte 1 (Mac): __ min           Tempo Parte 2 (iPad): __ min
 O ícone entrou direto no passo 2.5?   sim / não (precisou do 📷 Ler QR Code)
 Notificação de teste chegou?          sim / não

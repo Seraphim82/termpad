@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>termpad v2.0.0 — Technical Manual: Architecture &amp; Engineering</title>
+<link rel="stylesheet" href="pdf.css">
+<style>
+  td:first-child { white-space: nowrap; }
+  .tree { font-family: var(--mono); font-size: 6.9pt; line-height: 1.7; background: #07070b; border: 1px solid var(--card-border); border-radius: 2.5mm; padding: 3mm 4mm; white-space: pre; color: #c8c8d8; }
+  .tree .f { color: var(--blue); } .tree .k { color: var(--purple); } .tree .m { color: var(--dim); } .tree .g { color: var(--green); }
+  .card ul li { font-size: 7.7pt; }
+</style>
+</head>
+<body>
+
+<!-- PAGE 1 -->
+<section class="page dense">
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">TECHNICAL MANUAL · v2.0.0</span></div>
+
+  <h1>Architecture &amp; Engineering</h1>
+  <p class="lead">Technical specification of the Node/TypeScript server (zero-build), the <code>xterm.js</code> web client, the native SwiftUI app for iPadOS, the WebSocket/REST protocol, the threat model and the testing strategy.</p>
+  <div class="grid4">
+    <div class="card kv"><div class="k">Runtime</div><div class="v">Node.js ≥ 23.6</div></div>
+    <div class="card kv"><div class="k">TypeScript</div><div class="v">Zero-Build ESM</div></div>
+    <div class="card kv"><div class="k">iPadOS App</div><div class="v">SwiftUI + WebKit</div></div>
+    <div class="card kv"><div class="k">Verification</div><div class="v">994 Tests + CI</div></div>
+  </div>
+
+  <h2 class="mt">1. Design Principles</h2>
+  <div class="grid2">
+    <div class="card l-green"><h3>Zero-Build &amp; Few Dependencies</h3><p>TypeScript runs straight on Node 23.6+ with <code>erasableSyntaxOnly</code>. Only 8 production dependencies: <code>node-pty</code>, <code>ws</code>, <code>@xterm/xterm</code>, <code>@xterm/addon-fit</code>, <code>@xterm/addon-web-links</code>, <code>@xterm/addon-search</code>, <code>qrcode</code> and <code>jsqr</code>.</p></div>
+    <div class="card l-purple"><h3>Pure Logic / Side Effects Apart</h3><p>Every critical rule (<code>keys.js</code>, <code>connection.js</code>, <code>protocol.ts</code>, <code>launchd.ts</code>, <code>downloads.ts</code>, <code>ios-deploy.ts</code>, <code>ConnectionConfig.swift</code>) is a pure function, testable without a real DOM, network or <code>launchctl</code>.</p></div>
+  </div>
+
+  <h2 class="mt">2. Module Map</h2>
+  <table>
+    <tr><th>Module</th><th>Technical responsibility</th></tr>
+    <tr><td><code>src/main.ts</code></td><td>HTTP/WS bootstrap, <code>EADDRNOTAVAIL</code> retry (12×3s at boot), <code>0600</code> logs in daemon mode and graceful shutdown.</td></tr>
+    <tr><td><code>src/server.ts</code></td><td>HTTP + WebSocket, <code>checkHttpAuth</code> + <code>AuthRateLimiter</code>, <code>isAllowedHost</code>/<code>Origin</code> and anti-Slowloris.</td></tr>
+    <tr><td><code>src/sessions.ts</code></td><td><code>SessionManager</code>, scrollback cut at <code>\n</code>, idle TTL and <code>sanitizeSessionName</code>.</td></tr>
+    <tr><td><code>src/pty.ts</code></td><td><code>node-pty</code> spawner + <code>HIDDEN_ENV</code> (the shell never sees <code>TERMPAD_TOKEN</code>).</td></tr>
+    <tr><td><code>src/auth.ts</code> · <code>rotate-token.ts</code></td><td>CSPRNG token (192 bits, <code>0600</code>), <code>verifyToken</code> (SHA-256 + <code>timingSafeEqual</code>) and rotation.</td></tr>
+    <tr><td><code>src/protocol.ts</code></td><td>Strict validation of the WebSocket JSON (<code>MIN_DIM=2</code>, <code>MAX_DIM=1000</code>, <code>MAX_INPUT_CHARS</code>).</td></tr>
+    <tr><td><code>src/static.ts</code></td><td>Closed <code>ROUTES</code> list (no directory listing) + <code>__VERSION__</code> cache busting.</td></tr>
+    <tr><td><code>src/uploads.ts</code> · <code>downloads.ts</code></td><td><code>streamUpload</code> (<code>O_EXCL</code>, <code>0600</code>, 20 MB); <code>resolveSafeDownloadPath</code> with a lexical check <b>before</b> <code>realpath</code> (403 with no existence oracle, 50 MB).</td></tr>
+    <tr><td><code>src/launchd.ts</code> · <code>service.ts</code></td><td>Plist (<code>caffeinate -s</code>, <code>Umask 077</code>), <code>collectServiceEnv</code>, which keeps the <code>tailscale serve</code> HTTPS, and <code>reloadLaunchdService</code> (waits for <code>bootout</code>, retries on errors 5/37).</td></tr>
+    <tr><td><code>src/net.ts</code> · <code>tailscale-serve.ts</code></td><td><code>isTailscaleIp</code> (<code>100.64.0.0/10</code>), detecting/enabling <code>tailscale serve --https=443</code> and the QR code.</td></tr>
+    <tr><td><code>src/version.ts</code> · <code>redeploy.ts</code> · <code>update.ts</code></td><td>Version (<code>/api/version</code>); reinstall from the iPad (fixed command, one at a time, 10 s/60 s wait, personal data masked in the status); <code>npm run update</code>.</td></tr>
+    <tr><td><code>src/drives.ts</code> · <code>setup.ts</code></td><td>Cloud drives + guided setup (Tailscale, HTTPS, service and QR).</td></tr>
+    <tr><td><code>src/ios-deploy.ts</code></td><td><code>xcrun devicectl</code> (iPad reachable by cable/Wi-Fi), <code>xcodebuild</code>, installation and expiry from <code>embedded.mobileprovision</code>.</td></tr>
+    <tr><td><code>public/*</code></td><td>Multi-tab <code>xterm.js</code> client; <code>keys.js</code> (PT-BR keys, shortcuts, URLs, token change), <code>connection.js</code> (connection light), <code>themes.js</code>, <code>snippets.js</code>.</td></tr>
+    <tr><td><code>ios/Termpad/*</code></td><td>SwiftUI app: <code>TermpadWKWebView</code>, <code>KeychainStore</code>, <code>ServerVault</code>, <code>QRScannerView</code>, <code>NotificationManager</code>.</td></tr>
+  </table>
+
+  <div class="footer"><span>termpad v2.0.0 · Technical Manual · <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">install</a></span><span>Page 1 of 5</span></div>
+</section>
+
+<!-- PAGE 2 -->
+<section class="page dense">
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">WebSocket Protocol, REST API &amp; PTY</span></div>
+
+  <h2>3. WebSocket Protocol (<code>/ws</code>)</h2>
+  <p class="lead">Connect with <code>wss://&lt;host&gt;/ws?token=&lt;T&gt;&amp;session=&lt;UUID&gt;&amp;cols=100&amp;rows=35&amp;from=&lt;n&gt;</code> (<code>from</code> is optional: the last output position received, to continue with no loss or repeats). The server pings every 30s and closes zombie connections.</p>
+<div class="code-block"><span class="cm">// Client → Server (JSON text; binary and invalid JSON are dropped)</span>
+{ <span class="b">"t"</span>: <span class="g">"i"</span>, <span class="b">"d"</span>: <span class="g">"ls -la\r"</span> }              <span class="cm">// keyboard input</span>
+{ <span class="b">"t"</span>: <span class="g">"r"</span>, <span class="b">"cols"</span>: 120, <span class="b">"rows"</span>: 40 }    <span class="cm">// resize (2 to 1000)</span>
+
+<span class="cm">// Server → Client</span>
+{ <span class="b">"t"</span>: <span class="g">"s"</span>, <span class="b">"id"</span>: <span class="g">"&lt;uuid&gt;"</span>, <span class="b">"name"</span>: <span class="g">"zsh 1"</span> }   <span class="cm">// active session; optional fields:</span>
+    <span class="cm">// "lost": true = the requested one is gone · "r": "resume" = only what is missing</span>
+    <span class="cm">// "r": "gap", "gap": N = N characters lost</span>
+{ <span class="b">"t"</span>: <span class="g">"o"</span>, <span class="b">"d"</span>: <span class="g">"..."</span>, <span class="b">"n"</span>: 4567 }            <span class="cm">// PTY output; n = position in the session's stream</span>
+{ <span class="b">"t"</span>: <span class="g">"x"</span>, <span class="b">"code"</span>: 0 }                        <span class="cm">// shell ended</span></div>
+
+  <h2 class="mt">4. REST API Contract</h2>
+  <p class="lead" style="margin-bottom:2.5mm">Every protected route requires <code>Authorization: Bearer &lt;token&gt;</code> and goes through <code>checkHttpAuth</code> (constant time + <code>AuthRateLimiter</code>).</p>
+  <table class="api">
+    <tr><th>Endpoint</th><th>Input</th><th>Success</th><th>Errors</th></tr>
+    <tr><td><code>POST /auth</code></td><td>Bearer</td><td><code>204</code></td><td><code>401</code> · <code>429</code></td></tr>
+    <tr><td><code>POST /api/pair</code></td><td><code>{ code }</code> · <code>/new</code>: Bearer</td><td><code>200 { token }</code> · <code>201 { code }</code></td><td><code>401</code> · <code>429</code> · <code>503</code></td></tr>
+    <tr><td><code>/api/push/*</code> · <code>/api/notify</code></td><td>Bearer · alerts key</td><td><code>200</code> · <code>201</code> · <code>202</code></td><td><code>400</code> · <code>401</code> · <code>429</code></td></tr>
+    <tr><td><code>GET /api/version</code></td><td>Bearer</td><td><code>200 { version }</code></td><td><code>401</code> · <code>429</code></td></tr>
+    <tr><td><code>GET /api/sessions</code></td><td>Bearer</td><td><code>200 { sessions }</code></td><td><code>401</code> · <code>429</code></td></tr>
+    <tr><td><code>PATCH /api/sessions/:id</code></td><td>JSON <code>{ name }</code> (≤4 KB)</td><td><code>200 { session }</code></td><td><code>400</code> · <code>401</code> · <code>404</code> · <code>429</code></td></tr>
+    <tr><td><code>DELETE /api/sessions/:id</code></td><td>Bearer</td><td><code>204</code></td><td><code>400</code> · <code>401</code> · <code>404</code> · <code>429</code></td></tr>
+    <tr><td><code>POST /api/upload</code></td><td>Binary + <code>X-Filename</code></td><td><code>201 { filename, path, bytes }</code></td><td><code>400</code> · <code>401</code> · <code>413</code> · <code>429</code> · <code>503</code></td></tr>
+    <tr><td><code>GET /api/download</code></td><td><code>?path=~/…</code></td><td><code>200</code> (attachment)</td><td><code>400</code> · <code>401</code> · <code>403</code> · <code>404</code> · <code>413</code></td></tr>
+    <tr><td><code>GET /api/redeploy/status</code></td><td>Bearer</td><td><code>200 { state, exitCode, tail }</code></td><td><code>401</code> · <code>503</code></td></tr>
+    <tr><td><code>POST /api/redeploy</code></td><td>Bearer (no body)</td><td><code>202 { status }</code></td><td><code>401</code> · <code>409</code> · <code>429</code> (wait) · <code>500</code> · <code>503</code></td></tr>
+    <tr><td><code>UPGRADE /ws</code></td><td>Query token + Host/Origin</td><td><code>101</code></td><td><code>401</code> · <code>403</code> · <code>404</code> · <code>429</code> · <code>503</code></td></tr>
+  </table>
+
+  <h2 class="mt">5. Session Life Cycle &amp; PTY Isolation</h2>
+  <div class="grid2">
+    <div class="card"><h3>Persistence &amp; Scrollback</h3><ul>
+      <li>Several clients can watch the same shell.</li>
+      <li>With no viewers, the <code>idleTimer</code> (24 h) counts from the last output: while Claude works, it never expires. If it is gone: <code>"lost": true</code>.</li>
+      <li>Scrollback of up to 200 thousand characters. Reconnecting with <code>from</code> sends only what is missing; if that part left memory, what remains is sent with a loss notice. Input is never resent.</li></ul></div>
+    <div class="card"><h3>Environment Isolation (<code>src/pty.ts</code>)</h3><ul>
+      <li>Removes <code>TERMPAD_TOKEN</code>: no shell script can read the credential.</li>
+      <li>Removes inherited <code>TERM_PROGRAM</code>, <code>TERM_SESSION_ID</code> and <code>CLAUDE_*</code>.</li>
+      <li>Sets <code>TERM=xterm-256color</code>, <code>COLORTERM=truecolor</code>, <code>TERMPAD=1</code> and a login shell.</li></ul></div>
+  </div>
+
+  <div class="footer"><span>termpad v2.0.0 · Protocol &amp; API</span><span>Page 2 of 5</span></div>
+</section>
+
+<!-- PAGE 3 -->
+<section class="page">
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">Web Client &amp; Native iPadOS App Engineering</span></div>
+
+  <h2>6. Web Client Engineering (<code>public/</code>)</h2>
+  <div class="grid2">
+    <div class="card"><h3>PT-BR Keyboard &amp; Layout (<code>keys.js</code>)</h3><ul>
+      <li>Removes accent previews leaked by iPadOS and turns NBSP into a space; drops duplicate composition echo.</li>
+      <li><code>visualViewport</code> fixes the height with the on-screen keyboard; <code>fit()</code> with a 150 ms debounce.</li>
+      <li><code>resolveClickableUrl</code> accepts only <code>http:</code>/<code>https:</code> and rewrites <code>localhost</code> to the Mac.</li></ul></div>
+    <div class="card new"><h3>Connection &amp; Token</h3><ul>
+      <li><code>describeConnection</code> (<code>connection.js</code>) turns the active tab's <code>readyState</code> + <code>navigator.onLine</code> into <code>online</code>/<code>connecting</code>/<code>offline</code> (DOM only through <code>textContent</code>).</li>
+      <li><code>hashTokenChange</code> + <code>hashchange</code>: scanning the QR again changes only <code>#t=</code>, with no reload; the client saves the new token and reloads.</li></ul></div>
+  </div>
+
+  <h2 class="mt">7. Native iPadOS App Architecture (<code>ios/Termpad/</code>)</h2>
+<div class="tree"><span class="f">TermpadApp.swift</span> (@main · CommandGroup newItem / <span class="k">appSettings</span> / Help: version + Reinstall app)
+  └── <span class="f">ContentView.swift</span> (ServerVault · alerts: outdated app · token refused · <span class="g">expires soon</span>)
+        ├── <span class="f">TerminalWebView.swift</span> (TermpadWKWebView · TerminalBridge.serverVersion / onRedeploy)
+        │     ├── <span class="k">UIKeyCommand</span> + canPerformAction + pressesBegan ──▶ window.termpadBridge.*()
+        │     ├── <span class="k">WKScriptMessageHandler</span>("termpadNotify") ◀── createIdleNotifier (app.js)
+        │     └── <span class="k">WKDownloadDelegate</span> ──▶ UIDocumentPickerViewController (Save to Files)
+        └── <span class="f">ConnectionConfig.swift</span> (pure functions: parse · serverKey · versions · expiry · redeploy)</div>
+
+  <div class="grid2 mt-s">
+    <div class="card l-purple"><h3>Tokens &amp; Servers (<code>ServerVault</code>)</h3><ul>
+      <li><code>upsert</code> identifies the server by <code>serverKey</code> (scheme + host + port + path): scanning the QR again updates the token, with no duplicates.</li>
+      <li><code>pruneOthers</code>: once the Mac accepts the token (<code>/api/version</code> = 200), removes old entries for the same Mac.</li>
+      <li><code>tokenStatus</code>: only <code>401</code> counts as revoked; <code>429</code>/5xx/network errors never delete anything.</li></ul></div>
+    <div class="card l-purple"><h3>Expiry &amp; Renewal</h3><ul>
+      <li><code>provisionExpiry</code> reads <code>ExpirationDate</code> from <code>embedded.mobileprovision</code>.</li>
+      <li>Pop-up 1 day before (<code>expiryWarning</code>) and notification 24h before; <b>Reinstalar agora</b> (reinstall now) calls <code>POST /api/redeploy</code>.</li>
+      <li><code>CommandGroup(replacing: .appSettings)</code> removes the <code>_UIMenuBuilderError</code> caused by repeated shortcuts.</li></ul></div>
+  </div>
+
+  <div class="card mt-s"><h3>Keychain, ATS &amp; Navigation</h3><p><code>KeychainStore</code> uses <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>; the QR scanner asks for confirmation with <code>HostClassification</code> (tells <code>100.64/10</code> from <code>*.ts.net</code>/Funnel); <code>decidePolicyFor</code> keeps the WebView on the active host and sends outside links to Safari; <code>dismantleUIView</code> removes the message handler, avoiding a retain cycle.</p></div>
+
+  <div class="footer"><span>termpad v2.0.0 · Web Client &amp; iPadOS</span><span>Page 3 of 5</span></div>
+</section>
+
+<!-- PAGE 4 -->
+<section class="page dense">
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">Security (Red Team), Operation &amp; Test Suite</span></div>
+
+  <h2>8. Threats &amp; Mitigations</h2>
+  <table>
+    <tr><th>Threat</th><th>Mitigation in place</th><th>Coverage</th></tr>
+    <tr><td>Token brute force</td><td>192-bit CSPRNG + SHA-256 + <code>timingSafeEqual</code> + 20 failures/min → <code>429</code>, per client behind the proxy</td><td><code>auth</code> · <code>security</code></td></tr>
+    <tr><td>Leaked QR / pairing</td><td>128-bit one-time code, lasts 3 min; only its SHA-256 hash is on disk (<code>0600</code>); same limit of 20 failures/min</td><td><code>pairing</code></td></tr>
+    <tr><td>CSWSH &amp; DNS rebinding</td><td><code>isAllowedHost</code> + <code>isAllowedOrigin</code> → <code>403</code></td><td><code>security</code></td></tr>
+    <tr><td>Slowloris / HTTP DoS</td><td><code>headersTimeout=10s</code>, <code>requestTimeout=30s</code>, 64 headers, body ≤ 4 KB</td><td><code>security</code></td></tr>
+    <tr><td>PTY / RAM exhaustion</td><td><code>maxSessions=20</code> (<code>503</code>); streamed uploads with a concurrency cap (<code>429</code>)</td><td><code>security</code> · <code>uploads</code></td></tr>
+    <tr><td>Path traversal / symlink</td><td>Closed routes; <code>O_EXCL</code> <code>0600</code> upload; download with <code>realpath</code> + secrets list</td><td><code>downloads</code> · <code>exhaustive</code></td></tr>
+    <tr><td>Existence oracle</td><td>Lexical check before the disk: a sensitive path, or one outside the root, = <code>403</code> whether it exists or not</td><td><code>downloads</code></td></tr>
+    <tr><td>Reinstall abuse</td><td><code>checkHttpAuth</code>; fixed command; one at a time (<code>409</code>); 10 s/60 s wait (<code>429</code>); <code>0600</code> log; e-mail/Team ID masked in the status</td><td><code>redeploy</code></td></tr>
+    <tr><td>XSS / link &amp; QR spoofing</td><td>CSP + <code>DENY</code> + zero <code>innerHTML</code> + <code>javascript:</code> blocked + QR warning</td><td><code>keys</code> · <code>connection</code> · <code>swift</code></td></tr>
+    <tr><td>Token leak</td><td>Safe host, <code>HIDDEN_ENV</code>, no token in logs (<code>0600</code>, <code>Umask 077</code>), change with <code>token:rotate</code></td><td><code>pty</code> · <code>launchd</code></td></tr>
+  </table>
+
+  <h2 class="mt">9. Running on macOS (launchd, Boot &amp; Deploy)</h2>
+  <div class="grid2">
+    <div class="card"><h3>Background Service</h3><ul>
+      <li>Plist in <code>~/Library/LaunchAgents/com.termpad.server.plist</code> (<code>0600</code>, <code>RunAtLoad</code>, <code>KeepAlive</code>, <code>Umask 077</code>) under <code>caffeinate -s</code>.</li>
+      <li><code>service:install</code> waits for <code>bootout</code> to finish and keeps <code>127.0.0.1</code> + <code>https://…ts.net</code> if <code>tailscale serve</code> is on.</li>
+      <li>Verified by restarting the Mac: the iPad reconnects by itself.</li></ul></div>
+    <div class="card"><h3>iPadOS Deploy &amp; CI</h3><ul>
+      <li><code>ios:deploy</code> only builds if the iPad is reachable (cable or same Wi-Fi) and tells how long the app lasts (free account: 7 days).</li>
+      <li><code>.github/workflows/ci.yml</code>: <code>npm ci &amp;&amp; npm run verify</code> on <code>macos-latest</code> (Node 24) at every push/PR, including e2e, Swift in 3 time zones and the iOS build.</li>
+      <li><code>AGENTS.md</code>: never commit a personal <code>DEVELOPMENT_TEAM</code> or bundle ID.</li></ul></div>
+  </div>
+
+  <h2 class="mt">10. Test Discipline (994/994 Green)</h2>
+  <p class="lead" style="margin-bottom:2.5mm">The <code>AGENTS.md</code> rule: the code passes the test, never the test the code. Every fix comes with a test that fails before and passes after.</p>
+<div class="code-block">$ npm run verify        <span class="cm"># all below + e2e with a real zsh + Swift in 3 time zones + iOS build (as in CI)</span>
+$ npm run check
+  1. tsc --noEmit                   <span class="cm"># strict in src/ and test/</span>
+  2. node --check public/*.js       <span class="cm"># syntax of the client's ESM modules</span>
+  3. node --test test/*.test.ts     <span class="cm"># 99 suites · 994 tests (HTTP/WS, security, E2E and Swift logic)</span></div>
+
+  <div class="footer"><span>termpad v2.0.0 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">install</a> · MIT</span><span>Page 4 of 5</span></div>
+</section>
+
+<!-- PAGE 5 -->
+<section class="page dense">
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">What version 2.0 added</span></div>
+
+  <h2>11. Modules in 2.0</h2>
+  <table>
+    <tr><th>Module</th><th>Technical responsibility</th></tr>
+    <tr><td><code>src/approvals.ts</code> · <code>approval-diff.ts</code></td><td>Request with a unique ID, valid once and for 90 s. Mini diff of up to 200 lines.</td></tr>
+    <tr><td><code>src/agent-state.ts</code> · <code>osc-status.ts</code></td><td>State of each tab (running, approval, waiting, finished), from hooks or agy's OSC 7501. The AI's text is dropped.</td></tr>
+    <tr><td><code>src/git.ts</code> · <code>git-safe.ts</code> · <code>git-check.ts</code></td><td>Git with no shell and no repository hooks; the commit goes through termpad's checks.</td></tr>
+    <tr><td><code>src/files.ts</code> · <code>safe-path.ts</code></td><td>Browser and editor (text up to 1 MB), inside the allowed root, keeping previous versions: 20 per file, 7 days.</td></tr>
+    <tr><td><code>src/ports.ts</code> · <code>port-share.ts</code></td><td>The user's own ports (<code>lsof</code> on the Mac, <code>/proc</code> on Linux). Opened with <code>tailscale serve</code>, never Funnel, up to 5 at once.</td></tr>
+    <tr><td><code>src/workspaces.ts</code> · <code>session-cwd.ts</code></td><td>Up to 20 workspaces of 9 tabs (name and folder), with no command field.</td></tr>
+    <tr><td><code>src/systemd.ts</code> · <code>service-linux.ts</code></td><td>systemd service of your own account on Linux, without sudo.</td></tr>
+    <tr><td><code>src/pacote.ts</code> · <code>package-update.ts</code> · <code>cli.ts</code></td><td>Package with the official Node.js (SHA-256 checked) and <code>node-pty</code> ready; an update that goes back to the previous version if the new one does not start; <code>termpad</code> command.</td></tr>
+    <tr><td><code>src/setup-janelas.ts</code> · <code>instalador/mac</code></td><td>Installer in SwiftUI windows, which talk to Node through lines of JSON.</td></tr>
+  </table>
+
+  <h2 class="mt">12. New Routes and Messages</h2>
+  <table>
+    <tr><th>Route (always with Bearer, unless noted)</th><th>Purpose</th></tr>
+    <tr><td><code>POST /api/approval</code> · <code>/api/agent-prompt</code></td><td>Only for the hooks, with the tab's alerts key. That key does not open the terminal or decide anything.</td></tr>
+    <tr><td><code>GET /api/agents</code> · <code>/api/agents/history</code></td><td>State of the tabs and what changed while the iPad was away (memory, up to 24 h).</td></tr>
+    <tr><td><code>/api/files/list</code> · <code>read</code> · <code>write</code> · <code>undo</code></td><td>List, read, save (checking for changes on disk) and undo.</td></tr>
+    <tr><td><code>/api/git/status</code> · <code>diff</code> · <code>stage</code> · <code>unstage</code> · <code>commit</code> · <code>push</code></td><td>The commit only goes through if what is staged is what was reviewed.</td></tr>
+    <tr><td><code>/api/ports</code> · <code>share</code> · <code>unshare</code></td><td>List ports, open and close the temporary HTTPS.</td></tr>
+    <tr><td><code>/api/workspaces</code></td><td>List, save and delete workspaces.</td></tr>
+  </table>
+<div class="code-block mt-s"><span class="cm">// WebSocket: iPad → server</span>
+{ <span class="b">"t"</span>: <span class="g">"d"</span>, <span class="b">"id"</span>: <span class="g">"&lt;32 hex&gt;"</span>, <span class="b">"decision"</span>: <span class="g">"allow"</span> }     <span class="cm">// answers a request (allow or deny)</span>
+{ <span class="b">"t"</span>: <span class="g">"v"</span>, <span class="b">"visible"</span>: false }                       <span class="cm">// termpad left the screen or came back</span>
+<span class="cm">// server → iPad</span>
+{ <span class="b">"t"</span>: <span class="g">"a"</span>, <span class="b">"id"</span>, <span class="b">"agent"</span>, <span class="b">"tool"</span>, <span class="b">"detail"</span>, <span class="b">"ms"</span>, <span class="b">"diff"</span> }  <span class="cm">// approval request in the tab</span>
+{ <span class="b">"t"</span>: <span class="g">"ad"</span>, <span class="b">"id"</span>, <span class="b">"r"</span>: <span class="g">"expired"</span> }                    <span class="cm">// how the request ended</span>
+{ <span class="b">"t"</span>: <span class="g">"ag"</span>, <span class="b">"s"</span>: [{ <span class="b">"id"</span>, <span class="b">"name"</span>, <span class="b">"agent"</span>, <span class="b">"state"</span>, <span class="b">"ago"</span> }] }  <span class="cm">// agents panel</span></div>
+
+  <h2 class="mt">13. New Threats &amp; Mitigations</h2>
+  <table>
+    <tr><th>Threat</th><th>Mitigation in place</th></tr>
+    <tr><td>Approving by accident</td><td>Only a tap approves, once, one request. There is no "always allow", and invisible characters in the command show up as symbols.</td></tr>
+    <tr><td>Text posing as a command</td><td>Multi-line paste goes through the editor; OSC markers only count with the tab's key and never run anything.</td></tr>
+    <tr><td>Malicious repository</td><td>Hooks and filters in <code>.git/config</code> do not run in the iPad's Git.</td></tr>
+    <tr><td>Tampered package</td><td>SHA-256 checked when downloading Node.js, installing and updating.</td></tr>
+  </table>
+
+  <div class="footer"><span>termpad v2.0.0 · New in 2.0</span><span>Page 5 of 5</span></div>
+</section>
+
+</body>
+</html>
