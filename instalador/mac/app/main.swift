@@ -22,6 +22,10 @@ struct Screen: Decodable {
 }
 
 let args = CommandLine.arguments
+/// Português para quem usa o Mac em português; inglês para os outros. --idioma pt|en serve para conferir as telas.
+let language = args.firstIndex(of: "--idioma").flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil }
+    ?? ((Locale.preferredLanguages.first ?? "pt").lowercased().hasPrefix("pt") ? "pt" : "en")
+func tr(_ pt: String, _ en: String) -> String { language == "en" ? en : pt }
 let demo = args.contains("--demo")
 let photoDir = args.firstIndex(of: "--fotos").flatMap { $0 + 1 < args.count ? URL(fileURLWithPath: args[$0 + 1]) : nil }
 
@@ -40,6 +44,7 @@ final class Engine: ObservableObject {
         process.executableURL = root.appendingPathComponent("runtime/bin/node")
         process.arguments = [root.appendingPathComponent("src/setup-janelas.ts").path] + (demo ? ["--demo"] : [])
         process.currentDirectoryURL = root
+        process.environment = ProcessInfo.processInfo.environment.merging(["TERMPAD_LANG": language]) { $1 }
         process.standardInput = input
         process.standardOutput = output
         output.fileHandleForReading.readabilityHandler = { [weak self] handle in
@@ -56,7 +61,8 @@ final class Engine: ObservableObject {
     }
 
     private func fail() {
-        failure = "As perguntas pararam no meio. O que você já respondeu continua valendo. Abra o instalador de novo para continuar."
+        failure = tr("As perguntas pararam no meio. O que você já respondeu continua valendo. Abra o instalador de novo para continuar.",
+                     "The questions stopped halfway. Your answers so far still count. Open the installer again to continue.")
     }
 
     private func receive(_ data: Data) {
@@ -129,8 +135,8 @@ struct Content: View {
     var body: some View {
         VStack(spacing: 12) {
             if let failure = engine.failure {
-                message("Algo deu errado", [failure])
-                HStack { Button("Fechar") { NSApp.terminate(nil) }.keyboardShortcut(.defaultAction) }
+                message(tr("Algo deu errado", "Something went wrong"), [failure])
+                HStack { Button(tr("Fechar", "Close")) { NSApp.terminate(nil) }.keyboardShortcut(.defaultAction) }
             } else if let s = engine.screen {
                 if s.cards == nil { Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 76, height: 76) }
                 message(s.title, s.lines)
@@ -184,14 +190,14 @@ final class Delegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menu = NSMenu()
         let item = NSMenuItem()
         item.submenu = NSMenu()
-        item.submenu?.addItem(withTitle: "Encerrar o TermPad", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        item.submenu?.addItem(withTitle: tr("Encerrar o TermPad", "Quit TermPad"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menu.addItem(item)
         NSApp.mainMenu = menu
 
         let host = NSHostingController(rootView: Content(engine: engine))
         host.sizingOptions = [.preferredContentSize]
         window = NSWindow(contentViewController: host)
-        window.title = demo ? "Instalar o TermPad (demonstração)" : "Instalar o TermPad"
+        window.title = tr("Instalar o TermPad", "Install TermPad") + (demo ? tr(" (demonstração)", " (demo)") : "")
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.delegate = self
         window.center()

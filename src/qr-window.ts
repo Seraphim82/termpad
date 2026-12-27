@@ -12,6 +12,7 @@
  *  - a página não carrega nada de fora (CSP `default-src 'none'`), esconde o QR quando o
  *    código vence e o arquivo é apagado logo depois (e qualquer sobra, no próximo `npm run qr`).
  */
+import { idioma, tr } from "./idioma.ts";
 import { spawn, execFile } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { chmodSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -41,11 +42,11 @@ type QrWindowCheck = {
  * para saber o motivo quando "não abriu"; agora `npm run qr` diz qual foi.
  */
 export function qrWindowSkipReason(o: QrWindowCheck): string | null {
-  if (o.platform !== "darwin") return "a janela só existe no Mac";
-  if (o.noWindow) return "pedido com --no-window";
-  if (o.env.TERMPAD_QR_WINDOW === "0") return "TERMPAD_QR_WINDOW=0 está ligado";
-  if (!o.isTTY) return "a saída não é um Terminal (serviço, agente ou saída redirecionada); rode npm run qr direto no app Terminal";
-  if (!o.url || !isPairingLink(o.url)) return "só abre com o código de uso único (#p=), nunca com o token";
+  if (o.platform !== "darwin") return tr("a janela só existe no Mac", "the window only exists on the Mac");
+  if (o.noWindow) return tr("pedido com --no-window", "--no-window was used");
+  if (o.env.TERMPAD_QR_WINDOW === "0") return tr("TERMPAD_QR_WINDOW=0 está ligado", "TERMPAD_QR_WINDOW=0 is set");
+  if (!o.isTTY) return tr("a saída não é um Terminal (serviço, agente ou saída redirecionada); rode npm run qr direto no app Terminal", "the output is not a Terminal (service, agent or redirected output); run npm run qr in the Terminal app");
+  if (!o.url || !isPairingLink(o.url)) return tr("só abre com o código de uso único (#p=), nunca com o token", "it only opens with the one-time code (#p=), never with the token");
   return null;
 }
 
@@ -57,8 +58,8 @@ export function shouldOpenQrWindow(o: QrWindowCheck): boolean {
 /** Texto curto do erro ao abrir (sem caminho de arquivo nem link). */
 export function qrWindowErrorText(err: unknown): string {
   const e = err as { code?: unknown; killed?: unknown; signal?: unknown } | null;
-  if (e?.killed || e?.signal === "SIGTERM") return "o comando open demorou mais de 10 s";
-  if (typeof e?.code === "number") return `o comando open falhou (código ${e.code})`;
+  if (e?.killed || e?.signal === "SIGTERM") return tr("o comando open demorou mais de 10 s", "the open command took more than 10 s");
+  if (typeof e?.code === "number") return tr(`o comando open falhou (código ${e.code})`, `the open command failed (code ${e.code})`);
   if (typeof e?.code === "string") return `erro ${e.code.replace(/[^A-Z0-9_]/gi, "").slice(0, 20)}`;
   return "erro desconhecido";
 }
@@ -83,13 +84,13 @@ export function buildQrWindowHtml(o: { svg: string; expiresAt: number; label: st
   }
   const expiresAt = Math.floor(o.expiresAt);
   return `<!doctype html>
-<html lang="pt-BR">
+<html lang="${idioma() === "en" ? "en" : "pt-BR"}">
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
 <meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>termpad · QR para o iPad</title>
+<title>termpad · ${tr("QR para o iPad", "QR for the iPad")}</title>
 <style>
   html, body { margin: 0; height: 100%; background: #0b0d12; color: #e9ecf5; font: 18px/1.45 -apple-system, "Helvetica Neue", Arial, sans-serif; }
   main { min-height: 100%; display: grid; place-items: center; gap: 18px; padding: 24px; box-sizing: border-box; text-align: center; }
@@ -107,13 +108,13 @@ export function buildQrWindowHtml(o: { svg: string; expiresAt: number; label: st
 <body>
 <main>
   <div id="live">
-    <h1>Aponte a câmera do iPad para este QR</h1>
-    <p>${esc(o.label)} · vale para <b>um</b> aparelho · some em <span id="left">3:00</span></p>
+    <h1>${tr("Aponte a câmera do iPad para este QR", "Point the iPad camera at this QR")}</h1>
+    <p>${esc(o.label)} · ${tr("vale para <b>um</b> aparelho · some em", "works for <b>one</b> device · disappears in")} <span id="left">3:00</span></p>
   </div>
-  <div id="qr" role="img" aria-label="QR Code de pareamento do termpad">${o.svg.trim()}</div>
+  <div id="qr" role="img" aria-label="${tr("QR Code de pareamento do termpad", "termpad pairing QR code")}">${o.svg.trim()}</div>
   <div id="expired">
-    <h1>Este QR venceu</h1>
-    <p>Para gerar outro, rode no Terminal do Mac: <code>npm run qr</code></p>
+    <h1>${tr("Este QR venceu", "This QR has expired")}</h1>
+    <p>${tr("Para gerar outro, rode no Terminal do Mac:", "To make a new one, run this in the Mac Terminal:")} <code>npm run qr</code></p>
   </div>
 </main>
 <script>

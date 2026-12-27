@@ -8,22 +8,23 @@
   <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
   <installation-check script="conferir()"/>
   <script><![CDATA[
-function parar(titulo, texto) {
-  my.result.title = titulo;
-  my.result.message = texto;
+// Textos em recursos/<idioma>.lproj/Localizable.strings: o Instalador escolhe pelo idioma do Mac.
+function parar(motivo) {
+  my.result.title = system.localizedString(motivo + ".titulo");
+  my.result.message = system.localizedString(motivo + ".texto");
   my.result.type = "Fatal";
   return false;
 }
 function conferir() {
   if (system.compareVersions(system.version.ProductVersion, "13.5") < 0) {
-    return parar("Este Mac precisa de uma atualização", "O TermPad funciona no macOS 13.5 ou mais novo.");
+    return parar("antigo");
   }
   var pasta = system.env.HOME + "/termpad";
   if (system.files.fileExistsAtPath(pasta + "/.git")) {
-    return parar("O TermPad já está neste Mac", "Ele foi instalado pelo GitHub, na pasta termpad. Nada foi alterado. Para atualizar, abra o Terminal nessa pasta e rode: npm run update");
+    return parar("git");
   }
   if (system.files.fileExistsAtPath(pasta) && !system.files.fileExistsAtPath(pasta + "/pacote.json")) {
-    return parar("A pasta termpad já existe", "Há uma pasta chamada termpad na sua pasta pessoal, com outra coisa dentro. Nada foi alterado. Mude o nome dela e abra o instalador de novo.");
+    return parar("pasta");
   }
   return true;
 }

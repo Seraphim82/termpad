@@ -1,8 +1,40 @@
 # Guia de Instalação Passo a Passo — Termpad
 
+**Português** · [English](./INSTALL.en.md)
+
 Este guia ensina do zero como instalar o **Termpad** no seu Mac e usar no iPad — tanto no modo **PWA (sem Xcode e sem expirar)** quanto no modo **App Nativo iPadOS (com atalhos `Cmd+T`, `Cmd+1..9`, QR scanner e notificações)**.
 
 > Servidor num Linux (mini PC, por exemplo)? Siga o [INSTALL-LINUX.md](./INSTALL-LINUX.md).
+
+---
+
+## Jeito mais fácil — o instalador do Mac (sem Terminal)
+
+Precisa do macOS 13.5 ou mais novo. Não pede senha de administrador nem Node.js, git ou Homebrew.
+
+1. Baixe o **[TermPad.pkg](https://github.com/Seraphim82/termpad/releases/latest/download/TermPad.pkg)** e abra com dois cliques.
+2. O macOS avisa que não conseguiu verificar o arquivo. Isso acontece porque o TermPad não tem a assinatura paga da Apple. Feche o aviso, **sem mover para o Lixo**.
+3. Abra **Ajustes do Sistema → Privacidade e Segurança**, desça até a mensagem sobre o TermPad.pkg e clique em **Abrir Mesmo Assim**. Confirme com a senha do Mac ou o Touch ID.
+4. Siga o instalador até o fim. Depois abrem as janelas do TermPad, e a primeira pergunta como você prefere usar no iPad:
+   - **Pelo Safari** (recomendado): vira um ícone na Tela de Início e não vence.
+   - **Pelo Xcode**: monta o app nativo e instala pelo cabo. Com conta gratuita da Apple, é preciso reinstalar a cada 7 dias.
+5. Responda às outras perguntas. No fim, o QR abre no navegador: leia com o iPad e siga a [Parte 2](#parte-2--escolher-como-usar-no-ipad).
+
+**Depois de instalado**, estes comandos funcionam no Terminal:
+
+| Comando | O que faz |
+|---|---|
+| `~/termpad/termpad qr` | Mostra um QR novo |
+| `~/termpad/termpad status` | Diz se o TermPad está ligado |
+| `~/termpad/termpad update` | Baixa a versão mais nova. Fecha as abas abertas; se a nova não ligar, a anterior volta |
+| `~/termpad/termpad uninstall` | Desinstala, depois de confirmar |
+| `~/termpad/termpad help` | Lista os outros |
+
+> Não guarde arquivos seus na pasta `~/termpad`: instalar de novo por cima troca a pasta inteira.
+
+> A pasta `~/termpad` já é uma cópia do GitHub? O instalador avisa e não muda nada. Continue com `npm run update`.
+
+O resto deste guia é para instalar a partir do código, pelo Terminal.
 
 ---
 

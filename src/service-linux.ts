@@ -1,4 +1,5 @@
 /** `npm run service:install | service:uninstall | service:status` no Linux (systemd de usuário). */
+import { tr } from "./idioma.ts";
 import { spawnSync } from "node:child_process";
 import { chmodSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
@@ -42,16 +43,16 @@ export function runCommand(file: string, args: string[]): RunResult {
 }
 
 function requireSystemd(): void {
-  const why = !existsSync(SYSTEMCTL) ? "o systemctl não existe aqui" : readUnitStatus(runCommand) ? null : "o systemd do usuário não respondeu";
+  const why = !existsSync(SYSTEMCTL) ? tr("o systemctl não existe aqui", "systemctl does not exist here") : readUnitStatus(runCommand) ? null : tr("o systemd do usuário não respondeu", "the user systemd did not answer");
   if (why === null) return;
-  console.error(`O serviço automático precisa do systemd de usuário, e ${why}.`);
-  console.error("Sem ele, inicie o termpad à mão: npm start");
+  console.error(tr(`O serviço automático precisa do systemd de usuário, e ${why}.`, `The automatic service needs the user systemd, and ${why}.`));
+  console.error(tr("Sem ele, inicie o termpad à mão: npm start", "Without it, start termpad by hand: npm start"));
   process.exit(1);
 }
 
 function tailscaleLine(): string {
   const ip = findTailscaleIp(localAddresses());
-  return ip ? `conectado (${ip})` : "não detectado agora";
+  return ip ? tr(`conectado (${ip})`, `connected (${ip})`) : tr("não detectado agora", "not found right now");
 }
 
 export async function installLinux(): Promise<void> {
@@ -84,26 +85,26 @@ export async function installLinux(): Promise<void> {
   try {
     ({ linger } = startUnit(runCommand));
   } catch (err) {
-    console.error(`Não foi possível iniciar o serviço: ${(err as Error).message}`);
-    console.error(`Veja o motivo com: systemctl --user status ${SYSTEMD_UNIT}`);
+    console.error(tr(`Não foi possível iniciar o serviço: ${(err as Error).message}`, `Could not start the service: ${(err as Error).message}`));
+    console.error(tr(`Veja o motivo com: systemctl --user status ${SYSTEMD_UNIT}`, `See why with: systemctl --user status ${SYSTEMD_UNIT}`));
     process.exit(1);
   }
   await new Promise((r) => setTimeout(r, 1_500));
   const st = readUnitStatus(runCommand);
   if (st?.active !== "active") {
-    console.error(`O serviço foi instalado, mas não ficou de pé (${st?.active ?? "sem resposta"}).`);
-    console.error(`Veja o motivo em: ${join(logDir, "server.err.log")}`);
+    console.error(tr(`O serviço foi instalado, mas não ficou de pé (${st?.active ?? "sem resposta"}).`, `The service was installed but did not stay up (${st?.active ?? "no answer"}).`));
+    console.error(tr(`Veja o motivo em: ${join(logDir, "server.err.log")}`, `See why in: ${join(logDir, "server.err.log")}`));
     process.exit(1);
   }
 
-  console.log(`Serviço ${SYSTEMD_UNIT} instalado e rodando em segundo plano!`);
+  console.log(tr(`Serviço ${SYSTEMD_UNIT} instalado e rodando em segundo plano!`, `Service ${SYSTEMD_UNIT} installed and running in the background!`));
   console.log(`  unit:       ${unitPath}`);
   console.log(`  logs:       ${join(logDir, "server.log")}`);
   console.log(`  tailscale:  ${tailscaleLine()}`);
   if (linger) {
-    console.log("\nO termpad agora sobe sozinho sempre que esta máquina ligar, mesmo sem ninguém entrar na conta.\n");
+    console.log(tr("\nO termpad agora sobe sozinho sempre que esta máquina ligar, mesmo sem ninguém entrar na conta.\n", "\ntermpad now starts by itself whenever this machine turns on, even if nobody signs in.\n"));
   } else {
-    console.log("\n⚠️  O serviço só roda enquanto você estiver com a sessão aberta. Para subir junto com a máquina, rode:");
+    console.log(tr("\n⚠️  O serviço só roda enquanto você estiver com a sessão aberta. Para subir junto com a máquina, rode:", "\n⚠️  The service only runs while you are signed in. To start it with the machine, run:"));
     console.log(`     sudo loginctl enable-linger ${userInfo().username}\n`);
   }
   await printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl, pairingFile: pairingFileFor(config.tokenFile) });
@@ -116,10 +117,10 @@ export function uninstallLinux(): void {
   reloadUnits(runCommand);
   const st = readUnitStatus(runCommand);
   if (st && (st.active === "active" || st.pid > 0)) {
-    console.error(`O serviço ${SYSTEMD_UNIT} ainda está rodando (PID ${st.pid}). Pare com: systemctl --user stop ${SYSTEMD_UNIT}`);
+    console.error(tr(`O serviço ${SYSTEMD_UNIT} ainda está rodando (PID ${st.pid}). Pare com: systemctl --user stop ${SYSTEMD_UNIT}`, `Service ${SYSTEMD_UNIT} is still running (PID ${st.pid}). Stop it with: systemctl --user stop ${SYSTEMD_UNIT}`));
     process.exit(1);
   }
-  console.log(`Serviço ${SYSTEMD_UNIT} parado e removido.`);
+  console.log(tr(`Serviço ${SYSTEMD_UNIT} parado e removido.`, `Service ${SYSTEMD_UNIT} stopped and removed.`));
 }
 
 export function statusLinux(): void {
@@ -127,10 +128,10 @@ export function statusLinux(): void {
   const st = readUnitStatus(runCommand)!;
   const warning = existsSync(unitPath) ? missingUnitNodeWarning(readFileSync(unitPath, "utf8")) : null;
   if (st.active === "active") {
-    console.log(`Serviço ${SYSTEMD_UNIT}: ${st.sub} (PID ${st.pid})`);
+    console.log(tr(`Serviço ${SYSTEMD_UNIT}: ${st.sub} (PID ${st.pid})`, `Service ${SYSTEMD_UNIT}: ${st.sub} (PID ${st.pid})`));
     console.log(`  tailscale: ${tailscaleLine()}`);
   } else {
-    console.log(`Serviço ${SYSTEMD_UNIT} não está rodando (${st.installed ? `${st.active}/${st.sub}` : "não instalado"}).`);
+    console.log(tr(`Serviço ${SYSTEMD_UNIT} não está rodando (${st.installed ? `${st.active}/${st.sub}` : "não instalado"}).`, `Service ${SYSTEMD_UNIT} is not running (${st.installed ? `${st.active}/${st.sub}` : "not installed"}).`));
   }
   console.log(`  logs:      ${join(logDir, "server.log")}`);
   if (warning) console.log(`  ⚠️  ${warning}`);

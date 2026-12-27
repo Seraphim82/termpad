@@ -4,6 +4,8 @@
 
 <h1 align="center">termpad</h1>
 
+<p align="center"><b>Português</b> · <a href="./README.en.md">English</a></p>
+
 <p align="center">
   <strong>Terminal de nível app nativo no iPad conectado ao shell real do seu Mac.</strong><br>
   Rode <code>claude</code>, <code>agy</code>, <code>git</code>, servidores dev e tudo mais — de casa ou da rua via Tailscale.
@@ -54,7 +56,15 @@ O iPadOS isola aplicativos em sandbox e não permite rodar Node, Docker, Claude 
 
 > Guia completo passo a passo (incluindo iPad PWA, App Nativo via Xcode e deploy Wi-Fi): **[INSTALL.md](./INSTALL.md)** · Apresentação em PDF: **[termpad-guia-completo.pdf](./docs/termpad-guia-completo.pdf)** · Manual Técnico: **[termpad-manual-tecnico.pdf](./docs/termpad-manual-tecnico.pdf)**
 
-**Em 1 linha** (cole no Terminal do Mac; não precisa de sudo):
+**No Mac, com o instalador** (macOS 13.5 ou mais novo, sem Terminal e sem senha de administrador):
+
+1. Baixe o **[TermPad.pkg](https://github.com/Seraphim82/termpad/releases/latest/download/TermPad.pkg)** e abra.
+2. Na primeira vez o macOS bloqueia, porque o TermPad não tem a assinatura paga da Apple. Vá em **Ajustes do Sistema → Privacidade e Segurança**, desça até o aviso do TermPad e clique em **Abrir Mesmo Assim** ([passo a passo](./INSTALL.md)).
+3. Responda às perguntas nas janelas e leia o QR com o iPad.
+
+Ele já traz tudo o que precisa, inclusive o Node.js, e fala português ou inglês, conforme o idioma do Mac. Depois, use o comando `~/termpad/termpad` (`qr`, `update`, `status`, `uninstall`, `help`).
+
+**No Mac, em 1 linha, com o código do GitHub** (para quem programa; cole no Terminal, não precisa de sudo):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install.sh | bash
@@ -85,14 +95,17 @@ Serve qualquer Linux com systemd (testado no Ubuntu 26.04). Na máquina, com a s
 curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install-linux.sh | bash
 ```
 
-- Precisa de `curl`, `git`, `python3`, `make` e `g++`, porque o `node-pty` é compilado na hora (Ubuntu/Debian: `sudo apt install curl git python3 build-essential`). O instalador nunca usa sudo: mostra o comando e para.
-- Sem Node.js 23.6+, ele oferece baixar o oficial só para a sua conta (`~/.local/share/termpad-node`), conferindo o SHA-256.
+- Ele baixa um pacote pronto, com o Node.js incluído, e confere o SHA-256: só precisa do `curl`. Vale para Linux de 64 bits (x64 ou arm64) com glibc 2.35 ou mais nova, como o Ubuntu 22.04. Depois, use `~/termpad/termpad` (`qr`, `update`, `status`, `uninstall`, `help`).
+- Num sistema mais antigo, ou se `~/termpad` já for uma cópia do GitHub, ele compila na hora e aí precisa de `git`, `python3`, `make` e `g++` (Ubuntu/Debian: `sudo apt install git python3 build-essential`). O instalador nunca usa sudo: mostra o comando e para.
+- Nesse caminho, sem Node.js 23.6+, ele oferece baixar o oficial só para a sua conta (`~/.local/share/termpad-node`), conferindo o SHA-256.
 - `npm run service:install` cria um serviço do systemd **da sua conta** (`~/.config/systemd/user/termpad.service`), que sobe junto com a máquina. `service:status`, `service:uninstall`, `update`, `token:rotate` e `uninstall:all` funcionam como no Mac.
 - HTTPS do Tailscale e liberar portas pelo `🔌` pedem permissão uma vez: `sudo tailscale set --operator=$USER`. Isso dá à sua conta o controle do Tailscale dessa máquina.
 - Os blocos de comando (`📦`) funcionam no zsh e no bash 5+. No bash, um comando repetido em seguida ou começado por espaço não vai para o histórico (`HISTCONTROL=ignoreboth`, padrão do Ubuntu) e o card aparece sem o texto dele.
 - Só no Mac: `caffeinate` (o termpad não impede o Linux de dormir), instalar o app do iPad (`ios:deploy`) e a janela do QR Code (no Linux ele sai no terminal).
 
 ## Comandos
+
+Instalou pelo pacote? Troque `npm run` por `~/termpad/termpad`: `~/termpad/termpad qr`, por exemplo. O `check` é só para a cópia do GitHub.
 
 | Comando | Descrição |
 |---|---|
@@ -131,6 +144,7 @@ curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install-lin
 | `TERMPAD_KEEP_AWAKE` | `1` | `0` desativa `caffeinate -s` no serviço `launchd` |
 | `TERMPAD_TOKEN` | gerado | Token fixo opcional (padrão salvo em `~/.termpad/token` com `0600`) |
 | `TERMPAD_NTFY_URL` | `https://ntfy.sh` | Servidor ntfy próprio para os avisos (HTTPS; HTTP só em endereço local/Tailscale) |
+| `TERMPAD_LANG` | idioma do sistema | Idioma do instalador e dos comandos: `pt` ou `en` |
 
 ## Avisos do Claude Code (e do Codex) no iPad
 

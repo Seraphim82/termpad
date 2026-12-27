@@ -8,6 +8,7 @@
  *
  * `--demo` mostra todas as janelas com respostas de mentira: nada é instalado, ligado ou alterado.
  */
+import { detectIdioma, idioma, saveIdioma, savedIdioma, setIdioma, tr } from "./idioma.ts";
 import { type ChildProcess, execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -20,7 +21,7 @@ import { detectCloudDrives, linkCloudDrives } from "./drives.ts";
 import { readDeployResult } from "./ios-deploy.ts";
 import { escapeXml, plistPathForHome } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
-import { CODEX_HOOK_EVENTS, CODEX_TRUST_HINT, codexHome, installTermpadHooks, termpadHookCommandFor, termpadHooksInstalled } from "./notify-setup.ts";
+import { CODEX_HOOK_EVENTS, codexHome, codexTrustHint, installTermpadHooks, termpadHookCommandFor, termpadHooksInstalled } from "./notify-setup.ts";
 import { serverAnswers } from "./package-update.ts";
 import { createPairingCode, pairingFileFor } from "./pairing.ts";
 import { openQrWindow } from "./qr-window.ts";
@@ -84,31 +85,32 @@ export interface System {
 
 const b = (id: string, label: string): Button => ({ id, label });
 
-export const CHOICE: Screen = {
-  title: "Como você prefere instalar o TermPad no iPad?",
-  lines: ["Escolha um. O instalador segue por esse caminho, e dá para mudar depois."],
+/** Função, e não constante: o idioma só é conhecido quando o programa começa. */
+export const choiceScreen = (): Screen => ({
+  title: tr("Como você prefere instalar o TermPad no iPad?", "How would you like to install TermPad on the iPad?"),
+  lines: [tr("Escolha um. O instalador segue por esse caminho, e dá para mudar depois.", "Pick one. The installer follows that path, and you can change it later.")],
   buttons: [],
   cards: [
     {
       id: "safari",
       icon: "safari",
-      title: "Pelo Safari",
-      badge: "Recomendado",
-      text: "Você lê um QR com o iPad e o TermPad vira um ícone na Tela de Início. Abre em tela cheia, como um app.",
-      items: ["Pronto em poucos minutos", "Não vence", "Avisos com o iPad bloqueado", "Não precisa de cabo"],
-      button: "Continuar com o Safari",
+      title: tr("Pelo Safari", "With Safari"),
+      badge: tr("Recomendado", "Recommended"),
+      text: tr("Você lê um QR com o iPad e o TermPad vira um ícone na Tela de Início. Abre em tela cheia, como um app.", "Scan a QR with the iPad and TermPad becomes an icon on the Home Screen. It opens full screen, like an app."),
+      items: [tr("Pronto em poucos minutos", "Ready in a few minutes"), tr("Não vence", "Never expires"), tr("Avisos com o iPad bloqueado", "Alerts while the iPad is locked"), tr("Não precisa de cabo", "No cable needed")],
+      button: tr("Continuar com o Safari", "Continue with Safari"),
     },
     {
       id: "xcode",
       icon: "xcode",
-      title: "Pelo Xcode",
-      badge: "Aplicativo nativo",
-      text: "O Mac monta o aplicativo com o Xcode, o programa da Apple para criar apps, e instala no iPad.",
-      items: ["Mais atalhos de teclado", "Precisa do Xcode neste Mac", "Cabo na primeira vez", "Com conta gratuita, reinstalar a cada 7 dias"],
-      button: "Continuar com o Xcode",
+      title: tr("Pelo Xcode", "With Xcode"),
+      badge: tr("Aplicativo nativo", "Native app"),
+      text: tr("O Mac monta o aplicativo com o Xcode, o programa da Apple para criar apps, e instala no iPad.", "The Mac builds the app with Xcode, Apple's tool for making apps, and installs it on the iPad."),
+      items: [tr("Mais atalhos de teclado", "More keyboard shortcuts"), tr("Precisa do Xcode neste Mac", "Needs Xcode on this Mac"), tr("Cabo na primeira vez", "Cable the first time"), tr("Com conta gratuita, reinstalar a cada 7 dias", "With a free account, reinstall every 7 days")],
+      button: tr("Continuar com o Xcode", "Continue with Xcode"),
     },
   ],
-};
+});
 
 async function askTailscale(ui: Ui, sys: System): Promise<void> {
   for (;;) {
@@ -116,12 +118,12 @@ async function askTailscale(ui: Ui, sys: System): Promise<void> {
     if (state === "connected") return;
     const missing = state === "missing";
     const answer = await ui.ask({
-      title: missing ? "Falta instalar o Tailscale" : "Falta ligar o Tailscale",
+      title: missing ? tr("Falta instalar o Tailscale", "Tailscale is not installed") : tr("Falta ligar o Tailscale", "Tailscale is off"),
       lines: [
-        "Ele cria um caminho protegido entre este Mac e o iPad, em casa ou na rua.",
-        missing ? "Instale no Mac e no iPad e entre com a mesma conta. Depois volte aqui." : "Ligue o Tailscale neste Mac, com a mesma conta do iPad. Depois volte aqui.",
+        tr("Ele cria um caminho protegido entre este Mac e o iPad, em casa ou na rua.", "It creates a protected path between this Mac and the iPad, at home or away."),
+        missing ? tr("Instale no Mac e no iPad e entre com a mesma conta. Depois volte aqui.", "Install it on the Mac and the iPad and sign in with the same account. Then come back here.") : tr("Ligue o Tailscale neste Mac, com a mesma conta do iPad. Depois volte aqui.", "Turn on Tailscale on this Mac, with the same account as the iPad. Then come back here."),
       ],
-      buttons: [b("skip", "Seguir sem ele"), missing ? b("get", "Baixar") : b("open", "Abrir"), b("check", missing ? "Já instalei" : "Já liguei")],
+      buttons: [b("skip", tr("Seguir sem ele", "Continue without it")), missing ? b("get", tr("Baixar", "Download")) : b("open", tr("Abrir", "Open")), b("check", missing ? tr("Já instalei", "I installed it") : tr("Já liguei", "It is on now"))],
     });
     if (answer === "skip") return;
     if (answer === "get") sys.open("tailscale-site");
@@ -134,9 +136,9 @@ async function askAddress(ui: Ui, sys: System): Promise<Address> {
   const ip = sys.tailscaleIp();
   if (!ip) {
     const answer = await ui.ask({
-      title: "Usar pelo Wi-Fi de casa?",
-      lines: ["Sem o Tailscale, o iPad só conecta no mesmo Wi-Fi, e a conexão não é protegida.", "Não use assim em Wi-Fi público."],
-      buttons: [b("wifi", "Usar pelo Wi-Fi"), b("local", "Agora não")],
+      title: tr("Usar pelo Wi-Fi de casa?", "Use it over your home Wi-Fi?"),
+      lines: [tr("Sem o Tailscale, o iPad só conecta no mesmo Wi-Fi, e a conexão não é protegida.", "Without Tailscale, the iPad only connects on the same Wi-Fi, and the connection is not protected."), tr("Não use assim em Wi-Fi público.", "Do not use it this way on public Wi-Fi.")],
+      buttons: [b("wifi", tr("Usar pelo Wi-Fi", "Use Wi-Fi")), b("local", tr("Agora não", "Not now"))],
     });
     return { host: answer === "wifi" ? "0.0.0.0" : "127.0.0.1", publicUrl: null };
   }
@@ -146,18 +148,18 @@ async function askAddress(ui: Ui, sys: System): Promise<Address> {
     const answer = await ui.ask(
       first
         ? {
-            title: "Ativar a conexão segura?",
-            lines: ["O TermPad só abre nos aparelhos da sua conta do Tailscale.", "É preciso para receber avisos com o iPad bloqueado."],
-            buttons: [b("no", "Agora não"), b("yes", "Ativar")],
+            title: tr("Ativar a conexão segura?", "Turn on the secure connection?"),
+            lines: [tr("O TermPad só abre nos aparelhos da sua conta do Tailscale.", "TermPad only opens on devices in your Tailscale account."), tr("É preciso para receber avisos com o iPad bloqueado.", "You need this to get alerts while the iPad is locked.")],
+            buttons: [b("no", tr("Agora não", "Not now")), b("yes", tr("Ativar", "Turn on"))],
           }
         : {
-            title: "Não consegui ativar a conexão segura",
-            lines: [reason, "Você pode seguir sem ela: o TermPad continua só no seu Tailscale, mas sem avisos com o iPad bloqueado."],
-            buttons: [b("no", "Seguir sem ela"), b("yes", "Tentar de novo")],
+            title: tr("Não consegui ativar a conexão segura", "Could not turn on the secure connection"),
+            lines: [reason, tr("Você pode seguir sem ela: o TermPad continua só no seu Tailscale, mas sem avisos com o iPad bloqueado.", "You can continue without it: TermPad stays only on your Tailscale, but without alerts while the iPad is locked.")],
+            buttons: [b("no", tr("Seguir sem ela", "Continue without it")), b("yes", tr("Tentar de novo", "Try again"))],
           },
     );
     if (answer !== "yes") return { host: ip, publicUrl: null };
-    const r = await ui.busy({ title: "Ativando a conexão segura…", lines: ["Se o Tailscale abrir uma página no navegador, confirme nela."], buttons: [b("cancel", "Seguir sem ela")] }, sys.enableHttps());
+    const r = await ui.busy({ title: tr("Ativando a conexão segura…", "Turning on the secure connection…"), lines: [tr("Se o Tailscale abrir uma página no navegador, confirme nela.", "If Tailscale opens a page in the browser, confirm there.")], buttons: [b("cancel", tr("Seguir sem ela", "Continue without it"))] }, sys.enableHttps());
     if (r === "cancel") return { host: ip, publicUrl: null };
     if (r.ok) return { host: "127.0.0.1", publicUrl: r.url };
     first = false;
@@ -169,79 +171,79 @@ async function askAgent(ui: Ui, sys: System, name: "claude" | "codex"): Promise<
   if (sys.agent(name) !== "off") return;
   const label = name === "claude" ? "Claude Code" : "Codex";
   const answer = await ui.ask({
-    title: `Receber avisos do ${label}?`,
+    title: tr(`Receber avisos do ${label}?`, `Get alerts from ${label}?`),
     lines: [
-      "O iPad avisa quando ele terminar ou pedir a sua aprovação.",
-      "Nada é aprovado sozinho: só quando você tocar.",
-      `O TermPad acrescenta ${name === "claude" ? 4 : 3} avisos à configuração do ${label} e guarda uma cópia da atual.`,
+      tr("O iPad avisa quando ele terminar ou pedir a sua aprovação.", "The iPad alerts you when it finishes or asks for your approval."),
+      tr("Nada é aprovado sozinho: só quando você tocar.", "Nothing is approved on its own: only when you tap."),
+      tr(`O TermPad acrescenta ${name === "claude" ? 4 : 3} avisos à configuração do ${label} e guarda uma cópia da atual.`, `TermPad adds ${name === "claude" ? 4 : 3} alerts to the ${label} settings and keeps a copy of the current ones.`),
     ],
-    buttons: [b("no", "Agora não"), b("yes", "Ligar avisos")],
+    buttons: [b("no", tr("Agora não", "Not now")), b("yes", tr("Ligar avisos", "Turn on alerts"))],
   });
   if (answer !== "yes") return;
   const r = sys.enableAgent(name);
   if (!r.ok) {
-    await ui.ask({ title: `Não consegui ligar os avisos do ${label}`, lines: [r.reason, "Nada foi alterado. Dá para ligar depois pelo sino no iPad."], buttons: [b("ok", "Continuar")] });
+    await ui.ask({ title: tr(`Não consegui ligar os avisos do ${label}`, `Could not turn on ${label} alerts`), lines: [r.reason, tr("Nada foi alterado. Dá para ligar depois pelo sino no iPad.", "Nothing was changed. You can turn them on later with the bell on the iPad.")], buttons: [b("ok", tr("Continuar", "Continue"))] });
   } else if (name === "codex") {
-    await ui.ask({ title: "Avisos do Codex ligados", lines: [CODEX_TRUST_HINT], buttons: [b("ok", "Continuar")] });
+    await ui.ask({ title: tr("Avisos do Codex ligados", "Codex alerts are on"), lines: [codexTrustHint()], buttons: [b("ok", tr("Continuar", "Continue"))] });
   }
 }
 
 async function startServer(ui: Ui, sys: System, address: Address): Promise<boolean> {
   const answer = await ui.ask({
-    title: "Abrir o TermPad junto com o Mac?",
-    lines: ["Ele fica pronto para o iPad sem você abrir nada.", "Na tomada, o Mac não dorme enquanto o TermPad estiver ligado."],
-    buttons: [b("no", "Só desta vez"), b("yes", "Sim, abrir sempre")],
+    title: tr("Abrir o TermPad junto com o Mac?", "Open TermPad when the Mac starts?"),
+    lines: [tr("Ele fica pronto para o iPad sem você abrir nada.", "It is ready for the iPad without you opening anything."), tr("Na tomada, o Mac não dorme enquanto o TermPad estiver ligado.", "While plugged in, the Mac stays awake as long as TermPad is on.")],
+    buttons: [b("no", tr("Só desta vez", "Just this time")), b("yes", tr("Sim, abrir sempre", "Yes, always open"))],
   });
   for (;;) {
-    const r = await ui.busy({ title: "Ligando o TermPad…", lines: ["Leva alguns segundos."], buttons: [] }, sys.startServer(address, answer === "yes"));
+    const r = await ui.busy({ title: tr("Ligando o TermPad…", "Starting TermPad…"), lines: [tr("Leva alguns segundos.", "This takes a few seconds.")], buttons: [] }, sys.startServer(address, answer === "yes"));
     if (r !== "cancel" && r.ok) return true;
-    const again = await ui.ask({ title: "O TermPad não ligou", lines: [r === "cancel" ? "" : r.reason], buttons: [b("quit", "Fechar"), b("again", "Tentar de novo")] });
+    const again = await ui.ask({ title: tr("O TermPad não ligou", "TermPad did not start"), lines: [r === "cancel" ? "" : r.reason], buttons: [b("quit", tr("Fechar", "Close")), b("again", tr("Tentar de novo", "Try again"))] });
     if (again !== "again") return false;
   }
 }
 
 /** Caminho do Xcode. false = a pessoa voltou para o Safari. */
 async function installNative(ui: Ui, sys: System): Promise<boolean> {
-  const safari = b("safari", "Usar o Safari");
+  const safari = b("safari", tr("Usar o Safari", "Use Safari"));
   while (!sys.xcodeReady()) {
     const answer = await ui.ask({
-      title: "Falta instalar o Xcode",
-      lines: ["Ele é grátis, da Apple, mas é grande e pode demorar para baixar.", "Já instalou? Abra o Xcode uma vez e aceite o que ele pedir.", "Se preferir não esperar, use o TermPad pelo Safari agora."],
-      buttons: [safari, b("store", "Abrir a App Store"), b("check", "Já instalei")],
+      title: tr("Falta instalar o Xcode", "Xcode is not installed"),
+      lines: [tr("Ele é grátis, da Apple, mas é grande e pode demorar para baixar.", "It is free, from Apple, but it is large and may take a while to download."), tr("Já instalou? Abra o Xcode uma vez e aceite o que ele pedir.", "Already installed? Open Xcode once and accept what it asks."), tr("Se preferir não esperar, use o TermPad pelo Safari agora.", "If you would rather not wait, use TermPad with Safari now.")],
+      buttons: [safari, b("store", tr("Abrir a App Store", "Open the App Store")), b("check", tr("Já instalei", "I installed it"))],
     });
     if (answer === "safari") return false;
     if (answer === "store") sys.open("xcode-store");
   }
   while (!sys.prepareSigning()) {
     const answer = await ui.ask({
-      title: "Entre com a sua conta da Apple no Xcode",
-      lines: ["No Xcode: Ajustes → Contas → botão +. A conta gratuita serve.", "A senha é digitada só no Xcode. O TermPad não pede nem vê."],
-      buttons: [safari, b("open", "Abrir o Xcode"), b("check", "Já entrei")],
+      title: tr("Entre com a sua conta da Apple no Xcode", "Sign in to Xcode with your Apple Account"),
+      lines: [tr("No Xcode: Ajustes → Contas → botão +. A conta gratuita serve.", "In Xcode: Settings → Accounts → + button. A free account works."), tr("A senha é digitada só no Xcode. O TermPad não pede nem vê.", "You type the password only in Xcode. TermPad never asks for it or sees it.")],
+      buttons: [safari, b("open", tr("Abrir o Xcode", "Open Xcode")), b("check", tr("Já entrei", "I signed in"))],
     });
     if (answer === "safari") return false;
     if (answer === "open") sys.open("xcode");
   }
   let screen: Screen = {
-    title: "Ligue o iPad ao Mac com o cabo",
-    lines: ["1. Desbloqueie o iPad e toque em “Confiar”.", "2. No iPad: Ajustes → Privacidade e Segurança → Modo de Desenvolvedor → Ativar. Ele reinicia."],
-    buttons: [safari, b("go", "Continuar")],
+    title: tr("Ligue o iPad ao Mac com o cabo", "Connect the iPad to the Mac with the cable"),
+    lines: [tr("1. Desbloqueie o iPad e toque em “Confiar”.", "1. Unlock the iPad and tap “Trust”."), tr("2. No iPad: Ajustes → Privacidade e Segurança → Modo de Desenvolvedor → Ativar. Ele reinicia.", "2. On the iPad: Settings → Privacy & Security → Developer Mode → turn on. It restarts.")],
+    buttons: [safari, b("go", tr("Continuar", "Continue"))],
   };
   for (;;) {
     if ((await ui.ask(screen)) === "safari") return false;
     const job = sys.installOnIpad();
-    const r = await ui.busy({ title: "Instalando no iPad…", lines: ["Deixe o iPad ligado ao cabo e desbloqueado. Pode levar alguns minutos."], buttons: [b("cancel", "Cancelar")] }, job.done);
+    const r = await ui.busy({ title: tr("Instalando no iPad…", "Installing on the iPad…"), lines: [tr("Deixe o iPad ligado ao cabo e desbloqueado. Pode levar alguns minutos.", "Keep the iPad plugged in and unlocked. This may take a few minutes.")], buttons: [b("cancel", tr("Cancelar", "Cancel"))] }, job.done);
     if (r === "cancel") job.cancel();
     if (r !== "cancel" && r.ok) break;
     screen = {
-      title: r === "cancel" ? "Instalação cancelada" : "O app não foi instalado",
-      lines: [r === "cancel" ? "O app não foi para o iPad." : r.reason, "Confira o cabo, o iPad desbloqueado e o Modo de Desenvolvedor."],
-      buttons: [safari, b("go", "Tentar de novo")],
+      title: r === "cancel" ? tr("Instalação cancelada", "Installation canceled") : tr("O app não foi instalado", "The app was not installed"),
+      lines: [r === "cancel" ? tr("O app não foi para o iPad.", "The app was not sent to the iPad.") : r.reason, tr("Confira o cabo, o iPad desbloqueado e o Modo de Desenvolvedor.", "Check the cable, that the iPad is unlocked, and Developer Mode.")],
+      buttons: [safari, b("go", tr("Tentar de novo", "Try again"))],
     };
   }
   await ui.ask({
-    title: "O app está no iPad",
-    lines: ["1. No iPad: Ajustes → Geral → VPN e Gerenciamento de Dispositivo → toque na sua conta → Confiar.", "2. Abra o TermPad e toque em “Escanear QR Code do Mac”."],
-    buttons: [b("qr", "Mostrar o QR")],
+    title: tr("O app está no iPad", "The app is on the iPad"),
+    lines: [tr("1. No iPad: Ajustes → Geral → VPN e Gerenciamento de Dispositivo → toque na sua conta → Confiar.", "1. On the iPad: Settings → General → VPN & Device Management → tap your account → Trust."), tr("2. Abra o TermPad e toque em “Escanear QR Code do Mac”.", "2. Open TermPad and tap “Escanear QR Code do Mac” (scan the Mac's QR code).")],
+    buttons: [b("qr", tr("Mostrar o QR", "Show the QR"))],
   });
   return true;
 }
@@ -249,20 +251,20 @@ async function installNative(ui: Ui, sys: System): Promise<boolean> {
 /** O percurso inteiro, na ordem dos desenhos de docs/instalador/. */
 export async function runSetup(ui: Ui, sys: System): Promise<void> {
   if (sys.otherInstall()) {
-    await ui.ask({ title: "O TermPad já está neste Mac", lines: ["Ele funciona a partir de outra pasta. Nada foi alterado.", "Para usar este no lugar dele, desinstale o outro antes."], buttons: [b("done", "Fechar")] });
+    await ui.ask({ title: tr("O TermPad já está neste Mac", "TermPad is already on this Mac"), lines: [tr("Ele funciona a partir de outra pasta. Nada foi alterado.", "It runs from another folder. Nothing was changed."), tr("Para usar este no lugar dele, desinstale o outro antes.", "To use this one instead, uninstall the other one first.")], buttons: [b("done", tr("Fechar", "Close"))] });
     return;
   }
-  const wantsNative = (await ui.ask(CHOICE)) === "xcode";
+  const wantsNative = (await ui.ask(choiceScreen())) === "xcode";
   await askTailscale(ui, sys);
   const address = await askAddress(ui, sys);
 
   const drives = sys.drives();
   if (drives.length > 0) {
-    const names = drives.length === 1 ? drives[0]! : `${drives.slice(0, -1).join(", ")} e ${drives.at(-1)!}`;
+    const names = drives.length === 1 ? drives[0]! : `${drives.slice(0, -1).join(", ")} ${tr("e", "and")} ${drives.at(-1)!}`;
     const answer = await ui.ask({
-      title: "Criar atalhos para a nuvem?",
-      lines: [`Encontrei: ${names}.`, "Os atalhos ficam na pasta termpad-drives. Seus arquivos não saem do lugar."],
-      buttons: [b("no", "Agora não"), b("yes", "Criar atalhos")],
+      title: tr("Criar atalhos para a nuvem?", "Create cloud shortcuts?"),
+      lines: [tr(`Encontrei: ${names}.`, `Found: ${names}.`), tr("Os atalhos ficam na pasta termpad-drives. Seus arquivos não saem do lugar.", "The shortcuts go in the termpad-drives folder. Your files stay where they are.")],
+      buttons: [b("no", tr("Agora não", "Not now")), b("yes", tr("Criar atalhos", "Create shortcuts"))],
     });
     if (answer === "yes") sys.linkDrives();
   }
@@ -272,7 +274,7 @@ export async function runSetup(ui: Ui, sys: System): Promise<void> {
 
   const native = wantsNative && (await installNative(ui, sys));
   if (address.host === "127.0.0.1" && !address.publicUrl) {
-    await ui.ask({ title: "Falta só a conexão com o iPad", lines: ["O TermPad está ligado, mas só neste Mac.", "Quando o Tailscale estiver pronto, abra este instalador de novo."], buttons: [b("done", "Concluir")] });
+    await ui.ask({ title: tr("Falta só a conexão com o iPad", "Only the iPad connection is missing"), lines: [tr("O TermPad está ligado, mas só neste Mac.", "TermPad is on, but only on this Mac."), tr("Quando o Tailscale estiver pronto, abra este instalador de novo.", "When Tailscale is ready, open this installer again.")], buttons: [b("done", tr("Concluir", "Done"))] });
     return;
   }
   for (;;) {
@@ -280,18 +282,18 @@ export async function runSetup(ui: Ui, sys: System): Promise<void> {
     const answer = await ui.ask(
       r.ok
         ? {
-            title: "Tudo pronto!",
+            title: tr("Tudo pronto!", "All set!"),
             lines: [
-              "O QR abriu no navegador. Ele vale 3 minutos e para um aparelho.",
+              tr("O QR abriu no navegador. Ele vale 3 minutos e para um aparelho.", "The QR opened in the browser. It lasts 3 minutes and works for one device."),
               native
-                ? "No iPad: abra o TermPad e toque em “Escanear QR Code do Mac”."
+                ? tr("No iPad: abra o TermPad e toque em “Escanear QR Code do Mac”.", "On the iPad: open TermPad and tap “Escanear QR Code do Mac” (scan the Mac's QR code).")
                 : address.publicUrl
-                  ? "No iPad: leia o QR com a Câmera, toque em “Preparar ícone” e depois em “Ativar avisos”."
-                  : "No iPad: leia o QR com a Câmera. O TermPad abre no Safari.",
+                  ? tr("No iPad: leia o QR com a Câmera, toque em “Preparar ícone” e depois em “Ativar avisos”.", "On the iPad: scan the QR with the Camera, tap “Preparar ícone” (set up icon) and then “Ativar avisos” (turn on alerts).")
+                  : tr("No iPad: leia o QR com a Câmera. O TermPad abre no Safari.", "On the iPad: scan the QR with the Camera. TermPad opens in Safari."),
             ],
-            buttons: [b("again", "Novo QR"), b("done", "Concluir")],
+            buttons: [b("again", tr("Novo QR", "New QR")), b("done", tr("Concluir", "Done"))],
           }
-        : { title: "O QR não abriu", lines: [r.reason], buttons: [b("done", "Fechar"), b("again", "Tentar de novo")] },
+        : { title: tr("O QR não abriu", "The QR did not open"), lines: [r.reason], buttons: [b("done", tr("Fechar", "Close")), b("again", tr("Tentar de novo", "Try again"))] },
     );
     if (answer !== "again") return;
   }
@@ -417,7 +419,7 @@ function realSystem(projectDir: string): System {
     enableHttps: () =>
       new Promise((resolve) => {
         const cli = findTailscaleCli();
-        if (!cli) return resolve({ ok: false, reason: "Não encontrei o Tailscale neste Mac." });
+        if (!cli) return resolve({ ok: false, reason: tr("Não encontrei o Tailscale neste Mac.", "Tailscale was not found on this Mac.") });
         const env = { ...process.env, TAILSCALE_BE_CLI: "1" };
         const child = spawn(cli, buildTailscaleServeArgs(port), { env, stdio: ["ignore", "pipe", "pipe"], timeout: 180_000 });
         let out = "";
@@ -433,12 +435,12 @@ function realSystem(projectDir: string): System {
         };
         child.stdout.on("data", onData);
         child.stderr.on("data", onData);
-        child.on("error", () => resolve({ ok: false, reason: "O Tailscale não respondeu." }));
+        child.on("error", () => resolve({ ok: false, reason: tr("O Tailscale não respondeu.", "Tailscale did not answer.") }));
         child.on("exit", (code) => {
-          if (code !== 0) return resolve({ ok: false, reason: "O Tailscale não aceitou. No painel dele, confira se MagicDNS e HTTPS Certificates estão ligados." });
+          if (code !== 0) return resolve({ ok: false, reason: tr("O Tailscale não aceitou. No painel dele, confira se MagicDNS e HTTPS Certificates estão ligados.", "Tailscale refused. In its admin console, check that MagicDNS and HTTPS Certificates are on.") });
           execFile(cli, ["status", "--json"], { env, maxBuffer: 16 * 1024 * 1024 }, (_err, stdout) => {
             const name = parseTailscaleDnsName(stdout);
-            resolve(name ? { ok: true, url: `https://${name}` } : { ok: false, reason: "O MagicDNS não está ligado no painel do Tailscale." });
+            resolve(name ? { ok: true, url: `https://${name}` } : { ok: false, reason: tr("O MagicDNS não está ligado no painel do Tailscale.", "MagicDNS is off in the Tailscale admin console.") });
           });
         });
       }),
@@ -464,11 +466,11 @@ function realSystem(projectDir: string): System {
           const c = spawn(process.execPath, [script("service.ts"), "install"], { env: envFor(address), stdio: "ignore" });
           c.on("error", () => resolve(null)).on("exit", resolve);
         });
-        if (code !== 0) return { ok: false, reason: "O macOS não deixou o TermPad abrir sozinho. Espere alguns segundos e tente de novo." };
+        if (code !== 0) return { ok: false, reason: tr("O macOS não deixou o TermPad abrir sozinho. Espere alguns segundos e tente de novo.", "macOS did not let TermPad open by itself. Wait a few seconds and try again.") };
       } else {
         runNode(script("main.ts"), { ...envFor(address), TERMPAD_DAEMON: "1" }).child.unref();
       }
-      return (await serverAnswers(port, ["127.0.0.1", findTailscaleIp(localAddresses())])) ? { ok: true } : { ok: false, reason: `O servidor não respondeu na porta ${port}.` };
+      return (await serverAnswers(port, ["127.0.0.1", findTailscaleIp(localAddresses())])) ? { ok: true } : { ok: false, reason: tr(`O servidor não respondeu na porta ${port}.`, `The server did not answer on port ${port}.`) };
     },
     xcodeReady: () => {
       try {
@@ -495,7 +497,7 @@ function realSystem(projectDir: string): System {
           if (code === 0) return { ok: true };
           const last = readDeployResult(join(stateDir, "ios-deploy.json"));
           const fresh = last && !last.ok && Date.parse(last.finishedAt) >= started;
-          return { ok: false, reason: fresh ? firstParagraph(last.message) : "O Xcode não terminou a instalação." };
+          return { ok: false, reason: fresh ? firstParagraph(last.message) : tr("O Xcode não terminou a instalação.", "Xcode did not finish the installation.") };
         }),
         cancel: () => {
           try {
@@ -508,7 +510,7 @@ function realSystem(projectDir: string): System {
       const config = loadConfig(envFor(address));
       const token = config.token ?? loadOrCreateToken(config.tokenFile);
       const res = resolveConnectionUrls({ host: address.host, port, token, addresses: localAddresses(), publicUrl: address.publicUrl });
-      if (!res.primaryUrl || !res.primaryLabel) return { ok: false, reason: "Este Mac está sem rede. Ligue o Wi-Fi e tente de novo." };
+      if (!res.primaryUrl || !res.primaryLabel) return { ok: false, reason: tr("Este Mac está sem rede. Ligue o Wi-Fi e tente de novo.", "This Mac has no network. Turn on Wi-Fi and try again.") };
       mkdirSync(stateDir, { recursive: true, mode: 0o700 });
       const pairingFile = pairingFileFor(config.tokenFile);
       const { code, expiresAt } = createPairingCode(pairingFile);
@@ -516,7 +518,7 @@ function realSystem(projectDir: string): System {
         await openQrWindow({ url: withPairingCode(res.primaryUrl, code), expiresAt, label: res.primaryLabel, dir: join(dirname(pairingFile), "qr") });
         return { ok: true };
       } catch {
-        return { ok: false, reason: "O navegador não abriu." };
+        return { ok: false, reason: tr("O navegador não abriu.", "The browser did not open.") };
       }
     },
   };
@@ -549,6 +551,9 @@ export function demoSystem(waitMs = 1500): System {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // O stdout é só da conversa com a janela.
   console.log = console.error;
+  // O TermPad.app manda o idioma do Mac em TERMPAD_LANG.
+  setIdioma(detectIdioma(process.env, savedIdioma()));
+  if (!process.argv.includes("--demo")) saveIdioma(idioma());
   const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
   const ui = lineUi(process.stdin, (line) => process.stdout.write(`${line}\n`));
   try {

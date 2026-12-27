@@ -5,8 +5,10 @@ import { spawn } from "node:child_process";
 import { PassThrough } from "node:stream";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
-import { type Address, CHOICE, ClosedError, demoSystem, firstParagraph, lineUi, pickTeam, runSetup, type Screen, servesFrom, signingConfig, type System, type Ui } from "../src/setup-janelas.ts";
+import { type Address, choiceScreen, ClosedError, demoSystem, firstParagraph, lineUi, pickTeam, runSetup, type Screen, servesFrom, signingConfig, type System, type Ui } from "../src/setup-janelas.ts";
 import { buildPlistXml } from "../src/launchd.ts";
+
+const CHOICE = choiceScreen();
 
 /** Responde pelo título; o que não estiver no roteiro recebe o botão principal. */
 function person(script: Record<string, string | string[]> = {}) {
@@ -55,7 +57,7 @@ function fakeMac(over: Partial<System> = {}) {
 test("janelas: a primeira pergunta é Safari ou Xcode, explica os dois e recomenda o Safari", async () => {
   const p = person();
   await runSetup(p.ui, fakeMac().sys);
-  assert.equal(p.seen[0], CHOICE);
+  assert.deepEqual(p.seen[0], CHOICE);
   assert.deepEqual(CHOICE.cards!.map((c) => c.id), ["safari", "xcode"]);
   assert.equal(CHOICE.cards![0]!.badge, "Recomendado");
   for (const c of CHOICE.cards!) assert.ok(c.text && c.items.length > 0 && c.button);
@@ -200,11 +202,11 @@ test("demonstração: passa por todas as janelas dos dois caminhos", async () =>
 });
 
 test("programa de verdade em --demo: só JSON no stdout e sai limpo quando a janela fecha", async () => {
-  const child = spawn(process.execPath, [fileURLToPath(new URL("../src/setup-janelas.ts", import.meta.url)), "--demo"], { stdio: ["pipe", "pipe", "pipe"] });
+  const child = spawn(process.execPath, [fileURLToPath(new URL("../src/setup-janelas.ts", import.meta.url)), "--demo"], { stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, TERMPAD_LANG: "pt" } });
   const first = await new Promise<string>((r) => createInterface({ input: child.stdout }).once("line", r));
-  assert.equal((JSON.parse(first) as Screen).title, CHOICE.title);
-  child.stdin.end();
+  child.stdin.end(); // antes de conferir: uma falha não pode deixar o programa aberto
   assert.equal(await new Promise((r) => child.on("exit", r)), 0);
+  assert.equal((JSON.parse(first) as Screen).title, CHOICE.title);
 });
 
 test("Xcode: acha o time da conta sozinho e recusa valor estranho", () => {

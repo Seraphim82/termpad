@@ -132,11 +132,15 @@ test("pkg: só na conta da pessoa, sem senha de administrador", () => {
 
 test("pkg: a conferência do começo barra Mac antigo, cópia do GitHub e pasta de outra coisa", () => {
   const code = /<!\[CDATA\[([\s\S]*?)\]\]>/.exec(xml)?.[1] ?? "";
-  const run = (files: string[], version = "27.4") => {
+  const strings = (lang: string) =>
+    Object.fromEntries([...readFileSync(join(mac, "recursos", `${lang}.lproj`, "Localizable.strings"), "utf8").matchAll(/^"([^"]+)" = "([^"]+)";$/gm)].map((m) => [m[1]!, m[2]!]));
+  const run = (files: string[], version = "27.4", lang = "pt") => {
+    const texts = strings(lang);
     const my = { result: {} as { title?: string; message?: string; type?: string } };
     const num = (v: string) => v.split(".").map(Number);
     const system = {
       env: { HOME: "/Users/ana" },
+      localizedString: (k: string) => texts[k],
       version: { ProductVersion: version },
       files: { fileExistsAtPath: (p: string) => files.includes(p) },
       compareVersions: (a: string, b: string) => num(a)[0]! - num(b)[0]! || (num(a)[1] ?? 0) - (num(b)[1] ?? 0),
@@ -151,6 +155,8 @@ test("pkg: a conferência do começo barra Mac antigo, cópia do GitHub e pasta 
   assert.match(run([t]).title ?? "", /já existe/);
   assert.match(run([], "13.4").message ?? "", /13\.5/);
   assert.equal(run([t]).type, "Fatal");
+  assert.match(run([t], "27.4", "en").title ?? "", /already exists/);
+  assert.match(run([], "13.4", "en").message ?? "", /13\.5/);
 });
 
 test("pkg: a versão entra no roteiro; versão estranha é recusada", () => {

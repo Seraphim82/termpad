@@ -2,6 +2,7 @@
  * Comando `termpad`: o mesmo que `npm run …`, para quem instalou pelo pacote e não tem npm.
  * Cada nome roda o script de mesmo nome do package.json; só entram os que servem a quem usa o termpad.
  */
+import { detectIdioma, savedIdioma, setIdioma, tr } from "./idioma.ts";
 import { spawnSync } from "node:child_process";
 import { lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -33,6 +34,22 @@ export const COMMANDS: Readonly<Record<string, string | null>> = {
   "git:check": null,
 };
 
+/** A mesma ajuda em inglês. */
+export const COMMANDS_EN: Readonly<Record<string, string>> = {
+  qr: "shows a new QR to connect an iPad",
+  update: "downloads the newest version and restarts termpad",
+  "service:status": "tells whether termpad is on",
+  setup: "goes through the setup questions again",
+  start: "runs termpad only in this window",
+  "service:install": "turns termpad on and keeps it starting by itself",
+  "service:uninstall": "turns it off and stops it from starting by itself",
+  "token:rotate": "changes the access token (iPads need a new QR)",
+  "notify:setup": "turns on Claude Code and Codex alerts",
+  "notify:remove": "turns those alerts off",
+  "ios:deploy": "installs the app on the iPad (Mac only, with Xcode)",
+  "uninstall:all": "uninstalls termpad",
+};
+
 /** Nomes curtos. */
 export const ALIASES: Readonly<Record<string, string>> = {
   status: "service:status",
@@ -51,8 +68,8 @@ export function resolveCommand(name: string, scripts: Record<string, string>): s
 
 export function helpText(): string {
   const short = Object.fromEntries(Object.entries(ALIASES).filter(([a]) => a === "status" || a === "uninstall").map(([a, real]) => [real, a]));
-  const rows = Object.entries(COMMANDS).flatMap(([name, text]) => (text ? [`  termpad ${(short[name] ?? name).padEnd(18)} ${text}`] : []));
-  return ["Comandos do termpad:", "", ...rows, `  termpad ${"version".padEnd(18)} mostra a versão instalada`].join("\n");
+  const rows = Object.entries(COMMANDS).flatMap(([name, text]) => (text ? [`  termpad ${(short[name] ?? name).padEnd(18)} ${tr(text, COMMANDS_EN[name] ?? text)}`] : []));
+  return [tr("Comandos do termpad:", "termpad commands:"), "", ...rows, `  termpad ${"version".padEnd(18)} ${tr("mostra a versão instalada", "shows the installed version")}`].join("\n");
 }
 
 const linkPath = (home: string) => join(home, ".local", "bin", "termpad");
@@ -84,6 +101,7 @@ export function unlinkCommand(home: string, projectDir: string): boolean {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+  setIdioma(detectIdioma(process.env, savedIdioma()));
   const [name = "help", ...rest] = process.argv.slice(2);
   const pkg = JSON.parse(readFileSync(join(projectDir, "package.json"), "utf8")) as { version: string; scripts: Record<string, string> };
   if (["help", "ajuda", "--help", "-h"].includes(name)) {
@@ -95,7 +113,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else {
     const args = resolveCommand(name, pkg.scripts);
     if (!args) {
-      console.error(`Não conheço "termpad ${name}".\n\n${helpText()}`);
+      console.error(`${tr(`Não conheço "termpad ${name}".`, `Unknown command: "termpad ${name}".`)}\n\n${helpText()}`);
       process.exit(1);
     }
     // O `--` do npm (npm run qr -- --show-link) também é aceito aqui.

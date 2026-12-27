@@ -2,6 +2,7 @@
  * Compila e instala (ou renova) o App Nativo Termpad no iPad via cabo USB ou Wi-Fi.
  * Uso: `npm run ios:deploy` (com `-- --renovar`, pede uma assinatura nova mesmo longe do vencimento)
  */
+import { tr } from "./idioma.ts";
 import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -57,7 +58,7 @@ export function parseDevicectlDevices(rawJson: string): IosDevice[] {
 export function missingSigningConfigHelp(localConfigExists: boolean): string | null {
   if (localConfigExists) return null;
   return [
-    "Falta a sua configuração de assinatura (ios/Config/Local.xcconfig).",
+    tr("Falta a sua configuração de assinatura (ios/Config/Local.xcconfig).", "Your signing settings are missing (ios/Config/Local.xcconfig)."),
     "",
     "Crie uma vez, a partir do exemplo:",
     "  cp ios/Config/Local.xcconfig.example ios/Config/Local.xcconfig",
@@ -75,7 +76,7 @@ export function pickDeployTarget(devices: IosDevice[]): IosDevice | null {
 /** Explicação mostrada ANTES de compilar quando o iPad está pareado mas fora de alcance. */
 export function unreachableDeviceHelp(name: string): string {
   return [
-    `${name} está pareado, mas o Mac não consegue alcançá-lo agora.`,
+    tr(`${name} está pareado, mas o Mac não consegue alcançá-lo agora.`, `${name} is paired, but the Mac cannot reach it right now.`),
     "",
     "Para instalar pelo Wi-Fi:",
     "  • deixe o Mac e o iPad no mesmo Wi-Fi (o Tailscale não serve para instalar);",
@@ -184,9 +185,9 @@ function runStep(label: string, file: string, args: string[], timeout: number, q
     execFileSync(file, args, { stdio: quiet ? ["ignore", "pipe", "pipe"] : "inherit", timeout, killSignal: "SIGKILL" });
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === "ETIMEDOUT") {
-      throw new DeployError(`${label} não terminou em ${Math.round(timeout / 1000)} s e foi interrompida. Desbloqueie o iPad e tente de novo.`);
+      throw new DeployError(tr(`${label} não terminou em ${Math.round(timeout / 1000)} s e foi interrompida. Desbloqueie o iPad e tente de novo.`, `This step did not finish in ${Math.round(timeout / 1000)} s and was stopped (${label}). Unlock the iPad and try again.`));
     }
-    throw new DeployError(`${label} falhou. Veja os detalhes acima.`);
+    throw new DeployError(tr(`${label} falhou. Veja os detalhes acima.`, `This step failed: ${label}. See the details above.`));
   }
 }
 
@@ -194,7 +195,7 @@ function listConnectedDevices(): IosDevice[] {
   const dir = mkdtempSync(join(tmpdir(), "termpad-dev-"));
   const outFile = join(dir, "devices.json");
   try {
-    runStep("A busca pelo iPad", "/usr/bin/xcrun", ["devicectl", "list", "devices", "--json-output", outFile], LIST_TIMEOUT_MS, true);
+    runStep(tr("A busca pelo iPad", "looking for the iPad"), "/usr/bin/xcrun", ["devicectl", "list", "devices", "--json-output", outFile], LIST_TIMEOUT_MS, true);
     return parseDevicectlDevices(readFileSync(outFile, "utf8"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -225,7 +226,7 @@ function cachedProfiles(bundleId: string): { path: string; expiry: Date | null }
 }
 
 function deploy(stateDir: string, forceRenew: boolean): { expiry: Date | null; message: string } {
-  if (process.platform !== "darwin") throw new DeployError("O deploy do app iPadOS exige um Mac com Xcode.");
+  if (process.platform !== "darwin") throw new DeployError(tr("O deploy do app iPadOS exige um Mac com Xcode.", "Installing the iPad app needs a Mac with Xcode."));
   const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
   const xcodeproj = join(projectDir, "ios", "Termpad.xcodeproj");
   const derivedData = join(projectDir, "ios", "build", "deploy");
@@ -239,7 +240,7 @@ function deploy(stateDir: string, forceRenew: boolean): { expiry: Date | null; m
   if (devices.length === 0) {
     throw new DeployError(
       [
-        "Nenhum iPad/iPhone pareado encontrado (cabo ou Wi-Fi).",
+        tr("Nenhum iPad/iPhone pareado encontrado (cabo ou Wi-Fi).", "No paired iPad or iPhone was found (cable or Wi-Fi)."),
         "",
         "Como habilitar instalação sem cabo (1 única vez):",
         "  1. Conecte o iPad no Mac por cabo USB e abra o Xcode.",
@@ -265,7 +266,7 @@ function deploy(stateDir: string, forceRenew: boolean): { expiry: Date | null; m
 
   const build = () =>
     runStep(
-      "A compilação",
+      tr("A compilação", "building the app"),
       "/usr/bin/xcodebuild",
       [
         "-project", xcodeproj, "-target", "Termpad", "-sdk", "iphoneos", "-configuration", "Debug",
@@ -304,7 +305,7 @@ function deploy(stateDir: string, forceRenew: boolean): { expiry: Date | null; m
   if (!existsSync(appPath)) throw new DeployError(`Build concluído, mas Termpad.app não foi encontrado em ${appPath}`);
 
   step(`Instalando em ${target.name}…`);
-  runStep("A instalação", "/usr/bin/xcrun", ["devicectl", "device", "install", "app", "--device", target.identifier, appPath], INSTALL_TIMEOUT_MS);
+  runStep(tr("A instalação", "installing the app"), "/usr/bin/xcrun", ["devicectl", "device", "install", "app", "--device", target.identifier, appPath], INSTALL_TIMEOUT_MS);
   const expiry = readAppExpiry(appPath);
   return { expiry, message: deployOutcome(before, expiry) };
 }
@@ -329,7 +330,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (expiry) console.log(describeProvisionExpiry(expiry));
     console.log(TRUST_HINT);
   } catch (err) {
-    const message = err instanceof DeployError ? err.message : `Erro inesperado: ${(err as Error).message}`;
+    const message = err instanceof DeployError ? err.message : tr(`Erro inesperado: ${(err as Error).message}`, `Unexpected error: ${(err as Error).message}`);
     saveResult(stateDir, { finishedAt: new Date().toISOString(), ok: false, expiresAt: null, message });
     step(`❌ ${message}`);
     process.exit(1);

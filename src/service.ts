@@ -6,6 +6,7 @@
  *   npm run service:uninstall
  *   npm run service:status
  */
+import { tr } from "./idioma.ts";
 import { pairingFileFor } from "./pairing.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, unlinkSync, writeFileSync } from "node:fs";
@@ -60,7 +61,7 @@ function tryLaunchctl(args: string[]): LaunchctlResult {
 
 async function install(): Promise<void> {
   if (process.platform !== "darwin") {
-    console.error("O serviço em segundo plano só existe no macOS (launchd) e no Linux (systemd).");
+    console.error(tr("O serviço em segundo plano só existe no macOS (launchd) e no Linux (systemd).", "The background service only exists on macOS (launchd) and Linux (systemd)."));
     process.exit(1);
   }
   const addresses = localAddresses();
@@ -71,7 +72,7 @@ async function install(): Promise<void> {
   const serviceEnv = collectServiceEnv(process.env, addresses, activeHttpsUrl, previousEnv);
   const keptAddress = !explicitBind && !activeHttpsUrl && !findTailscaleIp(addresses) && Boolean(serviceEnv.TERMPAD_HOST);
   if (activeHttpsUrl) {
-    console.log(`HTTPS do Tailscale ativo (tailscale serve → 127.0.0.1:${port}); mantendo o serviço atrás dele.`);
+    console.log(tr(`HTTPS do Tailscale ativo (tailscale serve → 127.0.0.1:${port}); mantendo o serviço atrás dele.`, `Tailscale HTTPS is on (tailscale serve → 127.0.0.1:${port}); keeping the service behind it.`));
   }
   const config = loadConfig({ ...process.env, ...serviceEnv }, { addresses });
   const token = config.token ?? loadOrCreateToken(config.tokenFile);
@@ -96,32 +97,32 @@ async function install(): Promise<void> {
   try {
     await reloadLaunchdService(tryLaunchctl, domain, target, plistPath);
   } catch (err) {
-    console.error(`Não foi possível iniciar o serviço: ${(err as Error).message}`);
-    console.error(`Tente de novo em alguns segundos: launchctl bootstrap ${domain} ${plistPath}`);
+    console.error(tr(`Não foi possível iniciar o serviço: ${(err as Error).message}`, `Could not start the service: ${(err as Error).message}`));
+    console.error(tr(`Tente de novo em alguns segundos: launchctl bootstrap ${domain} ${plistPath}`, `Try again in a few seconds: launchctl bootstrap ${domain} ${plistPath}`));
     process.exit(1);
   }
 
   const tailscaleIp = findTailscaleIp(localAddresses());
-  console.log(`Serviço ${SERVICE_LABEL} instalado e rodando em segundo plano!`);
+  console.log(tr(`Serviço ${SERVICE_LABEL} instalado e rodando em segundo plano!`, `Service ${SERVICE_LABEL} installed and running in the background!`));
   console.log(`  plist:      ${plistPath}`);
   console.log(`  logs:       ${join(logDir, "server.log")}`);
-  console.log(`  keep-awake: ${keepAwake ? "ativo (caffeinate -s: Mac não dorme na tomada)" : "desativado"}`);
+  console.log(`  keep-awake: ${keepAwake ? tr("ativo (caffeinate -s: Mac não dorme na tomada)", "on (caffeinate -s: the Mac stays awake while plugged in)") : tr("desativado", "off")}`);
   console.log(
-    `  tailscale:  ${tailscaleIp ? `conectado (${tailscaleIp})` : "não detectado agora (ative o Tailscale para acessar na rua)"}`,
+    `  tailscale:  ${tailscaleIp ? tr(`conectado (${tailscaleIp})`, `connected (${tailscaleIp})`) : tr("não detectado agora (ative o Tailscale para acessar na rua)", "not found right now (turn on Tailscale to connect away from home)")}`,
   );
-  if (keptAddress) console.log("  ⚠️  Tailscale desligado: mantive o endereço que o iPad já usava. Ligue o Tailscale para o iPad conectar.");
-  console.log("\nO termpad agora sobe sozinho sempre que o Mac ligar.\n");
+  if (keptAddress) console.log(tr("  ⚠️  Tailscale desligado: mantive o endereço que o iPad já usava. Ligue o Tailscale para o iPad conectar.", "  ⚠️  Tailscale is off: I kept the address the iPad already used. Turn on Tailscale so the iPad can connect."));
+  console.log(tr("\nO termpad agora sobe sozinho sempre que o Mac ligar.\n", "\ntermpad now starts by itself whenever the Mac turns on.\n"));
   await printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl, pairingFile: pairingFileFor(config.tokenFile) });
 }
 
 function uninstall(): void {
   if (process.platform !== "darwin") {
-    console.error("O serviço em segundo plano só existe no macOS (launchd) e no Linux (systemd).");
+    console.error(tr("O serviço em segundo plano só existe no macOS (launchd) e no Linux (systemd).", "The background service only exists on macOS (launchd) and Linux (systemd)."));
     process.exit(1);
   }
   runLaunchctl(["bootout", target], true);
   if (existsSync(plistPath)) unlinkSync(plistPath);
-  console.log(`Serviço ${SERVICE_LABEL} parado e removido.`);
+  console.log(tr(`Serviço ${SERVICE_LABEL} parado e removido.`, `Service ${SERVICE_LABEL} stopped and removed.`));
 }
 
 /** Avisa se o Node gravado no plist sumiu (só lê ProgramArguments; nada do plist é exibido além disso). */
@@ -138,21 +139,21 @@ function warnIfNodeMissing(): void {
 
 function status(): void {
   if (process.platform !== "darwin") {
-    console.error("O serviço em segundo plano só existe no macOS (launchd) e no Linux (systemd).");
+    console.error(tr("O serviço em segundo plano só existe no macOS (launchd) e no Linux (systemd).", "The background service only exists on macOS (launchd) and Linux (systemd)."));
     process.exit(1);
   }
   const out = runLaunchctl(["print", target], true);
   if (!out) {
-    console.log(`Serviço ${SERVICE_LABEL} não está rodando.`);
-    console.log(existsSync(plistPath) ? `  plist existe em ${plistPath}` : "  não instalado.");
+    console.log(tr(`Serviço ${SERVICE_LABEL} não está rodando.`, `Service ${SERVICE_LABEL} is not running.`));
+    console.log(existsSync(plistPath) ? tr(`  plist existe em ${plistPath}`, `  plist exists at ${plistPath}`) : tr("  não instalado.", "  not installed."));
     warnIfNodeMissing();
     process.exit(1);
   }
-  const pid = out.match(/pid = (\d+)/)?.[1] ?? "desconhecido";
-  const state = out.match(/state = (\S+)/)?.[1] ?? "desconhecido";
+  const pid = out.match(/pid = (\d+)/)?.[1] ?? tr("desconhecido", "unknown");
+  const state = out.match(/state = (\S+)/)?.[1] ?? tr("desconhecido", "unknown");
   const tailscaleIp = findTailscaleIp(localAddresses());
-  console.log(`Serviço ${SERVICE_LABEL}: ${state} (PID ${pid})`);
-  console.log(`  tailscale: ${tailscaleIp ? `conectado (${tailscaleIp})` : "não detectado"}`);
+  console.log(tr(`Serviço ${SERVICE_LABEL}: ${state} (PID ${pid})`, `Service ${SERVICE_LABEL}: ${state} (PID ${pid})`));
+  console.log(`  tailscale: ${tailscaleIp ? tr(`conectado (${tailscaleIp})`, `connected (${tailscaleIp})`) : tr("não detectado", "not found")}`);
   console.log(`  logs:      ${join(logDir, "server.log")}`);
   warnIfNodeMissing();
 }
