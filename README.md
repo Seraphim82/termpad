@@ -157,7 +157,7 @@ Instalou pelo pacote? Troque `npm run` por `~/termpad/termpad` (por exemplo, `~/
 
 ## Avisos do Claude Code (e do Codex) no iPad
 
-Quando o Claude Code ou o Codex **termina uma tarefa**, **pede aprovação** ou **fica esperando você** numa aba do termpad:
+Quando o Claude Code, o Codex ou o agy **termina uma tarefa**, **pede aprovação** ou **fica esperando você** numa aba do termpad:
 
 - **com o termpad aberto no iPad**, aparece um aviso no topo com o nome da aba;
 - **pedido de aprovação**: o iPad mostra o que está sendo aprovado (a ferramenta e o comando ou o arquivo) com **Permitir uma vez**, **Negar** e **Abrir aba**. A pergunta também aparece no terminal ao mesmo tempo: responda onde for mais fácil (responder no terminal fecha o pedido no iPad). O iPad aceita a resposta por até **90 s**; depois disso nada é aprovado, o painel some e volta o aviso com as teclas **1 · Sim / Esc** (Claude) ou **y · Sim / Esc** (Codex), que respondem no terminal. Cada decisão vale uma vez, só para aquele pedido. Não existe botão de "permitir sempre": isso você escolhe no próprio terminal;
@@ -183,7 +183,7 @@ Privacidade e segurança:
 - o hook usa uma chave própria (`TERMPAD_NOTIFY_KEY`, nova a cada início do servidor) que **só** serve para `POST /api/notify` e `POST /api/approval`: não abre o terminal nem outras rotas, e não decide nada (a decisão só vem do iPad, pelo WebSocket com o token principal). O token principal continua fora dos shells;
 - o hook só age dentro de um shell do termpad; o Claude no Terminal do Mac não é afetado. Os avisos nunca travam a IA (tempo limite de 2 s). O hook de aprovação espera até 90 s **só** quando há um iPad com a aba aberta ou push ligado; sem ninguém para ver, responde na hora. Ele só escreve a decisão; sem decisão não escreve nada, o que para o Claude e o Codex quer dizer "não decido", e a pergunta normal aparece no terminal;
 - "terminou" só vira push quando nenhum aparelho está com a aba aberta; aprovação e espera sempre viram push. Há limite anti-spam: o mesmo aviso da mesma aba no máximo a cada 10 s, exceto pedidos de aprovação, que só têm 1,5 s (aprovou um comando, vem outro logo: os dois chegam).
-- o agy (Antigravity) é ligado só pelo `~/termpad/termpad notify:setup` (ou `npm run notify:setup` numa cópia do GitHub; o 🔔 do app cuida do Claude Code e do Codex): o pedido dele abre o mesmo cartão no iPad, e a sua resposta digita a tecla certa na pergunta que já está no terminal.
+- o agy (Antigravity) já avisa sozinho quando termina ou espera resposta (pelo terminal, OSC 7501, sem precisar de hook: basta ligar o **🔔** no iPad); o **cartão de aprovação** dele depende do hook instalado pelo `~/termpad/termpad notify:setup` (ou `npm run notify:setup` numa cópia do GitHub; o 🔔 do app instala os hooks do Claude Code e do Codex): o pedido abre o mesmo cartão no iPad, e a sua resposta digita a tecla certa na pergunta que já está no terminal (sem o hook, o pedido de permissão vira só o aviso "agy está esperando você").
 
 ## Segurança
 

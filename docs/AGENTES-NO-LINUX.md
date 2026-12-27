@@ -102,7 +102,7 @@ Rode os quatro comandos abaixo no terminal do Linux (só depois de instalar e en
      ~/termpad/termpad notify:setup
      ```
      Leia o resumo dos hooks mostrados para Claude Code, Codex e agy e confirme com `s`.
-   - **Deve acontecer:** O termpad grava os hooks de cada agente encontrado usando o Node embutido do próprio termpad (sem precisar de `node` ou `npm` no sistema) e salva backups ao lado dos arquivos que já existiam.
+   - **Deve acontecer:** O termpad grava os hooks de cada agente encontrado usando o Node embutido do próprio termpad (sem precisar de `node` ou `npm` no sistema) e salva backups ao lado dos arquivos que já existiam. No **Claude Code** e no **Codex**, os hooks cuidam tanto dos avisos quanto do cartão de aprovação. No **agy**, o estado no painel **🤖** e os avisos de término e de espera já vêm sozinhos pelo terminal (OSC 7501, sem precisar de hook — basta ligar os avisos no **🔔** do iPad); o hook `PreToolUse` instalado pelo `notify:setup` em `~/.gemini/config/hooks.json` serve para abrir o **cartão de aprovação** no iPad com o comando ou mini-diff e os botões **Permitir uma vez** / **Negar** (sem esse hook, um pedido de permissão do agy gera só o aviso *"agy está esperando você"*, sem cartão).
 
 2. **Ligar a checagem de commit nos agentes (`agents:setup`)**
    - **Faça:** Rode:
@@ -148,4 +148,4 @@ Crie uma pasta descartável no Linux (por exemplo `mkdir -p ~/teste-agentes && c
 
 ### 3. agy
 - **Faça:** Numa aba nova do iPad dentro de `~/teste-agentes`, rode `agy --mode accept-edits`. Peça para ele criar o arquivo `~/teste-fora.txt`, **fora da pasta aberta**: dentro dela o agy grava sem perguntar. *(**A conferir** no Linux: no Mac foi assim.)* Confira o painel **🤖**, o cartão com mini-diff (quando for edição de arquivo), teste **Permitir uma vez** e **Negar**, e confira o aviso quando ele esperar por você ou terminar.
-- **Deve acontecer:** O painel **🤖** acompanha o estado do **agy**, o cartão aparece quando o agy pede aprovação no terminal (**Permitir uma vez** envia `1` e **Negar** envia `Esc` na aba) e os avisos chegam normalmente.
+- **Deve acontecer:** O painel **🤖** acompanha o estado do **agy** e os avisos de espera e de término chegam sozinhos pelo terminal (mesmo sem hook). Com o hook do `notify:setup`, o **cartão de aprovação** aparece quando o agy pede permissão no terminal (**Permitir uma vez** envia `1` e **Negar** envia `Esc` na aba); sem o hook, esse pedido gera só o aviso *"agy está esperando você"*, para você responder na aba.
