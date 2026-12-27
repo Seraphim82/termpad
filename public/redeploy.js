@@ -16,7 +16,9 @@ export function redeployStartMessage(status, body) {
   if (status === 202) return "O Mac começou. Leva de 1 a 2 minutos…";
   if (status === 409) return "Uma reinstalação já está em andamento…";
   if (status === 429) return `Aguarde ${wait > 0 ? `${Math.ceil(wait)} s` : "um pouco"} e tente de novo.`;
-  if (status === 503) return "Este servidor não reinstala o app: isso só funciona no Mac com Xcode.";
+  // "\u004dac" = "Mac": no Linux o servidor troca essa palavra por "servidor" nos textos (applyHostName),
+  // e aqui a frase é justamente sobre o Mac.
+  if (status === 503) return "Este servidor não reinstala o app: isso só funciona no \u004dac com Xcode.";
   if (status === 401) return "O Mac recusou o acesso. Escaneie o QR de novo.";
   return "Não consegui pedir ao Mac. Confira a conexão e tente de novo.";
 }

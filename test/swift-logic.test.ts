@@ -302,6 +302,52 @@ expect(pageCopy(["text": 42]) == nil, "copiar: só texto")
 expect(pageCopy("solto") == nil, "copiar: só objeto { text }")
 expect(pageCopy(["text": String(repeating: "a", count: ConnectionConfig.maxPageCopyChars)]) != nil, "copiar: no limite passa")
 expect(pageCopy(["text": String(repeating: "a", count: ConnectionConfig.maxPageCopyChars + 1)]) == nil, "copiar: acima do limite não")
+// 2.5, item 2: "Mac" ou "servidor" conforme o que o servidor informa; sem informar, continua "Mac"
+expect(HostSystem.from(platform: nil) == .mac && HostSystem.from(platform: "") == .mac, "servidor antigo: Mac")
+expect(HostSystem.from(platform: "darwin") == .mac, "darwin: Mac")
+expect(HostSystem.from(platform: "linux") == .other && HostSystem.from(platform: "win32") == .other, "outros sistemas: servidor")
+expect(HostSystem.cleanPlatform("linux") == "linux" && HostSystem.cleanPlatform("win32") == "win32", "nome de sistema aceito")
+for odd in [nil, "", "Linux", "li nux", "<b>", "línux", String(repeating: "a", count: 17)] as [String?] {
+    expect(HostSystem.cleanPlatform(odd) == nil, "nome estranho não é guardado: \\(odd ?? "nil")")
+}
+let outLinux = ConnectionConfig.outdatedAppMessage(appVersion: "1.0", serverVersion: "2.5.0", system: .other)!
+expect(outLinux.hasPrefix("O servidor está na versão 2.5.0") && outLinux.contains("por um Mac") && outLinux.contains("npm run ios:deploy"), "versão no Linux: servidor, e a atualização é pelo Mac")
+expect(ConnectionConfig.outdatedAppMessage(appVersion: "1.0", serverVersion: "2.5.0")!.hasPrefix("O Mac está na versão 2.5.0"), "versão no Mac: igual a antes")
+expect(ConnectionConfig.outdatedAppMessage(appVersion: "2.5.0", serverVersion: "2.5.0", system: .other) == nil, "mesma versão não avisa no Linux")
+expect(ConnectionConfig.versionLabel(appVersion: "2.5.0", serverVersion: "2.5.0", system: .other) == "termpad 2.5.0 · servidor 2.5.0", "rótulo no Linux")
+for status in [nil, 202, 401, 503] as [Int?] {
+    expect(ConnectionConfig.redeployResultMessage(httpStatus: status, system: .other) == ConnectionConfig.reinstallOnMac, "reinstalar ligado ao Linux: explica que é pelo Mac")
+}
+expect(ConnectionConfig.redeployResultMessage(httpStatus: 202).hasPrefix("O Mac começou"), "reinstalar no Mac: igual a antes")
+let expLinux = ISO8601DateFormatter().date(from: "2026-12-05T18:31:09Z")!
+let nowLinux = ISO8601DateFormatter().date(from: "2026-12-04T19:00:00Z")!
+let warnLinux = ConnectionConfig.expiryWarning(expiry: expLinux, now: nowLinux, system: .other)!
+expect(warnLinux.contains("vence") && warnLinux.contains(ConnectionConfig.reinstallOnMac) && !warnLinux.contains("Toque em Reinstalar agora"), "vencimento no Linux: pelo Mac, sem botão que não existe")
+expect(ConnectionConfig.expiryWarning(expiry: expLinux, now: nowLinux)!.contains("Toque em Reinstalar agora"), "vencimento no Mac: igual a antes")
+expect(ConnectionConfig.expiryReminderBody().hasPrefix("Abra o termpad e toque em Reinstalar agora"), "lembrete no Mac: igual a antes")
+expect(ConnectionConfig.expiryReminderBody(system: .other).contains("seu Mac"), "lembrete no Linux: pelo Mac")
+// Lista salva antes da 2.5 (sem o campo) continua abrindo, com os tokens
+let oldVaultJSON = "{\\"profiles\\":[{\\"id\\":\\"\\(UUID().uuidString)\\",\\"name\\":\\"Mac Casa\\",\\"baseURL\\":\\"http://100.64.0.10:7681/\\",\\"token\\":\\"t1\\"}]}"
+let oldVault = try? JSONDecoder().decode(ServerVault.self, from: Data(oldVaultJSON.utf8))
+expect(oldVault?.profiles.first?.token == "t1" && oldVault?.profiles.first?.system == .mac, "lista antiga abre como Mac")
+// Mac e Linux lado a lado: trocar, gravar, ler e reescanear não perde token nem sistema
+var both = ServerVault()
+let hostMac = ServerProfile.parse(name: "Mac", rawLink: "http://100.64.0.10:7681/#t=tokMac")!
+let hostLinux = ServerProfile.parse(name: "Linux", rawLink: "http://100.64.0.30:7681/#t=tokLinux")!
+both.upsert(hostMac)
+both.upsert(hostLinux)
+expect(both.setPlatform("linux", for: hostLinux.id) && both.setPlatform("darwin", for: hostMac.id), "sistema guardado")
+expect(!both.setPlatform("linux", for: hostLinux.id), "igual: nada a gravar")
+expect(!both.setPlatform("linux", for: UUID()), "servidor fora da lista: nada muda")
+both = try! JSONDecoder().decode(ServerVault.self, from: JSONEncoder().encode(both))
+expect(both.activeProfile?.token == "tokLinux" && both.activeProfile?.system == .other, "Linux ativo")
+both.select(hostMac.id)
+expect(both.activeProfile?.token == "tokMac" && both.activeProfile?.system == .mac, "trocou para o Mac com o token dele")
+both.select(hostLinux.id)
+expect(both.activeProfile?.token == "tokLinux" && both.activeProfile?.system == .other, "voltou para o Linux com o token dele")
+both.upsert(ServerProfile.parse(name: "", rawLink: "http://100.64.0.30:7681/#t=tokNovo")!)
+expect(both.profiles.count == 2 && both.activeProfile?.token == "tokNovo" && both.activeProfile?.system == .other, "QR novo do Linux: token novo, mesmo sistema")
+expect(both.setPlatform(nil, for: hostLinux.id) && both.activeProfile?.system == .mac, "servidor que deixou de informar volta a Mac")
 // Item 18: a página pede para manter a tela ligada
 func pageAwake(_ body: Any, main: Bool = true, host: String = "mac.tail1234.ts.net") -> Bool? {
     ConnectionConfig.awakeFromPageMessage(body, isMainFrame: main, originScheme: "https", originHost: host, originPort: 0, baseURL: tsBase)

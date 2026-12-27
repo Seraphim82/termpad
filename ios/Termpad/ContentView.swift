@@ -129,11 +129,19 @@ struct ContentView: View {
                 set: { if !$0 { expiryMessage = nil } }
             )
         ) {
-            Button("Reinstalar agora") {
-                expiryMessage = nil
-                Task { await requestRedeploy() }
+            if activeSystem == .mac {
+                Button("Reinstalar agora") {
+                    expiryMessage = nil
+                    Task { await requestRedeploy() }
+                }
+                Button("Depois", role: .cancel) { expiryMessage = nil }
+            } else {
+                Button("Servidores") {
+                    expiryMessage = nil
+                    showSettings = true
+                }
+                Button("Entendi", role: .cancel) { expiryMessage = nil }
             }
-            Button("Depois", role: .cancel) { expiryMessage = nil }
         } message: {
             Text(expiryMessage ?? "")
         }
@@ -149,7 +157,7 @@ struct ContentView: View {
             Text(redeployMessage ?? "")
         }
         .alert(
-            "Token recusado pelo Mac",
+            "Token recusado pelo \(rejectedProfile?.system.noun ?? "servidor")",
             isPresented: Binding(
                 get: { rejectedProfile != nil },
                 set: { if !$0 { rejectedProfile = nil } }
@@ -167,7 +175,7 @@ struct ContentView: View {
             }
             Button("Agora não", role: .cancel) { rejectedProfile = nil }
         } message: { profile in
-            Text("O Mac não aceita mais o token salvo de \(profile.name) (por exemplo, depois de `npm run token:rotate`). Escaneie o QR novo para substituir o token, ou remova este servidor.")
+            Text("O \(profile.system.noun) não aceita mais o token salvo de \(profile.name) (por exemplo, depois de `npm run token:rotate`). Escaneie o QR novo para substituir o token, ou remova este servidor.")
         }
         .alert("Não consegui salvar os servidores", isPresented: $vaultSaveFailed) {
             Button("OK", role: .cancel) {}
@@ -186,6 +194,10 @@ struct ContentView: View {
         }
     }
 
+    private var activeSystem: HostSystem {
+        vault.activeProfile?.system ?? .mac
+    }
+
     private func persistVault() {
         if !KeychainStore.saveVault(vault) { vaultSaveFailed = true }
     }
@@ -199,10 +211,10 @@ struct ContentView: View {
         if let reminder = ConnectionConfig.expiryReminderDate(expiry: expiry) {
             NotificationManager.shared.scheduleExpiryReminder(
                 at: reminder,
-                body: "Abra o termpad e toque em Reinstalar agora para renovar. Depois de vencido, peça pelo Safari: ⌘ → Reinstalar o app."
+                body: ConnectionConfig.expiryReminderBody(system: activeSystem)
             )
         }
-        if let message = ConnectionConfig.expiryWarning(expiry: expiry) {
+        if let message = ConnectionConfig.expiryWarning(expiry: expiry, system: activeSystem) {
             expiryMessage = message
         }
     }
@@ -213,6 +225,11 @@ struct ContentView: View {
               let url = ConnectionConfig.redeployURL(baseURL: profile.baseURL)
         else {
             redeployMessage = ConnectionConfig.redeployResultMessage(httpStatus: nil)
+            return
+        }
+        // Linux não tem Xcode: nem pergunta, já explica que é pelo Mac.
+        guard profile.system == .mac else {
+            redeployMessage = ConnectionConfig.redeployResultMessage(httpStatus: nil, system: profile.system)
             return
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
@@ -228,7 +245,7 @@ struct ContentView: View {
     }
 
     private var versionText: String {
-        ConnectionConfig.versionLabel(appVersion: appVersion, serverVersion: bridge.serverVersion)
+        ConnectionConfig.versionLabel(appVersion: appVersion, serverVersion: bridge.serverVersion, system: activeSystem)
     }
 
     /// Pergunta a versão ao Mac (rota autenticada). Também detecta token revogado (401):
@@ -253,18 +270,20 @@ struct ContentView: View {
             return
         case .valid:
             // Token aceito: apaga entradas antigas do mesmo Mac (tokens de antes do token:rotate).
-            if vault.activeProfile?.id == profile.id, vault.pruneOthers(forServerOf: profile.id) {
-                persistVault()
-            }
+            let pruned = vault.activeProfile?.id == profile.id && vault.pruneOthers(forServerOf: profile.id)
+            let platform = http.value(forHTTPHeaderField: "X-Termpad-Platform")
+            let learned = vault.setPlatform(platform, for: profile.id)
+            if pruned || learned { persistVault() }
+            let system = HostSystem.from(platform: HostSystem.cleanPlatform(platform))
             guard let body = try? JSONDecoder().decode(ServerVersionResponse.self, from: data) else { return }
             bridge.serverVersion = body.version
             let key = "\(profile.baseURL)|\(body.version)"
             if key != warnedVersionKey,
-               let message = ConnectionConfig.outdatedAppMessage(appVersion: appVersion, serverVersion: body.version) {
+               let message = ConnectionConfig.outdatedAppMessage(appVersion: appVersion, serverVersion: body.version, system: system) {
                 warnedVersionKey = key
                 outdatedMessage = message
             }
-            await checkLastRedeployStatus(profile: profile)
+            if system == .mac { await checkLastRedeployStatus(profile: profile) }
         }
     }
 
@@ -409,7 +428,7 @@ private struct ServerManagerView: View {
                     Button {
                         showScanner = true
                     } label: {
-                        Label("Escanear QR Code do Mac", systemImage: "qrcode.viewfinder")
+                        Label("Escanear QR Code do Mac ou servidor", systemImage: "qrcode.viewfinder")
                             .frame(maxWidth: .infinity)
                     }
                 } header: {
@@ -417,7 +436,7 @@ private struct ServerManagerView: View {
                 }
 
                 Section {
-                    TextField("Nome (ex.: Mac Casa, Trabalho, VPS)", text: $nameText)
+                    TextField("Nome (ex.: Mac Casa, Linux, Trabalho)", text: $nameText)
                         .autocorrectionDisabled()
 
                     TextField("https://seu-mac.ts.net/#p=... ou #t=...", text: $linkText)
@@ -431,7 +450,7 @@ private struct ServerManagerView: View {
                         .autocorrectionDisabled()
                         .font(.system(.body, design: .monospaced))
                 } footer: {
-                    Text("Rode `npm run qr` no Mac e escaneie o QR Code ou cole o link completo. Todos os tokens ficam criptografados no Keychain do iPad.")
+                    Text("Rode `npm run qr` no Mac ou servidor (no Linux instalado pelo pacote, `termpad qr`) e escaneie o QR Code ou cole o link completo. Todos os tokens ficam criptografados no Keychain do iPad.")
                 }
 
                 if let errorMessage {
@@ -489,7 +508,7 @@ private struct ServerManagerView: View {
                 }
                 Button("Cancelar", role: .cancel) {}
             } message: {
-                Text("Será preciso escanear o QR de cada Mac de novo.")
+                Text("Será preciso escanear o QR de cada Mac ou servidor de novo.")
             }
             .toolbar {
                 if canDismiss {
@@ -550,9 +569,9 @@ private struct ServerManagerView: View {
                 case .tailscale:
                     Text("Servidor Tailscale: \(profile.hostAndPortLabel).\nDeseja salvar no Keychain e conectar?")
                 case .tailscaleName:
-                    Text("Endereço Tailscale: \(profile.hostAndPortLabel).\nConfirme que este é o nome do SEU Mac na sua tailnet (endereços .ts.net também podem ser publicados via Funnel).")
+                    Text("Endereço Tailscale: \(profile.hostAndPortLabel).\nConfirme que este é o nome do SEU Mac ou servidor na sua tailnet (endereços .ts.net também podem ser publicados via Funnel).")
                 case .privateNetwork:
-                    Text("Rede local: \(profile.hostAndPortLabel).\nConfirme que este é o seu Mac antes de conectar.")
+                    Text("Rede local: \(profile.hostAndPortLabel).\nConfirme que este é o seu Mac ou servidor antes de conectar.")
                 case .publicHost:
                     Text("⚠️ ATENÇÃO: \(profile.hostAndPortLabel) NÃO é Tailscale nem rede privada. Tudo o que você digitar no terminal será enviado a este host. Só conecte se você confia nele.")
                 }

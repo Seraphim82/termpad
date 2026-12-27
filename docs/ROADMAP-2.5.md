@@ -28,7 +28,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - Feito: o sistema vai no cabeçalho `X-Termpad-Platform` (`darwin` ou `linux`) e o corpo da resposta não muda, porque os testes de hoje
   exigem o corpo exato. A aba nova pode mostrar "zsh N" por um instante, até o servidor mandar o nome.
 
-### 2. App do iPad — ⬜
+### 2. App do iPad — 🟡 (código pronto na `feat/app-linux`; falta o iPad físico)
 - Textos "Mac" ou "servidor" conforme o servidor conectado. Servidor antigo, que não informa o sistema: continua "Mac".
 - "Reinstalar agora" e o aviso de vencimento, ligados ao Linux, explicam que a reinstalação é feita pelo Mac.
 - Mac e Linux lado a lado na lista, trocando de um para o outro sem perder o token.
@@ -36,6 +36,11 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   nas últimas 48 h o comando pede assinatura nova sozinho; antes disso, só com `npm run ios:deploy -- --renovar`. O texto para mais de
   2 dias ainda manda rodar o comando simples, que não renova. O aviso do app, na véspera, está certo.
 - Aceite: testes da lógica do Swift e build do iOS verdes. O teste no iPad é o item 5.
+- Feito em 2026-12-27: o app lê o `X-Termpad-Platform` e guarda o sistema no servidor salvo (campo opcional: a lista antiga do Keychain
+  continua abrindo). Ligado ao Linux, "Reinstalar app agora" e o aviso de vencimento explicam que é pelo Mac, sem pedir nada ao servidor.
+  Antes de conhecer o sistema (QR, pareamento), os textos dizem "Mac ou servidor".
+- Corrigido junto: no Linux, a página dizia que a reinstalação "só funciona no servidor com Xcode" (a troca automática de "Mac").
+- O texto de `describeProvisionExpiry` está com o agy (branch `feat/textos-e-roteiro-linux`, a revisar).
 
 ### 3. Agentes no Linux — ⬜
 - Na VM Ubuntu: Claude Code, Codex e agy instalados na conta, com o login feito pelo usuário.
