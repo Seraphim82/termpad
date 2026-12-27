@@ -120,6 +120,27 @@ function filesUnder(dir: string, prefix = ""): string[] {
   );
 }
 
+/** Ícone do TermPad.app no formato do Mac (cantos redondos e margem), a partir da arte quadrada do app do iPad. */
+export function buildIcon(projectDir: string, icns: string): void {
+  const work = mkdtempSync(join(tmpdir(), "termpad-icone-"));
+  try {
+    const art = join(projectDir, "ios", "Termpad", "Assets.xcassets", "AppIcon.appiconset", "AppIcon.png");
+    const tool = join(work, "icone");
+    const icon = join(work, "icone.png");
+    run("swiftc", [join(projectDir, "instalador", "mac", "icone.swift"), "-o", tool], work);
+    run(tool, [art, icon], work);
+    const iconset = join(work, "TermPad.iconset");
+    mkdirSync(iconset);
+    for (const size of [16, 32, 128, 256, 512]) {
+      run("sips", ["-z", `${size}`, `${size}`, icon, "--out", join(iconset, `icon_${size}x${size}.png`)], work);
+      run("sips", ["-z", `${size * 2}`, `${size * 2}`, icon, "--out", join(iconset, `icon_${size}x${size}@2x.png`)], work);
+    }
+    run("iconutil", ["-c", "icns", iconset, "-o", icns], work);
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
 /** TermPad.app: as perguntas em janelas, compilado para o processador do alvo (assinatura local, sem conta paga). */
 export function buildSetupApp(projectDir: string, alvo: Alvo, version: string, dest: string): string {
   const source = join(projectDir, "instalador", "mac", "app");
@@ -128,15 +149,7 @@ export function buildSetupApp(projectDir: string, alvo: Alvo, version: string, d
   mkdirSync(join(contents, "MacOS"), { recursive: true });
   mkdirSync(join(contents, "Resources"));
   writeFileSync(join(contents, "Info.plist"), readFileSync(join(source, "Info.plist"), "utf8").replaceAll("@VERSAO@", version));
-  const icon = join(projectDir, "ios", "Termpad", "Assets.xcassets", "AppIcon.appiconset", "AppIcon.png");
-  const iconset = join(mkdtempSync(join(tmpdir(), "termpad-icone-")), "TermPad.iconset");
-  mkdirSync(iconset);
-  for (const size of [16, 32, 128, 256, 512]) {
-    run("sips", ["-z", `${size}`, `${size}`, icon, "--out", join(iconset, `icon_${size}x${size}.png`)], dest);
-    run("sips", ["-z", `${size * 2}`, `${size * 2}`, icon, "--out", join(iconset, `icon_${size}x${size}@2x.png`)], dest);
-  }
-  run("iconutil", ["-c", "icns", iconset, "-o", join(contents, "Resources", "TermPad.icns")], dest);
-  rmSync(dirname(iconset), { recursive: true });
+  buildIcon(projectDir, join(contents, "Resources", "TermPad.icns"));
   const arch = alvo === "darwin-arm64" ? "arm64" : "x86_64";
   run("swiftc", ["-O", "-target", `${arch}-apple-macos13.5`, join(source, "main.swift"), "-o", join(contents, "MacOS", "TermPad")], dest);
   run("codesign", ["--force", "--sign", "-", bundle], dest);

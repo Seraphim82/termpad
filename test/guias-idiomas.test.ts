@@ -31,3 +31,16 @@ for (const name of ["README", "INSTALL", "INSTALL-LINUX"]) {
     }
   });
 }
+
+test("roteiro de teste: os dois idiomas têm as mesmas partes, comandos e testes numerados", () => {
+  const pt = read("docs/ROTEIRO-DE-TESTE.md"), en = read("docs/ROTEIRO-DE-TESTE.en.md");
+  const rows = (s: string) => [...s.matchAll(/^\| (S?\d+[a-z]?) \|/gm)].map((m) => m[1]);
+  assert.ok(rows(pt).length >= 19);
+  assert.deepEqual(rows(en), rows(pt));
+  assert.equal(count(en, /^#+ /gm), count(pt, /^#+ /gm));
+  assert.deepEqual(blocks(en), blocks(pt));
+  assert.ok(pt.includes("(./ROTEIRO-DE-TESTE.en.md)") && en.includes("(./ROTEIRO-DE-TESTE.md)"), "um leva ao outro");
+  // Mensagens do app citadas em português no texto em inglês, iguais às reais.
+  const app = read("public/app.js");
+  for (const msg of ["Código recusado: já foi usado ou passou dos 3 minutos", "Muitas tentativas erradas. Espere 1 minuto"]) assert.ok(en.includes(msg) && app.includes(msg), msg);
+});

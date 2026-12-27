@@ -27,6 +27,10 @@
   <a href="https://github.com/Seraphim82/termpad/releases/download/v1.5.2/termpad-en.mp4">▶️ Intro video (1 min, with sound)</a>
 </p>
 
+<p align="center">
+  <img src="docs/video/demo-en.gif" alt="An AI asks to change a file; on the iPad, the card shows the change and one tap allows it" width="640">
+</p>
+
 ---
 
 ```text
@@ -61,7 +65,7 @@ iPadOS keeps apps in a sandbox and cannot run Node, Docker, Claude Code or Antig
 
 ## Quick start
 
-> Full step-by-step guide (including the Home Screen icon, the native app with Xcode and Wi-Fi deploy): **[INSTALL.en.md](./INSTALL.en.md)** · PDFs, in Portuguese: **[full guide](./docs/termpad-guia-completo.pdf)** and **[technical manual](./docs/termpad-manual-tecnico.pdf)**
+> Full step-by-step guide (including the Home Screen icon, the native app with Xcode and Wi-Fi deploy): **[INSTALL.en.md](./INSTALL.en.md)** · PDFs: **[full guide](./docs/termpad-guia-completo.en.pdf)** and **[technical manual](./docs/termpad-manual-tecnico.en.pdf)**
 
 **On the Mac, with the installer** (macOS 13.5 or newer, no Terminal and no administrator password):
 
@@ -86,7 +90,7 @@ npm ci
 npm run setup
 ```
 
-Testing termpad for someone? Follow the **[test script](./docs/ROTEIRO-DE-TESTE.md)** (in Portuguese).
+Testing termpad for someone? Follow the **[test script](./docs/ROTEIRO-DE-TESTE.en.md)**.
 
 Scan the **QR code** with the iPad and you are done. The QR carries a **one-time pairing code that lasts 3 minutes** (not the token): if it expires, or to pair another device, run `npm run qr` again. On the Mac, the QR also opens **large and sharp in a browser window** (easier for the camera than the Terminal's text QR); the window clears itself when the code expires. To skip it: `npm run qr -- --no-window` or `TERMPAD_QR_WINDOW=0`.
 
@@ -181,7 +185,7 @@ Privacy and security:
 - the hook uses its own key (`TERMPAD_NOTIFY_KEY`, new each time the server starts) that **only** works for `POST /api/notify` and `POST /api/approval`: it does not open the terminal or other routes, and it decides nothing (the decision only comes from the iPad, through the WebSocket with the main token). The main token stays out of the shells;
 - the hook only acts inside a termpad shell; Claude in the Mac's Terminal is not affected. Alerts never block the AI (2 s limit). The approval hook waits up to 90 s **only** when an iPad has the tab open or push is on; with nobody to see it, it answers right away. It only writes the decision; with no decision it writes nothing, which Claude and Codex read as "no decision", and the normal question appears in the terminal;
 - "finished" only becomes a push when no device has the tab open; approval and waiting always become a push. There is an anti-spam limit: the same alert from the same tab at most every 10 s, except approval requests, which only have 1.5 s (approve one command and another soon follows: both arrive).
-- agy (Antigravity) has no alerts yet: there is no documentation for its hooks.
+- agy (Antigravity) is turned on only by `npm run notify:setup` (the 🔔 in the app handles Claude Code and Codex): its request opens the same card on the iPad, and your answer types the right key at the question already in the terminal.
 
 ## Security
 

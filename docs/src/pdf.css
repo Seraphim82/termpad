@@ -85,5 +85,9 @@ li { margin-bottom: 1mm; }
 /* Página com muitas tabelas: linhas mais baixas para caber em A4. */
 .dense td { padding: 1.05mm 3mm; font-size: 7.6pt; line-height: 1.4; }
 .dense th { padding: 1.6mm 3mm; }
+.tight-rows td { padding: 0.7mm 3mm; }
+.api td { white-space: nowrap; padding: 0.7mm 2mm; }
+.api th { padding-left: 2mm; padding-right: 2mm; }
+.api code { font-size: 6.3pt; padding: 0.2mm 0.8mm; }
 .dense h2 { margin-bottom: 2.2mm; }
 .dense h2.mt { margin-top: 4mm; }

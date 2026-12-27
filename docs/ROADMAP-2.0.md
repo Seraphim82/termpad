@@ -405,17 +405,18 @@ As fases A e C, que dependem da conta paga, ficam de fora por enquanto.
 Plano aprovado em 2026-12-26 (`.pkg` com perguntas em janelas no Mac; pacote pela linha de comando no Linux). Etapas:
 1. ✅ Pacote pronto, com Node e `node-pty` (`npm run pacote`, `src/pacote.ts`). Mac arm64 montado e testado; Mac Intel montado,
    não testado; Linux x64 montado e testado na VM; Linux arm64 não montado.
-2. 🟨 `.pkg` do Mac (`npm run pacote -- mac`, peças em `instalador/mac/`), para Apple Silicon e Intel, 81 MB, sem senha de
+2. ✅ `.pkg` do Mac (`npm run pacote -- mac`, peças em `instalador/mac/`), para Apple Silicon e Intel, 81 MB, sem senha de
    administrador. Se `~/termpad` já for cópia do git, para sem tocar em nada (conferido no Mac do usuário, só por consulta).
-   O passo final rodou com os arquivos reais numa pasta de mentira, e o servidor abriu. **PENDENTE:** instalar de verdade
-   num Mac limpo (CI, etapa 6) e ver as janelas e o aviso do macOS numa conta de teste.
+   O passo final rodou com os arquivos reais numa pasta de mentira, e o servidor abriu. Instalado de verdade em Macs
+   limpos da CI (Apple Silicon e Intel), 2026-12-27. O ícone do `TermPad.app` saía quadrado no macOS 15: agora é gerado no formato
+   do Mac (`instalador/mac/icone.swift`, `test/icone-mac.test.ts`). **PENDENTE:** ver o aviso do macOS ao abrir o arquivo baixado.
 3. 🟨 Perguntas em janelas: `src/setup-janelas.ts` (o que perguntar e fazer) e `TermPad.app` (`instalador/mac/app`, só a tela).
    A primeira (ideia do usuário, 2026-12-26) pergunta "Como você prefere instalar o TermPad no iPad?", com dois cartões que
    explicam cada caminho: Safari (recomendado) ou Xcode (app nativo, pelo `ios:deploy`). O instalador segue só pelo escolhido,
    e do Xcode dá para voltar ao Safari. O time da conta da Apple é achado sozinho no Xcode. O pacote do Mac leva `ios/` (só os
    arquivos do Git, nunca o `Local.xcconfig`). Se outro TermPad já funciona no Mac, avisa e para. `--demo` mostra tudo sem
    mudar nada. Sideloadly e parecidos ficam fora (decisão de 2026-12-26). **PENDENTE:** o usuário clicar na demonstração;
-   respostas reais num Mac limpo; caminho do Xcode com iPad de verdade.
+   caminho do Xcode com iPad de verdade.
 4. ✅ `install-linux.sh` usando o pacote pronto; git e compilador ficam de reserva (sem pacote publicado ou sistema sem suporte).
    Testado de verdade na VM (Ubuntu 26.04, conta sem sudo), 2026-12-26: do zero ao QR em 8 s; por cima da instalação (mesmo
    token, serviço reiniciado); recusar; arquivo adulterado; desinstalar; reserva sem pacote. Instalar por cima troca a pasta
@@ -423,7 +424,8 @@ Plano aprovado em 2026-12-26 (`.pkg` com perguntas em janelas no Mac; pacote pel
 5. ✅ Comando `termpad` (`src/cli.ts`) e atualização pelo pacote (`src/package-update.ts`), sem git nem npm. Testado na VM em
    2026-12-26: atualizar de dentro de uma aba (volta sozinho na versão nova), já na mais nova, versão que não liga (a anterior volta),
    desinstalar (recusando e aceitando) e instalar de novo. No Mac só com testes automáticos, até a etapa 6.
-6. ⬜ CI monta e testa os arquivos e deixa a Release em rascunho. O pacote do Linux tem de ser montado no **Ubuntu 22.04**:
+6. ✅ CI monta e testa os arquivos (PR #50, tudo verde em 2026-12-27) e, num tag, deixa a Release em rascunho (essa parte só roda
+   com o tag; ainda não rodou). O pacote do Linux tem de ser montado no **Ubuntu 22.04**:
    feito no 26.04, só abre com glibc 2.42 ou mais nova (nem no Ubuntu 24.04). `src/pacote.ts` já recusa isso na CI.
 7. ✅ README, `INSTALL.md` e `INSTALL-LINUX.md` com o instalador novo, em português e inglês (`*.en.md`), no mesmo PR (pedido do
    usuário em 2026-12-26). `test/guias-idiomas.test.ts` acusa diferença entre os dois. O link do `TermPad.pkg` só funciona depois da
@@ -521,9 +523,10 @@ Só depois do item 13, que é a melhor cena da demonstração.
 - **Português e inglês em tudo no GitHub (pedido do usuário em 2026-12-26), depois do vídeo:** README, guias de instalação (Mac, Linux e
   iPad), roteiro de teste, PDFs e descrição do repositório. README e guias em inglês (`*.en.md`) e
   instaladores nos dois idiomas foram feitos no item 12; `README.md` segue em português, porque os PDFs apontam para a seção "Início
-  rápido" dele. Faltam roteiro de teste, PDFs e descrição do repositório. Telas do app do iPad: decidir com o usuário.
+  rápido" dele. Roteiro de teste e PDFs em inglês prontos em 2026-12-27 (`*.en.md`, `*.en.pdf`), com os PDFs atualizados para a 2.0.0.
+  Falta a descrição do repositório. Telas do app do iPad: decidir com o usuário.
 - Na descrição do repositório, o tópico `tailsacale` está escrito errado (o certo é `tailscale`).
-- GIF de 20 a 30 s: o cartão aparece no iPad, o diff é lido, toque em Permitir. Conferir que não mostra token, IP nem dado pessoal.
+- ✅ GIF nos dois READMEs (`docs/video/demo-*.gif`, 22 s e 20 s, tirado da animação do vídeo), 2026-12-27. Pedido original, 20 a 30 s: o cartão aparece no iPad, o diff é lido, toque em Permitir. Conferir que não mostra token, IP nem dado pessoal.
 - Nenhuma afirmação sobre concorrentes sem fonte conferida. Publicar em Show HN ou Reddit é decisão e ação do usuário.
 
 ### 17. Correções, 2ª rodada — ✅ (PR #49, junto com o item 15); sobra a renovação com a assinatura vencida, que só dá para reproduzir depois de 02/01/2027, 17:31

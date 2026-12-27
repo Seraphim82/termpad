@@ -27,6 +27,10 @@
   <a href="https://github.com/Seraphim82/termpad/releases/download/v1.5.2/termpad-pt.mp4">▶️ Vídeo de apresentação (1 min 8 s, com som)</a>
 </p>
 
+<p align="center">
+  <img src="docs/video/demo-pt.gif" alt="Uma IA pede para mudar um arquivo; no iPad, o cartão mostra a mudança e um toque permite" width="640">
+</p>
+
 ---
 
 ```text
@@ -179,7 +183,7 @@ Privacidade e segurança:
 - o hook usa uma chave própria (`TERMPAD_NOTIFY_KEY`, nova a cada início do servidor) que **só** serve para `POST /api/notify` e `POST /api/approval`: não abre o terminal nem outras rotas, e não decide nada (a decisão só vem do iPad, pelo WebSocket com o token principal). O token principal continua fora dos shells;
 - o hook só age dentro de um shell do termpad; o Claude no Terminal do Mac não é afetado. Os avisos nunca travam a IA (tempo limite de 2 s). O hook de aprovação espera até 90 s **só** quando há um iPad com a aba aberta ou push ligado; sem ninguém para ver, responde na hora. Ele só escreve a decisão; sem decisão não escreve nada, o que para o Claude e o Codex quer dizer "não decido", e a pergunta normal aparece no terminal;
 - "terminou" só vira push quando nenhum aparelho está com a aba aberta; aprovação e espera sempre viram push. Há limite anti-spam: o mesmo aviso da mesma aba no máximo a cada 10 s, exceto pedidos de aprovação, que só têm 1,5 s (aprovou um comando, vem outro logo: os dois chegam).
-- o agy (Antigravity) ainda não tem avisos: não há documentação de hooks dele.
+- o agy (Antigravity) é ligado só pelo `npm run notify:setup` (o 🔔 do app cuida do Claude Code e do Codex): o pedido dele abre o mesmo cartão no iPad, e a sua resposta digita a tecla certa na pergunta que já está no terminal.
 
 ## Segurança
 

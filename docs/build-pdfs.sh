@@ -19,20 +19,22 @@ NODE_BIN="${NODE_BIN:-$(command -v node || echo /opt/homebrew/bin/node)}"
   const m = out.match(/tests\s+(\d+)/);
   if (!m) { console.error("Não foi possível detectar contagem de testes"); process.exit(1); }
   const count = m[1];
-  for (const name of ["guia-completo.html", "manual-tecnico.html"]) {
+  for (const name of ["guia-completo.html", "manual-tecnico.html", "guia-completo.en.html", "manual-tecnico.en.html"]) {
     const file = join(root, "docs", "src", name);
     let html = readFileSync(file, "utf8");
     html = html
-      .replace(/\b\d+\s*\/\s*\d+(?=\s*(?:testes|Verdes|<\/div>))/g, (match) => match.includes(" / ") ? `${count} / ${count}` : `${count}/${count}`)
+      .replace(/\b\d+\s*\/\s*\d+(?=\s*(?:testes|Verdes|tests|Green|<\/div>))/g, (match) => match.includes(" / ") ? `${count} / ${count}` : `${count}/${count}`)
       .replace(/\b\d+(?=\s+Testes\b)/g, count)
       .replace(/\b\d+(?=\s+testes\b)/g, count)
-      .replace(/\b\d+(?=\s+suítes\b)/g, String(suites));
+      .replace(/\b\d+(?=\s+(?:Automated )?[Tt]ests\b)/g, count)
+      .replace(/\b\d+(?=\s+suítes(?=\s))/g, String(suites))
+      .replace(/\b\d+(?=\s+suites\b)/g, String(suites));
     writeFileSync(file, html);
   }
   console.log(`sincronizado: ${suites} suítes · ${count} testes`);
 ' "$ROOT"
 
-for name in guia-completo manual-tecnico; do
+for name in guia-completo manual-tecnico guia-completo.en manual-tecnico.en; do
   "$CHROME" --headless=new --disable-gpu --no-pdf-header-footer --run-all-compositor-stages-before-draw \
     --print-to-pdf="termpad-$name.pdf" "file://$(pwd)/src/$name.html" 2>/dev/null
   echo "ok: docs/termpad-$name.pdf"

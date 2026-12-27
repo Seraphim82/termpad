@@ -7,9 +7,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
+const DOCS = ["guia-completo", "manual-tecnico", "guia-completo.en", "manual-tecnico.en"];
 const version = JSON.parse(read("package.json")).version as string;
 
-for (const name of ["guia-completo", "manual-tecnico"]) {
+for (const name of DOCS) {
   test(`docs/src/${name}.html cita a versão atual (v${version}) e não cita versões antigas`, () => {
     const html = read(`docs/src/${name}.html`);
     assert.ok(html.includes(`v${version}`), `atualize docs/src/${name}.html para v${version}`);
@@ -32,6 +33,8 @@ for (const name of ["guia-completo", "manual-tecnico"]) {
 
 // Link clicável para o instalador nos PDFs (clientes e devs): só endereços do próprio projeto no GitHub.
 const INSTALL_LINK = "https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido";
+const INSTALL_LINK_EN = "https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start";
+const installLink = (name: string) => (name.endsWith(".en") ? INSTALL_LINK_EN : INSTALL_LINK);
 const readme = read("README.md");
 
 test("README tem a seção Início rápido com o comando de 1 linha (destino do link dos PDFs)", () => {
@@ -39,18 +42,18 @@ test("README tem a seção Início rápido com o comando de 1 linha (destino do 
   assert.ok(readme.includes("curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install.sh | bash"));
 });
 
-for (const name of ["guia-completo", "manual-tecnico"]) {
+for (const name of DOCS) {
   test(`docs/src/${name}.html tem link para o instalador e só links https do projeto`, () => {
     const html = read(`docs/src/${name}.html`);
     const hrefs = [...html.matchAll(/<a\s[^>]*href="([^"]*)"/g)].map((m) => m[1]);
-    assert.ok(hrefs.includes(INSTALL_LINK), "link para o Início rápido (instalador)");
+    assert.ok(hrefs.includes(installLink(name)), "link para o Início rápido (instalador)");
     for (const h of hrefs) assert.match(h, /^https:\/\/github\.com\/Seraphim82\/termpad(?:[/#]|$)/, `link fora do projeto: ${h}`);
   });
 
   test(`docs/termpad-${name}.pdf tem o link clicável do instalador`, { skip: process.env.TERMPAD_BUILDING_PDFS === "1" }, () => {
     const pdf = readFileSync(new URL(`../docs/termpad-${name}.pdf`, import.meta.url)).toString("latin1");
     const uris = [...pdf.matchAll(/\/URI\s*\(([^)]*)\)/g)].map((m) => m[1]);
-    assert.ok(uris.some((u) => u.startsWith("https://github.com/Seraphim82/termpad#in")), `PDF sem link do instalador (${uris.join(", ")})`);
+    assert.ok(uris.some((u) => u.startsWith(name.endsWith(".en") ? INSTALL_LINK_EN : "https://github.com/Seraphim82/termpad#in")), `PDF sem link do instalador (${uris.join(", ")})`);
   });
 }
 
@@ -64,6 +67,17 @@ test("guia-completo: Keychain, versão em Ajuda e renovação de 7 dias aparecem
   }
   assert.doesNotMatch(html, /Tokens no iPad ficam criptografados no Keychain/);
   assert.match(html, /Modo 1 · Recomendado/, "o ícone da Tela de Início é o caminho principal");
+});
+
+test("PDFs em inglês: mesma estrutura, comandos e rotas dos em português", () => {
+  assert.match(read("README.en.md"), /^## Quick start$/m, "destino do link dos PDFs em inglês");
+  for (const name of ["guia-completo", "manual-tecnico"]) {
+    const pt = read(`docs/src/${name}.html`), en = read(`docs/src/${name}.en.html`);
+    assert.match(en, /<html lang="en">/);
+    for (const re of [/<section /g, /<h2/g, /<h3/g, /<tr>/g, /<li>/g, /class="card/g]) assert.equal([...en.matchAll(re)].length, [...pt.matchAll(re)].length, `${name}: ${re}`);
+    const cells = (s: string) => [...s.matchAll(/<tr><td>((?:<code>[^<]+<\/code>(?: · )?)+)<\/td>/g)].map((m) => m[1]);
+    assert.deepEqual(cells(en), cells(pt), name);
+  }
 });
 
 // Guia do Linux (item 10): o que ele manda colar precisa existir.
