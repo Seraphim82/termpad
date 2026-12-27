@@ -77,13 +77,15 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   pelo iPad ligado à VM (usuário, 2026-12-27): a página abriu ao liberar e não abriu mais ao parar; conferido na VM que só a 443 ficou
   publicada e o Funnel desligado. A mensagem sem o operador foi conferida só com o `tailscale` falso.
 
-### 5. iPad físico com o servidor na VM Ubuntu — 🟡 (servidor conferido; falta olhar no iPad com o app novo)
+### 5. iPad físico com o servidor na VM Ubuntu — ✅ (2026-12-27, usuário no iPad com o app novo)
 - Reinstalar o app e parear pelo QR; abas, blocos 📦, 🗂, 🔀, 🔌, painel 🤖, cartão com mini-diff, colar imagem com ⌘V, tela
   ligada, aviso com o iPad bloqueado; trocar para o Mac e voltar.
 
 - 2026-12-27, a pedido do usuário, feito pelo Claude **sem o iPad**: os mesmos pedidos do app, pelo HTTPS do Tailscale, contra a VM. Certos:
   marcas dos blocos 📦, 🔀 (status e diff), 🗂 (lista e leitura com acento), envio de imagem íntegro, sair 8 s e voltar à mesma aba, e 401 sem
-  senha. **Falta no iPad**, quando o app for reinstalado: ver essas telas, ⌘V de imagem, tela ligada e trocar para o Mac e voltar.
+  senha.
+- 2026-12-27, usuário, no iPad com o app reinstalado e a VM: 📦, 🔀 com as linhas, 🗂, ⌘V de imagem, tela ligada com a IA trabalhando e
+  trocar para o Mac e voltar sem pedir QR.
 
 ### 6. Versão 2.5.0 — ⬜
 - `package.json`, guias em português e inglês, PDFs, tag e Release. Push, PR e tag com autorização; quem publica é o usuário.
