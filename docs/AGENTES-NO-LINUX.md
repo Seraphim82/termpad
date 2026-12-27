@@ -1,5 +1,7 @@
 # Instalar e ligar os agentes de IA no Linux (sem navegador)
 
+**Português** · [English](./AGENTES-NO-LINUX.en.md)
+
 Este guia mostra, um passo por vez, como instalar e entrar na conta do **Claude Code**, do **Codex** e do **agy** numa máquina Linux **sem navegador** (por exemplo, uma máquina virtual Ubuntu acessada pelo terminal), usando uma conta comum **sem `sudo`**, e depois ligá-los ao termpad.
 
 > **Comandos do termpad:** se você instalou o termpad pelo pacote pronto do Linux (onde não existe `npm`), os comandos usam `~/termpad/termpad ...`. Se instalou pelo código do GitHub (com `npm`), pode usar `npm run ...` dentro da pasta `~/termpad`.
