@@ -57,8 +57,8 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 
 ## Correções achadas no caminho
 
-- ⬜ **Selecionar, copiar e colar no iPad (relato do usuário, 2026-12-27):** "no ipad ele não reconhece o selecionar copiar e colar". Falta
-  saber se foi com o dedo ou com o trackpad, e no app ou no Safari. Lido no código, ainda não reproduzido:
+- ⬜ **Selecionar, copiar e colar no iPad (relato do usuário, 2026-12-27):** "no ipad ele não reconhece o selecionar copiar e colar". Foi
+  com o trackpad, no app nativo. Corrigir junto com o item 2. Lido no código, ainda não reproduzido:
   - Com um programa que captura o mouse (o Claude Code pode fazer isso), arrastar com o trackpad não seleciona no termpad: só com
     Option (⌥) + arrastar. Se o programa seleciona sozinho e copia por OSC 52, o termpad ignora.
   - No app nativo, a cópia com o dedo vai pelo canal `termpadCopy`, porque a gravação pela página dizia "copiado" e o iPad ficava com o
