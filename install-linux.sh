@@ -31,7 +31,7 @@ NODE_MIN_MINOR=6
 IDIOMA="${TERMPAD_LANG:-}"
 if [ -z "$IDIOMA" ]; then
   case "${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}" in
-    "" | pt | pt[_.@-]* | PT*) IDIOMA=pt ;;
+    "" | C | C.* | POSIX | pt | pt[_.@-]* | PT*) IDIOMA=pt ;; # C: nenhum idioma escolhido
     *) IDIOMA=en ;;
   esac
 fi

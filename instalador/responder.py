@@ -1,4 +1,4 @@
-"""Roda um comando num terminal de verdade e responde às perguntas [S/n] (teste do instalador na CI).
+"""Roda um comando num terminal de verdade e responde às perguntas [S/n] e "Aperte Enter" (teste do instalador na CI).
 Uso: RESPOSTA=s python3 responder.py <comando...>   (sem RESPOSTA: só Enter)"""
 import os, pty, re, select, signal, sys, time
 
@@ -21,7 +21,7 @@ while True:
         if not data:
             break
         out += data
-    elif re.search(rb"\[(S/n|s/N|Y/n|y/N)\]:?$", ANSI.sub(b"", out[done:]).rstrip()):
+    elif re.search(rb"\[(S/n|s/N|Y/n|y/N)\]:?$|(Aperte|Press) Enter[^\n]*$", ANSI.sub(b"", out[done:]).rstrip()):
         os.write(fd, answer)
         done = len(out)
 status = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])

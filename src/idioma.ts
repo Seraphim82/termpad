@@ -28,10 +28,10 @@ export function setIdioma(lang: Idioma): void {
   process.env.TERMPAD_LANG = lang;
 }
 
-/** "pt_BR.UTF-8" e "pt-PT" → pt; vazio → null (não dá para saber); o resto → en. */
+/** "pt_BR.UTF-8" e "pt-PT" → pt; vazio, "C" e "C.UTF-8" (nenhum idioma escolhido) → null; o resto → en. */
 export function idiomaFrom(locale: string | undefined): Idioma | null {
   const l = locale?.trim().toLowerCase();
-  return !l ? null : /^pt([-_.@]|$)/.test(l) ? "pt" : "en";
+  return !l || /^(c|posix)(\.|$)/.test(l) ? null : /^pt([-_.@]|$)/.test(l) ? "pt" : "en";
 }
 
 /** Ordem: escolha explícita, idioma da instalação, idioma do sistema, português. */

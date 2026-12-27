@@ -22,7 +22,8 @@ after(() => setIdioma("pt"));
 
 test("idioma: português para pt, inglês para os outros, português quando não dá para saber", () => {
   for (const pt of ["pt_BR.UTF-8", "pt-PT", "pt", "PT_BR"]) assert.equal(idiomaFrom(pt), "pt", pt);
-  for (const en of ["en_US.UTF-8", "es_ES", "fr", "C.UTF-8", "ptx"]) assert.equal(idiomaFrom(en), "en", en);
+  for (const en of ["en_US.UTF-8", "es_ES", "fr", "cs_CZ", "ptx"]) assert.equal(idiomaFrom(en), "en", en);
+  for (const none of ["C", "C.UTF-8", "POSIX", "", undefined]) assert.equal(idiomaFrom(none), null, none);
   assert.equal(detectIdioma({}, undefined), "pt");
   assert.equal(detectIdioma({ LANG: "en_US.UTF-8" }, undefined), "en");
   assert.equal(detectIdioma({ LANG: "pt_BR.UTF-8", LC_ALL: "en_GB" }, undefined), "en");
@@ -92,6 +93,8 @@ test("install.sh e install-linux.sh: seguem o idioma do sistema", () => {
     assert.match(run({ LANG: "en_US.UTF-8" }), /❌ It failed\./, file);
     assert.match(run({ LANG: "pt_BR.UTF-8" }), /❌ Não deu\./, file);
     assert.match(run({}), /❌ Não deu\./, file);
+    assert.match(run({ LANG: "C.UTF-8" }), /❌ Não deu\./, file);
+    assert.match(run({ LANG: "cs_CZ.UTF-8" }), /❌ It failed\./, file);
     assert.match(run({ LANG: "pt_BR.UTF-8", TERMPAD_LANG: "en" }), /It failed/, file);
     // Todo texto com português tem o par em inglês, e o par não tem português.
     for (const m of script.matchAll(/\b(?:say|fail|ask_yes) "((?:[^"\\$]|\\.|\$(?!\()|\$\([^)]*\))*)"(?: "((?:[^"\\$]|\\.|\$(?!\()|\$\([^)]*\))*)")?/g)) {
