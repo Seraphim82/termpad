@@ -104,7 +104,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
   - **2.6 e Windows (3.0):** anotado nos roteiros deles.
 
 - ✅ **Copiar e colar com Codex e agy no iPad (servidor no Mac):** conferido pelo usuário em 2026-12-27, junto com o Claude Code e a aba vazia.
-- 🟡 **(corrigido pelo Codex, revisado e juntado; falta a atualização real na VM)** **Atualizar com o HTTPS do Tailscale desligado troca o endereço do serviço (2026-12-27, na VM):** o serviço usava `127.0.0.1` com HTTPS.
+- ✅ **(corrigido pelo Codex; atualização real provada na VM em 2026-12-27 com o HTTPS desligado: a versão quebrada de propósito voltou sozinha, a boa entrou, e endereço, porta e URL não mudaram; no Mac com launchd, só os testes automáticos)** **Atualizar com o HTTPS do Tailscale desligado troca o endereço do serviço (2026-12-27, na VM):** o serviço usava `127.0.0.1` com HTTPS.
   Com o `tailscale serve` desligado, a atualização refez o serviço no IP do Tailscale, onde o termpad de outra conta da mesma máquina já usava a
   porta 7681: nem a versão nova nem a anterior ligaram ("Porta 7681 ocupada"). Contorno: religar o `tailscale serve` e rodar
   `termpad service:install`. A corrigir: a atualização não deveria trocar o endereço, e a mensagem final deveria dizer o motivo.
