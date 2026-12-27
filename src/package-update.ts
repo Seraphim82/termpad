@@ -1,0 +1,228 @@
+/**
+ * Atualização de quem instalou pelo pacote (sem git nem npm), usada pelo `termpad update`.
+ *
+ * Baixa o pacote da última versão, confere o SHA-256, testa o Node dele e só então troca a pasta. Se o servidor não
+ * voltar com a versão nova, a anterior volta para o lugar. Dentro de uma aba do termpad, reiniciar o servidor fecha
+ * a própria aba: o download é feito ali e a troca roda por fora, com o resultado em ~/.termpad/update.log.
+ */
+import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import { closeSync, cpSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { loadConfig } from "./config.ts";
+import { plistEnv, plistPathForHome } from "./launchd.ts";
+import { findTailscaleIp } from "./net.ts";
+import { localAddresses } from "./qr.ts";
+import { unitEnv, unitPathForHome } from "./systemd.ts";
+
+export const RELEASE_URL = "https://github.com/Seraphim82/termpad/releases/latest/download";
+const WORK_PREFIX = ".termpad-instalando.";
+
+export interface Marker {
+  version: string;
+  commit: string;
+  alvo: string;
+}
+
+/** Dados do pacote.json; null se não for uma instalação por pacote. */
+export function readMarker(text: string): Marker | null {
+  try {
+    const m = JSON.parse(text) as Partial<Marker>;
+    const ok = /^\d+\.\d+\.\d+$/.test(m.version ?? "") && /^[0-9a-f]{40}$/.test(m.commit ?? "") && /^(darwin|linux)-(x64|arm64)$/.test(m.alvo ?? "");
+    return ok ? { version: m.version!, commit: m.commit!, alvo: m.alvo! } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function installedMarker(projectDir: string): Marker | null {
+  const file = join(projectDir, "pacote.json");
+  return existsSync(join(projectDir, ".git")) || !existsSync(file) ? null : readMarker(readFileSync(file, "utf8"));
+}
+
+/** "same" = já é a mais nova; "older" = a publicada é mais antiga que a instalada. */
+export function compareRelease(installed: Marker, latest: Marker): "same" | "older" | "newer" {
+  if (installed.commit === latest.commit) return "same";
+  const a = installed.version.split(".").map(Number);
+  const b = latest.version.split(".").map(Number);
+  const i = a.findIndex((n, k) => n !== b[k]);
+  return i >= 0 && b[i]! < a[i]! ? "older" : "newer";
+}
+
+/** Erro já escrito para a pessoa. */
+export class UpdateError extends Error {}
+
+async function get(base: string, name: string): Promise<Buffer> {
+  let res: Response;
+  try {
+    res = await fetch(`${base}/${name}`, { signal: AbortSignal.timeout(15 * 60_000) });
+    if (res.ok) return Buffer.from(await res.arrayBuffer());
+  } catch {
+    throw new UpdateError("Não consegui baixar a atualização. Confira a internet e tente de novo. Nada foi alterado.");
+  }
+  throw new UpdateError(`Não achei a versão nova no GitHub (HTTP ${res.status}). Nada foi alterado; tente mais tarde.`);
+}
+
+/** Baixa, confere e abre a versão nova ao lado da pasta atual. null = já está na mais nova. */
+export async function downloadUpdate(projectDir: string, base: string, log: (l: string) => void): Promise<string | null> {
+  const installed = installedMarker(projectDir);
+  if (!installed) throw new UpdateError("Esta pasta não foi instalada pelo pacote.");
+  const name = `termpad-${installed.alvo}.tar.gz`;
+  const latest = readMarker((await get(base, `termpad-${installed.alvo}.json`)).toString("utf8"));
+  if (!latest || latest.alvo !== installed.alvo) throw new UpdateError("A versão publicada não serve para este computador. Nada foi alterado.");
+  const order = compareRelease(installed, latest);
+  if (order !== "newer") {
+    log(order === "same" ? `✅ Você já está na versão mais nova (${installed.version}).` : `A sua versão (${installed.version}) é mais nova que a publicada (${latest.version}). Nada foi alterado.`);
+    return null;
+  }
+  log(`Baixando o termpad ${latest.version}…`);
+  const [data, sum] = await Promise.all([get(base, name), get(base, `${name}.sha256`)]);
+  if (createHash("sha256").update(data).digest("hex") !== sum.toString("utf8").split(/\s/)[0]) {
+    throw new UpdateError("O arquivo baixado não confere com o SHA-256. Nada foi alterado.");
+  }
+  log("✅ Arquivo conferido (SHA-256)");
+  // Ao lado da pasta atual: a troca é só mudar nomes.
+  const work = mkdtempSync(join(dirname(projectDir), WORK_PREFIX));
+  try {
+    const tar = join(work, name);
+    writeFileSync(tar, data);
+    execFileSync("tar", ["-xzf", tar, "-C", work], { stdio: "ignore" });
+    rmSync(tar);
+    const next = join(work, "termpad");
+    if (readMarker(readFileSync(join(next, "pacote.json"), "utf8"))?.commit !== latest.commit) throw new Error("pacote trocado");
+    execFileSync(join(next, "runtime", "bin", "node"), ["-e", 'require("node-pty")'], { cwd: next, stdio: "ignore", timeout: 30_000 });
+    return work;
+  } catch {
+    rmSync(work, { recursive: true, force: true });
+    throw new UpdateError("A versão nova não abre neste computador. Nada foi alterado.");
+  }
+}
+
+/** Só aceita uma pasta que o próprio download criou, ao lado da instalação. */
+export function isWorkDir(work: string, projectDir: string): boolean {
+  return dirname(work) === dirname(projectDir) && basename(work).startsWith(WORK_PREFIX) && existsSync(join(work, "termpad", "pacote.json"));
+}
+
+/**
+ * Troca a pasta e reinicia. `restart` devolve se o servidor voltou.
+ * Arquivo que a pessoa guardou na pasta não vai embora com a versão antiga: ela fica guardada ao lado.
+ */
+export async function applyUpdate(projectDir: string, work: string, restart: () => Promise<boolean>, log: (l: string) => void): Promise<boolean> {
+  const next = join(work, "termpad");
+  const previous = join(work, "anterior");
+  const signing = join("ios", "Config", "Local.xcconfig");
+  if (existsSync(join(projectDir, signing)) && existsSync(join(next, "ios", "Config"))) cpSync(join(projectDir, signing), join(next, signing));
+
+  renameSync(projectDir, previous);
+  try {
+    renameSync(next, projectDir);
+  } catch (err) {
+    renameSync(previous, projectDir);
+    throw err;
+  }
+  if (!(await restart())) {
+    log("A versão nova não ligou. Voltando para a anterior…");
+    renameSync(projectDir, next);
+    renameSync(previous, projectDir);
+    const back = await restart();
+    rmSync(work, { recursive: true, force: true });
+    log(back ? "❌ Não deu para atualizar. A versão anterior voltou e está funcionando." : "❌ Não deu para atualizar. A versão anterior voltou, mas não ligou: rode ~/termpad/termpad service:install");
+    return false;
+  }
+  const extras = readdirSync(previous).filter((n) => n !== ".DS_Store" && !existsSync(join(projectDir, n)));
+  if (extras.length > 0) {
+    let kept = `${projectDir}-anterior`;
+    for (let i = 2; existsSync(kept); i++) kept = `${projectDir}-anterior-${i}`;
+    renameSync(previous, kept);
+    log(`Havia arquivos seus na pasta (${extras.slice(0, 3).join(", ")}). Guardei a pasta antiga em ${kept}`);
+  }
+  rmSync(work, { recursive: true, force: true });
+  return true;
+}
+
+/** Arquivo do serviço que roda a partir desta pasta; null = nenhum. */
+function serviceEnv(projectDir: string): Record<string, string> | null {
+  const mac = process.platform === "darwin";
+  const file = mac ? plistPathForHome(homedir()) : unitPathForHome(homedir());
+  if (!existsSync(file)) return null;
+  const text = readFileSync(file, "utf8");
+  return text.includes(join(projectDir, "src", "main.ts")) ? (mac ? plistEnv(text) : unitEnv(text)) : null;
+}
+
+/** O servidor responde em algum dos endereços? Espera até 10 s. */
+export async function serverAnswers(port: number, hosts: (string | null | undefined)[]): Promise<boolean> {
+  for (let i = 0; i < 40; i++) {
+    for (const host of hosts) {
+      if (host && (await fetch(`http://${host}:${port}/`, { signal: AbortSignal.timeout(1000) }).then((r) => r.ok, () => false))) return true;
+    }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+  return false;
+}
+
+async function restartService(projectDir: string): Promise<boolean> {
+  try {
+    execFileSync(join(projectDir, "runtime", "bin", "node"), [join(projectDir, "src", "service.ts"), "install"], { cwd: projectDir, stdio: "ignore", timeout: 180_000 });
+  } catch {
+    return false;
+  }
+  const env = serviceEnv(projectDir) ?? {};
+  const addresses = localAddresses();
+  const host = env.TERMPAD_HOST;
+  // Tailscale desligado: o servidor espera por ele, e não responder não quer dizer que quebrou.
+  if (host && !["127.0.0.1", "0.0.0.0", "::", "localhost"].includes(host) && !addresses.includes(host)) return true;
+  return serverAnswers(loadConfig({ ...process.env, ...env }, { addresses }).port, ["127.0.0.1", host === "0.0.0.0" ? null : host, findTailscaleIp(addresses)]);
+}
+
+/** Troca a versão agora, neste processo. */
+export async function finishUpdate(projectDir: string, work: string, log: (l: string) => void): Promise<boolean> {
+  if (!isWorkDir(work, projectDir)) throw new UpdateError("Pasta de atualização inválida. Nada foi alterado.");
+  process.chdir(homedir()); // a pasta atual pode ser a que vai sair do lugar
+  const hasService = serviceEnv(projectDir) !== null;
+  if (!(await applyUpdate(projectDir, work, hasService ? () => restartService(projectDir) : async () => true, log))) return false;
+  log(`✅ termpad atualizado para a versão ${installedMarker(projectDir)?.version ?? "nova"}!`);
+  if (!hasService) log("   (Se o termpad estiver aberto em outra janela, feche e abra de novo.)");
+  return true;
+}
+
+/** Comando que faz a troca fora da aba. No Linux o systemd encerra tudo o que nasceu numa aba; por isso o systemd-run. */
+export function detachedCommand(platform: NodeJS.Platform, node: string, script: string, work: string, logFile: string): [string, string[]] {
+  const run = [node, script, "--aplicar", work];
+  return platform === "linux"
+    ? ["systemd-run", ["--user", "--collect", "--quiet", "-p", `StandardOutput=append:${logFile.replaceAll("%", "%%")}`, "-p", `StandardError=append:${logFile.replaceAll("%", "%%")}`, ...run]]
+    : [run[0]!, run.slice(1)];
+}
+
+function finishOutside(projectDir: string, work: string): Promise<boolean> {
+  const dir = join(homedir(), ".termpad");
+  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const logFile = join(dir, "update.log");
+  const out = openSync(logFile, "w", 0o600);
+  const [file, args] = detachedCommand(process.platform, process.execPath, join(projectDir, "src", "update.ts"), work, logFile);
+  const child = spawn(file, args, { cwd: homedir(), detached: true, stdio: ["ignore", out, out] });
+  closeSync(out);
+  return new Promise((resolve) => {
+    child.on("error", () => resolve(false));
+    if (process.platform === "linux") child.on("exit", (code) => resolve(code === 0)); // o systemd-run só entrega o pedido
+    else child.on("spawn", () => (child.unref(), resolve(true)));
+  });
+}
+
+/** `termpad update` numa instalação por pacote. Devolve o código de saída. */
+export async function updatePackage(projectDir: string): Promise<number> {
+  const log = (l: string) => console.log(l);
+  try {
+    const work = await downloadUpdate(projectDir, process.env.TERMPAD_PACOTE_URL || RELEASE_URL, log); // TERMPAD_PACOTE_URL: só para testes
+    if (!work) return 0;
+    if (!process.env.TERMPAD || serviceEnv(projectDir) === null) return (await finishUpdate(projectDir, work, log)) ? 0 : 1;
+    log("Trocando a versão. As abas do termpad vão fechar agora; o iPad reconecta em alguns segundos.");
+    log("Resultado: ~/.termpad/update.log");
+    if (await finishOutside(projectDir, work)) return 0;
+    rmSync(work, { recursive: true, force: true });
+    throw new UpdateError("Não consegui fazer a troca daqui. Rode termpad update direto no computador. Nada foi alterado.");
+  } catch (err) {
+    console.error(`❌ ${err instanceof UpdateError ? err.message : `Não consegui atualizar: ${(err as Error).message}`}`);
+    return 1;
+  }
+}

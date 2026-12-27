@@ -15,6 +15,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { COMMANDS } from "./cli.ts";
 
 export const NODE_VERSION = "24.24.0";
 
@@ -32,7 +33,7 @@ export type Alvo = keyof typeof NODE_SHA256;
 export const PACKAGE_MARKER = "pacote.json";
 
 const FOLDERS = ["src/", "public/", "shell/"];
-const FILES = new Set(["package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md"]);
+const FILES = new Set(["package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md", "termpad"]);
 
 export function isAlvo(value: string | undefined): value is Alvo {
   return value !== undefined && Object.hasOwn(NODE_SHA256, value);
@@ -58,6 +59,24 @@ export function nodeArchive(alvo: Alvo): { url: string; folder: string; sha256: 
 export function hostProblem(alvo: Alvo, platform: string = process.platform, arch: string = process.arch): string | null {
   if (alvo.startsWith("darwin-")) return platform === "darwin" ? null : "O pacote do Mac precisa ser montado num Mac.";
   return `${platform}-${arch}` === alvo ? null : `O pacote ${alvo} compila o node-pty: monte num Linux ${alvo.slice(6)}.`;
+}
+
+/**
+ * Quem instala pelo pacote não tem npm: nos textos, "npm run qr" vira "~/termpad/termpad qr" (caminho inteiro, que
+ * funciona em qualquer janela). As marcas dos blocos em arquivos da pessoa ficam iguais, senão uma instalação não
+ * reconheceria o bloco da outra.
+ */
+export function packageText(text: string): string {
+  return text
+    .split("\n")
+    .map((line) =>
+      line.includes(":inicio (")
+        ? line
+        : line
+            .replace(/\bnpm run ([a-z]+(?::[a-z]+)?)/g, (all, name: string) => (Object.hasOwn(COMMANDS, name) ? `~/termpad/termpad ${name}` : all))
+            .replace(/\bnpm start\b/g, "~/termpad/termpad start"),
+    )
+    .join("\n");
 }
 
 /** O que sobra do node-pty: só o necessário para rodar no alvo (nada de Windows, fontes ou outro processador). */
@@ -134,6 +153,13 @@ async function assemble(projectDir: string, alvo: Alvo, work: string): Promise<s
   run("git", ["archive", "--format=tar", "-o", source, "HEAD", "--", ...files], projectDir);
   run("tar", ["-xf", source, "-C", app], work);
 
+  for (const f of files) {
+    if (!/^(src|public|shell|ios)\/.*\.(ts|js|html|swift|sh|bash|zsh)$/.test(f)) continue;
+    const before = readFileSync(join(app, f), "utf8");
+    const after = packageText(before);
+    if (after !== before) writeFileSync(join(app, f), after);
+  }
+
   const node = nodeArchive(alvo);
   console.log(`Baixando ${node.url}…`);
   const res = await fetch(node.url);
@@ -200,6 +226,8 @@ export async function buildPackage(projectDir: string, alvo: Alvo, outDir: strin
     // COPYFILE_DISABLE: sem os arquivos "._" que o tar do Mac cria.
     run("tar", ["-czf", out, "-C", work, "termpad"], work, { ...process.env, COPYFILE_DISABLE: "1" });
     writeFileSync(`${out}.sha256`, `${createHash("sha256").update(readFileSync(out)).digest("hex")}  ${name}\n`);
+    // Lido pelo `termpad update` antes de baixar o resto.
+    cpSync(join(app, PACKAGE_MARKER), join(outDir, `termpad-${alvo}.json`));
     return out;
   } finally {
     rmSync(work, { recursive: true, force: true });
@@ -230,6 +258,8 @@ export async function buildMacInstaller(projectDir: string, outDir: string): Pro
     const out = join(outDir, "TermPad.pkg");
     run("productbuild", ["--distribution", xml, "--resources", join(pieces, "recursos"), "--package-path", work, out], work);
     writeFileSync(`${out}.sha256`, `${createHash("sha256").update(readFileSync(out)).digest("hex")}  TermPad.pkg\n`);
+    // Soltos também: é deles que o `termpad update` se serve.
+    for (const f of readdirSync(root)) cpSync(join(root, f), join(outDir, f));
     return out;
   } finally {
     rmSync(work, { recursive: true, force: true });

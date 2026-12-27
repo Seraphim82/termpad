@@ -162,11 +162,13 @@ main() {
   if [ ! -L "$dir" ] && [ ! -e "$dir/.git" ] && { [ -f "$dir/pacote.json" ] || [ -z "$(ls -A "$dir" 2>/dev/null)" ]; } && has_keyboard; then
     ask_yes "Baixar e instalar o termpad em ${dir}?" || fail "Nada foi instalado."
     if install_package "$dir"; then
+      "$dir/termpad" link >/dev/null 2>&1 || true # atalho em ~/.local/bin, para usar só "termpad"
       say ""
       (cd "$dir" && ./runtime/bin/node src/setup.ts </dev/tty)
       say ""
-      say "Para atualizar depois, cole o mesmo comando de novo."
-      say "Para desinstalar:  cd \"$dir\" && ./runtime/bin/node src/uninstall.ts"
+      say "Para atualizar depois:  $dir/termpad update"
+      say "Para desinstalar:       $dir/termpad uninstall"
+      say "Todos os comandos:      $dir/termpad help"
       return 0
     fi
   fi

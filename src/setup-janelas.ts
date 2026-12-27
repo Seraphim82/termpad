@@ -21,6 +21,7 @@ import { readDeployResult } from "./ios-deploy.ts";
 import { escapeXml, plistPathForHome } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
 import { CODEX_HOOK_EVENTS, CODEX_TRUST_HINT, codexHome, installTermpadHooks, termpadHookCommandFor, termpadHooksInstalled } from "./notify-setup.ts";
+import { serverAnswers } from "./package-update.ts";
 import { createPairingCode, pairingFileFor } from "./pairing.ts";
 import { openQrWindow } from "./qr-window.ts";
 import { localAddresses, resolveConnectionUrls, withPairingCode } from "./qr.ts";
@@ -397,15 +398,6 @@ function realSystem(projectDir: string): System {
     else delete env.TERMPAD_PUBLIC_URL;
     return env;
   };
-  const answers = async (): Promise<boolean> => {
-    for (let i = 0; i < 40; i++) {
-      for (const host of ["127.0.0.1", findTailscaleIp(localAddresses())]) {
-        if (host && (await fetch(`http://${host}:${port}/`, { signal: AbortSignal.timeout(1000) }).then((r) => r.ok, () => false))) return true;
-      }
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    return false;
-  };
   const agentFile = (name: "claude" | "codex") => (name === "claude" ? join(home, ".claude", "settings.json") : join(codexHome(process.env, home), "hooks.json"));
   const commandFor = termpadHookCommandFor(projectDir);
 
@@ -476,7 +468,7 @@ function realSystem(projectDir: string): System {
       } else {
         runNode(script("main.ts"), { ...envFor(address), TERMPAD_DAEMON: "1" }).child.unref();
       }
-      return (await answers()) ? { ok: true } : { ok: false, reason: `O servidor não respondeu na porta ${port}.` };
+      return (await serverAnswers(port, ["127.0.0.1", findTailscaleIp(localAddresses())])) ? { ok: true } : { ok: false, reason: `O servidor não respondeu na porta ${port}.` };
     },
     xcodeReady: () => {
       try {

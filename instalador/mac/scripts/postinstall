@@ -50,6 +50,8 @@ main() {
   fi
   rm -rf "$obra" "$origem"
 
+  "$destino/termpad" link >/dev/null 2>&1 || true # atalho em ~/.local/bin, para usar só "termpad"
+
   # COMMAND_LINE_INSTALL: instalação pelo comando `installer` (CI), sem ninguém para responder.
   if [ -z "${COMMAND_LINE_INSTALL:-}" ]; then
     open "$destino/instalador/mac/TermPad.app" || true

@@ -86,3 +86,7 @@ test("pacote: o app do iPad vai só no do Mac, e nunca com a assinatura pessoal"
   assert.ok(!belongsInTarget("ios/Termpad/ContentView.swift", "linux-x64"));
   assert.ok(!belongsInTarget("test/auth.test.ts", "darwin-arm64"));
 });
+
+test("pacote: leva o comando termpad", () => {
+  assert.ok(belongsInPackage("termpad"));
+});

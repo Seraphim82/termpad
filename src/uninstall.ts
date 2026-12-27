@@ -22,6 +22,7 @@ import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { packInstalled, removeAgents } from "./agents-setup.ts";
 import { bashrcPath, blocksInstalled, removeBlocksCli, zshrcPath } from "./blocks-setup.ts";
+import { unlinkCommand } from "./cli.ts";
 import { codexBlockInstalled, removeCodexShell } from "./codex-setup.ts";
 import { loadConfig } from "./config.ts";
 import { plistPathForHome } from "./launchd.ts";
@@ -209,6 +210,8 @@ async function main(yes: boolean): Promise<void> {
       process.exitCode = 1;
     }
   }
+
+  if (unlinkCommand(home, projectDir)) console.log("✅ Comando termpad removido.");
 
   console.log("\n=== No iPad ===");
   console.log("• Segure o ícone do termpad na Tela de Início → Remover App.");
