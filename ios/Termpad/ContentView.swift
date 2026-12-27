@@ -175,7 +175,7 @@ struct ContentView: View {
             }
             Button("Agora não", role: .cancel) { rejectedProfile = nil }
         } message: { profile in
-            Text("O \(profile.system.noun) não aceita mais o token salvo de \(profile.name) (por exemplo, depois de `npm run token:rotate`). Escaneie o QR novo para substituir o token, ou remova este servidor.")
+            Text("O \(profile.system.noun) não aceita mais o token salvo de \(profile.name) (por exemplo, depois de `\(profile.system.rotateTokenCommand)`). Escaneie o QR novo para substituir o token, ou remova este servidor.")
         }
         .alert("Não consegui salvar os servidores", isPresented: $vaultSaveFailed) {
             Button("OK", role: .cancel) {}
@@ -537,7 +537,7 @@ private struct ServerManagerView: View {
                         scannedPairCode = code
                         scannedQRProfile = profile
                     case nil:
-                        errorMessage = "QR Code inválido. Escaneie o QR gerado por `npm run qr`."
+                        errorMessage = ConnectionConfig.invalidQRCodeMessage
                     }
                 }
                 .preferredColorScheme(.dark)
@@ -614,14 +614,15 @@ private struct ServerManagerView: View {
             pendingPairCode = code
             pendingQRProfile = profile
         case nil:
-            errorMessage = "Link inválido. Cole o link do `npm run qr` (com #p=) ou o link completo com #t=TOKEN."
+            errorMessage = ConnectionConfig.invalidLinkMessage
         }
     }
 
     /// Troca o código de uso único do QR pelo token do Mac e salva o servidor no Keychain.
     private func redeemPairingAndSave(_ profile: ServerProfile, code: String) async {
+        let knownSystem = vault.profiles.first(where: { $0.baseURL == profile.baseURL })?.system
         guard let url = ConnectionConfig.pairURL(baseURL: profile.baseURL) else {
-            errorMessage = ConnectionConfig.pairFailureMessage(httpStatus: nil)
+            errorMessage = ConnectionConfig.pairFailureMessage(httpStatus: nil, system: knownSystem)
             return
         }
         var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
@@ -631,11 +632,11 @@ private struct ServerManagerView: View {
         guard let (data, response) = try? await URLSession.shared.data(for: request),
               let http = response as? HTTPURLResponse
         else {
-            errorMessage = ConnectionConfig.pairFailureMessage(httpStatus: nil)
+            errorMessage = ConnectionConfig.pairFailureMessage(httpStatus: nil, system: knownSystem)
             return
         }
         guard http.statusCode == 200, let token = ConnectionConfig.tokenFromPairResponse(data) else {
-            errorMessage = ConnectionConfig.pairFailureMessage(httpStatus: http.statusCode)
+            errorMessage = ConnectionConfig.pairFailureMessage(httpStatus: http.statusCode, system: knownSystem)
             return
         }
         var paired = profile

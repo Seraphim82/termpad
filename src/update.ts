@@ -11,7 +11,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { plistPathForHome } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
-import { finishUpdate, installedMarker, updatePackage } from "./package-update.ts";
+import { finishUpdate, installedMarker, restartService, serviceEnv, updatePackage } from "./package-update.ts";
 import { localAddresses } from "./qr.ts";
 import { unitPathForHome } from "./systemd.ts";
 
@@ -100,20 +100,24 @@ function readVersion(projectDir: string): string | null {
   }
 }
 
-function runUpdate(): void {
+async function runUpdate(): Promise<void> {
   const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
   const isMac = process.platform === "darwin";
   const hasServicePlist = isMac && existsSync(plistPathForHome(homedir()));
   const hasSystemdUnit = process.platform === "linux" && existsSync(unitPathForHome(homedir()));
   const steps = buildUpdatePlan({ isMac, hasServicePlist, hasSystemdUnit, projectDir });
   const before = readVersion(projectDir);
+  const previousEnv = serviceEnv(projectDir);
 
   for (const step of steps) {
     console.log(`\n→ ${step.label}…`);
+    let reason: string | null = null;
     try {
-      execFileSync(step.command, step.args, { cwd: projectDir, stdio: "inherit" });
+      if (step.key === "service") {
+        if (!(await restartService(projectDir, { previousEnv, nodePath: step.command, onFailure: (r) => { reason = r; } }))) throw new Error("service");
+      } else execFileSync(step.command, step.args, { cwd: projectDir, stdio: "inherit" });
     } catch {
-      console.error(`\n❌ ${updateFailureHint(step.key)}`);
+      console.error(`\n❌ ${updateFailureHint(step.key)}${reason ? `\n${reason}` : ""}`);
       process.exit(1);
     }
   }
@@ -130,7 +134,7 @@ function runUpdate(): void {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
   const [flag, work] = process.argv.slice(2);
-  if (!installedMarker(projectDir)) runUpdate();
+  if (!installedMarker(projectDir)) await runUpdate();
   else if (flag === "--aplicar" && work) {
     // Chamado por fora da aba, só pelo próprio update.
     process.exitCode = await finishUpdate(projectDir, work, console.log).then((ok) => (ok ? 0 : 1), (err: Error) => (console.log(`❌ ${err.message}`), 1));
