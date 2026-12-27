@@ -32,8 +32,9 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - Textos "Mac" ou "servidor" conforme o servidor conectado. Servidor antigo, que não informa o sistema: continua "Mac".
 - "Reinstalar agora" e o aviso de vencimento, ligados ao Linux, explicam que a reinstalação é feita pelo Mac.
 - Mac e Linux lado a lado na lista, trocando de um para o outro sem perder o token.
-- Junto: o texto do `src/ios-deploy.ts` que manda renovar antes do vencimento, o que não funciona (conferido em 2026-12-25). Rever
-  o aviso do app pelo mesmo motivo.
+- Junto: o texto de `describeProvisionExpiry` (`src/ios-deploy.ts`). Renovar antes do vencimento **funciona** desde 2026-12-26 (PR #49):
+  nas últimas 48 h o comando pede assinatura nova sozinho; antes disso, só com `npm run ios:deploy -- --renovar`. O texto para mais de
+  2 dias ainda manda rodar o comando simples, que não renova. O aviso do app, na véspera, está certo.
 - Aceite: testes da lógica do Swift e build do iOS verdes. O teste no iPad é o item 5.
 
 ### 3. Agentes no Linux — ⬜
