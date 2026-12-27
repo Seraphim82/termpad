@@ -22,6 +22,12 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 
 ### 1. Protótipo da troca instantânea — ⬜
 - Mac e Linux abertos ao mesmo tempo, com uma barra para pular de um para o outro sem recarregar.
+- **A barra, como o usuário pediu (2026-12-27):** três botões, **MAC**, **LINUX** e **WINDOWS**, no espaço vazio do canto inferior direito, na
+  linha das teclas. Sistema operando = colorido; fora do ar = apagado. Tocar troca o servidor. O topo da tela e o ⌘, (Configurar servidor…)
+  continuam iguais.
+- A decidir com ele: como marcar qual está ativo entre os coloridos; o que faz o toque num apagado; dois servidores do mesmo sistema; WINDOWS
+  aparece apagado até a 3.0; onde ficam os botões quando faltar espaço (iPad em pé, teclado virtual).
+- A estudar: os botões podem vir antes das duas páginas vivas, trocando como hoje (recarrega a página), se ele quiser mais cedo.
 - Medir no iPad físico a memória, a bateria e o que acontece ao bloquear e voltar, com dois sistemas.
 - Aceite: o usuário experimenta no iPad e decide se segue. Se não ficar bom, a 2.6 para aqui.
 
