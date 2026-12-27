@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<installer-gui-script minSpecVersion="2">
+  <title>TermPad</title>
+  <welcome file="bem-vindo.html" mime-type="text/html"/>
+  <conclusion file="pronto.html" mime-type="text/html"/>
+  <!-- Só para a conta de quem abriu: não pede senha de administrador nem mexe em outras contas. -->
+  <domains enable_anywhere="false" enable_currentUserHome="true" enable_localSystem="false"/>
+  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
+  <installation-check script="conferir()"/>
+  <script><![CDATA[
+function parar(titulo, texto) {
+  my.result.title = titulo;
+  my.result.message = texto;
+  my.result.type = "Fatal";
+  return false;
+}
+function conferir() {
+  if (system.compareVersions(system.version.ProductVersion, "13.5") < 0) {
+    return parar("Este Mac precisa de uma atualização", "O TermPad funciona no macOS 13.5 ou mais novo.");
+  }
+  var pasta = system.env.HOME + "/termpad";
+  if (system.files.fileExistsAtPath(pasta + "/.git")) {
+    return parar("O TermPad já está neste Mac", "Ele foi instalado pelo GitHub, na pasta termpad. Nada foi alterado. Para atualizar, abra o Terminal nessa pasta e rode: npm run update");
+  }
+  if (system.files.fileExistsAtPath(pasta) && !system.files.fileExistsAtPath(pasta + "/pacote.json")) {
+    return parar("A pasta termpad já existe", "Há uma pasta chamada termpad na sua pasta pessoal, com outra coisa dentro. Nada foi alterado. Mude o nome dela e abra o instalador de novo.");
+  }
+  return true;
+}
+]]></script>
+  <choices-outline><line choice="termpad"/></choices-outline>
+  <choice id="termpad" title="TermPad"><pkg-ref id="io.github.seraphim82.termpad"/></choice>
+  <pkg-ref id="io.github.seraphim82.termpad" version="@VERSAO@">termpad-arquivos.pkg</pkg-ref>
+</installer-gui-script>

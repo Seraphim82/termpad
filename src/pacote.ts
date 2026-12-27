@@ -1,6 +1,7 @@
 /**
  * Monta o pacote pronto do termpad (`npm run pacote -- <alvo> [pasta de saída]`): código, Node.js oficial e
- * node-pty já compilado, para instalar sem git, Homebrew, npm nem compilador.
+ * node-pty já compilado, para instalar sem git, Homebrew, npm nem compilador. O alvo `mac` monta o TermPad.pkg,
+ * com os pacotes dos dois processadores (peças em instalador/mac/).
  *
  * Alvos: darwin-arm64, darwin-x64, linux-x64, linux-arm64. O node-pty traz binário pronto só para o Mac;
  * no Linux ele é compilado, então o pacote do Linux precisa ser montado num Linux do mesmo processador.
@@ -31,7 +32,7 @@ export type Alvo = keyof typeof NODE_SHA256;
 export const PACKAGE_MARKER = "pacote.json";
 
 const FOLDERS = ["src/", "public/", "shell/"];
-const FILES = new Set(["package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md"]);
+const FILES = new Set(["instalador/mac/perguntas.command", "package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md"]);
 
 export function isAlvo(value: string | undefined): value is Alvo {
   return value !== undefined && Object.hasOwn(NODE_SHA256, value);
@@ -151,16 +152,46 @@ export async function buildPackage(projectDir: string, alvo: Alvo, outDir: strin
   }
 }
 
+/** Preenche a versão no roteiro do instalador do Mac. */
+export function distributionXml(template: string, version: string): string {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`Versão inesperada: ${version}`);
+  return template.replaceAll("@VERSAO@", version);
+}
+
+/** TermPad.pkg: os dois pacotes do Mac num instalador só, sem assinatura (não há conta paga da Apple). */
+export async function buildMacInstaller(projectDir: string, outDir: string): Promise<string> {
+  const problem = hostProblem("darwin-arm64");
+  if (problem) throw new Error(problem);
+  const pieces = join(projectDir, "instalador", "mac");
+  const { version } = JSON.parse(readFileSync(join(projectDir, "package.json"), "utf8")) as { version: string };
+  const work = mkdtempSync(join(tmpdir(), "termpad-pkg-"));
+  try {
+    const root = join(work, "raiz");
+    await Promise.all([buildPackage(projectDir, "darwin-arm64", root), buildPackage(projectDir, "darwin-x64", root)]);
+    run("pkgbuild", ["--root", root, "--scripts", join(pieces, "scripts"), "--identifier", "io.github.seraphim82.termpad", "--version", version,
+      "--install-location", "/Library/Caches/termpad-instalador", join(work, "termpad-arquivos.pkg")], work);
+    const xml = join(work, "distribution.xml");
+    writeFileSync(xml, distributionXml(readFileSync(join(pieces, "distribution.xml"), "utf8"), version));
+    mkdirSync(outDir, { recursive: true });
+    const out = join(outDir, "TermPad.pkg");
+    run("productbuild", ["--distribution", xml, "--resources", join(pieces, "recursos"), "--package-path", work, out], work);
+    writeFileSync(`${out}.sha256`, `${createHash("sha256").update(readFileSync(out)).digest("hex")}  TermPad.pkg\n`);
+    return out;
+  } finally {
+    rmSync(work, { recursive: true, force: true });
+  }
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [alvo, out = "pacotes"] = process.argv.slice(2);
   const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-  if (!isAlvo(alvo)) {
-    console.error(`Uso: npm run pacote -- <${Object.keys(NODE_SHA256).join(" | ")}> [pasta de saída]`);
+  if (alvo !== "mac" && !isAlvo(alvo)) {
+    console.error(`Uso: npm run pacote -- <mac | ${Object.keys(NODE_SHA256).join(" | ")}> [pasta de saída]`);
     process.exit(1);
   }
   try {
     if (!existsSync(join(projectDir, ".git"))) throw new Error("Monte o pacote numa cópia do GitHub (falta a pasta .git).");
-    console.log(`✅ ${await buildPackage(projectDir, alvo, resolve(out))}`);
+    console.log(`✅ ${await (alvo === "mac" ? buildMacInstaller(projectDir, resolve(out)) : buildPackage(projectDir, alvo, resolve(out)))}`);
   } catch (err) {
     console.error(`❌ ${(err as Error).message}`);
     process.exit(1);
