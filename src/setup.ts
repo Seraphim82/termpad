@@ -174,7 +174,7 @@ export function ipadNextSteps(httpsActive: boolean): string[] {
       tr("  Os avisos com o iPad bloqueado precisam do HTTPS do Tailscale (rode npm run setup de novo e aceite o passo 2).", "  Alerts while the iPad is locked need Tailscale HTTPS (run npm run setup again and accept step 2)."),
     );
   }
-  lines.push(tr("• App nativo (atalhos Cmd+T/1..9): veja INSTALL.md ou rode `npm run ios:deploy`; leia o QR em Cmd+, → Escanear.", "• Native app (Cmd+T/1..9 shortcuts): see INSTALL.md or run `npm run ios:deploy`; scan the QR in Cmd+, → Escanear (scan)."));
+  lines.push(tr("• App nativo (atalhos Cmd+T/1..9): veja INSTALL.md ou rode `npm run ios:deploy`; leia o QR em Cmd+, → Escanear.", "• Native app (Cmd+T/1..9 shortcuts): see INSTALL.en.md or run `npm run ios:deploy`; scan the QR in Cmd+, → Escanear (scan)."));
   return lines;
 }
 

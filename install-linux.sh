@@ -161,7 +161,7 @@ main() {
   say "=== Instalador do termpad (Linux) ===" "=== termpad installer (Linux) ==="
   say ""
 
-  [ "$(uname -s)" = "Linux" ] || fail "Este instalador é para Linux. No Mac, use o install.sh (veja o README)." "This installer is for Linux. On a Mac, use install.sh (see the README)."
+  [ "$(uname -s)" = "Linux" ] || fail "Este instalador é para Linux. No Mac, use o install.sh (veja o README)." "This installer is for Linux. On a Mac, use install.sh (see README.en.md)."
   [ "$(id -u)" -ne 0 ] || fail "Não rode como root. Rode de novo com a sua conta, sem sudo: o termpad vive nela." "Do not run as root. Run it again with your own account, without sudo: termpad lives there."
 
   local dir="${TERMPAD_DIR:-$HOME/termpad}"
