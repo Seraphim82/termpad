@@ -142,7 +142,9 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   de 34 giros ficaram certos, e a página usou sempre a altura que o iPadOS informou (`visualViewport`). Então conferir de novo na página, a ideia
   anterior, não deve resolver. **Suspeita:** o iPadOS informa a posição velha do teclado quando há teclado físico, ou quando ele é solto na hora de
   girar; o simulador não imita isso. Candidata a correção, só vista num ensaio que não vale como prova: o app soltar e retomar o foco do terminal
-  (`endEditing` + `becomeFirstResponder`) quando a posição do teclado não bater com a janela. Falta reproduzir no iPad.
+  (`endEditing` + `becomeFirstResponder`) quando a posição do teclado não bater com a janela. **Em observação:** o usuário girou de novo no iPad
+  (18:30) e abriu na tela inteira; ele acha que foi falha pontual do iPadOS. No Safari do simulador, com a barra de atalhos do teclado físico à vista, 3 de
+  3 medidas certas (poucas: o ensaio estourou o tempo). Não mexer sem o defeito voltar; se voltar, anotar o teclado usado e se tocar no terminal arruma.
 - **Bug: com outro app ao lado, os controles de janela do iPadOS (•••) cobrem o nome da primeira aba (foto do usuário, 2026-12-28, 17:50).** Só em janela
   dividida; em tela cheia não aparecem. A estudar: o app informar à página o espaço ocupado, e a barra de abas começar depois dele.
 - **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
