@@ -41,7 +41,17 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   mais à esquerda (o botão de teclado do iPadOS cobria o Windows). 
 - **Troca com um toque conferida no iPad (usuário, 2026-12-28):** Mac ↔ Linux direta, sem QR nem pergunta, em no máximo 1,5 segundo. Ele perguntou se dá
   para tirar essa espera. Medido: a página inteira (33 pedidos, cerca de 1 MB, sem compressão e com `no-store`) é baixada de novo a cada troca; o
-  Tailscale fica ligado o tempo todo e não é trocado. Primeiro ganho, pequeno: comprimir os arquivos. Solução de verdade: as páginas vivas deste item.
+  Tailscale fica ligado o tempo todo e não é trocado. Decisão dele: ir direto para as páginas vivas; comprimir os arquivos
+  "não faz sentido, é trabalho desperdiçado".
+- **Plano das páginas vivas (2026-12-28, esperando aprovação):**
+  1. Regras puras em Swift, com teste: quais páginas ficam vivas (uma por sistema, no máximo duas), qual sai quando entra outra, quando recarregar.
+  2. Cada servidor vivo ganha a própria página e a própria ponte com o app. O toque só mostra a outra: sem recarregar, sem pergunta e sem perder
+     rascunho. Teclado, atalhos, colar e downloads vão só para a página à mostra.
+  3. Bordas: bloquear e voltar, página encerrada pelo iPadOS por falta de memória (hoje o app não trata), servidor que cai, token trocado, e a tela
+     ligada (uma página não pode desligar o pedido da outra).
+  4. No iPad: tempo da troca, memória e bateria com uma e com duas páginas, e quanto tempo a conexão da página escondida dura.
+  - A página escondida precisa se declarar "não visível" ao servidor, para os avisos daquele sistema continuarem chegando (`shouldPush`). A conferir no iPad.
+  - Nenhum token passa de uma página para a outra. Só o app muda; exige reinstalar. Se não ficar bom, os botões de hoje continuam.
 - Aceite: o usuário experimenta no iPad e decide se segue. Se não ficar bom, a 2.6 para aqui.
 
 ### 2. Tela dividida entre sistemas — ⬜
