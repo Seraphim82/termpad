@@ -173,17 +173,19 @@ Como você quer trabalhar?
   configurada no servidor, não na pasta da aba anterior.
 - Muda só o servidor e a página; pela leitura do código, não exige reinstalar o app.
 
-### 10. Um ícone só para os avisos de todos os sistemas — ⬜ (pedido do usuário, 2026-12-28)
+### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 1 (pedido do usuário, 2026-12-28)
 
-- **Hoje:** cada servidor precisa do próprio ícone na Tela de Início, e apagar o ícone cancela os avisos dele. Com Mac, Linux e Windows seriam três,
-  todos com o nome "termpad" e o mesmo desenho.
-- **Ideia aprovada para a fila:** Linux e Windows enviam pelo mesmo ícone do Mac. O título já diz "Linux · Codex". Cada computador continua enviando
-  direto à Apple, então funciona com o Mac desligado.
-- **Como (a detalhar no plano, antes do código):** cada servidor precisa da inscrição daquele ícone e da chave VAPID com que ela foi criada. A entrega
-  passa pelo app, só entre servidores já salvos e com confirmação do usuário.
-- **Cuidados:** a chave é segredo (arquivo 0600, nunca em log); revogar um servidor sem derrubar os outros; tocar no aviso abre o endereço do ícone,
-  que é o do Mac; ícone apagado (404/410) precisa sumir de todos.
-- **Por que não o ntfy:** em 2026-12-28 o aviso saiu do Linux às 15:25:59 e só apareceu no iPad uns 3 minutos depois.
+- **Problema:** um ícone por servidor, todos com a cara do TermPad, confunde na hora de abrir. Só o app deve abrir terminal.
+- **Decidido pelo usuário:** um ícone branco com "T|>" (o `>` verde no alto da barra forma um P, pontas retas) e "Avisos" embaixo:
+  `docs/icones-2.6/avisos.svg`. Tocar nele abre só a lista dos sistemas (ligar, desligar, testar), sem terminal.
+- **Etapas:** 1. provar no iPad um ícone recebendo de dois computadores, cada um com a própria chave (dois service workers, um escopo por servidor);
+  se não der, voltar ao usuário antes de compartilhar chave. 2. ícone e tela de avisos. 3. o app cadastra os avisos de cada servidor já salvo.
+  4. junto: fim do aviso repetido e 🔔 mostrando o que está ligado. 5. tocar no aviso tenta abrir o app. 6. apagar os ícones antigos.
+- **Instalador:** ícone e tela vão no pacote do Mac e do Linux. A Apple não deixa instalador criar ícone no iPad: o app oferece na primeira conexão e
+  guia até "Adicionar à Tela de Início".
+- **Limite:** o ícone fica ligado ao endereço do Mac; com o Mac desligado os avisos do Linux chegam, mas a lista não abre.
+- **Cuidados:** segredo em arquivo 0600, nunca em log; revogar um servidor sem derrubar os outros; ícone apagado (404/410) some de todos.
+- **Por que não o ntfy:** em 2026-12-28 um aviso saiu do Linux às 15:25:59 e só apareceu no iPad uns 3 minutos depois.
 - Aceite: um ícone, avisos do Mac e do Linux chegando por ele com o iPad bloqueado, e o do Linux também com o Mac desligado.
 
 ## Ideias em conversa com o usuário (2026-12-27, ainda sem ordem nem aprovação para fazer)
