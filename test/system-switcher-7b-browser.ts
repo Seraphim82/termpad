@@ -119,7 +119,7 @@ try {
     assert.ok(geometry.terminal.bottom <= geometry.nav.top + 1, 'sem sobrepor terminal');
     assert.equal(geometry.dots, 1);
     assert.deepEqual(geometry.colors, ['rgb(255, 255, 255)', 'rgb(245, 207, 70)', 'rgb(102, 102, 102)']);
-    assert.equal(geometry.scroll, true);
+    assert.equal(geometry.scroll, false); // era true; decisão do usuário (2026-12-28): as teclas acompanham a janela
     const screenshot = await send("Page.captureScreenshot", { format: "png" });
     writeFileSync(new URL(name + '.png', artifacts), Buffer.from(screenshot.data, 'base64'));
     writeFileSync(new URL(name + '.json', artifacts), JSON.stringify(geometry, null, 2));
@@ -179,7 +179,7 @@ try {
   assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-system=windows]')).color"), 'rgb(57, 170, 255)');
   assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-system=linux]')).color"), 'rgb(102, 102, 102)');
   await evaluate("document.querySelector('#key-scroll').scrollLeft = 99999");
-  assert.equal(await evaluate("document.querySelector('#key-scroll').scrollLeft > 0"), true);
+  assert.equal(await evaluate("document.querySelector('#key-scroll').scrollLeft"), 0, 'nada escondido para o lado');
   await send('Page.navigate', { url: base + '/?safari-test=1' });
   await until("document.querySelectorAll('.tab').length >= 3");
   assert.equal(await evaluate("document.querySelector('#systems').hidden"), true);

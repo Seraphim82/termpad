@@ -95,6 +95,9 @@ try {
   await until("!!window.termpadSystems && document.querySelectorAll('.tab').length >= 3");
   await evaluate(`window.termpadSystems.update({ mac: { saved: true, online: true, inUse: true }, linux: { saved: true, online: true, inUse: false }, windows: { saved: false, online: false, inUse: false } })`);
   mkdirSync(artifacts, { recursive: true });
+  const covered = `(() => { const at = (b, x, y) => b.contains(document.elementFromPoint(x, y));
+    return [...document.querySelectorAll('#keys button')].filter(b => { const r = b.getBoundingClientRect();
+      return !(at(b, r.x + 3, r.y + r.height / 2) && at(b, r.right - 3, r.y + r.height / 2) && at(b, r.x + r.width / 2, r.y + 3) && at(b, r.x + r.width / 2, r.bottom - 3)); }).map(b => b.dataset.key ?? b.dataset.system); })()`;
   for (const [name, width, height] of [
     ['ipad-paisagem', 1180, 820], ['ipad-retrato', 820, 1180],
     ['ipad-teclado', 820, 550], ['ipad-dividido', 375, 820],
@@ -113,7 +116,9 @@ try {
     assert.ok(geometry.terminal.bottom <= geometry.nav.top + 1, 'sem sobrepor terminal');
     assert.equal(geometry.dots, 1);
     assert.deepEqual(geometry.colors, ['rgb(255, 255, 255)', 'rgb(245, 207, 70)', 'rgb(102, 102, 102)']);
-    assert.equal(geometry.scroll, true);
+    // Era "a barra rola"; o usuário decidiu em 2026-12-28 que as teclas acompanham a janela: todas à vista.
+    assert.equal(geometry.scroll, false);
+    assert.deepEqual(await evaluate(covered), [], `${name}: todas clicáveis`);
     const screenshot = await send("Page.captureScreenshot", { format: "png" });
     writeFileSync(new URL(name + '.png', artifacts), Buffer.from(screenshot.data, 'base64'));
     writeFileSync(new URL(name + '.json', artifacts), JSON.stringify(geometry, null, 2));
@@ -155,51 +160,44 @@ try {
   assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-system=windows]')).color"), 'rgb(57, 170, 255)');
   assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-system=linux]')).color"), 'rgb(102, 102, 102)');
   await evaluate("document.querySelector('#key-scroll').scrollLeft = 99999");
-  assert.equal(await evaluate("document.querySelector('#key-scroll').scrollLeft > 0"), true);
-  // Janela dividida: todas as teclas à vista e clicáveis, nenhuma atrás dos sistemas (visto no iPad em 2026-12-28).
-  for (const width of [699, 560, 800]) {
-    await send("Emulation.setDeviceMetricsOverride", { width, height: 938, deviceScaleFactor: 2, mobile: true });
-    await pause(500);
-    const split = await evaluate(`(() => {
-      const all = [...document.querySelectorAll('#keys button')];
-      const reach = b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + 2, r.y + r.height / 2)) && b.contains(document.elementFromPoint(r.right - 2, r.y + r.height / 2)); };
-      const keys = [...document.querySelectorAll('#key-scroll button')];
-      return { count: all.length, covered: all.filter(b => !reach(b)).map(b => b.dataset.key ?? b.dataset.system), rows: new Set(keys.map(b => Math.round(b.getBoundingClientRect().top))).size,
-        clipped: keys.filter(b => b.scrollWidth > b.clientWidth).map(b => b.dataset.key), systemsRight: document.querySelector('#systems').getBoundingClientRect().right,
-        navTop: document.querySelector('#keys').getBoundingClientRect().top, navBottom: document.querySelector('#keys').getBoundingClientRect().bottom, terminal: document.querySelector('#term').getBoundingClientRect().bottom };
-    })()`);
-    assert.equal(split.count, 21);
-    assert.deepEqual(split.covered, [], `${width}px: todas clicáveis`);
-    assert.deepEqual(split.clipped, [], `${width}px: texto cabe`);
-    assert.ok(split.rows <= 3, `${width}px: ${split.rows} linhas`);
-    assert.ok(split.systemsRight <= width - 84, 'canto do teclado livre');
-    assert.ok(split.terminal <= split.navTop + 1 && split.navBottom <= 938.5, 'o terminal cede o lugar da linha nova');
-    if (width === 699) {
-      assert.equal(split.rows, 2);
-      writeFileSync(new URL('ipad-meia-tela.png', artifacts), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, 'base64'));
-    }
+  assert.equal(await evaluate("document.querySelector('#key-scroll').scrollLeft"), 0, 'nada escondido para o lado');
+  // Janela solta do iPadOS: qualquer tamanho, sem recarregar. Tudo à vista, clicável, e o terminal cede o lugar.
+  for (const [width, height] of [[1408, 970], [970, 1408], [900, 700], [801, 938], [699, 938], [640, 600], [560, 938], [500, 700], [430, 900], [375, 820], [330, 938], [1408, 970]] as const) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+    await pause(400);
+    const size = `${width}x${height}`;
+    const free = await evaluate(`(() => { const box = s => document.querySelector(s).getBoundingClientRect();
+      return { clipped: [...document.querySelectorAll('#key-scroll button')].filter(b => b.scrollWidth > b.clientWidth).map(b => b.dataset.key),
+        systemsRight: box('#systems').right, keysRight: box('#key-scroll').right, systemsLeft: box('#systems').left, navTop: box('#keys').top, navBottom: box('#keys').bottom, terminal: box('#term').bottom }; })()`);
+    assert.deepEqual(await evaluate(covered), [], `${size}: todas clicáveis`);
+    assert.deepEqual(free.clipped, [], `${size}: texto cabe`);
+    const lines: number[] = await evaluate("Object.values(Object.groupBy([...document.querySelectorAll('#key-scroll button')], b => Math.round(b.getBoundingClientRect().top))).map(l => l.length)");
+    assert.ok(lines.slice(0, -1).every((n) => n === lines[0]) && lines.at(-1)! <= lines[0]!, `${size}: linhas iguais (${lines})`);
+    if (width === 801 || width === 699) assert.deepEqual(lines, [9, 9], `${size}: metade em cada linha`);
+    assert.ok(free.keysRight <= free.systemsLeft && free.systemsRight <= width - 84, `${size}: sistemas no lugar`);
+    assert.ok(free.terminal <= free.navTop + 1 && Math.abs(free.navBottom - height) <= 1, `${size}: barra presa embaixo, sem cobrir o terminal`);
+    if (width === 699 || width === 430) writeFileSync(new URL(`janela-${width}.png`, artifacts), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, 'base64'));
   }
-  // Janela estreita demais para isso: teclas inteiras, o dedo arrasta sem apertar, e o toque continua valendo.
-  await send("Emulation.setDeviceMetricsOverride", { width: 520, height: 938, deviceScaleFactor: 2, mobile: true });
+  // Janela baixa demais para todas as linhas: rola na vertical; o dedo arrasta sem apertar, e o toque continua valendo.
+  await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 250, deviceScaleFactor: 2, mobile: true });
   await send("Emulation.setTouchEmulationEnabled", { enabled: true });
-  await evaluate("document.querySelector('#key-scroll').scrollLeft = 0; window.barDowns = 0; document.querySelector('#key-scroll').addEventListener('pointerdown', () => window.barDowns++, true)");
+  await evaluate("document.querySelector('#key-scroll').scrollTop = 0; window.barDowns = 0; document.querySelector('#key-scroll').addEventListener('pointerdown', () => window.barDowns++, true)");
   await pause(400);
-  const cut = () => evaluate(`(() => { const a = document.querySelector('#key-scroll').getBoundingClientRect();
-    return [...document.querySelectorAll('#key-scroll button')].filter(b => { const r = b.getBoundingClientRect(); return r.right > a.left + 1 && r.left < a.right - 1 && (r.left < a.left - 1 || r.right > a.right + 1); }).map(b => b.dataset.key); })()`);
-  assert.deepEqual(await cut(), [], 'nenhuma tecla cortada');
   const center = (key: string) => evaluate(`(() => { const r = document.querySelector('[data-key=${key}]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
   const touch = (type: string, points: object[]) => send("Input.dispatchTouchEvent", { type, touchPoints: points });
   const hidden = () => evaluate("[...document.querySelectorAll('[hidden]')].map(e => e.id).join()");
-  const before = await hidden(), sent = input.length, from = await center('git');
+  const from = await evaluate(`(() => { const r = document.querySelector('#key-scroll').getBoundingClientRect(); return { x: r.x + 20, y: r.bottom - 8 }; })()`);
+  const before = await hidden(), sent = input.length;
   await touch('touchStart', [from]);
-  for (let step = 1; step <= 10; step++) { await touch('touchMove', [{ x: from.x - step * 25, y: from.y }]); await pause(16); }
+  for (let step = 1; step <= 10; step++) { await touch('touchMove', [{ x: from.x, y: from.y - step * 12 }]); await pause(16); }
   await touch('touchEnd', []);
   await pause(700);
   assert.equal(await evaluate('window.barDowns'), 1, 'o dedo encostou numa tecla');
-  assert.ok(await evaluate("document.querySelector('#key-scroll').scrollLeft > 100"), 'o dedo rolou a barra');
+  assert.ok(await evaluate("document.querySelector('#key-scroll').scrollTop >= 36"), 'o dedo rolou a barra');
   assert.equal(await hidden(), before, 'arrastar não abriu nada');
   assert.equal(input.length, sent, 'arrastar não mandou tecla');
-  assert.deepEqual(await cut(), [], 'nenhuma tecla cortada depois de rolar');
+  await evaluate("document.querySelector('[data-key=esc]').scrollIntoView({ block: 'nearest' })");
+  await pause(400);
   const esc = await center('esc');
   await touch('touchStart', [esc]); await touch('touchEnd', []);
   await pause(300);

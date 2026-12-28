@@ -1430,30 +1430,22 @@ body.neon-glow .xterm-rows span,
 }
 #agents-badge[hidden] { display: none; }
 
-/* A área das teclas encolhe e rola, sem cobrir o terminal ou os sistemas.
+/* A área das teclas se arruma em linhas, sem cobrir o terminal ou os sistemas.
    O botão de teclado do iPadOS ocupa uns 84px no canto direito (medido no iPad em 2026-12-28): a reserva passa disso. */
 #keys { overflow: hidden; }
-#key-scroll { display: flex; gap: 6px; min-width: 0; overflow-x: auto; flex: 1 1 auto; }
+#key-scroll {
+  display: grid; grid-template-columns: repeat(var(--key-cols, 18), var(--key-w, 48px)); align-content: start; gap: 4px; min-width: 0; flex: 1 1 0;
+  max-height: calc(var(--key-rows, 1) * 40px - 4px); overflow: hidden auto; scroll-snap-type: y mandatory; scrollbar-width: none;
+}
 #systems[hidden] { display: none; }
-#systems { display: flex; flex: 0 0 auto; gap: 6px; align-items: center; }
+#systems { display: flex; flex: 0 0 auto; gap: 6px; align-items: center; align-self: flex-end; }
 #keys.has-systems { padding-right: calc(92px + env(safe-area-inset-right)); }
 /* Com a tela deitada sobra espaço: os três ficam onde o usuário marcou, mais afastados do canto. */
 @media (min-width: 1200px) { #keys.has-systems { padding-right: calc(140px + env(safe-area-inset-right)); } }
-/* iPad Pro de 11" em pé, com "Mais Espaço" (970 px), e o de 13" (1032 px): as teclas encolhem juntas para caber inteiras. Mais estreito que isso não cabe, e a barra rola. */
-@media (min-width: 966px) and (max-width: 1100px) {
-  #keys.has-systems #key-scroll { gap: 4px; }
-  #keys.has-systems #key-scroll button { flex: 1 1 0; min-width: 36px; max-width: 48px; padding: 0; font-size: 13px; }
-}
-/* Mais estreito: largura calculada no app.js (--key-w) para nenhuma tecla aparecer cortada; a barra rola de tecla em tecla. */
-@media (max-width: 965px) {
-  #key-scroll { scroll-snap-type: x mandatory; scrollbar-width: none; }
-  #key-scroll button { flex: 0 0 var(--key-w, 48px); min-width: 0; padding: 0; scroll-snap-align: start; }
-}
-/* Meia tela do iPad: as teclas quebram em linhas e todas ficam à vista, sem rolar; os sistemas seguem na linha de baixo. */
-@media (min-width: 560px) and (max-width: 800px) {
-  #key-scroll { flex-wrap: wrap; }
-  #systems { align-self: flex-end; }
-}
+/* Linhas e largura das teclas vêm de barLayout (keys.js), pelas medidas da janela: nada de tamanhos fixos aqui. */
+#key-scroll button { min-width: 0; padding: 0; scroll-snap-align: start; }
+#keys.small-keys #key-scroll button { font-size: 13px; }
+#keys.systems-stacked #systems { flex-direction: column; }
 #keys #systems button { position: relative; min-width: 44px; width: 44px; height: 36px; color: #666; }
 #systems svg { width: 25px; height: 25px; vertical-align: middle; pointer-events: none; }
 #keys #systems [data-system="mac"].online { color: #fff; }

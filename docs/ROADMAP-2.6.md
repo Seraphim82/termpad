@@ -60,14 +60,14 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Conferido no iPad (usuário, 2026-12-28):** troca instantânea; depois de cerca de 1 hora fora, os dois sistemas voltaram sem precisar reconectar;
   "Linux · Codex" chegou com o Linux escondido (dobrado, ver item 8) e com o iPad bloqueado, um só, pelo ícone: o Codex terminou às 17:35:46 e a foto
   da tela bloqueada, das 17:35:54, já mostra o aviso. Falta: iPad em pé e em tela dividida, computador fora do ar, memória e bateria.
-- **iPad em pé (foto do usuário, 2026-12-28):** a barra cortava a tecla `ctrl` e escondia as setas. As 18 teclas agora encolhem juntas (mínimo 36 px) de
-  966 a 1100 px de largura; mais estreito que isso, a barra continua rolando.
+- **iPad em pé (foto do usuário, 2026-12-28):** a barra cortava a tecla `ctrl` e escondia as setas. As 18 teclas agora encolhem juntas
+  (mínimo 36 px) e cabem numa linha.
   Conferido no iPad dele às 17:45: as 18 teclas e os três sistemas inteiros em pé. Às 17:50, com o Mail ao lado, os três sistemas aparecem inteiros e as teclas rolam.
-- **Tela dividida (usuário, 2026-12-28):** "o certo é eles acompanharem o redimensionamento da tela do app". Na meia tela dele (cerca de 699 px) havia teclas
-  escondidas atrás dos sistemas, e o dedo clicava em vez de rolar. Agora, de 560 a 800 px, as teclas quebram em linhas (9 + 9) e tudo fica à vista. Onde a
-  barra ainda rola, a tecla só vale ao soltar o dedo (`onBarPress`) e nenhuma aparece cortada (`barKeyWidth`).
-  Falta: de 801 a 965 px (e no iPad comum, 1180 px) a barra ainda rola, porque `system-switcher-browser.ts` exige a rolagem (`geometry.scroll`) em 820 e
-  1180. Mudar esse teste depende do ok do usuário.
+- **A barra acompanha a janela (decisão do usuário, 2026-12-28):** "tem que ancorar de acordo com as dimensões que a janela informa". Nada de tamanhos
+  fixos: `barLayout` (`public/keys.js`) recebe a largura e a altura da janela e devolve o menor número de linhas em que as 18 teclas cabem inteiras (36 a
+  48 px). Os sistemas ficam ao lado, ou em pé quando isso poupa linhas. A barra ocupa até 40% da altura; só abaixo disso ela rola, na vertical, e a
+  tecla vale ao soltar o dedo (`onBarPress`). Provado em toda largura de 320 a 1600 px e em 12 janelas seguidas no Chrome, sem recarregar.
+  Com isso, as provas `system-switcher-browser.ts` e `system-switcher-7b-browser.ts` deixaram de exigir a rolagem lateral e exigem tudo à vista.
 - **Medidas dos iPads, para testar a tela:** o do usuário é o Pro de 11" (M5), e ele pensa no de 13".
 
   | iPad Pro (M5) | Pixels (Apple) | Em pé, tela padrão | Em pé, "Mais Espaço" |

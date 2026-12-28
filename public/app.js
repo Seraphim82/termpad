@@ -21,7 +21,7 @@ import {
   offlineInputDecision,
   base64UrlToBytes,
   claudeNotice,
-  barKeyWidth,
+  barLayout,
   localNotice,
   onBarPress,
   noticeTitle,
@@ -4344,13 +4344,31 @@ uploadInput.addEventListener("change", () => {
 });
 
 // Barra de teclas: preventDefault (em onBarPress) mantém o teclado aberto; arrastar rola sem apertar.
+const keyBar = /** @type {HTMLElement} */ (document.getElementById("keys"));
 const keyScroll = /** @type {HTMLElement} */ (document.getElementById("key-scroll"));
-new ResizeObserver(() => {
-  const width = `${barKeyWidth(keyScroll.clientWidth, keyScroll.children.length)}px`;
-  if (keyScroll.style.getPropertyValue("--key-w") === width) return;
-  keyScroll.style.setProperty("--key-w", width);
-  relayout(); // a barra pode ter ganhado ou perdido uma linha
-}).observe(keyScroll);
+const systemsBar = /** @type {HTMLElement} */ (document.getElementById("systems"));
+let barShape = "";
+
+/** Refaz a barra com as medidas atuais da janela. Devolve true quando algo mudou. */
+function layoutBar() {
+  const css = getComputedStyle(keyBar);
+  const bar = barLayout({
+    width: keyBar.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
+    height: window.visualViewport?.height ?? window.innerHeight,
+    keys: keyScroll.children.length,
+    systems: systemsBar.hidden ? 0 : systemsBar.children.length,
+  });
+  const shape = JSON.stringify(bar);
+  if (shape === barShape) return false;
+  barShape = shape;
+  keyBar.style.setProperty("--key-w", `${bar.keyWidth}px`);
+  keyBar.style.setProperty("--key-cols", String(bar.columns));
+  keyBar.style.setProperty("--key-rows", String(bar.rows));
+  keyBar.classList.toggle("small-keys", bar.keyWidth < 40);
+  keyBar.classList.toggle("systems-stacked", bar.stacked);
+  return true;
+}
+new ResizeObserver(() => { if (layoutBar()) relayout(); }).observe(keyBar);
 for (const btn of document.querySelectorAll("#keys button[data-key]")) {
   onBarPress(btn, () => {
     const key = /** @type {HTMLElement} */ (btn).dataset.key ?? "";
@@ -4406,7 +4424,7 @@ for (const btn of document.querySelectorAll("#keys button[data-key]")) {
       send(tab, { t: "i", d: KEYS[/** @type {keyof typeof KEYS} */ (key)] });
     }
     tab.term.focus();
-  }, () => keyScroll.scrollWidth > keyScroll.clientWidth);
+  }, () => keyScroll.scrollHeight > keyScroll.clientHeight + 1);
 }
 
 // Atalhos globais de teclado físico (quando o foco não estiver em um input de formulário).
@@ -4432,6 +4450,7 @@ function followViewport() {
   const vv = window.visualViewport;
   document.body.style.height = `${vv?.height ?? window.innerHeight}px`;
   document.body.style.transform = `translateY(${vv?.offsetTop ?? 0}px)`;
+  layoutBar();
   if (window.scrollY !== 0) window.scrollTo(0, 0);
 }
 

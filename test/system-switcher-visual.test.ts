@@ -24,15 +24,3 @@ test("os botões nunca ficam embaixo do botão de teclado do iPadOS", () => {
   assert.ok(reserves[1]! > reserves[0]!, "deitado, mais longe do canto");
   assert.match(css, /@media \(min-width: 1200px\) \{ #keys\.has-systems/);
 });
-
-test("no iPad Pro de 11 polegadas em pé (970 px, Mais Espaço), as 18 teclas cabem inteiras ao lado dos sistemas", () => {
-  const rule = css.match(/@media \(min-width: (\d+)px\) and \(max-width: (\d+)px\) \{\s*#keys\.has-systems #key-scroll \{ gap: (\d+)px; \}\s*#keys\.has-systems #key-scroll button \{ flex: 1 1 0; min-width: (\d+)px;/);
-  assert.ok(rule, "regra da tela em pé");
-  const [from, to, gap, min] = rule.slice(1).map(Number) as [number, number, number, number];
-  assert.ok(from <= 970 && 1032 <= to, "vale na largura do iPad em pé");
-  const bar = html.slice(html.indexOf('id="key-scroll"'), html.indexOf('id="systems"'));
-  const keys = bar.split("<button ").length - 1;
-  // margem esquerda + reserva do canto + três botões de sistema com dois vãos + vão entre os grupos
-  const taken = 6 + 92 + (3 * 44 + 2 * 6) + 6;
-  assert.ok(keys * min + (keys - 1) * gap <= from - taken, `${keys} teclas não cabem em ${from}px`);
-});

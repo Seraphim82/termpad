@@ -428,14 +428,33 @@ export function onBarPress(el, action, canScroll) {
   });
 }
 
+const BAR = Object.freeze({ gap: 4, row: 36, min: 36, max: 48, system: 44, systemGap: 6, share: 0.4 });
+
 /**
- * Largura de cada tecla para caber um número inteiro delas na área visível, sem tecla cortada na borda.
- * @param {number} area @param {number} count @param {number} [gap] @param {number} [min]
+ * Arruma a barra pelas medidas que a janela informa, sem tamanhos fixos: o menor número de linhas em que
+ * todas as teclas cabem inteiras. Os sistemas ficam ao lado, deitados ou, se isso poupar linhas, em pé.
+ * A barra nunca passa de 40% da altura; se precisar de mais, `rows` é o que aparece e o resto rola.
+ * @param {{ width: number, height: number, keys: number, systems: number }} size largura útil (sem as margens)
+ * @returns {{ keyWidth: number, columns: number, rows: number, stacked: boolean, scrolls: boolean }}
  */
-export function barKeyWidth(area, count, gap = 6, min = 44) {
-  if (!(area > 0) || count < 1) return 48;
-  const fit = Math.max(1, Math.min(count, Math.floor((area + gap) / (min + gap))));
-  return Math.floor(((area - (fit - 1) * gap) / fit) * 100) / 100;
+export function barLayout({ width, height, keys, systems }) {
+  const { gap, row, min, max, system, systemGap, share } = BAR;
+  const limit = Math.max(1, Math.floor((height * share + gap) / (row + gap)));
+  /** @param {boolean} stacked */
+  const plan = (stacked) => {
+    const side = systems < 1 ? 0 : (stacked ? system : systems * system + (systems - 1) * systemGap) + systemGap;
+    const area = Math.max(min, width - side);
+    const most = Math.max(1, Math.floor((area + gap) / (min + gap)));
+    const needed = Math.ceil(keys / Math.min(most, keys));
+    const columns = Math.ceil(keys / needed);
+    const keyWidth = Math.min(max, Math.floor(((area - (columns - 1) * gap) / columns) * 100) / 100);
+    return { keyWidth, columns, rows: Math.min(needed, limit), stacked, scrolls: needed > limit, needed };
+  };
+  const flat = plan(false);
+  const tall = plan(true);
+  const best = systems > 1 && limit >= systems && Math.max(tall.needed, systems) < flat.needed ? tall : flat;
+  const { needed: _, ...layout } = best;
+  return layout;
 }
 
 /**

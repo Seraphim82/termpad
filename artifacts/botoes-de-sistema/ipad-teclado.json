@@ -11,20 +11,20 @@
   },
   "keys": {
     "x": 6,
-    "y": 508,
+    "y": 468,
     "width": 572,
-    "height": 36,
-    "top": 508,
+    "height": 76,
+    "top": 468,
     "right": 578,
     "bottom": 544,
     "left": 6
   },
   "nav": {
     "x": 0,
-    "y": 501,
+    "y": 461,
     "width": 820,
-    "height": 49,
-    "top": 501,
+    "height": 89,
+    "top": 461,
     "right": 820,
     "bottom": 550,
     "left": 0
@@ -33,10 +33,10 @@
     "x": 0,
     "y": 39,
     "width": 820,
-    "height": 462,
+    "height": 422,
     "top": 39,
     "right": 820,
-    "bottom": 501,
+    "bottom": 461,
     "left": 0
   },
   "dots": 1,
@@ -45,5 +45,5 @@
     "rgb(245, 207, 70)",
     "rgb(102, 102, 102)"
   ],
-  "scroll": true
+  "scroll": false
 }
