@@ -919,3 +919,22 @@ export function bindProgramCopy(term, opts) {
     return true;
   });
 }
+
+/**
+ * Sem conexão, só texto legível pode virar rascunho. Não é fila de reenvio.
+ * Marcadores de bracketed paste identificam a colagem, mas não fazem parte do texto.
+ * @param {string} data
+ * @param {boolean} composerOpen
+ * @param {boolean} sameTab
+ * @returns {{kind: 'discard'} | {kind: 'blocked'} | {kind: 'open' | 'append', text: string}}
+ */
+export function offlineInputDecision(data, composerOpen, sameTab) {
+  const bracketed = data.startsWith('\x1b[200~') && data.endsWith('\x1b[201~');
+  const text = bracketed ? data.slice(6, -6) : data;
+  // ESC, C1 e controles não textuais incluem foco, mouse, respostas e atalhos.
+  if (!text || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/u.test(text) || (!bracketed && /^[\t\r\n]+$/u.test(text))) {
+    return { kind: 'discard' };
+  }
+  if (composerOpen && !sameTab) return { kind: 'blocked' };
+  return { kind: composerOpen ? 'append' : 'open', text };
+}

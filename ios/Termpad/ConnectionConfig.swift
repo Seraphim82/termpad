@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 
 /// Decisão pura de navegação para `WKNavigationDelegate.decidePolicyFor`.
 enum NavigationDecision: Equatable {
@@ -640,6 +641,8 @@ enum AddServerInput: Equatable {
 struct ServerVault: Codable, Equatable {
     var profiles: [ServerProfile] = []
     var activeID: UUID? = nil
+    /// Só grava depois de a navegação terminar; opcional para ler cofres antigos.
+    var lastUsedBySystem: [String: UUID]? = nil
 
     /// Os outros servidores salvos (saída oferecida quando o ativo não responde).
     var otherProfiles: [ServerProfile] {
@@ -724,5 +727,130 @@ struct ServerVault: Codable, Equatable {
         if activeID == id {
             activeID = profiles.first?.id
         }
+    }
+}
+
+/// Classificação estrita dos botões; não altera o comportamento legado de HostSystem.
+enum SwitchSystem: String, CaseIterable {
+    case mac, linux, windows
+
+    static func from(platform: String?) -> SwitchSystem? {
+        switch platform {
+        case "darwin": return .mac
+        case "linux": return .linux
+        case "win32": return .windows
+        default: return nil
+        }
+    }
+
+    static func fromPageMessage(_ body: Any, isMainFrame: Bool, scheme: String, host: String,
+                                port: Int, baseURL: String) -> SwitchSystem? {
+        guard isMainFrame, ConnectionConfig.isSameOrigin(scheme: scheme, host: host, port: port, baseURL: baseURL),
+              let word = body as? String else { return nil }
+        return SwitchSystem(rawValue: word)
+    }
+}
+
+struct SwitchState: Codable, Equatable {
+    let saved: Bool
+    let online: Bool
+    let inUse: Bool
+}
+
+extension ServerVault {
+    func target(for system: SwitchSystem) -> ServerProfile? {
+        let candidates = profiles.filter { SwitchSystem.from(platform: $0.platform) == system }
+        if let id = lastUsedBySystem?[system.rawValue], let last = candidates.first(where: { $0.id == id }) { return last }
+        return candidates.first
+    }
+
+    @discardableResult
+    mutating func confirmUse(_ id: UUID) -> Bool {
+        guard let profile = profiles.first(where: { $0.id == id }),
+              let system = SwitchSystem.from(platform: profile.platform),
+              lastUsedBySystem?[system.rawValue] != id else { return false }
+        if lastUsedBySystem == nil { lastUsedBySystem = [:] }
+        lastUsedBySystem?[system.rawValue] = id
+        return true
+    }
+
+    func switchStates(online: Set<UUID>, displayedID: UUID?) -> [String: SwitchState] {
+        var result: [String: SwitchState] = [:]
+        for system in SwitchSystem.allCases {
+            let target = target(for: system)
+            let displayed = profiles.first { $0.id == displayedID }
+            result[system.rawValue] = SwitchState(saved: target != nil,
+                online: target.map { online.contains($0.id) } ?? false,
+                inUse: displayed.map { SwitchSystem.from(platform: $0.platform) == system } ?? false)
+        }
+        return result
+    }
+}
+
+/// Protocolo 7B separado do canal legado: formato fechado, sem conteúdo da página.
+struct SystemSwitchRequest {
+    let system: SwitchSystem
+    let hasUnsaved: Bool
+
+    static func fromPageMessage(_ body: Any, isMainFrame: Bool, scheme: String, host: String,
+                                port: Int, baseURL: String) -> SystemSwitchRequest? {
+        guard isMainFrame, ConnectionConfig.isSameOrigin(scheme: scheme, host: host, port: port, baseURL: baseURL),
+              let object = body as? [String: Any], Set(object.keys) == ["system", "hasUnsaved"],
+              let word = object["system"] as? String, let system = SwitchSystem(rawValue: word),
+              let value = object["hasUnsaved"], CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID(),
+              let dirty = value as? Bool else { return nil }
+        return SystemSwitchRequest(system: system, hasUnsaved: dirty)
+    }
+}
+
+enum SystemProbeStatus: Equatable {
+    case online, offline, refused
+    static func from(httpStatus: Int?) -> Self {
+        switch httpStatus {
+        case 200: return .online
+        case 401, 403: return .refused
+        default: return .offline
+        }
+    }
+}
+
+enum SystemSwitchAction: Equatable { case ignore, missing, probe, switchNow, confirm, offline, refused }
+
+enum SystemSwitchRules {
+    static func request(sameSystem: Bool, saved: Bool, online: Bool, hasUnsaved: Bool?, checking: Bool = false) -> SystemSwitchAction {
+        if checking || sameSystem { return .ignore }
+        if !saved { return .missing }
+        if !online { return .probe }
+        return hasUnsaved == false ? .switchNow : .confirm
+    }
+
+    static func afterProbe(_ status: SystemProbeStatus, current: Bool, hasUnsaved: Bool?) -> SystemSwitchAction {
+        guard current else { return .ignore }
+        switch status {
+        case .online: return hasUnsaved == false ? .switchNow : .confirm
+        case .offline: return .offline
+        case .refused: return .refused
+        }
+    }
+
+    static func isCurrent(source: UUID?, currentSource: UUID?, epoch: UUID, currentEpoch: UUID, foreground: Bool) -> Bool {
+        foreground && source != nil && source == currentSource && epoch == currentEpoch
+    }
+
+    static func onlineAfter(_ known: Set<UUID>, loaded: UUID?, result: (UUID, SystemProbeStatus)?) -> Set<UUID> {
+        var next = known
+        if let loaded { next.insert(loaded) }
+        if let (id, status) = result {
+            if status == .online { next.insert(id) } else { next.remove(id) }
+        }
+        return next
+    }
+}
+
+extension ServerVault {
+    func systemProbeOrder() -> [ServerProfile] {
+        let targets = SwitchSystem.allCases.compactMap { target(for: $0) }
+        let ids = Set(targets.map(\.id))
+        return targets + profiles.filter { !ids.contains($0.id) }
     }
 }

@@ -1,0 +1,49 @@
+{
+  "systems": {
+    "x": 972,
+    "y": 778,
+    "width": 144,
+    "height": 36,
+    "top": 778,
+    "right": 1116,
+    "bottom": 814,
+    "left": 972
+  },
+  "keys": {
+    "x": 6,
+    "y": 778,
+    "width": 960,
+    "height": 36,
+    "top": 778,
+    "right": 966,
+    "bottom": 814,
+    "left": 6
+  },
+  "nav": {
+    "x": 0,
+    "y": 771,
+    "width": 1180,
+    "height": 49,
+    "top": 771,
+    "right": 1180,
+    "bottom": 820,
+    "left": 0
+  },
+  "terminal": {
+    "x": 0,
+    "y": 39,
+    "width": 1180,
+    "height": 732,
+    "top": 39,
+    "right": 1180,
+    "bottom": 771,
+    "left": 0
+  },
+  "dots": 1,
+  "colors": [
+    "rgb(255, 255, 255)",
+    "rgb(245, 207, 70)",
+    "rgb(102, 102, 102)"
+  ],
+  "scroll": true
+}
