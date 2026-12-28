@@ -18,6 +18,7 @@ import {
   approvalCard,
   approvalOutcome,
   isUserKeystroke,
+  offlineInputDecision,
   base64UrlToBytes,
   claudeNotice,
   createInputFilter,
@@ -483,8 +484,16 @@ function send(tab, msg) {
 function sendInput(tab, data) {
   if (!data || systemSwitchFrozen) return;
   if (tab.ws?.readyState !== WebSocket.OPEN) {
-    if (composerState?.tab === tab) composerTextEl.value += data;
-    else openComposer(tab, data);
+    const recovery = offlineInputDecision(data, composerState !== null, composerState?.tab === tab);
+    if (recovery.kind === 'discard') return;
+    if (recovery.kind === 'blocked') {
+      const note = "Sem conexão: já há uma colagem de outra aba aberta. O rascunho foi mantido.";
+      composerNote.textContent = note;
+      setStatus(note, true);
+      return;
+    }
+    if (recovery.kind === 'append') composerTextEl.value += recovery.text;
+    else openComposer(tab, recovery.text);
     composerNote.textContent = "Sem conexão: texto guardado aqui, sem envio automático. Copie ou envie depois de reconectar.";
     return;
   }

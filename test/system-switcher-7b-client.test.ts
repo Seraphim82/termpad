@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 // @ts-ignore browser JS
 import { bindSystems, pageHasUnsaved } from '../public/systems.js';
+// @ts-ignore módulo puro do navegador
+import { offlineInputDecision } from '../public/keys.js';
 
 test('7B: risco só de dados locais; terminal enviado não conta, dúvida conta', () => {
   const clean = { fileDirty:false, composerText:'', commitText:'', transfers:0, busy:false, draft:false, composing:false, inputAtRisk:false };
@@ -62,7 +64,7 @@ test('7B: texto desconectado fica na colagem e nunca é reenviado ao reconectar'
   const start = app.indexOf('function sendInput(');
   const fn = app.slice(start, app.indexOf('\n}',start)+2);
   let sent=0;
-  const context: any = { systemSwitchFrozen:false, WebSocket:{OPEN:1}, composerState:null, composerTextEl:{value:''}, composerNote:{textContent:''},
+  const context: any = { offlineInputDecision, systemSwitchFrozen:false, WebSocket:{OPEN:1}, composerState:null, composerTextEl:{value:''}, composerNote:{textContent:''},
     noticeTab:null, ctrlArmed:false, send(){sent++;}, isUserKeystroke(){return true;},
   };
   context.openComposer=(tab:any,text:string)=>{context.composerState={tab};context.composerTextEl.value=text;};
