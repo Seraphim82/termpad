@@ -176,7 +176,7 @@ Como você quer trabalhar?
   configurada no servidor, não na pasta da aba anterior.
 - Muda só o servidor e a página; pela leitura do código, não exige reinstalar o app.
 
-### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 2 (pedido do usuário, 2026-12-28)
+### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 2 aprovada (pedido do usuário, 2026-12-28)
 
 - **Problema:** um ícone por servidor, todos com a cara do TermPad, confunde na hora de abrir. Só o app deve abrir terminal.
 - **Decidido pelo usuário:** um ícone branco com "T|>" (o `>` verde no alto da barra forma um P, pontas retas) e "Avisos" embaixo:
@@ -190,7 +190,8 @@ Como você quer trabalhar?
   final, o aviso do Linux com o Mac desligado.
 - **Etapa 2, código (2026-12-28):** tela em `/avisos/` (`public/avisos.*`, `src/avisos.ts`), com ligar, desligar e testar. O ícone não recebe o token:
   troca um código próprio de 3 minutos por uma chave que só abre `/api/avisos/*` (hash em `avisos.json`, 0600; até 5 ícones). O código do ícone não
-  serve no terminal, nem o do terminal no ícone. Prova: `test/avisos.test.ts` e `test/avisos-browser.ts` (push simulado). Falta: conferir no iPad.
+  serve no terminal, nem o do terminal no ícone. Prova: `test/avisos.test.ts` e `test/avisos-browser.ts` (push simulado).
+  **Aprovada no iPad (Linux de teste, 19:26):** ícone criado pelo QR, avisos ligados e teste recebido na hora.
   Ainda mostra só o próprio computador e o 🔔 ainda cria o ícone antigo: isso muda nas etapas 3 e 4.
 - **Windows (pedido do usuário):** quando existir, entra neste mesmo ícone como mais um sistema, sem criar ícone novo. A lista não pode ter o número
   de sistemas fixo.
