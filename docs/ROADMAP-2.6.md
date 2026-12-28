@@ -37,6 +37,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - Medir no iPad físico a memória, a bateria e o que acontece ao bloquear e voltar, com dois sistemas.
 - **Botões prontos e juntados na `feat/versao-2.6` (2026-12-28):** trocam recarregando a página. Verificação completa verde (1118 testes, 1112
   passaram, 6 pulados; e2e, Swift e build do iOS). Falta reinstalar o app e o usuário testar a troca no iPad.
+- **Visto no iPad com o Linux (2026-12-28):** os três aparecem, Linux amarelo com a bolinha. A pedido do usuário: barriga do pinguim branca e botões
+  mais à esquerda (o botão de teclado do iPadOS cobria o Windows). Falta testar a troca com um toque.
 - Aceite: o usuário experimenta no iPad e decide se segue. Se não ficar bom, a 2.6 para aqui.
 
 ### 2. Tela dividida entre sistemas — ⬜

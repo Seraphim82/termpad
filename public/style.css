@@ -1431,16 +1431,19 @@ body.neon-glow .xterm-rows span,
 #agents-badge[hidden] { display: none; }
 
 /* A área das teclas encolhe e rola, sem cobrir o terminal ou os sistemas.
-   Reserva de 64px para o controle de teclado do iPadOS, além da área segura. */
+   O botão de teclado do iPadOS ocupa uns 84px no canto direito (medido no iPad em 2026-12-28): a reserva passa disso. */
 #keys { overflow: hidden; }
 #key-scroll { display: flex; gap: 6px; min-width: 0; overflow-x: auto; flex: 1 1 auto; }
 #systems[hidden] { display: none; }
 #systems { display: flex; flex: 0 0 auto; gap: 6px; align-items: center; }
-#keys.has-systems { padding-right: calc(64px + env(safe-area-inset-right)); }
+#keys.has-systems { padding-right: calc(92px + env(safe-area-inset-right)); }
+/* Com a tela deitada sobra espaço: os três ficam onde o usuário marcou, mais afastados do canto. */
+@media (min-width: 1200px) { #keys.has-systems { padding-right: calc(140px + env(safe-area-inset-right)); } }
 #keys #systems button { position: relative; min-width: 44px; width: 44px; height: 36px; color: #666; }
 #systems svg { width: 25px; height: 25px; vertical-align: middle; pointer-events: none; }
 #keys #systems [data-system="mac"].online { color: #fff; }
 #keys #systems [data-system="linux"].online { color: #f5cf46; }
+#keys #systems [data-system="linux"].online .linux-belly { fill: #fff; }
 #keys #systems [data-system="windows"].online { color: #39aaff; }
 .system-dot { display: none; position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px; border-radius: 50%; background: #42dd75; }
 #systems [aria-pressed="true"] .system-dot { display: block; }

@@ -1,21 +1,21 @@
 {
   "systems": {
-    "x": 167,
+    "x": 139,
     "y": 778,
     "width": 144,
     "height": 36,
     "top": 778,
-    "right": 311,
+    "right": 283,
     "bottom": 814,
-    "left": 167
+    "left": 139
   },
   "keys": {
     "x": 6,
     "y": 778,
-    "width": 155,
+    "width": 127,
     "height": 36,
     "top": 778,
-    "right": 161,
+    "right": 133,
     "bottom": 814,
     "left": 6
   },
