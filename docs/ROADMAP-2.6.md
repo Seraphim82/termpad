@@ -97,6 +97,11 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   Corrigido no arquivo; falta rodar no GitHub (`workflow_dispatch`) depois do merge.
 - CI: ao enviar um ajuste para um PR, cancelar as checagens antigas dele, para não ocuparem a fila das máquinas Mac.
 - README: as marcas dos sistemas são dos respectivos donos e o TermPad não tem ligação com eles; manter os créditos dos ícones.
+- **Bug: "Tarefa concluída" sem tarefa nenhuma (achado no iPad, 2026-12-28).** Visto: o Codex foi aberto no Linux, o usuário trocou para o Mac e chegou
+  "Linux · termpad", sem nenhum pedido ter sido enviado ao Codex (o registro dele mostra só a abertura). Causa: o palpite da página
+  (`createIdleNotifier`, 200 caracteres e 3 s de silêncio fora da tela) toma a tela de abertura de um programa por tarefa terminada, e só se cala depois
+  do primeiro aviso de verdade daquela aba (`claudeHooks`). Com as páginas vivas, o sistema escondido conta como fora da tela, então aparece mais.
+  Reproduzir: abrir o `codex` numa aba e tocar em outro sistema em até 3 s. A decidir: calar o palpite quando há IA com avisos ligados na aba.
 
 ### 9. "Como você quer trabalhar?" ao abrir um terminal — ⬜ (pedido do usuário, 2026-12-28)
 Ideia anotada em `docs/IDEIAS.md`. Ao abrir um terminal novo, um cartão pergunta:
