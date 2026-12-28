@@ -181,6 +181,9 @@ Como você quer trabalhar?
 - **Etapas:** 1. provar no iPad um ícone recebendo de dois computadores, cada um com a própria chave (dois service workers, um escopo por servidor);
   se não der, voltar ao usuário antes de compartilhar chave. 2. ícone e tela de avisos. 3. o app cadastra os avisos de cada servidor já salvo.
   4. junto: fim do aviso repetido e 🔔 mostrando o que está ligado. 5. tocar no aviso tenta abrir o app. 6. apagar os ícones antigos.
+- **Etapa 1, inscrição (iPad, 2026-12-28 18:52):** um ícone aceitou duas inscrições diferentes, uma por chave. Falta conferir a chegada dos avisos.
+- **Windows (pedido do usuário):** quando existir, entra neste mesmo ícone como mais um sistema, sem criar ícone novo. A lista não pode ter o número
+  de sistemas fixo.
 - **Instalador:** ícone e tela vão no pacote do Mac e do Linux. A Apple não deixa instalador criar ícone no iPad: o app oferece na primeira conexão e
   guia até "Adicionar à Tela de Início".
 - **Limite:** o ícone fica ligado ao endereço do Mac; com o Mac desligado os avisos do Linux chegam, mas a lista não abre.
