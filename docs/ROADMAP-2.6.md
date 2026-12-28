@@ -87,7 +87,11 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   **como quer receber**, e junta tudo numa resposta só. Substitui o vai e vem manual de `TAREFA.md` e `ENTREGA.md`.
 - Limites propostos: a administradora não aprova pedidos no lugar da pessoa, não faz push, merge nem publicação; uma pasta por IA; limite de tarefas e de
   idas e voltas; aviso quando a cota estiver acabando (item 5); botão **Parar tudo**.
-- Primeira versão proposta: cada envio aparece num cartão para a pessoa tocar em **Mandar**; automático só depois, se ela ligar.
+- **Autonomia (decisão do usuário, 2026-12-27):** a administradora manda sozinha, sem a pessoa tocar em nada a cada envio. Ela recebe e analisa cada entrega:
+  ficou ruim, devolve para a mesma IA com o que corrigir; precisa de um acerto leve, ela mesma resolve e avança; ficou bom, segue. Com a pessoa, ela
+  discute o resultado e o que for decisão dela.
+- Proposto, a confirmar: um combinado no começo de cada trabalho (quais IAs, quais pastas, o que pode sem perguntar); depois de 3 devoluções da mesma
+  tarefa, para e conta à pessoa; uma linha do tempo mostra quem está com o quê.
 
 ## Limites
 
