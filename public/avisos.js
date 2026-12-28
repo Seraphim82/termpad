@@ -93,6 +93,7 @@ export function avisosError(status) {
   if (status === 409) return "Os avisos estão desligados. Ligue de novo.";
   if (status === 429) return "Espere alguns segundos e tente de novo.";
   if (status === 502) return "O serviço de avisos da Apple não aceitou o teste. Desligue e ligue de novo.";
+  if (status === 504) return "O serviço de avisos do aparelho não respondeu. Confira a internet e tente de novo.";
   return "Não consegui falar com este computador. Confira se ele está ligado e no Tailscale.";
 }
 
@@ -107,6 +108,14 @@ export function sameKey(a, b) {
   if (!a) return false;
   const x = new Uint8Array(a);
   return x.length === b.length && x.every((v, i) => v === b[i]);
+}
+
+/** Desiste de quem não responde: sem isso a tela ficaria presa em "Enviando…". @template T @param {Promise<T>} work @param {number} ms @returns {Promise<T>} */
+export function within(work, ms) {
+  /** @type {ReturnType<typeof setTimeout>} */
+  let timer;
+  const late = new Promise((_, reject) => { timer = setTimeout(() => reject(Object.assign(new Error("demorou"), { status: 504 })), ms); });
+  return /** @type {Promise<T>} */ (Promise.race([work, late])).finally(() => clearTimeout(timer));
 }
 
 /** Espera o service worker ficar ativo (sem isso a inscrição falha). @param {ServiceWorkerRegistration} reg */
@@ -188,7 +197,7 @@ function start() {
       await sub.unsubscribe();
       sub = null;
     }
-    sub ??= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey });
+    sub ??= await within(reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey }), 30_000);
     await api(c, "on", { system: HERE, subscription: sub.toJSON() });
   }
 
@@ -411,6 +420,8 @@ function start() {
     intro.textContent = "Este aparelho não recebe avisos aqui. Atualize o iPadOS e abra por um endereço HTTPS.";
     return;
   }
+  // O navegador não procura versão nova destes service workers sozinho: a página fica fora da pasta deles.
+  void navigator.serviceWorker.getRegistrations().then((all) => Promise.allSettled(all.map((r) => r.update())));
   // O endereço do ícone guarda o link para sempre: cada link é usado uma vez só.
   const invites = invitesFrom(location.href, own);
   if (invites.length && state.used !== location.hash) {

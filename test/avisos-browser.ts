@@ -24,6 +24,7 @@ execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days
 async function computer(name: string) {
   const stateDir = mkdtempSync(join(dir, `${name}-`));
   const sent: string[] = [];
+  const asked: string[] = [];
   const fetchImpl = (async (u: string | URL | Request) => (sent.push(String(u)), new Response(null, { status: 201 }))) as typeof fetch;
   const channels = createPushChannels({ stateDir, projectDir: "/p", settingsFile: join(stateDir, "s.json"), mark: name, env: {}, fetchImpl });
   const avisos = createAvisos({ stateDir, name, channels });
@@ -31,6 +32,7 @@ async function computer(name: string) {
   await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
   const port = (srv.http.address() as AddressInfo).port;
   const tls = createTls({ cert: readFileSync(cert), key: readFileSync(certKey) }, (req, res) => {
+    asked.push(req.url!);
     const up = request({ port, host: "127.0.0.1", path: req.url, method: req.method, headers: req.headers }, (r) => { res.writeHead(r.statusCode!, r.headers); r.pipe(res); });
     up.on("error", () => res.destroy());
     req.pipe(up);
@@ -38,7 +40,7 @@ async function computer(name: string) {
   await new Promise<void>((r) => tls.listen(0, "127.0.0.1", r));
   const origin = `https://${name.toLowerCase()}.rede.ts.net:${(tls.address() as AddressInfo).port}`;
   const close = async () => { tls.closeAllConnections(); tls.close(); await srv.close(); };
-  return { avisos, channels, sent, origin, close };
+  return { avisos, channels, sent, asked, origin, close };
 }
 const mac = await computer("Mac"), linux = await computer("Linux"), windows = await computer("Windows");
 const others = (...list: { origin: string; avisos: typeof mac.avisos }[]) => Buffer.from(JSON.stringify(list.map((c) => [c.origin, c.avisos.newCode().code]))).toString("base64url");
@@ -124,8 +126,11 @@ try {
   await until(`${rows} === "Mac:true,Linux:true"`);
 
   // Reabrir o ícone (o link antigo continua no endereço) vai direto para a lista.
+  mac.asked.length = 0;
   await cdp("Page.reload");
   await until(`${rows} === "Mac:true,Linux:true"`);
+  for (let i = 0; i < 40 && !mac.asked.includes("/avisos-sw.js"); i++) await pause(50);
+  assert.ok(mac.asked.includes("/avisos-sw.js"), "ao abrir, procura versão nova do recebedor de avisos");
   assert.equal(await run(`document.querySelector("#guide").hidden`), true);
 
   // Computador novo entra pelo link colado; quem está fora do ar não trava os outros.

@@ -196,7 +196,10 @@ Como você quer trabalhar?
 - **Etapa 3, código (2026-12-28), com o passo a passo pedido pelo usuário:** em Configurar servidor, "Configurar avisos no Safari" (ou "Copiar link dos
   avisos") pede a cada servidor salvo um código de uso único e junta tudo num link. O ícone conecta e testa um por vez ("Chegou?"), pula quem está fora
   do ar e vira uma lista com liga/desliga. O token não sai do app; cada computador aceita o ícone de outro só em `/api/avisos/*` e só vindo de HTTPS
-  `*.ts.net`. Servidor salvo por HTTP fica de fora, com aviso. Prova no Chrome com três computadores falsos. **Falta conferir no iPad.**
+  `*.ts.net`. Servidor salvo por HTTP fica de fora, com aviso. Prova no Chrome com três computadores falsos.
+  **Teste real (28/12, à noite):** Chrome temporário no lugar do iPad, link montado pelo código do app, Mac e Linux de teste por HTTPS e avisos entregues
+  de verdade. Achou e corrigiu três falhas: aviso de um computador apagava o do outro; o recebedor de avisos instalado nunca se atualizava; a tela ficava
+  presa se o serviço de avisos não respondesse. **Falta no iPad:** reinstalar o app, tocar em "Configurar avisos no Safari" e criar o ícone.
 - **Windows (pedido do usuário):** quando existir, entra neste mesmo ícone como mais um sistema, sem criar ícone novo. A lista não pode ter o número
   de sistemas fixo.
 - **Instalador:** ícone e tela vão no pacote do Mac e do Linux. A Apple não deixa instalador criar ícone no iPad: o app oferece na primeira conexão e

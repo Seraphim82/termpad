@@ -24,7 +24,9 @@ function readPush(event) {
 
 sw.addEventListener("push", (/** @type {any} */ event) => {
   const n = readPush(event);
-  event.waitUntil(sw.registration.showNotification(n.title, { body: n.body, tag: n.tag }));
+  // A etiqueta vale para o ícone inteiro: sem o computador nela, o aviso do Linux apagaria o do Mac.
+  const computer = /\/avisos\/s\/([^/]+)\/$/.exec(sw.registration.scope)?.[1];
+  event.waitUntil(sw.registration.showNotification(n.title, { body: n.body, tag: computer ? `${computer}-${n.tag}` : n.tag }));
 });
 
 sw.addEventListener("notificationclick", (/** @type {any} */ event) => {

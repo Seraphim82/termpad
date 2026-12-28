@@ -13,7 +13,7 @@ import { createServer } from "../src/server.ts";
 import { resolveRoute } from "../src/static.ts";
 import { FakePty } from "./helpers.ts";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
-import { avisosError, avisosStep, computerOrigin, invitesFrom, labelOf, loadState, sameKey, scopeOf } from "../public/avisos.js";
+import { avisosError, avisosStep, computerOrigin, invitesFrom, labelOf, loadState, sameKey, scopeOf, within } from "../public/avisos.js";
 
 const TOKEN = "token-de-teste-1234567890";
 const NOTIFY_KEY = "chave-de-aviso-abcdefghijkl";
@@ -270,4 +270,27 @@ test("service worker: mostra o aviso e o toque abre a lista, nunca o terminal", 
   await Promise.all(waits);
   assert.equal(focused, 1);
   assert.equal(opened.length, 1);
+});
+
+test("serviço de avisos que não responde vira erro com explicação, não tela presa", async () => {
+  await assert.rejects(within(new Promise(() => {}), 10), { status: 504 });
+  assert.equal(await within(Promise.resolve("ok"), 1_000), "ok");
+  assert.match(avisosError(504), /tente de novo/);
+});
+
+test("o aviso de um computador não apaga o do outro", () => {
+  const tagOf = (scope: string) => {
+    const on: Record<string, (e: unknown) => void> = {};
+    let tag = "";
+    const self = {
+      addEventListener: (n: string, f: (e: unknown) => void) => (on[n] = f),
+      registration: { scope, showNotification: (_: string, o: { tag: string }) => (tag = o.tag) },
+    };
+    vm.runInNewContext(readFileSync(resolveRoute("/avisos-sw.js")!.path, "utf8"), { self, URL });
+    on.push!({ data: { json: () => ({ title: "Mac · Claude", body: "Terminou a tarefa.", tag: "termpad-stop" }) }, waitUntil() {} });
+    return tag;
+  };
+  const mac = tagOf("https://mac.rede.ts.net/avisos/s/aaaa/"), linux = tagOf("https://mac.rede.ts.net/avisos/s/bbbb/");
+  assert.notEqual(mac, linux);
+  assert.match(mac, /termpad-stop$/, "o mesmo computador ainda substitui o próprio aviso");
 });
