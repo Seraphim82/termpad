@@ -176,7 +176,7 @@ Como você quer trabalhar?
   configurada no servidor, não na pasta da aba anterior.
 - Muda só o servidor e a página; pela leitura do código, não exige reinstalar o app.
 
-### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 2 aprovada (pedido do usuário, 2026-12-28)
+### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 3 aprovada (pedido do usuário, 2026-12-28)
 
 - **Problema:** um ícone por servidor, todos com a cara do TermPad, confunde na hora de abrir. Só o app deve abrir terminal.
 - **Decidido pelo usuário:** um ícone branco com "T|>" (o `>` verde no alto da barra forma um P, pontas retas) e "Avisos" embaixo:
@@ -199,7 +199,9 @@ Como você quer trabalhar?
   `*.ts.net`. Servidor salvo por HTTP fica de fora, com aviso. Prova no Chrome com três computadores falsos.
   **Teste real (28/12, à noite):** Chrome temporário no lugar do iPad, link montado pelo código do app, Mac e Linux de teste por HTTPS e avisos entregues
   de verdade. Achou e corrigiu três falhas: aviso de um computador apagava o do outro; o recebedor de avisos instalado nunca se atualizava; a tela ficava
-  presa se o serviço de avisos não respondesse. **Falta no iPad:** reinstalar o app, tocar em "Configurar avisos no Safari" e criar o ícone.
+  presa se o serviço de avisos não respondesse. **No iPad (28/12, 20:49):** um ícone só
+  conectou ao Mac de teste e ao Linux pelo link do app, e o usuário viu chegar o aviso dos dois. **Etapa 3 aprovada.** O usuário já apagou os ícones
+  antigos. A melhorar: a pessoa leu o QR sem saber se era pelo app ou pela câmera, e o primeiro link saiu só com o Linux sem a tela dizer isso no Safari.
 - **Windows (pedido do usuário):** quando existir, entra neste mesmo ícone como mais um sistema, sem criar ícone novo. A lista não pode ter o número
   de sistemas fixo.
 - **Instalador:** ícone e tela vão no pacote do Mac e do Linux. A Apple não deixa instalador criar ícone no iPad: o app oferece na primeira conexão e
