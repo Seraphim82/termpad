@@ -62,6 +62,9 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   da tela bloqueada, das 17:35:54, já mostra o aviso. iPad em pé e janela solta: aprovados (abaixo).
   Computador fora do ar: com o Mac de teste desligado (18:05 a 18:06), a maçã ficou cinza, o Linux seguiu normal e a maçã voltou a branca sozinha. A cor
   demora a mudar porque o app confere os sistemas a cada 30 s (mais até 6 s de espera pela resposta). Falta: memória e bateria.
+  Bateria antes da medição (Ajustes do iPad, por hora de tela): 25/12 22% em 2h07 = 10,4%/h; 26/12 27% em 2h31 = 10,7%/h; 27/12 38% em 4h25 = 8,6%/h; média
+  9,6%/h, com uma página. Em 28/12, até 18:11: 15% em 57 min = 15,8%/h, dia misto (só depois das 15:07 com duas páginas, e cheio de testes: girar,
+  redimensionar, reabrir). Não conclui; medir em uso normal a partir de 15% e 57 min.
 - **iPad em pé (foto do usuário, 2026-12-28):** a barra cortava a tecla `ctrl` e escondia as setas. As 18 teclas agora encolhem juntas
   (mínimo 36 px) e cabem numa linha.
   Conferido no iPad dele às 17:45: as 18 teclas e os três sistemas inteiros em pé. Às 17:50, com o Mail ao lado, os três sistemas aparecem inteiros e as teclas rolam.
