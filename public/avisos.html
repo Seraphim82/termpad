@@ -17,12 +17,19 @@
     <p id="intro"></p>
     <ol id="steps" hidden></ol>
     <ul id="systems"></ul>
-    <form id="access" hidden>
-      <label for="code">Código ou link do TP Avisos</label>
-      <input id="code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
-      <button type="submit">Conectar</button>
-    </form>
+    <section id="guide" hidden>
+      <p id="question" role="status"></p>
+      <div id="answers"></div>
+    </section>
     <p id="status" role="status"></p>
+    <details id="add" hidden>
+      <summary>Adicionar computador</summary>
+      <form id="access">
+        <label for="code">No app TermPad, abra Configurar servidor, toque em Copiar link dos avisos e cole aqui.</label>
+        <input id="code" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button type="submit">Conectar</button>
+      </form>
+    </details>
   </main>
   <script type="module" src="/avisos.js?v=__VERSION__"></script>
 </body>

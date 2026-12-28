@@ -730,6 +730,65 @@ struct ServerVault: Codable, Equatable {
     }
 }
 
+/// Ícone "TP Avisos": um link só leva um código de uso único de cada computador salvo. O token nunca sai do app;
+/// o ícone troca cada código, direto com o computador dele, por uma chave que só serve para os avisos.
+enum AvisosSetup {
+    struct Invite: Equatable {
+        let baseURL: String
+        let code: String
+    }
+
+    /// Origem (sem caminho) de um computador que o ícone alcança: HTTPS do Tailscale. A página do ícone não abre HTTP.
+    static func origin(_ baseURL: String) -> String? {
+        guard let c = URLComponents(string: baseURL), c.scheme?.lowercased() == "https",
+              let host = c.host?.lowercased(), host.hasSuffix(".ts.net"), c.path.isEmpty || c.path == "/" else { return nil }
+        guard let port = c.port, port != 443 else { return "https://\(host)" }
+        return "https://\(host):\(port)"
+    }
+
+    static func codeURL(baseURL: String) -> URL? {
+        origin(baseURL).flatMap { URL(string: "\($0)/api/avisos/code") }
+    }
+
+    static func code(from data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let code = object["code"] as? String,
+              code.range(of: "^[A-Za-z0-9_-]{22}$", options: .regularExpression) != nil else { return nil }
+        return code
+    }
+
+    /// O primeiro vira o endereço do ícone: um Mac, se houver; depois o ativo; depois a ordem da lista.
+    static func ordered(_ profiles: [ServerProfile], activeID: UUID?) -> [ServerProfile] {
+        func rank(_ p: ServerProfile) -> Int { p.platform == "darwin" ? 0 : p.id == activeID ? 1 : 2 }
+        return profiles.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
+    /// `#p=` é o código do computador do próprio link; `m=` leva os outros ([[origem, código], …] em base64url).
+    static func link(_ invites: [Invite]) -> URL? {
+        let valid = invites.compactMap { i in origin(i.baseURL).map { [$0, i.code] } }
+        guard let first = valid.first else { return nil }
+        var text = "\(first[0])/avisos/#p=\(first[1])"
+        if valid.count > 1 {
+            guard let json = try? JSONSerialization.data(withJSONObject: Array(valid.dropFirst()), options: .withoutEscapingSlashes) else { return nil }
+            text += "&m=" + json.base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        }
+        return URL(string: text)
+    }
+
+    /// Por que um computador ficou de fora. nil = entrou no link.
+    static func problem(baseURL: String, httpStatus: Int?, hasCode: Bool) -> String? {
+        if origin(baseURL) == nil { return "sem HTTPS do Tailscale: não recebe avisos no ícone" }
+        if hasCode { return nil }
+        switch httpStatus {
+        case nil: return "fora do ar"
+        case 401: return "acesso recusado: escaneie o QR de novo"
+        case 404, 503: return "precisa atualizar o termpad"
+        default: return "não respondeu como esperado"
+        }
+    }
+}
+
 /// Classificação estrita dos botões; não altera o comportamento legado de HostSystem.
 enum SwitchSystem: String, CaseIterable {
     case mac, linux, windows

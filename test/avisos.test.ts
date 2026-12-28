@@ -13,7 +13,7 @@ import { createServer } from "../src/server.ts";
 import { resolveRoute } from "../src/static.ts";
 import { FakePty } from "./helpers.ts";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
-import { avisosCode, avisosError, avisosStep, sameKey, systemScope } from "../public/avisos.js";
+import { avisosError, avisosStep, computerOrigin, invitesFrom, labelOf, loadState, sameKey, scopeOf } from "../public/avisos.js";
 
 const TOKEN = "token-de-teste-1234567890";
 const NOTIFY_KEY = "chave-de-aviso-abcdefghijkl";
@@ -180,23 +180,67 @@ test("a tela é servida em /avisos/, com manifesto próprio e sem o terminal", a
   assert.equal(m.start_url, undefined);
 });
 
-test("passos da tela", () => {
-  const s = { standalone: true, hasKey: false, code: null, push: true };
-  assert.equal(avisosStep({ ...s, standalone: false, code: "x" }), "install", "o Safari não gasta o código");
-  assert.equal(avisosStep({ ...s, push: false }), "unsupported");
-  assert.equal(avisosStep({ ...s, hasKey: true, code: "velho" }), "list", "o código do atalho já foi usado");
-  assert.equal(avisosStep({ ...s, code: "x" }), "redeem");
-  assert.equal(avisosStep(s), "access");
-  const code = "a".repeat(22);
-  assert.equal(avisosCode(`https://mac.x.ts.net/avisos/#p=${code}`), code);
-  assert.equal(avisosCode(code), code);
-  assert.equal(avisosCode("t".repeat(32)), null, "token não é enviado");
-  assert.equal(systemScope("aqui"), "/avisos/s/aqui/");
-  assert.equal(systemScope("../x"), null);
+const OWN = "https://mac.rede.ts.net";
+const code = (c: string) => c.repeat(22);
+const linkWith = (others: unknown) => `${OWN}/avisos/#p=${code("a")}&m=${Buffer.from(JSON.stringify(others)).toString("base64url")}`;
+
+test("um link leva os convites de todos os computadores; o que é estranho fica de fora", () => {
+  assert.deepEqual(invitesFrom(linkWith([["https://linux.rede.ts.net:8443", code("b")]]), OWN), [
+    { origin: OWN, code: code("a") },
+    { origin: "https://linux.rede.ts.net:8443", code: code("b") },
+  ]);
+  const bad = [["http://linux.rede.ts.net", code("b")], ["https://exemplo.com", code("b")], ["https://ts.net.exemplo.com", code("b")], ["https://x.ts.net", "curto"], [OWN, code("c")], null, "x"];
+  assert.deepEqual(invitesFrom(linkWith(bad), OWN), [{ origin: OWN, code: code("a") }]);
+  assert.equal(invitesFrom(linkWith(Array.from({ length: 40 }, (_, i) => [`https://m${i}.ts.net`, code("b")])), OWN).length, 12);
+  // Link de outro computador, colado em "Adicionar computador".
+  assert.deepEqual(invitesFrom(`https://win.rede.ts.net/avisos/#p=${code("w")}`, OWN), [{ origin: "https://win.rede.ts.net", code: code("w") }]);
+  for (const x of ["", "abc", `${OWN}/#p=${code("a")}`, `${OWN}/avisos/`, `${OWN}/avisos/#t=${"t".repeat(32)}`]) assert.deepEqual(invitesFrom(x, OWN), [], x);
+});
+
+test("estado guardado, nomes e pastas dos computadores", async () => {
+  const c = { origin: OWN, key: "k", name: "Linux", ready: true };
+  assert.deepEqual(loadState(JSON.stringify({ used: "#p", computers: [c, c, { origin: "https://exemplo.com" }, null] }), OWN), { used: "#p", computers: [c] });
+  assert.deepEqual(loadState("{estragado", OWN), { used: "", computers: [] });
+  const d = { ...c, origin: "https://vps.rede.ts.net" };
+  assert.equal(labelOf(c, [c]), "Linux");
+  assert.equal(labelOf(c, [c, d]), "Linux (mac)");
+  assert.equal(labelOf({ ...c, name: "" }, [c]), "mac");
+  assert.equal(computerOrigin("https://vps.rede.ts.net/qualquer", OWN), d.origin);
+  assert.match(await scopeOf(OWN), /^\/avisos\/s\/[0-9a-f]{16}\/$/);
+  assert.notEqual(await scopeOf(OWN), await scopeOf(d.origin));
+  assert.equal(avisosStep({ standalone: false, push: true }), "install");
+  assert.equal(avisosStep({ standalone: true, push: false }), "unsupported");
+  assert.equal(avisosStep({ standalone: true, push: true }), "icon");
   assert.equal(sameKey(new Uint8Array([1, 2]).buffer, new Uint8Array([1, 2])), true);
   assert.equal(sameKey(new Uint8Array([1, 3]).buffer, new Uint8Array([1, 2])), false);
   assert.equal(sameKey(null, new Uint8Array([1])), false);
   assert.match(avisosError(429), /segundos/);
+});
+
+test("outro computador do Tailscale só alcança as rotas do ícone", async () => {
+  const other = "https://linux.rede.ts.net:8443";
+  const ask = (path: string, origin: string, method = "OPTIONS", key?: string) =>
+    fetch(base + path, { method, headers: { Origin: origin, ...(key ? { Authorization: `Bearer ${key}` } : {}) } });
+  const pre = await ask("/api/avisos/on", other);
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get("access-control-allow-origin"), other);
+  assert.match(pre.headers.get("access-control-allow-headers")!, /Authorization/);
+  assert.equal(pre.headers.get("access-control-allow-credentials"), null);
+  const ok = await ask("/api/avisos/systems", other, "GET", await newKey());
+  assert.equal(ok.status, 200);
+  assert.equal(ok.headers.get("access-control-allow-origin"), other);
+  assert.equal((await ask("/api/avisos/systems", other, "GET")).status, 401, "sem chave continua fechado");
+  for (const origin of ["https://exemplo.com", "http://linux.rede.ts.net", "https://ts.net.exemplo.com", "null"])
+    assert.equal((await ask("/api/avisos/on", origin)).headers.get("access-control-allow-origin"), null, origin);
+  for (const path of ["/api/avisos/code", "/api/sessions", "/api/push/config", "/auth", "/api/pair"])
+    assert.equal((await ask(path, other)).headers.get("access-control-allow-origin"), null, path);
+});
+
+test("só a tela de avisos pode falar com outros computadores", async () => {
+  const csp = async (path: string) => (await call(path, null)).headers.get("content-security-policy")!;
+  assert.match(await csp("/avisos/"), /connect-src 'self' https:\/\/\*\.ts\.net:\*;/);
+  assert.doesNotMatch(await csp("/avisos/"), /ws:/);
+  assert.doesNotMatch(await csp("/"), /ts\.net/);
 });
 
 test("service worker: mostra o aviso e o toque abre a lista, nunca o terminal", async () => {

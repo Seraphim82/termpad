@@ -585,6 +585,8 @@ private struct ServerManagerView: View {
     @State private var pendingDelete: ServerProfile?
     @State private var confirmClear = false
     @State private var reachability: [UUID: ConnectionConfig.Reachability] = [:]
+    @State private var avisosLines: [String] = []
+    @State private var avisosBusy = false
 
     var body: some View {
         NavigationStack {
@@ -689,6 +691,32 @@ private struct ServerManagerView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
+                }
+
+                if !vault.profiles.isEmpty {
+                    Section {
+                        Button {
+                            Task { await prepareAvisos { UIApplication.shared.open($0) } }
+                        } label: {
+                            Label(avisosBusy ? "Conectando…" : "Configurar avisos no Safari", systemImage: "bell.badge")
+                        }
+                        Button {
+                            Task {
+                                await prepareAvisos {
+                                    UIPasteboard.general.setItems([["public.utf8-plain-text": $0.absoluteString]], options: [.expirationDate: Date().addingTimeInterval(180)])
+                                    avisosLines.append("Link copiado. Vale 3 minutos.")
+                                }
+                            }
+                        } label: {
+                            Label("Copiar link dos avisos", systemImage: "doc.on.doc")
+                        }
+                        ForEach(avisosLines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+                    } header: {
+                        Text("Avisos com o iPad bloqueado")
+                    } footer: {
+                        Text("Cria um ícone só, o TP Avisos, para todos os servidores salvos. Se o navegador padrão não for o Safari, copie o link e cole no Safari. Para um servidor novo, copie o link e cole em Adicionar computador, dentro do TP Avisos.")
+                    }
+                    .disabled(avisosBusy)
                 }
 
                 Section {
@@ -816,6 +844,42 @@ private struct ServerManagerView: View {
             }
             for await (id, state) in group { reachability[id] = state }
         }
+    }
+
+    /// Pede um código de avisos a cada servidor, todos ao mesmo tempo (o token só vai ao servidor dele), e entrega um link só.
+    private func prepareAvisos(_ use: (URL) -> Void) async {
+        guard !avisosBusy else { return }
+        avisosBusy = true
+        defer { avisosBusy = false }
+        avisosLines = []
+        let profiles = AvisosSetup.ordered(vault.profiles, activeID: vault.activeProfile?.id)
+        var replies: [UUID: (status: Int?, code: String?)] = [:]
+        await withTaskGroup(of: (UUID, Int?, String?).self) { group in
+            for profile in profiles {
+                guard let url = AvisosSetup.codeURL(baseURL: profile.baseURL) else { continue }
+                group.addTask {
+                    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+                    request.httpMethod = "POST"
+                    request.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
+                    let reply = try? await URLSession.shared.data(for: request, delegate: SystemProbeDelegate())
+                    let status = (reply?.1 as? HTTPURLResponse)?.statusCode
+                    return (profile.id, status, status == 201 ? reply.flatMap { AvisosSetup.code(from: $0.0) } : nil)
+                }
+            }
+            for await (id, status, code) in group { replies[id] = (status, code) }
+        }
+        var invites: [AvisosSetup.Invite] = []
+        for profile in profiles {
+            let reply = replies[profile.id]
+            if let code = reply?.code { invites.append(.init(baseURL: profile.baseURL, code: code)) }
+            let problem = AvisosSetup.problem(baseURL: profile.baseURL, httpStatus: reply?.status, hasCode: reply?.code != nil)
+            avisosLines.append("\(profile.name): \(problem ?? "pronto")")
+        }
+        guard let link = AvisosSetup.link(invites) else {
+            avisosLines.append("Nenhum servidor pôde ser conectado agora.")
+            return
+        }
+        use(link)
     }
 
     private func addServer() {

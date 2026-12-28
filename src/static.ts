@@ -23,6 +23,8 @@ export interface StaticFile {
   type: string;
   /** Se true, "__VERSION__" no arquivo é trocado pela versão atual (quebra o cache do iPad). */
   template?: boolean;
+  /** Outros endereços com que a página pode falar (no lugar dos WebSockets do terminal). */
+  connect?: string;
 }
 
 export const ROUTES: Readonly<Record<string, StaticFile>> = {
@@ -69,7 +71,7 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
     type: "application/manifest+json",
   },
   // Ícone "TP Avisos": tela só de avisos, sem terminal. Os service workers dela valem só para /avisos/s/<sistema>/.
-  "/avisos/": { path: join(publicDir, "avisos.html"), type: "text/html; charset=utf-8", template: true },
+  "/avisos/": { path: join(publicDir, "avisos.html"), type: "text/html; charset=utf-8", template: true, connect: "https://*.ts.net:*" },
   "/avisos.js": { path: join(publicDir, "avisos.js"), type: "text/javascript; charset=utf-8", template: true },
   "/avisos/avisos.css": { path: join(publicDir, "avisos.css"), type: "text/css; charset=utf-8" },
   "/avisos-sw.js": { path: join(publicDir, "avisos-sw.js"), type: "text/javascript; charset=utf-8" },

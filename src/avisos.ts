@@ -47,6 +47,20 @@ export interface Avisos {
   test(icon: string, system: unknown): Promise<AvisosResult>;
 }
 
+/**
+ * O ícone é aberto pelo endereço de um computador e fala direto com os outros. Só vale página HTTPS de um
+ * computador do Tailscale; o acesso continua dependendo da chave limitada (não há cookie).
+ */
+export function isAvisosOrigin(origin: unknown): origin is string {
+  if (typeof origin !== "string") return false;
+  try {
+    const u = new URL(origin);
+    return u.protocol === "https:" && u.origin === origin && u.hostname.endsWith(".ts.net");
+  } catch {
+    return false;
+  }
+}
+
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
 const hashOf = (key: string) => createHash("sha256").update(key).digest("hex");
 

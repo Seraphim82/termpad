@@ -35,7 +35,7 @@ import {
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
-import type { Avisos, AvisosResult } from "./avisos.ts";
+import { type Avisos, type AvisosResult, isAvisosOrigin } from "./avisos.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
 import type { ApprovalDiff } from "./approval-diff.ts";
 import {
@@ -695,6 +695,18 @@ export function createServer(opts: ServerOptions): TermpadServer {
       }
       const route = `${req.method} ${pathname}`;
       const ip = clientIp(req);
+      // O ícone aberto por outro computador pode usar estas rotas; gerar código (token), nunca.
+      if (pathname !== "/api/avisos/code" && isAvisosOrigin(req.headers.origin)) {
+        res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
+        res.setHeader("Vary", "Origin");
+        if (req.method === "OPTIONS") {
+          res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+          res.setHeader("Access-Control-Allow-Methods", "GET, POST");
+          res.setHeader("Access-Control-Max-Age", "600");
+          res.writeHead(204, SECURITY_HEADERS).end();
+          return;
+        }
+      }
       const field = (body: unknown, name: string): unknown =>
         typeof body === "object" && body !== null ? (body as Record<string, unknown>)[name] : undefined;
       const withBody = (fn: (body: unknown) => void | Promise<void>) =>
@@ -741,7 +753,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
           return;
         case "POST /api/avisos/test":
           withBody(async (body) => {
-            if (!notifyThrottle.allow(`avisos-test|${icon}`)) return sendJson(res, 429, { error: "too_many_notifications" });
+            if (!notifyThrottle.allow(`avisos-test|${icon}`, 3_000)) return sendJson(res, 429, { error: "too_many_notifications" });
             reply(await avisos.test(icon, field(body, "system")));
           });
           return;
@@ -1007,7 +1019,12 @@ export function createServer(opts: ServerOptions): TermpadServer {
       res.writeHead(404, SECURITY_HEADERS).end("not found");
       return;
     }
-    res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": file.type });
+    const csp = SECURITY_HEADERS["Content-Security-Policy"];
+    res.writeHead(200, {
+      ...SECURITY_HEADERS,
+      ...(file.connect ? { "Content-Security-Policy": csp.replace("connect-src 'self' ws: wss:", `connect-src 'self' ${file.connect}`) } : {}),
+      "Content-Type": file.type,
+    });
     if (file.template || (process.platform === "linux" && hasHostTexts(file))) {
       const text = applyHostName(readFileSync(file.path, "utf8"));
       res.end(file.template ? applyHostMark(applyVersion(text, assetVersion()), systemMark(opts.platform)) : text);
