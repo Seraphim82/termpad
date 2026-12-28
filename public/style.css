@@ -1312,10 +1312,11 @@ body.approval-open #away { top: calc(var(--approval-bottom, 0px) + 8px); }
 .theme-name { flex: 1; min-width: 0; }
 .theme-dot { width: 11px; height: 11px; border-radius: 50%; }
 
-/* Tema Neon Boate: brilho na cor de cada letra. O span repete a regra para usar a cor dele. */
+/* Tema Neon Boate: brilho na cor de cada letra. O span repete a regra para usar a cor dele.
+   Halo sempre translúcido: na cor cheia ele preenche os vãos das letras e o texto parece embaçado. */
 body.neon-glow .xterm-rows,
 body.neon-glow .xterm-rows span,
-.theme-name.glow { text-shadow: 0 0 5px currentColor, 0 0 12px currentColor; }
+.theme-name.glow { text-shadow: 0 0 6px color-mix(in srgb, currentColor 22%, transparent), 0 0 16px color-mix(in srgb, currentColor 40%, transparent); }
 
 /* Responder na aba (item 2, fase D). */
 #reply {

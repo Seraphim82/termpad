@@ -18,6 +18,7 @@
 - **No stray text when you return to a tab:** switching servers and coming back no longer leaves `11;rgb:…` typed on the command line.
 - **Safer updates:** with Tailscale HTTPS turned off, an update no longer changes the server's address, and a version that fails to start rolls back to the previous one by itself.
 - **Opening a port with `🔌` on Linux:** checked against the real Tailscale: it opens through a temporary HTTPS link and stops opening once you end it.
+- **Sharper Neon Boate theme:** the glow is lighter and sits further from the letters, which used to look blurry.
 
 ## Known limits
 

@@ -107,3 +107,16 @@ test("brilho de letreiro só no Neon Boate, ligado e desligado pela troca de tem
   assert.equal(glowRules.length, 1);
   assert.ok(!/(^|\n)\.xterm-rows/.test(glowRules[0]!), "brilho sem a classe do tema");
 });
+
+test("Neon Boate nítido: o halo é translúcido, nunca na cor cheia da letra (texto embaçado no iPad)", () => {
+  const css = readFileSync(new URL("../public/style.css", import.meta.url), "utf8");
+  const shadow = /\.theme-name\.glow \{ text-shadow: ([^;]+);/.exec(css)?.[1] ?? "";
+  const layers = shadow.split(/,\s*(?=0 0 )/);
+  assert.equal(layers.length, 2);
+  for (const l of layers) {
+    const m = /^0 0 (\d+)px color-mix\(in srgb, currentColor (\d+)%, transparent\)$/.exec(l);
+    assert.ok(m, `halo na cor cheia: ${l}`);
+    assert.ok(Number(m![2]) <= 40);
+    if (Number(m![1]) < 10) assert.ok(Number(m![2]) <= 25, "perto da letra, quase transparente");
+  }
+});

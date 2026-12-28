@@ -18,6 +18,7 @@
 - **Sem texto estranho ao voltar para a aba:** trocar de servidor e voltar não deixa mais `11;rgb:…` escrito na linha de comando.
 - **Atualização mais segura:** se o HTTPS do Tailscale estiver desligado, a atualização não troca mais o endereço do servidor, e uma versão que não liga volta sozinha para a anterior.
 - **Liberar porta pelo `🔌` no Linux:** conferido com o Tailscale de verdade: abre com um link HTTPS temporário e para de abrir quando você encerra.
+- **Tema Neon Boate mais nítido:** o brilho ficou mais leve e afastado das letras, que pareciam embaçadas.
 
 ## Limites conhecidos
 
