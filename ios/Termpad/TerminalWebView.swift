@@ -20,6 +20,7 @@ final class TerminalBridge: ObservableObject {
     /// Endereço que a página já está usando (token adotado dela): trocar para ele não recarrega.
     var adoptedURL: URL?
     var onSwitchSystem: ((SwitchSystem) -> Void)?
+    var onSystemRequest: ((SystemSwitchRequest) -> Void)?
     var onDisplayed: ((URL?) -> Void)?
     var displayedURL: URL?
     var switchStates: [String: SwitchState] = [:]
@@ -29,6 +30,21 @@ final class TerminalBridge: ObservableObject {
         guard !isLoading, !switching, displayedURL != nil, displayedURL == currentURL, let data = try? JSONEncoder().encode(switchStates),
               let json = String(data: data, encoding: .utf8) else { return }
         webView?.evaluateJavaScript("window.termpadSystems?.update(\(json))", completionHandler: nil)
+    }
+
+    /// Congela os envios na página antes de decidir, sem transferir seu conteúdo.
+    func prepareSystemSwitch(confirmed: Bool = false) async -> Bool? {
+        switching = true
+        webView?.isUserInteractionEnabled = false
+        guard let webView else { return nil }
+        let result = try? await webView.evaluateJavaScript("window.termpadBridge?.prepareSystemSwitch?.(\(confirmed ? "true" : "false"))")
+        return result as? Bool
+    }
+
+    func cancelPreparedSwitch() {
+        switching = false
+        webView?.isUserInteractionEnabled = true
+        webView?.evaluateJavaScript("window.termpadBridge?.cancelSystemSwitch?.()", completionHandler: nil)
     }
 
     func beginSwitch() {
@@ -276,6 +292,7 @@ struct TerminalWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "termpadCopy")
         config.userContentController.add(context.coordinator, name: "termpadAwake")
         config.userContentController.add(context.coordinator, name: "termpadSystem")
+        config.userContentController.add(context.coordinator, name: "termpadSystemRequest")
 
         let webView = TermpadWKWebView(frame: .zero, configuration: config)
         webView.bridge = bridge
@@ -325,6 +342,7 @@ struct TerminalWebView: UIViewRepresentable {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadNotify")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadToken")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadCopy")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadSystemRequest")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadSystem")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadAwake")
         coordinator.setAwake(false)
@@ -392,6 +410,19 @@ struct TerminalWebView: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "termpadSystemRequest" {
+                let origin = message.frameInfo.securityOrigin
+                guard !bridge.switching, !bridge.isLoading,
+                      bridge.displayedURL == lastLoadedURL,
+                      let loadedURL = lastLoadedURL,
+                      let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
+                      let request = SystemSwitchRequest.fromPageMessage(message.body,
+                        isMainFrame: message.frameInfo.isMainFrame, scheme: origin.protocol,
+                        host: origin.host, port: origin.port, baseURL: loaded.baseURL)
+                else { return }
+                bridge.onSystemRequest?(request)
+                return
+            }
             if message.name == "termpadSystem" {
                 let origin = message.frameInfo.securityOrigin
                 guard !bridge.switching, !bridge.isLoading,

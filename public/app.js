@@ -3,6 +3,7 @@
  * Cliente do termpad: múltiplas abas/sessões com xterm.js + WebSocket,
  * cuidando das manias do iPad (teclado virtual, Magic Keyboard, Safari em segundo plano).
  */
+import { pageHasUnsaved } from "./systems.js?v=__VERSION__";
 import {
   FUNCTION_KEYS,
   DEAD_KEY_HOLD_MS,
@@ -382,6 +383,30 @@ function applyFontSize(nextSize, announce = false) {
 
 /** @type {Tab[]} */
 const tabs = [];
+let systemSwitchFrozen = false;
+let systemTransfers = 0;
+let systemMutations = 0;
+const composingFields = new Set();
+document.addEventListener('compositionstart', event => composingFields.add(event.target), true);
+document.addEventListener('compositionend', event => composingFields.delete(event.target), true);
+
+function hasUnsavedPageState() {
+  return pageHasUnsaved({
+    fileDirty: filesDirty(),
+    composerText: composerState ? composerTextEl.value : '',
+    commitText: gitMessageEl.value,
+    transfers: systemTransfers,
+    busy: systemMutations > 0,
+    draft: (!renameForm.hidden && renameInput.value !== renamingTab?.name) ||
+      Boolean(snippetLabelInput.value || snippetCmdInput.value) ||
+      (!paletteEl.hidden && paletteMode?.kind === 'save' && Boolean(paletteInput.value)) ||
+      (!downloadModal.hidden && Boolean(downloadPathInput.value)),
+    composing: composingFields.size > 0,
+    inputAtRisk: tabs.some(tab => tab.inputFilter.hasPending() || (tab.ws?.bufferedAmount ?? 0) > 0),
+  });
+}
+
+
 /** @type {Tab | null} */
 let activeTab = null;
 /** Pares de abas divididas (item 8b): cada par fica junto, cada aba sempre do mesmo lado. @type {import("./pairs.js").Pair<Tab>[]} */
@@ -456,7 +481,13 @@ function send(tab, msg) {
 
 /** Envia teclas ao Mac, aplicando o Ctrl da barra se estiver armado. @param {Tab} tab @param {string} data */
 function sendInput(tab, data) {
-  if (!data) return;
+  if (!data || systemSwitchFrozen) return;
+  if (tab.ws?.readyState !== WebSocket.OPEN) {
+    if (composerState?.tab === tab) composerTextEl.value += data;
+    else openComposer(tab, data);
+    composerNote.textContent = "Sem conexão: texto guardado aqui, sem envio automático. Copie ou envie depois de reconectar.";
+    return;
+  }
   // Respondeu direto no terminal: o aviso perde o sentido. Mouse, foco e respostas automáticas
   // do terminal às consultas do app não são resposta sua.
   if (noticeTab === tab && isUserKeystroke(data)) hideNotice();
@@ -471,7 +502,10 @@ function sendInput(tab, data) {
 async function apiFetch(path, init = {}) {
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetch(path, { ...init, headers });
+  const mutation = !['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase());
+  if (mutation) systemMutations++;
+  try { return await fetch(path, { ...init, headers }); }
+  finally { if (mutation) systemMutations--; }
 }
 
 /** Mostra a tela de token (no lugar de prompt(), que trava a página). @param {boolean} rejected */
@@ -4166,6 +4200,7 @@ function connectWith(access) {
 /** Envia um arquivo do iPad (escolhido no 📎 ou imagem colada) para o Mac. @param {File} file @param {Tab | null} [tab] */
 async function uploadFileToMac(file, tab = activeTab) {
   if (!token || !tab) return;
+  systemTransfers++;
   setStatus(`enviando ${file.name}…`, true);
   try {
     const res = await apiFetch("/api/upload", {
@@ -4197,6 +4232,7 @@ async function uploadFileToMac(file, tab = activeTab) {
     setStatus("erro de rede ao enviar arquivo", true);
     setTimeout(syncStatus, 3000);
   } finally {
+    systemTransfers--;
     if (tab === activeTab) tab.term.focus(); // trocou de aba durante o envio: não puxa de volta
   }
 }
@@ -4205,6 +4241,7 @@ async function uploadFileToMac(file, tab = activeTab) {
 async function downloadFileFromMac(rawPath) {
   const clean = rawPath.trim();
   if (!token || !clean) return;
+  systemTransfers++;
   setStatus(`baixando ${clean}…`, true);
   try {
     const res = await apiFetch(`/api/download?path=${encodeURIComponent(clean)}`);
@@ -4246,6 +4283,7 @@ async function downloadFileFromMac(rawPath) {
     setStatus("erro de rede ao baixar arquivo", true);
     setTimeout(syncStatus, 3000);
   } finally {
+    systemTransfers--;
     activeTab?.term.focus();
   }
 }
@@ -4525,6 +4563,9 @@ async function initSessions() {
 
 // Ponte para o App Nativo iPadOS (SwiftUI + WKWebView) acionar atalhos Cmd+T/W/1..9/K.
 g.termpadBridge = Object.freeze({
+  hasUnsavedPageState,
+  prepareSystemSwitch: (discard = false) => { const dirty = hasUnsavedPageState(); if (discard || !dirty) systemSwitchFrozen = true; return dirty; },
+  cancelSystemSwitch: () => { systemSwitchFrozen = false; },
   newTab: () => runTabShortcut({ action: "new" }),
   closeTab: () => runTabShortcut({ action: "close" }),
   prevTab: () => runTabShortcut({ action: "prev" }),
