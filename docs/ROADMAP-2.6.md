@@ -50,6 +50,22 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 ### 4. Arquivo de um sistema para o outro — ⬜ (a estudar)
 - Só por gesto explícito, com confirmação do destino e as mesmas proteções de envio e download de hoje.
 
+### 5. Relógio de uso de cada agente — ⬜ (pedido do usuário, 2026-12-27)
+- Ícone na barra de cima, ao lado do "online". Ao tocar, um relógio por agente com quanto já usou, quanto falta e quando renova.
+- De onde ler (visto no Mac): o Codex grava `rate_limits` nas sessões em `~/.codex/sessions` (janelas de 5 h e de 7 dias, com `used_percent` e
+  `resets_at`); o agy tem o comando `agy usage`. O Claude ainda precisa ser conferido.
+- Mostrar porcentagem, com a hora da última leitura. Sem dado, dizer "sem informação", nunca zero. Contagem exata de tokens só se o agente informar.
+- Só números chegam à página: nenhum texto de conversa, conta ou token. Rota nova com `checkHttpAuth`.
+
+### 6. Copiar o link inteiro — ⬜ (pedido do usuário, 2026-12-27)
+- Link comprido quebrado em várias linhas (como os de login das IAs): oferecer **Copiar inteiro** e **Abrir**, sem precisar selecionar.
+- Juntar só linhas quebradas pela largura da tela; na dúvida, mostrar o link antes. Nada abre sozinho; o link não vai para logs nem avisos.
+- Login que termina em `127.0.0.1` ou `localhost`: avisar "termine este login no navegador do computador".
+
+### 7. Acertos pequenos — ⬜
+- CI: ao enviar um ajuste para um PR, cancelar as checagens antigas dele, para não ocuparem a fila das máquinas Mac.
+- README: as marcas dos sistemas são dos respectivos donos e o TermPad não tem ligação com eles; manter os créditos dos ícones.
+
 ## Limites
 
 - Só no app nativo. No Safari seria preciso juntar servidores e tokens numa página só, mais trabalhoso e menos seguro.
