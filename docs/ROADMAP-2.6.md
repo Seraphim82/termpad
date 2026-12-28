@@ -62,7 +62,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   da tela bloqueada, das 17:35:54, já mostra o aviso. Falta: iPad em pé e em tela dividida, computador fora do ar, memória e bateria.
 - **iPad em pé (foto do usuário, 2026-12-28):** a barra cortava a tecla `ctrl` e escondia as setas. As 18 teclas agora encolhem juntas (mínimo 36 px) de
   966 a 1100 px de largura; mais estreito que isso, a barra continua rolando.
-  Conferido no iPad dele às 17:45: as 18 teclas e os três sistemas inteiros em pé. Falta a troca com outro app ao lado, no app TermPad.
+  Conferido no iPad dele às 17:45: as 18 teclas e os três sistemas inteiros em pé. Às 17:50, com o Mail ao lado, os três sistemas aparecem inteiros e as teclas rolam.
 - **Medidas dos iPads, para testar a tela:** o do usuário é o Pro de 11" (M5), e ele pensa no de 13".
 
   | iPad Pro (M5) | Pixels (Apple) | Em pé, tela padrão | Em pé, "Mais Espaço" |
@@ -129,6 +129,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   o certo. Provável causa, ainda não reproduzida: `relayout` (`public/app.js`) lê `visualViewport.height` no evento e mais uma vez após 150 ms; se o
   iPadOS atualiza a altura depois, sem novo evento, ela fica velha. Falta saber se já acontecia na 2.5.0 (essa lógica é antiga, mas o
   `PageHostView` é novo). Antes de corrigir: reproduzir girando no simulador. Ideia: conferir de novo por cerca de 1 s quando a largura mudar.
+- **Bug: com outro app ao lado, os controles de janela do iPadOS (•••) cobrem o nome da primeira aba (foto do usuário, 2026-12-28, 17:50).** Só em janela
+  dividida; em tela cheia não aparecem. A estudar: o app informar à página o espaço ocupado, e a barra de abas começar depois dele.
 - **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
   na rodada seguinte. Provável: o zsh ainda gravava na pasta. A decidir: esperar o zsh sair antes de apagar.
 
