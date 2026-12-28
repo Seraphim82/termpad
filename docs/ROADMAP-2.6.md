@@ -71,6 +71,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - Antes, conferir com a 2.5.0 que o **Ajuda** sozinho instala uma versão nova do app.
 
 ### 8. Acertos pequenos — ⬜
+- Teste do instalador publicado: falhou nas duas tentativas da 2.5.0 ao preparar a conta, antes de instalar (faltava `sudo` para ver o barramento).
+  Corrigido no arquivo; falta rodar no GitHub (`workflow_dispatch`) depois do merge.
 - CI: ao enviar um ajuste para um PR, cancelar as checagens antigas dele, para não ocuparem a fila das máquinas Mac.
 - README: as marcas dos sistemas são dos respectivos donos e o TermPad não tem ligação com eles; manter os créditos dos ícones.
 
