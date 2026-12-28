@@ -594,6 +594,24 @@ export function claudeNotice(kind, tabName, agent) {
   return null;
 }
 
+/** "Linux · Codex"; sistema desconhecido fica só com o nome. @param {string} system @param {string} who */
+export function noticeTitle(system, who) {
+  return system ? `${system} · ${who}` : who;
+}
+
+/**
+ * Notificação local do app: mesmo formato do push (onde e quem no título), mais o nome da aba.
+ * @param {string} system @param {string} kind @param {string} tabName @param {unknown} [agent]
+ * @returns {{ title: string, body: string } | null}
+ */
+export function localNotice(system, kind, tabName, agent) {
+  const n = claudeNotice(kind, tabName, agent);
+  if (!n) return null;
+  const who = agentName(agent);
+  const said = n.text.slice(who.length + 1);
+  return { title: noticeTitle(system, who), body: said.charAt(0).toUpperCase() + said.slice(1) };
+}
+
 /**
  * Como o 🔔 liga os avisos com o iPad bloqueado neste aparelho:
  *  - "webpush": termpad aberto pelo ícone da Tela de Início (PWA) com HTTPS — sem app extra;

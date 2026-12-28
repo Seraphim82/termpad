@@ -177,7 +177,7 @@ Pelo terminal do Mac ou Linux também dá: `~/termpad/termpad notify:setup` (ou 
 
 Privacidade e segurança:
 
-- o push leva **só textos fixos** ("Claude terminou uma tarefa.", "Codex precisa da sua aprovação.", "Claude está esperando você."). Nada do que a IA escreveu, nenhum comando, caminho, nome de projeto ou de aba sai do Mac. O título leva só o símbolo do sistema (🍎 Mac, 🐧 Linux), para você saber de onde veio; o nome do computador não vai;
+- o push leva **só textos fixos** ("Terminou a tarefa.", "Precisa da sua aprovação.", "Está esperando você."). Nada do que a IA escreveu, nenhum comando, caminho, nome de projeto ou de aba sai do Mac. O título leva só o sistema e a IA ("Mac · Claude", "Linux · Codex"), para você saber de onde veio; o nome do computador não vai;
 - Web Push: chaves VAPID em `~/.termpad/vapid.json` e inscrições em `~/.termpad/push-subscriptions.json` (`0600`); o Mac só envia para serviços de push conhecidos (Apple, Google, Mozilla, Microsoft) e a mensagem vai cifrada (RFC 8291/8292; a implementação confere byte a byte com o exemplo oficial do RFC);
 - o canal do ntfy é um nome aleatório (`termpad-xxxx-xxxx-xxxx-xxxx`) em `~/.termpad/ntfy-topic` (`0600`), nunca gravado em log;
 - as rotas do 🔔 (`/api/push/*`) exigem o token principal; a chave de avisos dos shells não serve para elas;

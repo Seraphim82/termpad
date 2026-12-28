@@ -54,7 +54,7 @@ export function createPushChannels(opts: {
   /** ~/.codex/hooks.json (ausente = não liga o Codex). Só mexe se a pasta do Codex existir. */
   codexHooksFile?: string;
   env?: Record<string, string | undefined>;
-  /** Símbolo do sistema no título dos avisos (`systemMark`). */
+  /** Nome do sistema no título dos avisos (`systemMark`). */
   mark?: string;
   fetchImpl?: typeof fetch;
   onError?: (message: string) => void;

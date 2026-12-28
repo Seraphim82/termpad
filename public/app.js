@@ -21,6 +21,8 @@ import {
   offlineInputDecision,
   base64UrlToBytes,
   claudeNotice,
+  localNotice,
+  noticeTitle,
   createInputFilter,
   bindProgramCopy,
   createTerminalClipboard,
@@ -129,8 +131,8 @@ import {
 /** @type {any} */ const g = globalThis;
 /** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
 const isNativeApp = hasNativeBridge(g);
-/** Título das notificações do app: o símbolo diz de qual computador veio (o servidor preenche). */
-const APP_TITLE = "__HOST_MARK__ termpad".trim();
+/** Sistema do computador conectado, para o título das notificações do app (o servidor preenche). */
+const HOST_SYSTEM = "__HOST_MARK__";
 /**
  * Cmd+1..9 trocam de aba no app nativo e no PWA da Tela de Início (que também se identifica sem
  * "Safari/"); no Safari comum o Cmd+número é do próprio navegador.
@@ -587,7 +589,7 @@ function showClaudeNotice(tab, quiet, kind, agent) {
   if (n.autoHideMs > 0) noticeTimer = window.setTimeout(hideNotice, n.autoHideMs);
   if (!quiet && (tab !== activeTab || document.hidden)) {
     try {
-      g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title: `${APP_TITLE} · ${tab.name}`, body: n.text });
+      g.webkit?.messageHandlers?.termpadNotify?.postMessage(localNotice(HOST_SYSTEM, kind, tab.name, who));
     } catch {}
   }
   if (tab !== activeTab && !tab.unread) {
@@ -761,9 +763,8 @@ function showApproval(tab, msg) {
   renderApproval();
   if (!ntfyShows(tab.pushNext) && (tab !== activeTab || document.hidden)) {
     // Notificação local só com o texto fixo: o comando fica dentro do app.
-    const n = claudeNotice("permission", tab.name, card.agent);
     try {
-      if (n) g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title: `${APP_TITLE} · ${tab.name}`, body: n.text });
+      g.webkit?.messageHandlers?.termpadNotify?.postMessage(localNotice(HOST_SYSTEM, "permission", tab.name, card.agent));
     } catch {}
   }
   if (tab !== activeTab && !tab.unread) {
@@ -824,7 +825,7 @@ onPress(approvalOpenBtn, () => {
 /** Envia notificação local nativa (iPadOS) quando uma aba termina uma tarefa longa. @param {Tab} tab */
 function notifyTaskFinished(tab) {
   if (tab === activeTab && !document.hidden) return;
-  const title = `${APP_TITLE} · ${tab.name}`;
+  const title = `${noticeTitle(HOST_SYSTEM, "termpad")} · ${tab.name}`;
   const body = "Tarefa concluída — aguardando você.";
   try {
     g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title, body });

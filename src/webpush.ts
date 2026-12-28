@@ -263,10 +263,10 @@ export function buildPushRequest(
   agent: NotifyAgent = "claude",
   mark = "",
 ): { url: string; headers: Record<string, string>; body: Buffer } {
-  const text = kind === "test" ? WEBPUSH_TEST_TEXT : notifyText(kind, agent).message;
+  const { title, message: text } = kind === "test" ? { title: "termpad", message: WEBPUSH_TEST_TEXT } : notifyText(kind, agent);
   // A etiqueta agrupa no iPad: um aviso novo do mesmo tipo e da mesma IA substitui o anterior.
   const tag = kind === "test" || agent === "claude" ? `termpad-${kind}` : `termpad-${agent}-${kind}`;
-  const payload = Buffer.from(JSON.stringify({ title: markedTitle("termpad", mark), body: text, tag }));
+  const payload = Buffer.from(JSON.stringify({ title: markedTitle(title, mark), body: text, tag }));
   return {
     url: sub.endpoint,
     headers: {

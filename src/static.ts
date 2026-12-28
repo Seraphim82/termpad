@@ -95,7 +95,7 @@ export function assetVersion(): string {
   return Math.floor(newest).toString(36);
 }
 
-/** Põe o símbolo do sistema (🍎, 🐧) na página, para o título da notificação do app. */
+/** Põe o nome do sistema (Mac, Linux, Windows) na página, para o título da notificação do app. */
 export function applyHostMark(content: string, mark: string): string {
   return content.replaceAll("__HOST_MARK__", mark);
 }

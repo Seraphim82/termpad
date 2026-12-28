@@ -72,7 +72,7 @@ There are two ways. Choose one and write in the report which one you used.
 | 7 | Close the icon and open it again: it comes back connected, with the same tabs | |
 | 8 | Turn off the iPad's Wi-Fi (use 4G/5G, if you have it): it keeps working | |
 | 9 | Restart the Mac, **log in with the password** and wait 2 minutes: the iPad reconnects by itself. If it does not in ~30 s, termpad shows what to check (almost always Tailscale turned off) | |
-| 10 | (Claude Code) Run `claude` in a tab, ask for something simple and **lock the iPad**: "Claude terminou uma tarefa" (Claude finished a task) arrives | |
+| 10 | (Claude Code) Run `claude` in a tab, ask for something simple and **lock the iPad**: "Mac · Claude" with "Terminou a tarefa" (finished the task) arrives | |
 | 11 | (Claude Code) Ask for something that needs approval: the iPad shows the command with **Permitir uma vez / Negar / Abrir aba** (allow once / deny / open tab); **Permitir** lets Claude go on, **Negar** makes it stop that step | |
 | 11b | Ask for another approval and **touch nothing** for 90 s: nothing is approved, the panel goes away and the alert comes back with **1 · Sim / Esc** (yes / Esc); moving the mouse does not hide it | |
 | 11d | Ask for another approval and answer **in the terminal**: the iPad's panel goes away by itself | |
