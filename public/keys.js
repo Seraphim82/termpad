@@ -396,6 +396,48 @@ export function onPress(el, action) {
   });
 }
 
+/** Quanto o dedo pode andar e ainda ser um toque, em pixels. */
+const TAP_SLOP = 10;
+
+/**
+ * Tecla da barra. Age no `pointerdown`, menos com o dedo numa barra que rola: ali só vale ao soltar, e
+ * arrastar rola sem apertar nada (`pointercancel` = o navegador assumiu a rolagem).
+ * O `preventDefault` no `pointerdown` mantém o foco e o teclado aberto nos dois casos.
+ * @param {EventTarget} el @param {() => void} action @param {() => boolean} canScroll
+ */
+export function onBarPress(el, action, canScroll) {
+  /** @type {{ id: number, x: number, y: number } | null} */
+  let touch = null;
+  el.addEventListener("pointerdown", (raw) => {
+    const ev = /** @type {PointerEvent} */ (raw);
+    ev.preventDefault();
+    touch = null;
+    if (ev.pointerType === "touch" && canScroll()) touch = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+    else action();
+  });
+  el.addEventListener("pointermove", (raw) => {
+    const ev = /** @type {PointerEvent} */ (raw);
+    if (touch && ev.pointerId === touch.id && Math.hypot(ev.clientX - touch.x, ev.clientY - touch.y) > TAP_SLOP) touch = null;
+  });
+  el.addEventListener("pointercancel", () => { touch = null; });
+  el.addEventListener("pointerup", (raw) => {
+    const ev = /** @type {PointerEvent} */ (raw);
+    const start = touch;
+    touch = null;
+    if (start && ev.pointerId === start.id && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) <= TAP_SLOP) action();
+  });
+}
+
+/**
+ * Largura de cada tecla para caber um número inteiro delas na área visível, sem tecla cortada na borda.
+ * @param {number} area @param {number} count @param {number} [gap] @param {number} [min]
+ */
+export function barKeyWidth(area, count, gap = 6, min = 44) {
+  if (!(area > 0) || count < 1) return 48;
+  const fit = Math.max(1, Math.min(count, Math.floor((area + gap) / (min + gap))));
+  return Math.floor(((area - (fit - 1) * gap) / fit) * 100) / 100;
+}
+
 /**
  * Teclas que respondem ao pedido de permissão do Claude Code: 1 = "Yes", Esc = cancelar/"No".
  * Sem "2 · Sempre" (não perguntar de novo): o roteiro proíbe botão de "permitir tudo"; quem

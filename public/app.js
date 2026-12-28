@@ -21,7 +21,9 @@ import {
   offlineInputDecision,
   base64UrlToBytes,
   claudeNotice,
+  barKeyWidth,
   localNotice,
+  onBarPress,
   noticeTitle,
   createInputFilter,
   bindProgramCopy,
@@ -4341,12 +4343,18 @@ uploadInput.addEventListener("change", () => {
   if (file) void uploadFileToMac(file);
 });
 
-// Barra de teclas: pointerdown + preventDefault mantém o teclado aberto.
+// Barra de teclas: preventDefault (em onBarPress) mantém o teclado aberto; arrastar rola sem apertar.
+const keyScroll = /** @type {HTMLElement} */ (document.getElementById("key-scroll"));
+new ResizeObserver(() => {
+  const width = `${barKeyWidth(keyScroll.clientWidth, keyScroll.children.length)}px`;
+  if (keyScroll.style.getPropertyValue("--key-w") === width) return;
+  keyScroll.style.setProperty("--key-w", width);
+  relayout(); // a barra pode ter ganhado ou perdido uma linha
+}).observe(keyScroll);
 for (const btn of document.querySelectorAll("#keys button[data-key]")) {
-  btn.addEventListener("pointerdown", (ev) => {
+  onBarPress(btn, () => {
     const key = /** @type {HTMLElement} */ (btn).dataset.key ?? "";
     if (key === "snippets") {
-      ev.preventDefault();
       const willOpen = snippetsPanel.hidden;
       snippetsPanel.hidden = !willOpen;
       snippetsBtn.classList.toggle("on", willOpen);
@@ -4355,48 +4363,39 @@ for (const btn of document.querySelectorAll("#keys button[data-key]")) {
       return;
     }
     if (key === "upload") {
-      ev.preventDefault();
       uploadInput.click();
       return;
     }
     if (key === "files") {
-      ev.preventDefault();
       openFiles();
       return;
     }
     if (key === "git") {
-      ev.preventDefault();
       openGit();
       return;
     }
     if (key === "ports") {
-      ev.preventDefault();
       openPorts();
       return;
     }
     if (key === "blocks") {
-      ev.preventDefault();
       openBlocks();
       return;
     }
     if (key === "reply") {
-      ev.preventDefault();
       openReply();
       return;
     }
     if (key === "agents") {
-      ev.preventDefault();
       openAgents();
       return;
     }
     if (key === "download") {
-      ev.preventDefault();
       downloadModal.hidden = false;
       downloadPathInput.focus();
       downloadPathInput.select();
       return;
     }
-    ev.preventDefault();
     const tab = activeTab;
     if (!tab) return;
     debugLog("botão", key);
@@ -4407,7 +4406,7 @@ for (const btn of document.querySelectorAll("#keys button[data-key]")) {
       send(tab, { t: "i", d: KEYS[/** @type {keyof typeof KEYS} */ (key)] });
     }
     tab.term.focus();
-  });
+  }, () => keyScroll.scrollWidth > keyScroll.clientWidth);
 }
 
 // Atalhos globais de teclado físico (quando o foco não estiver em um input de formulário).

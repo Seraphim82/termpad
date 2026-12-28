@@ -1444,6 +1444,16 @@ body.neon-glow .xterm-rows span,
   #keys.has-systems #key-scroll { gap: 4px; }
   #keys.has-systems #key-scroll button { flex: 1 1 0; min-width: 36px; max-width: 48px; padding: 0; font-size: 13px; }
 }
+/* Mais estreito: largura calculada no app.js (--key-w) para nenhuma tecla aparecer cortada; a barra rola de tecla em tecla. */
+@media (max-width: 965px) {
+  #key-scroll { scroll-snap-type: x mandatory; scrollbar-width: none; }
+  #key-scroll button { flex: 0 0 var(--key-w, 48px); min-width: 0; padding: 0; scroll-snap-align: start; }
+}
+/* Meia tela do iPad: as teclas quebram em linhas e todas ficam à vista, sem rolar; os sistemas seguem na linha de baixo. */
+@media (min-width: 560px) and (max-width: 800px) {
+  #key-scroll { flex-wrap: wrap; }
+  #systems { align-self: flex-end; }
+}
 #keys #systems button { position: relative; min-width: 44px; width: 44px; height: 36px; color: #666; }
 #systems svg { width: 25px; height: 25px; vertical-align: middle; pointer-events: none; }
 #keys #systems [data-system="mac"].online { color: #fff; }

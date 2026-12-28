@@ -156,6 +156,54 @@ try {
   assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-system=linux]')).color"), 'rgb(102, 102, 102)');
   await evaluate("document.querySelector('#key-scroll').scrollLeft = 99999");
   assert.equal(await evaluate("document.querySelector('#key-scroll').scrollLeft > 0"), true);
+  // Janela dividida: todas as teclas à vista e clicáveis, nenhuma atrás dos sistemas (visto no iPad em 2026-12-28).
+  for (const width of [699, 560, 800]) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height: 938, deviceScaleFactor: 2, mobile: true });
+    await pause(500);
+    const split = await evaluate(`(() => {
+      const all = [...document.querySelectorAll('#keys button')];
+      const reach = b => { const r = b.getBoundingClientRect(); return b.contains(document.elementFromPoint(r.x + 2, r.y + r.height / 2)) && b.contains(document.elementFromPoint(r.right - 2, r.y + r.height / 2)); };
+      const keys = [...document.querySelectorAll('#key-scroll button')];
+      return { count: all.length, covered: all.filter(b => !reach(b)).map(b => b.dataset.key ?? b.dataset.system), rows: new Set(keys.map(b => Math.round(b.getBoundingClientRect().top))).size,
+        clipped: keys.filter(b => b.scrollWidth > b.clientWidth).map(b => b.dataset.key), systemsRight: document.querySelector('#systems').getBoundingClientRect().right,
+        navTop: document.querySelector('#keys').getBoundingClientRect().top, navBottom: document.querySelector('#keys').getBoundingClientRect().bottom, terminal: document.querySelector('#term').getBoundingClientRect().bottom };
+    })()`);
+    assert.equal(split.count, 21);
+    assert.deepEqual(split.covered, [], `${width}px: todas clicáveis`);
+    assert.deepEqual(split.clipped, [], `${width}px: texto cabe`);
+    assert.ok(split.rows <= 3, `${width}px: ${split.rows} linhas`);
+    assert.ok(split.systemsRight <= width - 84, 'canto do teclado livre');
+    assert.ok(split.terminal <= split.navTop + 1 && split.navBottom <= 938.5, 'o terminal cede o lugar da linha nova');
+    if (width === 699) {
+      assert.equal(split.rows, 2);
+      writeFileSync(new URL('ipad-meia-tela.png', artifacts), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, 'base64'));
+    }
+  }
+  // Janela estreita demais para isso: teclas inteiras, o dedo arrasta sem apertar, e o toque continua valendo.
+  await send("Emulation.setDeviceMetricsOverride", { width: 520, height: 938, deviceScaleFactor: 2, mobile: true });
+  await send("Emulation.setTouchEmulationEnabled", { enabled: true });
+  await evaluate("document.querySelector('#key-scroll').scrollLeft = 0; window.barDowns = 0; document.querySelector('#key-scroll').addEventListener('pointerdown', () => window.barDowns++, true)");
+  await pause(400);
+  const cut = () => evaluate(`(() => { const a = document.querySelector('#key-scroll').getBoundingClientRect();
+    return [...document.querySelectorAll('#key-scroll button')].filter(b => { const r = b.getBoundingClientRect(); return r.right > a.left + 1 && r.left < a.right - 1 && (r.left < a.left - 1 || r.right > a.right + 1); }).map(b => b.dataset.key); })()`);
+  assert.deepEqual(await cut(), [], 'nenhuma tecla cortada');
+  const center = (key: string) => evaluate(`(() => { const r = document.querySelector('[data-key=${key}]').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+  const touch = (type: string, points: object[]) => send("Input.dispatchTouchEvent", { type, touchPoints: points });
+  const hidden = () => evaluate("[...document.querySelectorAll('[hidden]')].map(e => e.id).join()");
+  const before = await hidden(), sent = input.length, from = await center('git');
+  await touch('touchStart', [from]);
+  for (let step = 1; step <= 10; step++) { await touch('touchMove', [{ x: from.x - step * 25, y: from.y }]); await pause(16); }
+  await touch('touchEnd', []);
+  await pause(700);
+  assert.equal(await evaluate('window.barDowns'), 1, 'o dedo encostou numa tecla');
+  assert.ok(await evaluate("document.querySelector('#key-scroll').scrollLeft > 100"), 'o dedo rolou a barra');
+  assert.equal(await hidden(), before, 'arrastar não abriu nada');
+  assert.equal(input.length, sent, 'arrastar não mandou tecla');
+  assert.deepEqual(await cut(), [], 'nenhuma tecla cortada depois de rolar');
+  const esc = await center('esc');
+  await touch('touchStart', [esc]); await touch('touchEnd', []);
+  await pause(300);
+  assert.equal(input.length, sent + 1, 'o toque manda a tecla uma vez');
   await send('Page.navigate', { url: base + '/?safari-test=1' });
   await until("document.querySelectorAll('.tab').length >= 3");
   assert.equal(await evaluate("document.querySelector('#systems').hidden"), true);

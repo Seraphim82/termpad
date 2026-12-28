@@ -63,6 +63,11 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **iPad em pé (foto do usuário, 2026-12-28):** a barra cortava a tecla `ctrl` e escondia as setas. As 18 teclas agora encolhem juntas (mínimo 36 px) de
   966 a 1100 px de largura; mais estreito que isso, a barra continua rolando.
   Conferido no iPad dele às 17:45: as 18 teclas e os três sistemas inteiros em pé. Às 17:50, com o Mail ao lado, os três sistemas aparecem inteiros e as teclas rolam.
+- **Tela dividida (usuário, 2026-12-28):** "o certo é eles acompanharem o redimensionamento da tela do app". Na meia tela dele (cerca de 699 px) havia teclas
+  escondidas atrás dos sistemas, e o dedo clicava em vez de rolar. Agora, de 560 a 800 px, as teclas quebram em linhas (9 + 9) e tudo fica à vista. Onde a
+  barra ainda rola, a tecla só vale ao soltar o dedo (`onBarPress`) e nenhuma aparece cortada (`barKeyWidth`).
+  Falta: de 801 a 965 px (e no iPad comum, 1180 px) a barra ainda rola, porque `system-switcher-browser.ts` exige a rolagem (`geometry.scroll`) em 820 e
+  1180. Mudar esse teste depende do ok do usuário.
 - **Medidas dos iPads, para testar a tela:** o do usuário é o Pro de 11" (M5), e ele pensa no de 13".
 
   | iPad Pro (M5) | Pixels (Apple) | Em pé, tela padrão | Em pé, "Mais Espaço" |
