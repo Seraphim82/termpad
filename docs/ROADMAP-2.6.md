@@ -102,6 +102,9 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   (`createIdleNotifier`, 200 caracteres e 3 s de silêncio fora da tela) toma a tela de abertura de um programa por tarefa terminada, e só se cala depois
   do primeiro aviso de verdade daquela aba (`claudeHooks`). Com as páginas vivas, o sistema escondido conta como fora da tela, então aparece mais.
   Reproduzir: abrir o `codex` numa aba e tocar em outro sistema em até 3 s. A decidir: calar o palpite quando há IA com avisos ligados na aba.
+- **Bug: o 🔔 do app não mostra como desligar os avisos (usuário, 2026-12-28).** Com o ntfy ligado no servidor, o painel só oferece "Criar ícone", "Usar app
+  ntfy" e "Agora não"; o "Desligar avisos" fica escondido dentro de "Usar app ntfy". O painel devia dizer o que está ligado (ícone, ntfy) e deixar
+  desligar cada um ali mesmo. Fazer junto do item 10.
 
 ### 9. "Como você quer trabalhar?" ao abrir um terminal — ⬜ (pedido do usuário, 2026-12-28)
 Ideia anotada em `docs/IDEIAS.md`. Ao abrir um terminal novo, um cartão pergunta:
