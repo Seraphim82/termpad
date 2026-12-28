@@ -101,6 +101,10 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
     liberada, já manda trabalhar.
 - Proposto, a confirmar: quem vigia o relógio é o TermPad, não a IA (não gasta cota e funciona com a administradora também parada); antes de pausar, cada
   IA salva o que fez e escreve onde parou, com uma folga de cota para isso; a pauta mostra a cota de cada uma.
+- **Todas as frentes ao mesmo tempo (decisão do usuário, 2026-12-27):** num projeto novo, a reunião de pauta pergunta **onde o programa vai rodar** (Mac,
+  Linux, Windows…). Quem monta o projeto escolhe. O trabalho anda pareado em todos os escolhidos, em vez de fazer um sistema e depois adaptar ao outro.
+- Proposto, a confirmar: um projeto só, com o que é comum feito uma vez e o que é próprio de cada sistema dividido entre as IAs; uma etapa só fecha
+  quando passa em todos os escolhidos; sistema desligado conta como "não verificado", nunca como "passou". Windows depende da 3.0.
 - A estudar: como o TermPad garante o combinado em cada IA (permissões diferentes em cada uma), em vez de só pedir por escrito.
 
 ## Limites
