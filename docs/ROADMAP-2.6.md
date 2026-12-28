@@ -57,6 +57,9 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   estado; a outra página aparece em 55 a 211 ms; conexão escondida de pé após 35 s; aviso do sistema escondido sai e o da tela não; página encerrada
   volta no toque seguinte. A medir no iPad: tempo real, memória, bateria e bloqueio longo.
 - **Avisos (decisão do usuário, 2026-12-28):** título "Linux · Codex" no lugar do emoji, frase curta embaixo. Feito (b1ac27b), falta ver no iPad.
+- **Conferido no iPad (usuário, 2026-12-28):** troca instantânea; depois de cerca de 1 hora fora, os dois sistemas voltaram sem precisar reconectar;
+  "Linux · Codex" chegou com o Linux escondido (dobrado, ver item 8) e com o iPad bloqueado, um só, pelo ícone: o Codex terminou às 17:35:46 e a foto
+  da tela bloqueada, das 17:35:54, já mostra o aviso. Falta: iPad em pé e em tela dividida, computador fora do ar, memória e bateria.
 - Aceite: o usuário experimenta no iPad e decide se segue. Se não ficar bom, a 2.6 para aqui.
 
 ### 2. Tela dividida entre sistemas — ⬜
