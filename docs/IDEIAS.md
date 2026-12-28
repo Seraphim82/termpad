@@ -4,6 +4,8 @@ Ideias anotadas para decidir depois. Nada aqui está aprovado nem entrou em rote
 
 ## Escolher o que abrir em cada terminal novo (2026-12-28)
 
+**Entrou na fila em 2026-12-28:** item 9 do `docs/ROADMAP-2.6.md`, com as decisões do usuário.
+
 Ao abrir uma tela de terminal, o termpad pergunta: abrir uma das IAs que tenho instaladas ou só o shell.
 
 Referência vista em outra ferramenta:

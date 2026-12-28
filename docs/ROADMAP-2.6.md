@@ -76,6 +76,29 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - CI: ao enviar um ajuste para um PR, cancelar as checagens antigas dele, para não ocuparem a fila das máquinas Mac.
 - README: as marcas dos sistemas são dos respectivos donos e o TermPad não tem ligação com eles; manter os créditos dos ícones.
 
+### 9. "Como você quer trabalhar?" ao abrir um terminal — ⬜ (pedido do usuário, 2026-12-28)
+Ideia anotada em `docs/IDEIAS.md`. Ao abrir um terminal novo, um cartão pergunta:
+
+```text
+Como você quer trabalhar?
+<pasta atual>
+
+> 1. Codex        · <modelo> · <esforço>
+  2. Claude Code  · <modelo> · <esforço>
+  3. Só terminal  · Abrir o shell
+```
+
+- **Decisões do usuário:** lista sempre as IAs instaladas na máquina em que se vai trabalhar; mostra modelo e esforço, e escreve "padrão" quando a
+  IA não informar; escolhe com 1/2/3, setas e Enter; Esc vai para o shell; não precisa de opção para desligar a pergunta.
+- Proposto: tocar na opção também escolhe (iPad sem teclado); a pergunta não aparece ao reconectar, restaurar abas ou abrir um workspace.
+- Caminho: a aba abre o shell e a IA é chamada dentro dele, para o terminal continuar aberto quando ela sair. Só comandos de uma lista fechada.
+- Rota nova com `checkHttpAuth`, que devolve só nome, modelo, esforço e pasta. Servidor antigo, sem a rota: abre o shell como hoje.
+- De onde ler (visto no Mac): Codex em `~/.codex/config.toml` (`model`, `model_reasoning_effort`); agy no `settings.json` dele (`model`, com o
+  esforço entre parênteses); Claude em `~/.claude/settings.json`, hoje sem modelo nem esforço definidos, então mostraria "padrão".
+- A conferir: o serviço pode não ter no `PATH` as pastas onde as IAs ficam (`~/.local/bin`, `/opt/homebrew/bin`). Hoje a aba nova abre sempre na pasta
+  configurada no servidor, não na pasta da aba anterior.
+- Muda só o servidor e a página; pela leitura do código, não exige reinstalar o app.
+
 ## Ideias em conversa com o usuário (2026-12-27, ainda sem ordem nem aprovação para fazer)
 
 ### A. Marcar na tela e mandar para a IA
