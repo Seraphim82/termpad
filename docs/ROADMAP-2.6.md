@@ -62,6 +62,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   da tela bloqueada, das 17:35:54, já mostra o aviso. Falta: iPad em pé e em tela dividida, computador fora do ar, memória e bateria.
 - **iPad em pé (foto do usuário, 2026-12-28):** a barra cortava a tecla `ctrl` e escondia as setas. As 18 teclas agora encolhem juntas (mínimo 36 px) de
   966 a 1100 px de largura; mais estreito que isso, a barra continua rolando.
+  Conferido no iPad dele às 17:45: as 18 teclas e os três sistemas inteiros em pé. Falta a troca com outro app ao lado, no app TermPad.
 - **Medidas dos iPads, para testar a tela:** o do usuário é o Pro de 11" (M5), e ele pensa no de 13".
 
   | iPad Pro (M5) | Pixels (Apple) | Em pé, tela padrão | Em pé, "Mais Espaço" |
@@ -123,6 +124,11 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   mostrado sem `.list` (`NotificationManager.willPresent`). Causa: `ntfyCoversNotice` só evita a repetição com o ntfy. O app não sabe se o ícone
   inscrito é deste iPad ou de outro aparelho (`webPushDevices` é só a contagem), então calar o aviso local por ela poderia deixar este iPad sem aviso.
   Fazer junto do item 10, quando o app passar a conhecer o ícone deste iPad.
+- **Bug: ao girar para em pé, a página pode ficar com a altura de deitado (foto do usuário, 2026-12-28, 17:45).** A largura girou (970 pontos), mas a barra
+  parou em 893 pontos, com preto embaixo: 893 = 970 (altura deitado) menos 77 da faixa do teclado. Não é sempre: às 17:37 a barra parou em 1331 de 1408,
+  o certo. Provável causa, ainda não reproduzida: `relayout` (`public/app.js`) lê `visualViewport.height` no evento e mais uma vez após 150 ms; se o
+  iPadOS atualiza a altura depois, sem novo evento, ela fica velha. Falta saber se já acontecia na 2.5.0 (essa lógica é antiga, mas o
+  `PageHostView` é novo). Antes de corrigir: reproduzir girando no simulador. Ideia: conferir de novo por cerca de 1 s quando a largura mudar.
 - **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
   na rodada seguinte. Provável: o zsh ainda gravava na pasta. A decidir: esperar o zsh sair antes de apagar.
 
