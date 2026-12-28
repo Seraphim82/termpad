@@ -95,6 +95,12 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   O que foi aprovado vale para aquele trabalho, e mudar o combinado no meio volta para a pessoa.
 - No fim, um relatório no mesmo formato: o que foi pedido, o que ficou pronto, o que foi testado, o que voltou para corrigir e o que falta decidir.
 - Proposto, a confirmar: depois de 3 devoluções da mesma tarefa, para e conta à pessoa; uma linha do tempo mostra quem está com o quê.
+- **Cota (decisão do usuário, 2026-12-27):** a administradora monitora a cota de todas.
+  - Percebeu que uma IA vai parar no meio: a própria administradora redistribui o trabalho e espera a renovação daquela IA para delegar a ela de novo.
+  - Todas no limite: **pausa o projeto inteiro**, como o botão de pânico de uma linha de montagem. Daí em diante vigia os relógios e, conforme cada IA é
+    liberada, já manda trabalhar.
+- Proposto, a confirmar: quem vigia o relógio é o TermPad, não a IA (não gasta cota e funciona com a administradora também parada); antes de pausar, cada
+  IA salva o que fez e escreve onde parou, com uma folga de cota para isso; a pauta mostra a cota de cada uma.
 - A estudar: como o TermPad garante o combinado em cada IA (permissões diferentes em cada uma), em vez de só pedir por escrito.
 
 ## Limites
