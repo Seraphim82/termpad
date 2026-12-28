@@ -74,6 +74,21 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - CI: ao enviar um ajuste para um PR, cancelar as checagens antigas dele, para não ocuparem a fila das máquinas Mac.
 - README: as marcas dos sistemas são dos respectivos donos e o TermPad não tem ligação com eles; manter os créditos dos ícones.
 
+## Ideias em conversa com o usuário (2026-12-27, ainda sem ordem nem aprovação para fazer)
+
+### A. Marcar na tela e mandar para a IA
+- Pré-visualização aberta dentro do app (hoje o 🔌 abre no Safari); **Marcar** congela a tela, a pessoa circula com o dedo ou o Pencil, escreve e toca em
+  **Enviar** (a IA que faz o trabalho) ou **Revisar** (outra IA opina, sem mexer). Aproveita o envio de imagem que já existe.
+- Mandar junto a página e o tamanho da tela, sem senha nem token do endereço. A pessoa vê a imagem e o destino antes.
+- A estudar: vídeo tocando pode sair preto na captura; exige reinstalar o app. A decidir: se a IA já começa ou se o recado espera um Enter.
+
+### B. IA administradora (orquestrador)
+- A pessoa escolhe uma IA como administradora. Ela divide o trabalho, manda cada parte para outra IA (fazer, revisar, dar opinião), dizendo
+  **como quer receber**, e junta tudo numa resposta só. Substitui o vai e vem manual de `TAREFA.md` e `ENTREGA.md`.
+- Limites propostos: a administradora não aprova pedidos no lugar da pessoa, não faz push, merge nem publicação; uma pasta por IA; limite de tarefas e de
+  idas e voltas; aviso quando a cota estiver acabando (item 5); botão **Parar tudo**.
+- Primeira versão proposta: cada envio aparece num cartão para a pessoa tocar em **Mandar**; automático só depois, se ela ligar.
+
 ## Limites
 
 - Só no app nativo. No Safari seria preciso juntar servidores e tokens numa página só, mais trabalhoso e menos seguro.
