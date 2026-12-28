@@ -105,6 +105,11 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Bug: o 🔔 do app não mostra como desligar os avisos (usuário, 2026-12-28).** Com o ntfy ligado no servidor, o painel só oferece "Criar ícone", "Usar app
   ntfy" e "Agora não"; o "Desligar avisos" fica escondido dentro de "Usar app ntfy". O painel devia dizer o que está ligado (ícone, ntfy) e deixar
   desligar cada um ali mesmo. Fazer junto do item 10.
+- **Bug: aviso dobrado com o app aberto e o ícone ligado (iPad, 2026-12-28).** Um pedido só ao Codex no Linux, com o Mac na tela e o ntfy desligado:
+  "Linux · Codex" apareceu duas vezes seguidas. Um é o aviso local do app e o outro vem do ícone; só um ficou na Central, porque o do app é
+  mostrado sem `.list` (`NotificationManager.willPresent`). Causa: `ntfyCoversNotice` só evita a repetição com o ntfy. O app não sabe se o ícone
+  inscrito é deste iPad ou de outro aparelho (`webPushDevices` é só a contagem), então calar o aviso local por ela poderia deixar este iPad sem aviso.
+  Fazer junto do item 10, quando o app passar a conhecer o ícone deste iPad.
 
 ### 9. "Como você quer trabalhar?" ao abrir um terminal — ⬜ (pedido do usuário, 2026-12-28)
 Ideia anotada em `docs/IDEIAS.md`. Ao abrir um terminal novo, um cartão pergunta:
