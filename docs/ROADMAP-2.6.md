@@ -134,6 +134,11 @@ Como você quer trabalhar?
   quando passa em todos os escolhidos; sistema desligado conta como "não verificado", nunca como "passou". Windows depende da 3.0.
 - A estudar: como o TermPad garante o combinado em cada IA (permissões diferentes em cada uma), em vez de só pedir por escrito.
 
+### C. Tailscale do Linux e do Windows
+- Pedido do usuário em 2026-12-28: "anota ai para discutirmos depois o tailscale do linux e provavelmente do windows também". Falta ele dizer o que quer discutir.
+- O que aconteceu naquele dia, para lembrar: o Tailscale do Mac estava desligado e o Linux não era encontrado; ao entrar no Linux por SSH, o Tailscale
+  pediu confirmação num link, e a primeira tentativa caiu por um limite de tempo posto pelo Claude.
+
 ## Limites
 
 - Só no app nativo. No Safari seria preciso juntar servidores e tokens numa página só, mais trabalhoso e menos seguro.
