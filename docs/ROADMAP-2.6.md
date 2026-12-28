@@ -173,7 +173,7 @@ Como você quer trabalhar?
   configurada no servidor, não na pasta da aba anterior.
 - Muda só o servidor e a página; pela leitura do código, não exige reinstalar o app.
 
-### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 1 (pedido do usuário, 2026-12-28)
+### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 1 aprovada (pedido do usuário, 2026-12-28)
 
 - **Problema:** um ícone por servidor, todos com a cara do TermPad, confunde na hora de abrir. Só o app deve abrir terminal.
 - **Decidido pelo usuário:** um ícone branco com "T|>" (o `>` verde no alto da barra forma um P, pontas retas) e "Avisos" embaixo:
@@ -181,7 +181,10 @@ Como você quer trabalhar?
 - **Etapas:** 1. provar no iPad um ícone recebendo de dois computadores, cada um com a própria chave (dois service workers, um escopo por servidor);
   se não der, voltar ao usuário antes de compartilhar chave. 2. ícone e tela de avisos. 3. o app cadastra os avisos de cada servidor já salvo.
   4. junto: fim do aviso repetido e 🔔 mostrando o que está ligado. 5. tocar no aviso tenta abrir o app. 6. apagar os ícones antigos.
-- **Etapa 1, inscrição (iPad, 2026-12-28 18:52):** um ícone aceitou duas inscrições diferentes, uma por chave. Falta conferir a chegada dos avisos.
+- **Etapa 1, inscrição (iPad, 2026-12-28 18:52):** um ícone aceitou duas inscrições diferentes, uma por chave. Enviados às 18:55:29 (Mac) e
+  18:55:47 (Linux), com o iPad bloqueado: o usuário viu os dois chegarem. A foto das 18:56 mostra "Linux · Codex" com o ícone novo; o do Mac não aparece
+  nela, só no relato. O iPadOS acrescenta sozinho a linha "from TP Avisos". **Etapa 1 aprovada: não é preciso compartilhar chave.** Falta, no aceite
+  final, o aviso do Linux com o Mac desligado.
 - **Windows (pedido do usuário):** quando existir, entra neste mesmo ícone como mais um sistema, sem criar ícone novo. A lista não pode ter o número
   de sistemas fixo.
 - **Instalador:** ícone e tela vão no pacote do Mac e do Linux. A Apple não deixa instalador criar ícone no iPad: o app oferece na primeira conexão e
