@@ -90,8 +90,12 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Autonomia (decisão do usuário, 2026-12-27):** a administradora manda sozinha, sem a pessoa tocar em nada a cada envio. Ela recebe e analisa cada entrega:
   ficou ruim, devolve para a mesma IA com o que corrigir; precisa de um acerto leve, ela mesma resolve e avança; ficou bom, segue. Com a pessoa, ela
   discute o resultado e o que for decisão dela.
-- Proposto, a confirmar: um combinado no começo de cada trabalho (quais IAs, quais pastas, o que pode sem perguntar); depois de 3 devoluções da mesma
-  tarefa, para e conta à pessoa; uma linha do tempo mostra quem está com o quê.
+- **Reunião de pauta (decisão do usuário, 2026-12-27):** antes de começar, a administradora apresenta a pauta: o que entendeu do pedido, quem faz o quê,
+  em qual pasta, como cada um entrega, o que pode sem perguntar e o que fica de fora. A pessoa **aprova ou altera**; só então o trabalho começa.
+  O que foi aprovado vale para aquele trabalho, e mudar o combinado no meio volta para a pessoa.
+- No fim, um relatório no mesmo formato: o que foi pedido, o que ficou pronto, o que foi testado, o que voltou para corrigir e o que falta decidir.
+- Proposto, a confirmar: depois de 3 devoluções da mesma tarefa, para e conta à pessoa; uma linha do tempo mostra quem está com o quê.
+- A estudar: como o TermPad garante o combinado em cada IA (permissões diferentes em cada uma), em vez de só pedir por escrito.
 
 ## Limites
 
