@@ -60,6 +60,7 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/touch-scroll.js": { path: join(publicDir, "touch-scroll.js"), type: "text/javascript; charset=utf-8" },
   "/themes.js": { path: join(publicDir, "themes.js"), type: "text/javascript; charset=utf-8" },
   "/app.js": { path: join(publicDir, "app.js"), type: "text/javascript; charset=utf-8", template: true },
+  "/systems.js": { path: join(publicDir, "systems.js"), type: "text/javascript; charset=utf-8" },
   "/style.css": { path: join(publicDir, "style.css"), type: "text/css; charset=utf-8" },
   "/icon.svg": { path: join(publicDir, "icon.svg"), type: "image/svg+xml" },
   "/apple-touch-icon.png": { path: join(publicDir, "apple-touch-icon.png"), type: "image/png" },

@@ -19,6 +19,34 @@ final class TerminalBridge: ObservableObject {
     var onPageToken: ((String) -> Void)?
     /// Endereço que a página já está usando (token adotado dela): trocar para ele não recarrega.
     var adoptedURL: URL?
+    var onSwitchSystem: ((SwitchSystem) -> Void)?
+    var onDisplayed: ((URL?) -> Void)?
+    var displayedURL: URL?
+    var switchStates: [String: SwitchState] = [:]
+    var switching = false
+
+    func publishSystems() {
+        guard !isLoading, !switching, displayedURL != nil, displayedURL == currentURL, let data = try? JSONEncoder().encode(switchStates),
+              let json = String(data: data, encoding: .utf8) else { return }
+        webView?.evaluateJavaScript("window.termpadSystems?.update(\(json))", completionHandler: nil)
+    }
+
+    func beginSwitch() {
+        switching = true
+        displayedURL = nil
+        webView?.isUserInteractionEnabled = false
+        webView?.endEditing(true)
+        webView?.resignFirstResponder()
+    }
+
+    /// Atualiza a identidade após token adotado sem recarregar o documento já visível.
+    func adoptDisplay(_ url: URL) {
+        currentURL = url
+        if displayedURL != nil {
+            displayedURL = url
+            Task { @MainActor in onDisplayed?(url) }
+        }
+    }
 
     func newTab() { eval("window.termpadBridge?.newTab()") }
     func closeTab() { eval("window.termpadBridge?.closeTab()") }
@@ -38,6 +66,7 @@ final class TerminalBridge: ObservableObject {
 
     /// Item 15: entrega à página a imagem copiada no iPad (ela confere o tipo, envia ao Mac e escreve o caminho).
     func pasteImage(_ data: Data, mime: String) {
+        guard !switching else { return }
         webView?.callAsyncJavaScript(
             "window.termpadBridge?.pasteImage(data, type)",
             arguments: ["data": data.base64EncodedString(), "type": mime],
@@ -50,6 +79,8 @@ final class TerminalBridge: ObservableObject {
 
     func reload() {
         loadError = nil
+        displayedURL = nil
+        onDisplayed?(nil)
         isLoading = true
         if let url = currentURL ?? webView?.url {
             var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
@@ -61,7 +92,7 @@ final class TerminalBridge: ObservableObject {
     }
 
     private func eval(_ js: String) {
-        guard let webView else {
+        guard !switching, let webView else {
             print("[termpad] eval skipped: webView is nil (\(js))")
             return
         }
@@ -177,6 +208,7 @@ final class TermpadWKWebView: WKWebView {
     }
 
     override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        guard bridge?.switching != true else { return }
         for press in presses {
             guard let key = press.key else { continue }
             let mods = key.modifierFlags.intersection([.command, .control, .alternate, .shift])
@@ -243,6 +275,7 @@ struct TerminalWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "termpadToken")
         config.userContentController.add(context.coordinator, name: "termpadCopy")
         config.userContentController.add(context.coordinator, name: "termpadAwake")
+        config.userContentController.add(context.coordinator, name: "termpadSystem")
 
         let webView = TermpadWKWebView(frame: .zero, configuration: config)
         webView.bridge = bridge
@@ -275,7 +308,7 @@ struct TerminalWebView: UIViewRepresentable {
             // O token novo veio da própria página: ela já está conectada com ele, não recarrega.
             bridge.adoptedURL = nil
             context.coordinator.lastLoadedURL = url
-            bridge.currentURL = url
+            bridge.adoptDisplay(url)
             return
         }
         if context.coordinator.lastLoadedURL != url {
@@ -292,6 +325,7 @@ struct TerminalWebView: UIViewRepresentable {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadNotify")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadToken")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadCopy")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadSystem")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadAwake")
         coordinator.setAwake(false)
     }
@@ -299,6 +333,7 @@ struct TerminalWebView: UIViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler, WKDownloadDelegate, UIDocumentPickerDelegate, UIScrollViewDelegate {
         let bridge: TerminalBridge
         var lastLoadedURL: URL?
+        private var currentNavigation: WKNavigation?
         private var downloadDestinations: [ObjectIdentifier: URL] = [:]
         private var activeExportDirs: [ObjectIdentifier: URL] = [:]
         private var awakeExpiry: Task<Void, Never>?
@@ -332,6 +367,17 @@ struct TerminalWebView: UIViewRepresentable {
         /// Página nova (recarga ou troca de servidor): a tela volta ao normal até ela pedir de novo.
         func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
             setAwake(false)
+            currentNavigation = navigation
+        }
+
+        // Só perde a confirmação quando o novo documento toma a tela (downloads não contam).
+        func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+            guard navigation === currentNavigation else { return }
+            bridge.displayedURL = nil
+            Task { @MainActor in
+                self.bridge.isLoading = true
+                self.bridge.onDisplayed?(nil)
+            }
         }
 
         private static func cleanupStaleDownloads() {
@@ -346,6 +392,19 @@ struct TerminalWebView: UIViewRepresentable {
         }
 
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+            if message.name == "termpadSystem" {
+                let origin = message.frameInfo.securityOrigin
+                guard !bridge.switching, !bridge.isLoading,
+                      bridge.displayedURL == lastLoadedURL,
+                      let loadedURL = lastLoadedURL,
+                      let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
+                      let system = SwitchSystem.fromPageMessage(message.body,
+                        isMainFrame: message.frameInfo.isMainFrame, scheme: origin.protocol,
+                        host: origin.host, port: origin.port, baseURL: loaded.baseURL)
+                else { return }
+                bridge.onSwitchSystem?(system)
+                return
+            }
             if message.name == "termpadAwake" {
                 let origin = message.frameInfo.securityOrigin
                 guard let loadedURL = lastLoadedURL,
@@ -524,20 +583,32 @@ struct TerminalWebView: UIViewRepresentable {
         /// de fato para o WebKit (igual, ou com `termpad_reload` para forçar recarga).
         func load(url: URL, requestURL: URL? = nil, in webView: WKWebView) {
             lastLoadedURL = url
+            bridge.displayedURL = nil
             Task { @MainActor in
+                bridge.onDisplayed?(nil)
                 bridge.currentURL = url
                 bridge.loadError = nil
                 bridge.isLoading = true
             }
             var request = URLRequest(url: requestURL ?? url, cachePolicy: .reloadIgnoringLocalCacheData)
             request.timeoutInterval = 10
-            webView.load(request)
+            currentNavigation = webView.load(request)
         }
 
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
             Task { @MainActor in
-                bridge.isLoading = false
-                bridge.loadError = nil
+                guard navigation === self.currentNavigation,
+                      let expected = self.lastLoadedURL, let shown = webView.url,
+                      let config = ConnectionConfig.parse(rawLink: expected.absoluteString),
+                      ConnectionConfig.isSameOrigin(scheme: shown.scheme ?? "", host: shown.host ?? "",
+                        port: shown.port ?? 0, baseURL: config.baseURL) else { return }
+                self.bridge.displayedURL = expected
+                self.bridge.switching = false
+                webView.isUserInteractionEnabled = true
+                self.bridge.isLoading = false
+                self.bridge.loadError = nil
+                self.bridge.onDisplayed?(expected)
+                self.bridge.publishSystems()
             }
             webView.evaluateJavaScript("window.termpadBridge?.focus()", completionHandler: nil)
         }
@@ -556,6 +627,10 @@ struct TerminalWebView: UIViewRepresentable {
             Task { @MainActor in
                 bridge.isLoading = false
                 bridge.loadError = error.localizedDescription
+                bridge.displayedURL = nil
+                bridge.switching = false
+                bridge.webView?.isUserInteractionEnabled = true
+                bridge.onDisplayed?(nil)
             }
         }
     }

@@ -3,6 +3,13 @@ import SwiftUI
 struct ContentView: View {
     @ObservedObject var bridge: TerminalBridge
     @Binding var showSettings: Bool
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var onlineSystems: Set<UUID> = []
+    @State private var displayedID: UUID?
+    @State private var systemMessage: String?
+    @State private var pendingSystem: SwitchSystem?
+    @State private var switchSource: UUID?
+
 
     @State private var vault: ServerVault = KeychainStore.loadVault()
     @State private var outdatedMessage: String?
@@ -106,8 +113,43 @@ struct ContentView: View {
             bridge.onOpenSettings = { showSettings = true }
             bridge.onRedeploy = { Task { await requestRedeploy() } }
             bridge.onPageToken = { token in Task { await adoptPageToken(token) } }
+            bridge.onSwitchSystem = { system in requestSystem(system) }
+            bridge.onDisplayed = { url in
+                displayedID = vault.activeProfile.flatMap { $0.launchURL == url ? $0.id : nil }
+                if let id = displayedID, vault.confirmUse(id) { persistVault() }
+                publishSystems()
+            }
             checkAppExpiry()
         }
+        .task(id: scenePhase == .active && !showSettings) {
+            guard scenePhase == .active, !showSettings else {
+                onlineSystems = []; publishSystems(); return
+            }
+            await pollSystems()
+        }
+        .alert("Trocar de sistema?", isPresented: Binding(
+            get: { pendingSystem != nil }, set: { if !$0 { pendingSystem = nil } }
+        )) {
+            Button("Trocar e recarregar", role: .destructive) {
+                guard scenePhase == .active, displayedID == switchSource,
+                      let system = pendingSystem, switchSource == vault.activeProfile?.id,
+                      let target = vault.target(for: system), onlineSystems.contains(target.id) else {
+                    pendingSystem = nil; return
+                }
+                pendingSystem = nil
+                bridge.beginSwitch()
+                displayedID = nil
+                vault.select(target.id)
+                persistVault()
+            }
+            Button("Cancelar", role: .cancel) { pendingSystem = nil }
+        } message: {
+            Text("A página vai recarregar. Texto ainda não enviado, edições e colagens abertas podem se perder. Termine ou copie antes de trocar. Os programas continuam no servidor de origem.")
+        }
+        .alert("Sistemas", isPresented: Binding(
+            get: { systemMessage != nil }, set: { if !$0 { systemMessage = nil } }
+        )) { Button("OK", role: .cancel) { systemMessage = nil } }
+        message: { Text(systemMessage ?? "") }
         .task(id: vault.activeProfile.map { "\($0.baseURL)|\($0.token)" }) {
             await checkServerVersion()
         }
@@ -191,6 +233,53 @@ struct ContentView: View {
                 onClose: { showSettings = false }
             )
             .preferredColorScheme(.dark)
+        }
+    }
+
+    private func publishSystems() {
+        bridge.switchStates = vault.switchStates(online: onlineSystems, displayedID: displayedID)
+        bridge.publishSystems()
+    }
+
+    private func requestSystem(_ system: SwitchSystem) {
+        guard scenePhase == .active, !showSettings, !bridge.switching,
+              displayedID == vault.activeProfile?.id else { return }
+        if let shown = vault.profiles.first(where: { $0.id == displayedID }),
+           SwitchSystem.from(platform: shown.platform) == system { return }
+        guard let target = vault.target(for: system) else {
+            systemMessage = "Ainda não há servidor desse sistema salvo."; return
+        }
+        guard onlineSystems.contains(target.id) else {
+            systemMessage = "Esse servidor não está respondendo ou recusou o acesso."; return
+        }
+        switchSource = vault.activeProfile?.id
+        pendingSystem = system
+    }
+
+    /// Um pedido por vez, só à frente; cancela ao sair. Sem cookies, cache nem redirecionamento.
+    private func pollSystems() async {
+        let config = URLSessionConfiguration.ephemeral
+        config.timeoutIntervalForRequest = 6
+        config.timeoutIntervalForResource = 6
+        let session = URLSession(configuration: config, delegate: SystemProbeDelegate(), delegateQueue: nil)
+        defer { session.invalidateAndCancel() }
+        while !Task.isCancelled {
+            for profile in vault.profiles {
+                guard !Task.isCancelled else { return }
+                guard let url = ConnectionConfig.versionURL(baseURL: profile.baseURL) else { continue }
+                var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+                request.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
+                let response = (try? await session.data(for: request))?.1 as? HTTPURLResponse
+                guard !Task.isCancelled else { return }
+                guard vault.profiles.contains(where: { $0.id == profile.id && $0.token == profile.token }) else { continue }
+                if response?.statusCode == 200 {
+                    onlineSystems.insert(profile.id)
+                    if vault.setPlatform(response?.value(forHTTPHeaderField: "X-Termpad-Platform"), for: profile.id) { persistVault() }
+                    if profile.id == displayedID, vault.confirmUse(profile.id) { persistVault() }
+                } else { onlineSystems.remove(profile.id) }
+                publishSystems()
+            }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
         }
     }
 
@@ -653,4 +742,11 @@ private struct ServerManagerView: View {
         tokenText = ""
         onClose()
     }
+}
+
+/// Não entrega Authorization a destinos de redirecionamento.
+private final class SystemProbeDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
 }

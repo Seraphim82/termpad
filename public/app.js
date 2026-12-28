@@ -4294,7 +4294,7 @@ uploadInput.addEventListener("change", () => {
 });
 
 // Barra de teclas: pointerdown + preventDefault mantém o teclado aberto.
-for (const btn of document.querySelectorAll("#keys button")) {
+for (const btn of document.querySelectorAll("#keys button[data-key]")) {
   btn.addEventListener("pointerdown", (ev) => {
     const key = /** @type {HTMLElement} */ (btn).dataset.key ?? "";
     if (key === "snippets") {
