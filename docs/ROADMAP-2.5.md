@@ -137,7 +137,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - 🟡 **(feito pelo Codex em 2026-12-27, revisado e juntado; provado na página real no Chrome; não precisa reinstalar o app; falta ver no iPad)** **Escolher os avisos na primeira conexão (aprovado pelo usuário, 2026-12-27):** quem usa só o app nativo não recebe aviso com o iPad
   bloqueado sem o ntfy, e o app só explica isso ao ligar o 🔔. Oferecer a escolha ao conectar em cada servidor: ícone da Tela de Início
   (direto, sem outro app; recomendado) ou ntfy. Se o ntfy já estiver ligado, dar um jeito de ver o nome do canal sem desligar e religar.
-- 🟡 **(feito pelo Claude em 2026-12-27 com o símbolo do sistema, 🍎 ou 🐧, no título; o nome da máquina não sai dela; falta ver no iPad)** **Nome do computador no aviso (aprovado pelo usuário, 2026-12-27):** com Mac e Linux juntos, os avisos são iguais e não dizem de onde
+- ✅ **(feito pelo Claude em 2026-12-27 com o símbolo do sistema, 🍎 ou 🐧, no título; o nome da máquina não sai dela; 🐧 conferido pelo usuário no iPad com o Linux, 🍎 falta)** **Nome do computador no aviso (aprovado pelo usuário, 2026-12-27):** com Mac e Linux juntos, os avisos são iguais e não dizem de onde
   vieram; isso confundiu os testes. Cuidado: no ntfy o texto passa pelo servidor dele, então decidir o que pode sair.
 - ✅ **Aviso de término do Claude Code e do Codex na VM:** repetido com o iPad inscrito no canal; os dois chegaram (usuário, 2026-12-27) e os
   envios foram conferidos no ntfy.
