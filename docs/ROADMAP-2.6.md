@@ -193,6 +193,10 @@ Como você quer trabalhar?
   serve no terminal, nem o do terminal no ícone. Prova: `test/avisos.test.ts` e `test/avisos-browser.ts` (push simulado).
   **Aprovada no iPad (Linux de teste, 19:26):** ícone criado pelo QR, avisos ligados e teste recebido na hora.
   Ainda mostra só o próprio computador e o 🔔 ainda cria o ícone antigo: isso muda nas etapas 3 e 4.
+- **Etapa 3, código (2026-12-28), com o passo a passo pedido pelo usuário:** em Configurar servidor, "Configurar avisos no Safari" (ou "Copiar link dos
+  avisos") pede a cada servidor salvo um código de uso único e junta tudo num link. O ícone conecta e testa um por vez ("Chegou?"), pula quem está fora
+  do ar e vira uma lista com liga/desliga. O token não sai do app; cada computador aceita o ícone de outro só em `/api/avisos/*` e só vindo de HTTPS
+  `*.ts.net`. Servidor salvo por HTTP fica de fora, com aviso. Prova no Chrome com três computadores falsos. **Falta conferir no iPad.**
 - **Windows (pedido do usuário):** quando existir, entra neste mesmo ícone como mais um sistema, sem criar ícone novo. A lista não pode ter o número
   de sistemas fixo.
 - **Instalador:** ícone e tela vão no pacote do Mac e do Linux. A Apple não deixa instalador criar ícone no iPad: o app oferece na primeira conexão e
