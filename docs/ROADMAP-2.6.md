@@ -38,7 +38,10 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Botões prontos e juntados na `feat/versao-2.6` (2026-12-28):** trocam recarregando a página. Verificação completa verde (1118 testes, 1112
   passaram, 6 pulados; e2e, Swift e build do iOS). Falta reinstalar o app e o usuário testar a troca no iPad.
 - **Visto no iPad com o Linux (2026-12-28):** os três aparecem, Linux amarelo com a bolinha. A pedido do usuário: barriga do pinguim branca e botões
-  mais à esquerda (o botão de teclado do iPadOS cobria o Windows). Falta testar a troca com um toque.
+  mais à esquerda (o botão de teclado do iPadOS cobria o Windows). 
+- **Troca com um toque conferida no iPad (usuário, 2026-12-28):** Mac ↔ Linux direta, sem QR nem pergunta, em no máximo 1,5 segundo. Ele perguntou se dá
+  para tirar essa espera. Medido: a página inteira (33 pedidos, cerca de 1 MB, sem compressão e com `no-store`) é baixada de novo a cada troca; o
+  Tailscale fica ligado o tempo todo e não é trocado. Primeiro ganho, pequeno: comprimir os arquivos. Solução de verdade: as páginas vivas deste item.
 - Aceite: o usuário experimenta no iPad e decide se segue. Se não ficar bom, a 2.6 para aqui.
 
 ### 2. Tela dividida entre sistemas — ⬜
