@@ -137,9 +137,12 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   Fazer junto do item 10, quando o app passar a conhecer o ícone deste iPad.
 - **Bug: ao girar para em pé, a página pode ficar com a altura de deitado (foto do usuário, 2026-12-28, 17:45).** A largura girou (970 pontos), mas a barra
   parou em 893 pontos, com preto embaixo: 893 = 970 (altura deitado) menos 77 da faixa do teclado. Não é sempre: às 17:37 a barra parou em 1331 de 1408,
-  o certo. Provável causa, ainda não reproduzida: `relayout` (`public/app.js`) lê `visualViewport.height` no evento e mais uma vez após 150 ms; se o
-  iPadOS atualiza a altura depois, sem novo evento, ela fica velha. Falta saber se já acontecia na 2.5.0 (essa lógica é antiga, mas o
-  `PageHostView` é novo). Antes de corrigir: reproduzir girando no simulador. Ideia: conferir de novo por cerca de 1 s quando a largura mudar.
+  o certo. Causa ainda não encontrada.
+  **Descartado no simulador (iPad Pro 11" M5, código real, aparelho girado por XCUITest, duas páginas e trocas de sistema):** com o teclado na tela, 34
+  de 34 giros ficaram certos, e a página usou sempre a altura que o iPadOS informou (`visualViewport`). Então conferir de novo na página, a ideia
+  anterior, não deve resolver. **Suspeita:** o iPadOS informa a posição velha do teclado quando há teclado físico, ou quando ele é solto na hora de
+  girar; o simulador não imita isso. Candidata a correção, só vista num ensaio que não vale como prova: o app soltar e retomar o foco do terminal
+  (`endEditing` + `becomeFirstResponder`) quando a posição do teclado não bater com a janela. Falta reproduzir no iPad.
 - **Bug: com outro app ao lado, os controles de janela do iPadOS (•••) cobrem o nome da primeira aba (foto do usuário, 2026-12-28, 17:50).** Só em janela
   dividida; em tela cheia não aparecem. A estudar: o app informar à página o espaço ocupado, e a barra de abas começar depois dele.
 - **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
