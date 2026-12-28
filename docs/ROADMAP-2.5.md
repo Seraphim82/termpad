@@ -87,7 +87,7 @@ hoje não muda**, e cada mudança leva um teste que prova isso.
 - 2026-12-27, usuário, no iPad com o app reinstalado e a VM: 📦, 🔀 com as linhas, 🗂, ⌘V de imagem, tela ligada com a IA trabalhando e
   trocar para o Mac e voltar sem pedir QR.
 
-### 6. Versão 2.5.0 — ⬜
+### 6. Versão 2.5.0 — 🟡 (preparada na `feat/versao-2.5.0`: número, notas e PDFs nos dois idiomas; faltam PR, conferir no iPad, tag e Release)
 - `package.json`, guias em português e inglês, PDFs, tag e Release. Push, PR e tag com autorização; quem publica é o usuário.
 
 ## Correções achadas no caminho

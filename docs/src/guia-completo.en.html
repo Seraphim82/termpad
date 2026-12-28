@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>termpad v2.0.0 — Full Guide &amp; Overview</title>
+<title>termpad v2.5.0 — Full Guide &amp; Overview</title>
 <link rel="stylesheet" href="pdf.css">
 <style>
   .hero { text-align: center; padding-top: 10mm; }
@@ -43,9 +43,9 @@
     <div class="pills">
       <span class="pill g">Open Source · MIT</span>
       <span class="pill p">Home Screen icon (PWA) + optional native app</span>
-      <span class="pill">994 Automated Tests</span>
+      <span class="pill">1102 Automated Tests</span>
       <span class="pill">Zero-Build · Node 23.6+</span>
-      <span class="pill g">v2.0.0</span>
+      <span class="pill g">v2.5.0</span>
     </div>
   </div>
 
@@ -65,20 +65,20 @@
 › Look at the screenshot sent from the iPad: <span class="p">~/termpad-uploads/ipad-screen.png</span>
 <span class="m">✔ Reading the file saved on the Mac (0600 permission)…</span>
 <span class="m">✔ Dev server running at</span> <span class="u">http://localhost:3000</span> <span class="m">(tap to open it in Safari on the iPad!)</span>
-<span class="g">✔ 994/994 tests passing · 0 vulnerabilities</span> · ready to deploy.</div>
+<span class="g">✔ 1102/1102 tests passing · 0 vulnerabilities</span> · ready to deploy.</div>
       <div class="keys"><span>⚡</span><span>📎</span><span>📥</span><span>esc</span><span>tab</span><span>⇧tab</span><span>^C</span><span>ctrl</span><span>←</span><span>↑</span><span>↓</span><span>→</span></div>
     </div>
   </div>
 
   <div class="grid3 stats">
-    <div class="card stat"><div class="n">994 / 994</div><div class="l">Tests (Node + Swift + Red Team)</div></div>
+    <div class="card stat"><div class="n">1102 / 1102</div><div class="l">Tests (Node + Swift + Red Team)</div></div>
     <div class="card stat"><div class="n">0</div><div class="l">Vulnerabilities &amp; Telemetry</div></div>
     <div class="card stat"><div class="n">100%</div><div class="l">Your Computer · Your Control</div></div>
   </div>
 
   <p class="install-link" style="text-align:center;margin-top:7mm">The installer speaks English and Portuguese. The iPad app is in Portuguese only for now,<br>so this guide quotes its buttons by their Portuguese name, with the meaning next to it.</p>
 
-  <div class="footer"><span>termpad v2.0.0 · Product Guide</span><span><a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a></span></div>
+  <div class="footer"><span>termpad v2.5.0 · Product Guide</span><span><a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a></span></div>
 </section>
 
 <!-- PAGE 2 · ARCHITECTURE & FEATURES -->
@@ -110,12 +110,12 @@
     <div class="card feat new"><span class="tag p">AI agents</span><h3>Claude Code, Codex and agy Alerts 🔔</h3><p>Finished, needs approval or waiting: the alert arrives <b>even with the iPad locked</b> (Web Push, no third-party app). Nothing is approved without your tap.</p></div>
   </div>
 
-  <div class="footer"><span>termpad v2.0.0 · Architecture &amp; Features</span><span>Page 2 of 5</span></div>
+  <div class="footer"><span>termpad v2.5.0 · Architecture &amp; Features</span><span>Page 2 of 5</span></div>
 </section>
 
-<!-- PAGE 3 · NEW IN 2.0 -->
+<!-- PAGE 3 · NEW IN VERSION 2 -->
 <section class="page">
-  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">What version 2.0 brought</span></div>
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">What version 2 brought</span></div>
 
   <h2>Follow your AIs from afar</h2>
   <p class="lead">The work goes on at the computer. You see what each AI is doing, read what it wants to change and decide with one tap.</p>
@@ -138,7 +138,7 @@
     <div class="card feat"><span class="tag a">Mac and Linux</span><h3>A Server on Both</h3><p>On Linux, one command downloads the ready-made package and creates a <code>systemd</code> service without sudo. The app shows "Mac" or "servidor", tabs follow the shell and AI agents work on Ubuntu.</p></div>
   </div>
 
-  <div class="footer"><span>termpad v2.0.0 · New in 2.0</span><span>Page 3 of 5</span></div>
+  <div class="footer"><span>termpad v2.5.0 · New in version 2</span><span>Page 3 of 5</span></div>
 </section>
 
 <!-- PAGE 4 · SHORTCUTS & COMMANDS -->
@@ -176,7 +176,7 @@
     <tr><td><code>npm run ios:deploy</code></td><td>Mac only (with Xcode): builds and installs/renews the iPad app (auto-renews in the last 48 h; <code>-- --renovar</code> earlier)</td></tr>
     <tr><td><code>npm run update</code></td><td>Updates everything: <code>git pull</code>, <code>npm ci</code> and service restart; tells you if the iPad app needs <code>ios:deploy</code></td></tr>
     <tr><td><code>npm run verify</code></td><td>Full check (same as CI): tests, e2e with a real zsh, Swift in 3 time zones and the iOS build</td></tr>
-    <tr><td><code>npm run check</code></td><td><code>tsc --noEmit</code>, the syntax of the files in <code>public/</code> and the 994 tests</td></tr>
+    <tr><td><code>npm run check</code></td><td><code>tsc --noEmit</code>, the syntax of the files in <code>public/</code> and the 1102 tests</td></tr>
   </table>
 
   <h2 class="mt">Environment Variables (Optional)</h2>
@@ -191,7 +191,7 @@
     <tr><td><code>TERMPAD_KEEP_AWAKE</code></td><td><code>1</code></td><td>Use <code>0</code> to turn off <code>caffeinate -s</code> in launchd</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v2.0.0 · Shortcuts &amp; Commands</span><span>Page 4 of 5</span></div>
+  <div class="footer"><span>termpad v2.5.0 · Shortcuts &amp; Commands</span><span>Page 4 of 5</span></div>
 </section>
 
 <!-- PAGE 5 · SECURITY & INSTALLATION -->
@@ -222,11 +222,11 @@ curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install.sh 
   </div>
 
   <div class="card mt-s cta">
-    <div><span class="tag g">Open Source · Free · MIT License</span><p>Clean code, 994 tests green on GitHub Actions, ready for you to use or contribute.</p></div>
+    <div><span class="tag g">Open Source · Free · MIT License</span><p>Clean code, 1102 tests green on GitHub Actions, ready for you to use or contribute.</p></div>
     <b style="font-size:9pt"><a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a></b>
   </div>
 
-  <div class="footer"><span>termpad v2.0.0 · MIT License</span><span>Page 5 of 5</span></div>
+  <div class="footer"><span>termpad v2.5.0 · MIT License</span><span>Page 5 of 5</span></div>
 </section>
 
 </body>
