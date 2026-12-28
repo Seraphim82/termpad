@@ -1,0 +1,136 @@
+/**
+ * Ícone "TP Avisos": uma tela só de avisos, sem terminal.
+ *
+ * O ícone não recebe o token do termpad. Ele troca um código de uso único (avisos-pairing.json, separado do
+ * código do QR) por uma chave própria, que só abre /api/avisos/*. Quem pegar essa chave não chega ao terminal,
+ * aos arquivos nem ao git.
+ *
+ * ~/.termpad/avisos.json (0600) guarda, por ícone, o hash da chave e o endereço de push dele. A chave em si
+ * nunca vai para o disco daqui, e a inscrição completa fica em push-subscriptions.json, como as outras.
+ */
+import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { createPairingCode, redeemPairingCode } from "./pairing.ts";
+import type { PushChannels } from "./push-channels.ts";
+
+/** Ícones com acesso ao mesmo tempo (iPad, iPhone, recriados). O mais antigo sai. */
+export const MAX_ICONS = 5;
+/** Este computador na lista de sistemas. */
+export const HERE = "aqui";
+
+interface Icon {
+  keyHash: string;
+  /** Endereço de push deste ícone para este computador; null = avisos desligados. */
+  endpoint: string | null;
+}
+
+export interface AvisosSystem {
+  id: string;
+  name: string;
+  vapidPublicKey: string;
+  on: boolean;
+}
+
+export type AvisosResult = { ok: true } | { ok: false; error: "unknown_system" | "invalid_subscription" | "off" | "failed" };
+
+export interface Avisos {
+  /** Código de uso único para criar o ícone (3 minutos). */
+  newCode(): { code: string; expiresAt: number };
+  /** Troca o código pela chave limitada. null = código errado, usado ou vencido. */
+  redeem(code: unknown): string | null;
+  /** Identifica o ícone pela chave. null = chave desconhecida. */
+  icon(key: string): string | null;
+  systems(icon: string): AvisosSystem[];
+  turnOn(icon: string, system: unknown, subscription: unknown): AvisosResult;
+  turnOff(icon: string, system: unknown): AvisosResult;
+  test(icon: string, system: unknown): Promise<AvisosResult>;
+}
+
+const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
+const hashOf = (key: string) => createHash("sha256").update(key).digest("hex");
+
+function load(file: string): Icon[] {
+  try {
+    const d = JSON.parse(readFileSync(file, "utf8")) as { icons?: unknown };
+    if (!Array.isArray(d.icons)) return [];
+    return d.icons.flatMap((i: Partial<Icon> | null) =>
+      typeof i?.keyHash === "string" && /^[0-9a-f]{64}$/.test(i.keyHash)
+        ? [{ keyHash: i.keyHash, endpoint: typeof i.endpoint === "string" ? i.endpoint : null }]
+        : [],
+    );
+  } catch {
+    return [];
+  }
+}
+
+function save(file: string, icons: Icon[]): void {
+  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+  const tmp = `${file}.tmp-${process.pid}-${randomBytes(4).toString("hex")}`;
+  writeFileSync(tmp, JSON.stringify({ icons }, null, 2) + "\n", { mode: 0o600 });
+  chmodSync(tmp, 0o600);
+  renameSync(tmp, file);
+}
+
+export function createAvisos(opts: { stateDir: string; name: string; channels: PushChannels }): Avisos {
+  const file = join(opts.stateDir, "avisos.json");
+  const pairingFile = join(opts.stateDir, "avisos-pairing.json");
+  const { channels } = opts;
+  const find = (id: string) => load(file).find((i) => i.keyHash === id);
+  const setEndpoint = (id: string, endpoint: string | null) =>
+    save(file, load(file).map((i) => (i.keyHash === id ? { ...i, endpoint } : i)));
+
+  return {
+    newCode: () => createPairingCode(pairingFile),
+    redeem(code) {
+      if (!redeemPairingCode(pairingFile, code)) return null;
+      const key = randomBytes(32).toString("base64url");
+      const icons = [...load(file), { keyHash: hashOf(key), endpoint: null }];
+      // O ícone que sai da lista não teria mais como se desligar: para de receber junto.
+      for (const old of icons.slice(0, -MAX_ICONS)) if (old.endpoint) channels.unsubscribe(old.endpoint);
+      save(file, icons.slice(-MAX_ICONS));
+      return key;
+    },
+    icon(key) {
+      if (!KEY_RE.test(key)) return null;
+      const got = Buffer.from(hashOf(key), "hex");
+      let found: string | null = null;
+      for (const i of load(file)) if (timingSafeEqual(got, Buffer.from(i.keyHash, "hex"))) found = i.keyHash;
+      return found;
+    },
+    systems(id) {
+      const endpoint = find(id)?.endpoint ?? null;
+      return [
+        {
+          id: HERE,
+          name: opts.name,
+          vapidPublicKey: channels.config().vapidPublicKey,
+          // A Apple pode ter dito que o endereço morreu (404/410): aí ele já saiu da lista de envio.
+          on: endpoint !== null && channels.isSubscribed(endpoint),
+        },
+      ];
+    },
+    turnOn(id, system, subscription) {
+      if (system !== HERE) return { ok: false, error: "unknown_system" };
+      if (!channels.subscribe(subscription).ok) return { ok: false, error: "invalid_subscription" };
+      const endpoint = (subscription as { endpoint: string }).endpoint;
+      const before = find(id)?.endpoint;
+      if (before && before !== endpoint) channels.unsubscribe(before);
+      setEndpoint(id, endpoint);
+      return { ok: true };
+    },
+    turnOff(id, system) {
+      if (system !== HERE) return { ok: false, error: "unknown_system" };
+      const endpoint = find(id)?.endpoint;
+      if (endpoint) channels.unsubscribe(endpoint);
+      setEndpoint(id, null);
+      return { ok: true };
+    },
+    async test(id, system) {
+      if (system !== HERE) return { ok: false, error: "unknown_system" };
+      const endpoint = find(id)?.endpoint;
+      if (!endpoint || !channels.isSubscribed(endpoint)) return { ok: false, error: "off" };
+      return (await channels.testDevice(endpoint)) ? { ok: true } : { ok: false, error: "failed" };
+    },
+  };
+}

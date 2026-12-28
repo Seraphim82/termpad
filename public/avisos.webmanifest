@@ -1,0 +1,10 @@
+{
+  "id": "/avisos/",
+  "name": "TP Avisos",
+  "short_name": "TP Avisos",
+  "scope": "/avisos/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [{ "src": "/avisos/icon-512.png", "sizes": "512x512", "type": "image/png" }]
+}

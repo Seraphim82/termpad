@@ -1,0 +1,21 @@
+:root { color-scheme: light; --ink: #111; --soft: #5f6368; --line: #e3e5e8; --green: #0b7a3b; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: #fff; color: var(--ink); font: 18px/1.5 system-ui, -apple-system, sans-serif; }
+main { max-width: 640px; margin: 0 auto; padding: calc(40px + env(safe-area-inset-top)) 24px 40px; }
+h1 { margin: 0 0 8px; font-size: 32px; }
+p { margin: 0 0 20px; color: var(--soft); }
+ol { padding-left: 24px; }
+li { margin: 6px 0; }
+#systems { margin: 0; padding: 0; list-style: none; }
+#systems li { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 0; padding: 18px 0; border-top: 1px solid var(--line); }
+#systems .name { flex: 1 1 160px; font-size: 21px; font-weight: 600; }
+#systems .state { display: block; color: var(--soft); font-size: 16px; font-weight: 400; }
+#systems .on .state { color: var(--green); }
+button { min-height: 44px; padding: 0 20px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 600 17px system-ui, sans-serif; }
+button.primary, #access button { border-color: var(--green); background: var(--green); color: #fff; }
+button:disabled { opacity: .5; }
+#access { display: flex; flex-wrap: wrap; gap: 12px; }
+#access label { flex: 1 0 100%; }
+#access input { flex: 1 1 260px; min-height: 44px; padding: 0 14px; border: 1px solid #8a9099; border-radius: 12px; font: 17px ui-monospace, Menlo, monospace; }
+#status { min-height: 27px; margin-top: 20px; color: var(--ink); }

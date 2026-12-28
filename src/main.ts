@@ -12,6 +12,7 @@ import { hardenLogPermissions, rotateLogIfOversized } from "./launchd.ts";
 import { homedir } from "node:os";
 import { systemMark } from "./notify.ts";
 import { createPushChannels } from "./push-channels.ts";
+import { createAvisos } from "./avisos.ts";
 import { codexHooksFile } from "./notify-setup.ts";
 import { PortShares } from "./port-share.ts";
 import { createSpawner, notifyUrlFor } from "./pty.ts";
@@ -53,6 +54,7 @@ const channels = createPushChannels({
   mark: systemMark(),
   onError: (msg) => console.error(`[termpad] aviso: ${msg}`),
 });
+const avisos = createAvisos({ stateDir: dirname(config.tokenFile), name: systemMark(), channels });
 const server = createServer({
   redeploy,
   token,
@@ -62,6 +64,7 @@ const server = createServer({
   // Uma linha por pedido de aprovação (agente, ferramenta, resultado; nunca o comando nem chave): vai para o server.log.
   log: (line) => console.log(`${new Date().toISOString()} ${line}`),
   channels,
+  avisos,
   spawn: createSpawner(config, { url: notifyUrlFor(config.host, config.port), key: notifyKey }),
   shellName: shellTabName(config.shell),
   sessionTtlMs: config.sessionTtlMs,

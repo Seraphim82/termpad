@@ -35,6 +35,7 @@ import {
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
+import type { Avisos, AvisosResult } from "./avisos.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
 import type { ApprovalDiff } from "./approval-diff.ts";
 import {
@@ -109,6 +110,8 @@ export interface ServerOptions {
   push?: (kind: NotifyKind, agent: NotifyAgent) => Promise<PushResult>;
   /** Controle dos avisos pelo botão 🔔 (Web Push, ntfy, hooks). Ausente = rotas /api/push/* dão 503. */
   channels?: PushChannels;
+  /** Tela do ícone "TP Avisos". Ausente = rotas /api/avisos/* dão 503. */
+  avisos?: Avisos;
   /** Código de pareamento de uso único (~/.termpad/pairing.json). Ausente = /api/pair dá 503. */
   pairingFile?: string;
 }
@@ -425,12 +428,17 @@ export function createServer(opts: ServerOptions): TermpadServer {
 
   /** `extraSecret`: segredo adicional aceito só pela rota que o passar (ex.: chave de avisos). */
   function checkHttpAuth(req: IncomingMessage, res: ServerResponse, extraSecret?: string): boolean {
+    return passAuth(req, res, () => isAuthorized(req, opts.token, extraSecret));
+  }
+
+  /** Porta única das rotas com segredo: limite de tentativas por IP e 401 iguais para todas. */
+  function passAuth(req: IncomingMessage, res: ServerResponse, authorized: () => boolean): boolean {
     const ip = clientIp(req);
     if (authLimiter.isBlocked(ip)) {
       res.writeHead(429, SECURITY_HEADERS).end();
       return false;
     }
-    if (!isAuthorized(req, opts.token, extraSecret)) {
+    if (!authorized()) {
       authLimiter.recordFailure(ip);
       res.writeHead(401, SECURITY_HEADERS).end();
       return false;
@@ -674,6 +682,74 @@ export function createServer(opts: ServerOptions): TermpadServer {
       const { code } = createPairingCode(opts.pairingFile);
       sendJson(res, 201, { code, expiresInSec: PAIRING_TTL_MS / 1000 });
       return;
+    }
+
+    // Ícone "TP Avisos". Criar o código exige o token; o resto usa a chave limitada do ícone, que não abre
+    // nenhuma outra rota (e o token não serve aqui: cada ícone cuida só dos próprios avisos).
+    if (pathname.startsWith("/api/avisos/")) {
+      const avisos = opts.avisos;
+      if (!avisos) {
+        req.resume();
+        sendJson(res, 503, { error: "avisos_unavailable" });
+        return;
+      }
+      const route = `${req.method} ${pathname}`;
+      const ip = clientIp(req);
+      const field = (body: unknown, name: string): unknown =>
+        typeof body === "object" && body !== null ? (body as Record<string, unknown>)[name] : undefined;
+      const withBody = (fn: (body: unknown) => void | Promise<void>) =>
+        void readJsonBody(req)
+          .then(fn)
+          .catch(() => {
+            if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+          });
+      if (route === "POST /api/avisos/code") {
+        if (!checkHttpAuth(req, res)) return;
+        req.resume();
+        sendJson(res, 201, { code: avisos.newCode().code, expiresInSec: PAIRING_TTL_MS / 1000 });
+        return;
+      }
+      if (route === "POST /api/avisos/pair") {
+        if (authLimiter.isBlocked(ip)) {
+          req.resume();
+          res.writeHead(429, SECURITY_HEADERS).end();
+          return;
+        }
+        withBody((body) => {
+          const key = avisos.redeem(field(body, "code"));
+          if (key) return sendJson(res, 200, { key });
+          authLimiter.recordFailure(ip);
+          sendJson(res, 401, { error: "pairing_invalid" });
+        });
+        return;
+      }
+      const icon = avisos.icon(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "");
+      if (!passAuth(req, res, () => icon !== null) || !icon) return;
+      const reply = (r: AvisosResult) => {
+        if (r.ok) sendJson(res, 200, { systems: avisos.systems(icon) });
+        else sendJson(res, r.error === "unknown_system" ? 404 : r.error === "off" ? 409 : r.error === "failed" ? 502 : 400, { error: r.error });
+      };
+      switch (route) {
+        case "GET /api/avisos/systems":
+          reply({ ok: true });
+          return;
+        case "POST /api/avisos/on":
+          withBody((body) => reply(avisos.turnOn(icon, field(body, "system"), field(body, "subscription"))));
+          return;
+        case "POST /api/avisos/off":
+          withBody((body) => reply(avisos.turnOff(icon, field(body, "system"))));
+          return;
+        case "POST /api/avisos/test":
+          withBody(async (body) => {
+            if (!notifyThrottle.allow(`avisos-test|${icon}`)) return sendJson(res, 429, { error: "too_many_notifications" });
+            reply(await avisos.test(icon, field(body, "system")));
+          });
+          return;
+        default:
+          req.resume();
+          sendJson(res, 404, { error: "not_found" });
+          return;
+      }
     }
 
     // Botão 🔔: configuração dos avisos. Só o token principal (a chave de avisos não serve aqui).
