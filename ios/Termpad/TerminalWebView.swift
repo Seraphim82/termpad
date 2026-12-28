@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 import UIKit
 import WebKit
@@ -25,6 +26,24 @@ final class TerminalBridge: ObservableObject {
     var displayedURL: URL?
     var switchStates: [String: SwitchState] = [:]
     var switching = false
+    /// Página que está na tela. As outras seguem vivas, mas fora da janela.
+    var isFront = false
+    /// Encerrada pelo iPadOS enquanto estava escondida: recarrega quando for mostrada.
+    var needsRevival = false
+
+    /// Recomeça a página do zero (encerrada ou que não carregou), com endereço novo para não virar troca de âncora.
+    func revive() {
+        guard let url = currentURL else { return }
+        needsRevival = false
+        loadError = nil
+        displayedURL = nil
+        isLoading = true
+        onDisplayed?(nil)
+        var request = URLRequest(url: ConnectionConfig.forcedReloadURL(url, nonce: UUID().uuidString),
+                                 cachePolicy: .reloadIgnoringLocalCacheData)
+        request.timeoutInterval = 10
+        webView?.load(request)
+    }
 
     func publishSystems() {
         guard !isLoading, !switching, displayedURL != nil, displayedURL == currentURL, let data = try? JSONEncoder().encode(switchStates),
@@ -45,14 +64,6 @@ final class TerminalBridge: ObservableObject {
         switching = false
         webView?.isUserInteractionEnabled = true
         webView?.evaluateJavaScript("window.termpadBridge?.cancelSystemSwitch?.()", completionHandler: nil)
-    }
-
-    func beginSwitch() {
-        switching = true
-        displayedURL = nil
-        webView?.isUserInteractionEnabled = false
-        webView?.endEditing(true)
-        webView?.resignFirstResponder()
     }
 
     /// Atualiza a identidade após token adotado sem recarregar o documento já visível.
@@ -117,6 +128,69 @@ final class TerminalBridge: ObservableObject {
                 print("[termpad] JS error for \(js): \(error.localizedDescription)")
             }
         }
+    }
+}
+
+/// Páginas vivas (2.6): uma ponte por servidor aberto. `front` é a da tela; menus e atalhos só falam com ela.
+@MainActor
+final class LivePages: ObservableObject {
+    @Published private(set) var live = LivePageSet()
+    private var bridges: [UUID: TerminalBridge] = [:]
+    private var watchers: [UUID: AnyCancellable] = [:]
+    /// Enquanto não há servidor na tela: os menus continuam existindo, sem página.
+    private let idle = TerminalBridge()
+    /// Liga os avisos de uma ponte nova ao app.
+    var onCreate: ((UUID, TerminalBridge) -> Void)?
+
+    var front: TerminalBridge { live.shown.flatMap { bridges[$0] } ?? idle }
+    /// Ordem fixa: a troca não reorganiza as views.
+    var ids: [UUID] { live.ids.sorted { $0.uuidString < $1.uuidString } }
+    func bridge(_ id: UUID) -> TerminalBridge? { bridges[id] }
+
+    /// Quem teria de fechar para `id` aparecer.
+    func victim(_ id: UUID, sameSystem: (UUID) -> Bool) -> TerminalBridge? {
+        live.victim(showing: id, sameSystem: sameSystem).flatMap { bridges[$0] }
+    }
+
+    func show(_ id: UUID, sameSystem: (UUID) -> Bool) {
+        guard live.shown != id else { return }
+        let old = front
+        if bridges[id] == nil { create(id) }
+        var next = live
+        if let out = next.show(id, sameSystem: sameSystem) { drop(out) }
+        old.isFront = false
+        bridges[id]?.isFront = true
+        live = next
+        if let page = bridges[id], page.needsRevival || page.loadError != nil { page.revive() }
+    }
+
+    func preload(_ id: UUID, sameSystem: (UUID) -> Bool) {
+        var next = live
+        guard next.preload(id, sameSystem: sameSystem) else { return }
+        create(id)
+        live = next
+    }
+
+    func keep(_ existing: Set<UUID>) {
+        var next = live
+        let gone = next.keep(existing)
+        guard !gone.isEmpty else { return }
+        gone.forEach(drop)
+        live = next
+    }
+
+    private func create(_ id: UUID) {
+        let bridge = TerminalBridge()
+        bridges[id] = bridge
+        // A tela mostra "conectando" e erro da ponte da frente: repassa as mudanças dela.
+        watchers[id] = bridge.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }
+        onCreate?(id, bridge)
+    }
+
+    private func drop(_ id: UUID) {
+        bridges[id]?.isFront = false
+        bridges[id] = nil
+        watchers[id] = nil
     }
 }
 
@@ -275,18 +349,62 @@ final class TermpadWKWebView: WKWebView {
     @objc private func handleTab9() { Task { @MainActor in bridge?.gotoTab(8) } }
 }
 
+/// Moldura de uma página viva. Escondida, a página sai da janela: ela mesma passa a se declarar "não visível"
+/// ao servidor (os avisos daquele sistema continuam chegando) e para de receber teclado e toques.
+final class PageHostView: UIView {
+    let webView: TermpadWKWebView
+
+    init(webView: TermpadWKWebView) {
+        self.webView = webView
+        super.init(frame: .zero)
+        backgroundColor = .black
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("sem storyboard") }
+
+    // Escondida também acompanha o tamanho da tela: ao voltar, o terminal já está na medida certa.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if webView.frame != bounds { webView.frame = bounds }
+    }
+
+    func setFront(_ front: Bool) {
+        guard front != (webView.superview === self) else { return }
+        if front {
+            isHidden = false
+            webView.frame = bounds
+            addSubview(webView)
+            // Primeiro a página aparece; o teclado, que é a parte demorada, vem no quadro seguinte.
+            DispatchQueue.main.async { [self] in
+                guard webView.superview === self else { return }
+                webView.becomeFirstResponder()
+                webView.bridge?.focus()
+            }
+        } else {
+            webView.endEditing(true)
+            webView.removeFromSuperview()
+            isHidden = true
+        }
+    }
+}
+
 /// WKWebView em tela cheia real do iPadOS, fundo preto sem flash branco e relato claro de erros.
 struct TerminalWebView: UIViewRepresentable {
     let url: URL
     let bridge: TerminalBridge
+    let isFront: Bool
 
     func makeCoordinator() -> Coordinator {
         Coordinator(bridge: bridge)
     }
 
-    func makeUIView(context: Context) -> TermpadWKWebView {
+    func makeUIView(context: Context) -> PageHostView {
         let config = WKWebViewConfiguration()
         config.allowsInlineMediaPlayback = true
+        // Página viva fora da janela: sem isto o WebKit a suspende e a conexão cai.
+        config.preferences.inactiveSchedulingPolicy = .none
         config.userContentController.add(context.coordinator, name: "termpadNotify")
         config.userContentController.add(context.coordinator, name: "termpadToken")
         config.userContentController.add(context.coordinator, name: "termpadCopy")
@@ -314,11 +432,16 @@ struct TerminalWebView: UIViewRepresentable {
         webView.uiDelegate = context.coordinator
 
         bridge.webView = webView
+        let host = PageHostView(webView: webView)
+        host.setFront(isFront)
         context.coordinator.load(url: url, in: webView)
-        return webView
+        return host
     }
 
-    func updateUIView(_ webView: TermpadWKWebView, context: Context) {
+    func updateUIView(_ host: PageHostView, context: Context) {
+        let webView = host.webView
+        host.setFront(isFront)
+        if !isFront { context.coordinator.setAwake(false) }
         webView.bridge = bridge
         bridge.webView = webView
         if let adopted = bridge.adoptedURL, adopted == url {
@@ -338,7 +461,9 @@ struct TerminalWebView: UIViewRepresentable {
         }
     }
 
-    static func dismantleUIView(_ uiView: TermpadWKWebView, coordinator: Coordinator) {
+    static func dismantleUIView(_ host: PageHostView, coordinator: Coordinator) {
+        let uiView = host.webView
+        uiView.stopLoading()
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadNotify")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadToken")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadCopy")
@@ -355,11 +480,16 @@ struct TerminalWebView: UIViewRepresentable {
         private var downloadDestinations: [ObjectIdentifier: URL] = [:]
         private var activeExportDirs: [ObjectIdentifier: URL] = [:]
         private var awakeExpiry: Task<Void, Never>?
+        private var lastRevival: Date?
+        /// Quem pediu a tela ligada por último: uma página não desliga o pedido da outra.
+        @MainActor private static weak var awakeOwner: Coordinator?
+        /// Só na primeira página do app: a segunda não pode apagar um download em andamento da outra.
+        private static let cleanupOnce: Void = cleanupStaleDownloads()
 
         init(bridge: TerminalBridge) {
             self.bridge = bridge
             super.init()
-            Self.cleanupStaleDownloads()
+            _ = Self.cleanupOnce
         }
 
         /// A página ocupa a tela inteira e rola por dentro (xterm). A janela do WebView fica sempre
@@ -373,12 +503,41 @@ struct TerminalWebView: UIViewRepresentable {
         func setAwake(_ on: Bool) {
             awakeExpiry?.cancel()
             awakeExpiry = nil
-            UIApplication.shared.isIdleTimerDisabled = on
-            guard on else { return }
+            guard on, bridge.isFront else {
+                if Self.awakeOwner === self {
+                    Self.awakeOwner = nil
+                    UIApplication.shared.isIdleTimerDisabled = false
+                }
+                return
+            }
+            Self.awakeOwner = self
+            UIApplication.shared.isIdleTimerDisabled = true
             awakeExpiry = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: ConnectionConfig.pageAwakeSeconds * 1_000_000_000)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, Self.awakeOwner === self else { return }
+                Self.awakeOwner = nil
                 UIApplication.shared.isIdleTimerDisabled = false
+            }
+        }
+
+        /// O iPadOS encerrou a página (falta de memória). O que roda no servidor não se perde.
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            setAwake(false)
+            bridge.displayedURL = nil
+            bridge.switching = false
+            webView.isUserInteractionEnabled = true
+            let last = lastRevival.map { Date().timeIntervalSince($0) }
+            switch PageRevival.after(isFront: bridge.isFront, sinceLast: last) {
+            case .whenShown:
+                bridge.needsRevival = true
+                bridge.onDisplayed?(nil)
+            case .now:
+                lastRevival = Date()
+                bridge.revive()
+            case .giveUp:
+                bridge.isLoading = false
+                bridge.loadError = "O iPad encerrou esta página por falta de memória."
+                bridge.onDisplayed?(nil)
             }
         }
 
@@ -412,7 +571,7 @@ struct TerminalWebView: UIViewRepresentable {
         func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
             if message.name == "termpadSystemRequest" {
                 let origin = message.frameInfo.securityOrigin
-                guard !bridge.switching, !bridge.isLoading,
+                guard bridge.isFront, !bridge.switching, !bridge.isLoading,
                       bridge.displayedURL == lastLoadedURL,
                       let loadedURL = lastLoadedURL,
                       let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
@@ -425,7 +584,7 @@ struct TerminalWebView: UIViewRepresentable {
             }
             if message.name == "termpadSystem" {
                 let origin = message.frameInfo.securityOrigin
-                guard !bridge.switching, !bridge.isLoading,
+                guard bridge.isFront, !bridge.switching, !bridge.isLoading,
                       bridge.displayedURL == lastLoadedURL,
                       let loadedURL = lastLoadedURL,
                       let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
@@ -455,7 +614,7 @@ struct TerminalWebView: UIViewRepresentable {
             if message.name == "termpadCopy" {
                 // Item 11: seleção feita com o dedo vai direto para a área de transferência do iPad.
                 let origin = message.frameInfo.securityOrigin
-                guard let loadedURL = lastLoadedURL,
+                guard bridge.isFront, let loadedURL = lastLoadedURL,
                       let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
                       let text = ConnectionConfig.copyTextFromPageMessage(
                         message.body,
@@ -472,7 +631,7 @@ struct TerminalWebView: UIViewRepresentable {
             if message.name == "termpadToken" {
                 let origin = message.frameInfo.securityOrigin
                 // O endereço carregado tem o servidor e o token atual (#t=).
-                guard let loadedURL = lastLoadedURL,
+                guard bridge.isFront, let loadedURL = lastLoadedURL,
                       let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
                       let token = ConnectionConfig.tokenFromPageMessage(
                         message.body,

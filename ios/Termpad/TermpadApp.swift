@@ -2,7 +2,9 @@ import SwiftUI
 
 @main
 struct TermpadApp: App {
-    @StateObject private var bridge = TerminalBridge()
+    @StateObject private var pages = LivePages()
+    /// Menus e atalhos falam só com a página que está na tela.
+    private var bridge: TerminalBridge { pages.front }
     @State private var showSettings = false
 
     init() {
@@ -11,7 +13,7 @@ struct TermpadApp: App {
 
     var body: some Scene {
         WindowGroup {
-            ContentView(bridge: bridge, showSettings: $showSettings)
+            ContentView(pages: pages, showSettings: $showSettings)
                 .preferredColorScheme(.dark)
         }
         .commands {

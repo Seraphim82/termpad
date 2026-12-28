@@ -1,7 +1,9 @@
 import SwiftUI
 
 struct ContentView: View {
-    @ObservedObject var bridge: TerminalBridge
+    @ObservedObject var pages: LivePages
+    /// Ponte da página que está na tela.
+    private var bridge: TerminalBridge { pages.front }
     @Binding var showSettings: Bool
     @Environment(\.scenePhase) private var scenePhase
     @State private var onlineSystems: Set<UUID> = []
@@ -37,9 +39,14 @@ struct ContentView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            if let active = vault.activeProfile, let url = active.launchURL {
-                TerminalWebView(url: url, bridge: bridge)
-                    .ignoresSafeArea()
+            if let active = vault.activeProfile, active.launchURL != nil {
+                ForEach(pages.ids, id: \.self) { id in
+                    if let page = pages.bridge(id), let url = vault.profiles.first(where: { $0.id == id })?.launchURL {
+                        TerminalWebView(url: url, bridge: page, isFront: id == pages.live.shown)
+                            .ignoresSafeArea()
+                            .allowsHitTesting(id == pages.live.shown)
+                    }
+                }
 
                 if let system = checkingSystem {
                     HStack {
@@ -125,20 +132,14 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            bridge.onOpenSettings = { showSettings = true }
-            bridge.onRedeploy = { Task { await requestRedeploy() } }
-            bridge.onPageToken = { token in Task { await adoptPageToken(token) } }
-            bridge.onSwitchSystem = { system in requestSystem(SystemSwitchRequest(system: system, hasUnsaved: true)) }
-            bridge.onSystemRequest = { request in requestSystem(request) }
-            bridge.onDisplayed = { url in
-                cancelSystemRequests()
-                displayedID = vault.activeProfile.flatMap { $0.launchURL == url ? $0.id : nil }
-                onlineSystems = SystemSwitchRules.onlineAfter(onlineSystems, loaded: displayedID, result: nil)
-                if let id = displayedID, vault.confirmUse(id) { persistVault() }
-                publishSystems()
-            }
+            pages.onCreate = connect
+            // Ainda sem página: o menu Ajuda continua respondendo.
+            if pages.live.shown == nil { pages.front.onRedeploy = { Task { await requestRedeploy() } } }
+            syncPages()
             checkAppExpiry()
         }
+        // Escolha na lista, QR novo ou servidor apagado: as páginas acompanham o cofre.
+        .onChange(of: vault) { syncPages() }
         .task(id: scenePhase == .active && !showSettings) {
             guard scenePhase == .active, !showSettings else {
                 systemsForeground = false
@@ -151,7 +152,7 @@ struct ContentView: View {
         .alert("Trocar de sistema?", isPresented: Binding(
             get: { pendingSystem != nil }, set: { if !$0 { pendingSystem = nil } }
         )) {
-            Button("Trocar e recarregar", role: .destructive) {
+            Button("Trocar e fechar", role: .destructive) {
                 guard scenePhase == .active, displayedID == switchSource,
                       let system = pendingSystem, switchSource == vault.activeProfile?.id,
                       let target = vault.target(for: system), onlineSystems.contains(target.id) else {
@@ -162,7 +163,7 @@ struct ContentView: View {
             }
             Button("Cancelar", role: .cancel) { pendingSystem = nil }
         } message: {
-            Text("A página vai recarregar. Texto ainda não enviado, edições e colagens abertas podem se perder. Termine ou copie antes de trocar. Caracteres em composição ou aguardando envio também podem ser descartados. Os programas e o texto já enviado continuam no servidor de origem.")
+            Text("Só cabem dois sistemas abertos: a página do que está escondido vai fechar. Texto ainda não enviado, edições e colagens abertas podem se perder. Termine ou copie antes de trocar. Caracteres em composição ou aguardando envio também podem ser descartados. Os programas e o texto já enviado continuam no servidor de origem.")
         }
         .alert("Sistemas", isPresented: Binding(
             get: { systemMessage != nil }, set: { if !$0 { systemMessage = nil } }
@@ -254,6 +255,47 @@ struct ContentView: View {
         }
     }
 
+    /// Liga os avisos de uma página nova ao app.
+    private func connect(_ id: UUID, _ bridge: TerminalBridge) {
+        bridge.onOpenSettings = { showSettings = true }
+        bridge.onRedeploy = { Task { await requestRedeploy() } }
+        bridge.onPageToken = { token in Task { await adoptPageToken(token) } }
+        bridge.onSwitchSystem = { system in requestSystem(SystemSwitchRequest(system: system, hasUnsaved: true)) }
+        bridge.onSystemRequest = { request in requestSystem(request) }
+        bridge.onDisplayed = { url in
+            if url != nil { onlineSystems = SystemSwitchRules.onlineAfter(onlineSystems, loaded: id, result: nil) }
+            // Página de trás carregando ou caindo não mexe no que está na tela.
+            guard pages.live.shown == id else { publishSystems(); return }
+            cancelSystemRequests()
+            syncDisplayed()
+        }
+    }
+
+    /// Põe na tela a página do servidor ativo. Se ela já está viva, só aparece: não recarrega.
+    private func syncPages() {
+        pages.keep(Set(vault.profiles.map(\.id)))
+        if let active = vault.activeProfile, pages.live.shown != active.id {
+            cancelSystemRequests()
+            pages.show(active.id, sameSystem: vault.sameSystem(as: active.id))
+        }
+        syncDisplayed()
+    }
+
+    private func syncDisplayed() {
+        let shown = bridge.displayedURL
+        displayedID = vault.activeProfile.flatMap { shown != nil && $0.launchURL == shown && $0.id == pages.live.shown ? $0.id : nil }
+        if let id = displayedID, vault.confirmUse(id) { persistVault() }
+        publishSystems()
+        preloadOther()
+    }
+
+    /// Com a página da tela pronta, abre por trás a do outro sistema que já respondeu.
+    private func preloadOther() {
+        guard systemsForeground, let shown = displayedID,
+              let other = vault.preloadCandidate(online: onlineSystems, shown: shown) else { return }
+        pages.preload(other.id, sameSystem: vault.sameSystem(as: other.id))
+    }
+
     private func publishSystems() {
         bridge.switchStates = vault.switchStates(online: onlineSystems, displayedID: displayedID)
         bridge.publishSystems()
@@ -280,7 +322,7 @@ struct ContentView: View {
         let shownSystem = vault.activeProfile.flatMap { SwitchSystem.from(platform: $0.platform) }
         let action = SystemSwitchRules.request(sameSystem: shownSystem == request.system,
             saved: target != nil, online: target.map { onlineSystems.contains($0.id) } ?? false,
-            hasUnsaved: request.hasUnsaved, checking: checkingSystem != nil || pendingSystem != nil)
+            hasUnsaved: false, checking: checkingSystem != nil || pendingSystem != nil)
         switch action {
         case .ignore: return
         case .missing: systemMessage = "Ainda não há servidor desse sistema salvo."
@@ -295,7 +337,7 @@ struct ContentView: View {
                       vault.target(for: request.system) == target else { return }
                 checkingSystem = nil
                 applySystemReply(reply, profile: target)
-                let next = SystemSwitchRules.afterProbe(reply.status, current: true, hasUnsaved: request.hasUnsaved)
+                let next = SystemSwitchRules.afterProbe(reply.status, current: true, hasUnsaved: false)
                 resolveSystemAction(next, request: request)
             }
         default: resolveSystemAction(action, request: request)
@@ -315,28 +357,29 @@ struct ContentView: View {
         }
     }
 
-    /// Repete a leitura depois de uma checagem demorada e congela envios antes da navegação.
+    /// Página viva aparece na hora. Só quando outra precisa fechar para dar lugar é que ela é congelada e conferida.
     private func finishSystemSwitch(_ system: SwitchSystem, confirmed: Bool) async {
         let source = displayedID, epoch = activityEpoch
         guard let target = vault.target(for: system), onlineSystems.contains(target.id),
               contextIsCurrent(source: source, epoch: epoch), !bridge.switching else { return }
-        let latestRisk = await bridge.prepareSystemSwitch(confirmed: confirmed)
-        guard !Task.isCancelled, contextIsCurrent(source: source, epoch: epoch),
-              vault.target(for: system) == target else {
-            bridge.cancelPreparedSwitch(); return
+        if let victim = pages.victim(target.id, sameSystem: vault.sameSystem(as: target.id)), !victim.needsRevival {
+            let latestRisk = await victim.prepareSystemSwitch(confirmed: confirmed)
+            guard !Task.isCancelled, contextIsCurrent(source: source, epoch: epoch),
+                  vault.target(for: system) == target else {
+                victim.cancelPreparedSwitch(); return
+            }
+            let action = SystemSwitchRules.request(sameSystem: false, saved: true, online: true,
+                hasUnsaved: confirmed ? false : latestRisk)
+            if action == .confirm {
+                victim.cancelPreparedSwitch()
+                switchSource = source
+                pendingSystem = system
+                return
+            }
         }
-        let action = SystemSwitchRules.request(sameSystem: false, saved: true, online: true,
-            hasUnsaved: confirmed ? false : latestRisk)
-        if action == .confirm {
-            bridge.cancelPreparedSwitch()
-            switchSource = source
-            pendingSystem = system
-            return
-        }
-        bridge.beginSwitch()
-        displayedID = nil
         vault.select(target.id)
         persistVault()
+        syncPages()
     }
 
     private func applySystemReply(_ reply: SystemProbeReply, profile: ServerProfile) {
@@ -347,6 +390,7 @@ struct ContentView: View {
             if profile.id == displayedID, vault.confirmUse(profile.id) { persistVault() }
         }
         publishSystems()
+        preloadOther()
     }
 
     /// Uma consulta por vez, compartilhada com o toque. Conserva o estado até nova resposta.

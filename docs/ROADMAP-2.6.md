@@ -43,7 +43,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   para tirar essa espera. Medido: a página inteira (33 pedidos, cerca de 1 MB, sem compressão e com `no-store`) é baixada de novo a cada troca; o
   Tailscale fica ligado o tempo todo e não é trocado. Decisão dele: ir direto para as páginas vivas; comprimir os arquivos
   "não faz sentido, é trabalho desperdiçado".
-- **Plano das páginas vivas (2026-12-28, esperando aprovação):**
+- **Plano das páginas vivas (aprovado pelo usuário em 2026-12-28, com o segundo sistema abrindo sozinho por trás):**
   1. Regras puras em Swift, com teste: quais páginas ficam vivas (uma por sistema, no máximo duas), qual sai quando entra outra, quando recarregar.
   2. Cada servidor vivo ganha a própria página e a própria ponte com o app. O toque só mostra a outra: sem recarregar, sem pergunta e sem perder
      rascunho. Teclado, atalhos, colar e downloads vão só para a página à mostra.
@@ -52,6 +52,11 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   4. No iPad: tempo da troca, memória e bateria com uma e com duas páginas, e quanto tempo a conexão da página escondida dura.
   - A página escondida precisa se declarar "não visível" ao servidor, para os avisos daquele sistema continuarem chegando (`shouldPush`). A conferir no iPad.
   - Nenhum token passa de uma página para a outra. Só o app muda; exige reinstalar. Se não ficar bom, os botões de hoje continuam.
+- **Páginas vivas: código pronto (2026-12-28), falta o iPad.** A página escondida sai da janela (`PageHostView`), então se declara "não visível", e o
+  WebKit não a suspende (`inactiveSchedulingPolicy`). Provado no simulador com o código real e dois servidores falsos: 10 trocas sem recarregar nem perder
+  estado; a outra página aparece em 55 a 211 ms; conexão escondida de pé após 35 s; aviso do sistema escondido sai e o da tela não; página encerrada
+  volta no toque seguinte. A medir no iPad: tempo real, memória, bateria e bloqueio longo.
+- **Avisos (decisão do usuário, 2026-12-28):** título "Linux · Codex" no lugar do emoji, frase curta embaixo. Feito (b1ac27b), falta ver no iPad.
 - Aceite: o usuário experimenta no iPad e decide se segue. Se não ficar bom, a 2.6 para aqui.
 
 ### 2. Tela dividida entre sistemas — ⬜

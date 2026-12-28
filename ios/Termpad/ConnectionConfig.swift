@@ -854,3 +854,76 @@ extension ServerVault {
         return targets + profiles.filter { !ids.contains($0.id) }
     }
 }
+
+/// Quais servidores ficam com a página viva (2.6): o que está na tela e, no máximo, mais um por trás.
+/// Só decide; quem cria e desmonta as páginas é o app.
+struct LivePageSet: Equatable {
+    static let limit = 2
+    /// Do mais recente para o mais antigo.
+    private(set) var ids: [UUID] = []
+    private(set) var shown: UUID?
+
+    /// Página que sai para `id` aparecer. Uma por sistema: o outro servidor do mesmo sistema sai primeiro.
+    func victim(showing id: UUID, sameSystem: (UUID) -> Bool = { _ in false }) -> UUID? {
+        guard !ids.contains(id) else { return nil }
+        if let twin = ids.first(where: sameSystem) { return twin }
+        return ids.count < Self.limit ? nil : ids.last
+    }
+
+    /// Mostra `id`; devolve a página que deve ser desmontada, se houver.
+    @discardableResult
+    mutating func show(_ id: UUID, sameSystem: (UUID) -> Bool = { _ in false }) -> UUID? {
+        let out = victim(showing: id, sameSystem: sameSystem)
+        ids.removeAll { $0 == id || $0 == out }
+        ids.insert(id, at: 0)
+        shown = id
+        return out
+    }
+
+    /// Abre `id` por trás. Nunca tira ninguém: só entra se houver lugar e já existir uma página na tela.
+    @discardableResult
+    mutating func preload(_ id: UUID, sameSystem: (UUID) -> Bool = { _ in false }) -> Bool {
+        guard shown != nil, !ids.contains(id), ids.count < Self.limit, !ids.contains(where: sameSystem) else { return false }
+        ids.append(id)
+        return true
+    }
+
+    /// Servidor apagado: a página dele fecha. Devolve as que saíram.
+    @discardableResult
+    mutating func keep(_ existing: Set<UUID>) -> [UUID] {
+        let gone = ids.filter { !existing.contains($0) }
+        ids.removeAll { !existing.contains($0) }
+        if let shown, !existing.contains(shown) { self.shown = nil }
+        return gone
+    }
+}
+
+/// Página encerrada pelo iPadOS (memória): a da tela volta na hora, a escondida só quando for mostrada.
+/// Se cair de novo logo em seguida, mostra o erro em vez de recarregar sem parar.
+enum PageRevival: Equatable {
+    case now, whenShown, giveUp
+
+    static func after(isFront: Bool, sinceLast: TimeInterval?) -> PageRevival {
+        if !isFront { return .whenShown }
+        if let sinceLast, sinceLast < 10 { return .giveUp }
+        return .now
+    }
+}
+
+extension ServerVault {
+    func sameSystem(as id: UUID) -> (UUID) -> Bool {
+        func system(_ id: UUID) -> SwitchSystem? {
+            profiles.first { $0.id == id }.flatMap { SwitchSystem.from(platform: $0.platform) }
+        }
+        let wanted = system(id)
+        return { other in other != id && wanted != nil && system(other) == wanted }
+    }
+
+    /// Servidor a abrir por trás: o de outro sistema que já respondeu. Sem sistema conhecido, nenhum.
+    func preloadCandidate(online: Set<UUID>, shown: UUID) -> ServerProfile? {
+        guard let platform = profiles.first(where: { $0.id == shown })?.platform,
+              let current = SwitchSystem.from(platform: platform) else { return nil }
+        return SwitchSystem.allCases.filter { $0 != current }.compactMap { target(for: $0) }
+            .first { online.contains($0.id) }
+    }
+}
