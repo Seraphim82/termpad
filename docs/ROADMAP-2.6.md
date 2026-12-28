@@ -62,7 +62,15 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - Juntar só linhas quebradas pela largura da tela; na dúvida, mostrar o link antes. Nada abre sozinho; o link não vai para logs nem avisos.
 - Login que termina em `127.0.0.1` ou `localhost`: avisar "termine este login no navegador do computador".
 
-### 7. Acertos pequenos — ⬜
+### 7. "Atualizar tudo" pelo app — ⬜ (aprovado pelo usuário, 2026-12-27)
+- No menu Ajuda: atualiza o TermPad do Mac e depois reinstala o app do iPad, sem precisar ir até o Mac. Avisa antes que as abas vão fechar.
+- Hoje **Reinstalar app agora** usa o código que já está no Mac (`POST /api/redeploy` roda `ios-deploy`); não atualiza o Mac antes.
+- A atualização precisa rodar fora do serviço e das abas: numa cópia do GitHub, `src/update.ts` reinicia o serviço de dentro do próprio processo,
+  e a aba que o chamou fecha no meio. Manter a volta sozinha para a versão anterior e mostrar o resultado quando o app reabrir.
+- Rota nova com `checkHttpAuth`, comando fixo (nada vindo da página) e um pedido por vez. Ligado ao Linux: só atualiza o servidor; o app continua com o Mac.
+- Antes, conferir com a 2.5.0 que o **Ajuda** sozinho instala uma versão nova do app.
+
+### 8. Acertos pequenos — ⬜
 - CI: ao enviar um ajuste para um PR, cancelar as checagens antigas dele, para não ocuparem a fila das máquinas Mac.
 - README: as marcas dos sistemas são dos respectivos donos e o TermPad não tem ligação com eles; manter os créditos dos ícones.
 
