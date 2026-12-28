@@ -1439,6 +1439,11 @@ body.neon-glow .xterm-rows span,
 #keys.has-systems { padding-right: calc(92px + env(safe-area-inset-right)); }
 /* Com a tela deitada sobra espaço: os três ficam onde o usuário marcou, mais afastados do canto. */
 @media (min-width: 1200px) { #keys.has-systems { padding-right: calc(140px + env(safe-area-inset-right)); } }
+/* iPad Pro de 11" em pé, com "Mais Espaço" (970 px), e o de 13" (1032 px): as teclas encolhem juntas para caber inteiras. Mais estreito que isso não cabe, e a barra rola. */
+@media (min-width: 966px) and (max-width: 1100px) {
+  #keys.has-systems #key-scroll { gap: 4px; }
+  #keys.has-systems #key-scroll button { flex: 1 1 0; min-width: 36px; max-width: 48px; padding: 0; font-size: 13px; }
+}
 #keys #systems button { position: relative; min-width: 44px; width: 44px; height: 36px; color: #666; }
 #systems svg { width: 25px; height: 25px; vertical-align: middle; pointer-events: none; }
 #keys #systems [data-system="mac"].online { color: #fff; }

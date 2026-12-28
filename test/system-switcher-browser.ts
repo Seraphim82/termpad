@@ -118,6 +118,27 @@ try {
     writeFileSync(new URL(name + '.png', artifacts), Buffer.from(screenshot.data, 'base64'));
     writeFileSync(new URL(name + '.json', artifacts), JSON.stringify(geometry, null, 2));
   }
+  // iPad Pro de 11" em pé, com "Mais Espaço" (970 x 1408): e o de 13": nenhuma tecla cortada (visto no iPad do usuário em 2026-12-28).
+  for (const [name, width, height] of [['ipad-11-retrato', 970, 1408], ['ipad-13-retrato', 1032, 1376]] as const) {
+    await send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 2, mobile: true });
+    await pause(300);
+    const standing = await evaluate(`(() => {
+      const area = document.querySelector('#key-scroll'), box = area.getBoundingClientRect();
+      const keys = [...area.querySelectorAll('button')];
+      return { overflow: area.scrollWidth - area.clientWidth, systemsRight: document.querySelector('#systems').getBoundingClientRect().right,
+        outside: keys.filter(b => b.getBoundingClientRect().right > box.right + 0.5).length, count: keys.length,
+        narrowest: Math.min(...keys.map(b => b.getBoundingClientRect().width)), clipped: keys.filter(b => b.scrollWidth > b.clientWidth).map(b => b.dataset.key) };
+    })()`);
+    writeFileSync(new URL(name + '.json', artifacts), JSON.stringify(standing, null, 2));
+    writeFileSync(new URL(name + '.png', artifacts), Buffer.from((await send("Page.captureScreenshot", { format: "png" })).data, 'base64'));
+    assert.equal(standing.count, 18);
+    assert.ok(standing.overflow <= 0 && standing.outside === 0, 'todas as teclas inteiras');
+    assert.ok(standing.narrowest >= 36, 'tecla ainda fácil de tocar');
+    assert.deepEqual(standing.clipped, [], 'texto cabe na tecla');
+    assert.ok(standing.systemsRight <= width - 84, 'canto do teclado livre');
+  }
+  await send("Emulation.setDeviceMetricsOverride", { width: 375, height: 820, deviceScaleFactor: 1, mobile: true }); // volta à última tela de cima
+  await pause(300);
   await evaluate("document.querySelector('[data-system=linux]').click()");
   assert.deepEqual(await evaluate('window.requestedSystems'), [], 'click sintético não troca');
   const click = async (system: string) => {

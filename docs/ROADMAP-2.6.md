@@ -60,6 +60,16 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Conferido no iPad (usuário, 2026-12-28):** troca instantânea; depois de cerca de 1 hora fora, os dois sistemas voltaram sem precisar reconectar;
   "Linux · Codex" chegou com o Linux escondido (dobrado, ver item 8) e com o iPad bloqueado, um só, pelo ícone: o Codex terminou às 17:35:46 e a foto
   da tela bloqueada, das 17:35:54, já mostra o aviso. Falta: iPad em pé e em tela dividida, computador fora do ar, memória e bateria.
+- **iPad em pé (foto do usuário, 2026-12-28):** a barra cortava a tecla `ctrl` e escondia as setas. As 18 teclas agora encolhem juntas (mínimo 36 px) de
+  966 a 1100 px de largura; mais estreito que isso, a barra continua rolando.
+- **Medidas dos iPads, para testar a tela:** o do usuário é o Pro de 11" (M5), e ele pensa no de 13".
+
+  | iPad Pro (M5) | Pixels (Apple) | Em pé, tela padrão | Em pé, "Mais Espaço" |
+  |---|---|---|---|
+  | 11" | 2420 × 1668, 264 ppi | 834 × 1210 pontos | **970 × 1408** (medido na foto dele, 1940 × 2816) |
+  | 13" | 2752 × 2064, 264 ppi | 1032 × 1376 pontos | a medir |
+
+  Fonte: support.apple.com/en-us/125406 (11") e 125407 (13"). Tela padrão = pixels ÷ 2.
 - Aceite: o usuário experimenta no iPad e decide se segue. Se não ficar bom, a 2.6 para aqui.
 
 ### 2. Tela dividida entre sistemas — ⬜
@@ -113,6 +123,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   mostrado sem `.list` (`NotificationManager.willPresent`). Causa: `ntfyCoversNotice` só evita a repetição com o ntfy. O app não sabe se o ícone
   inscrito é deste iPad ou de outro aparelho (`webPushDevices` é só a contagem), então calar o aviso local por ela poderia deixar este iPad sem aviso.
   Fazer junto do item 10, quando o app passar a conhecer o ícone deste iPad.
+- **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
+  na rodada seguinte. Provável: o zsh ainda gravava na pasta. A decidir: esperar o zsh sair antes de apagar.
 
 ### 9. "Como você quer trabalhar?" ao abrir um terminal — ⬜ (pedido do usuário, 2026-12-28)
 Ideia anotada em `docs/IDEIAS.md`. Ao abrir um terminal novo, um cartão pergunta:
