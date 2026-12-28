@@ -59,7 +59,9 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Avisos (decisão do usuário, 2026-12-28):** título "Linux · Codex" no lugar do emoji, frase curta embaixo. Feito (b1ac27b), falta ver no iPad.
 - **Conferido no iPad (usuário, 2026-12-28):** troca instantânea; depois de cerca de 1 hora fora, os dois sistemas voltaram sem precisar reconectar;
   "Linux · Codex" chegou com o Linux escondido (dobrado, ver item 8) e com o iPad bloqueado, um só, pelo ícone: o Codex terminou às 17:35:46 e a foto
-  da tela bloqueada, das 17:35:54, já mostra o aviso. Falta: iPad em pé e em tela dividida, computador fora do ar, memória e bateria.
+  da tela bloqueada, das 17:35:54, já mostra o aviso. iPad em pé e janela solta: aprovados (abaixo).
+  Computador fora do ar: com o Mac de teste desligado (18:05 a 18:06), a maçã ficou cinza, o Linux seguiu normal e a maçã voltou a branca sozinha. A cor
+  demora a mudar porque o app confere os sistemas a cada 30 s (mais até 6 s de espera pela resposta). Falta: memória e bateria.
 - **iPad em pé (foto do usuário, 2026-12-28):** a barra cortava a tecla `ctrl` e escondia as setas. As 18 teclas agora encolhem juntas
   (mínimo 36 px) e cabem numa linha.
   Conferido no iPad dele às 17:45: as 18 teclas e os três sistemas inteiros em pé. Às 17:50, com o Mail ao lado, os três sistemas aparecem inteiros e as teclas rolam.
