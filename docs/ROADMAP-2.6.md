@@ -67,6 +67,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   fixos: `barLayout` (`public/keys.js`) recebe a largura e a altura da janela e devolve o menor número de linhas em que as 18 teclas cabem inteiras (36 a
   48 px). Os sistemas ficam ao lado, ou em pé quando isso poupa linhas. A barra ocupa até 40% da altura; só abaixo disso ela rola, na vertical, e a
   tecla vale ao soltar o dedo (`onBarPress`). Provado em toda largura de 320 a 1600 px e em 12 janelas seguidas no Chrome, sem recarregar.
+  **Aprovado pelo usuário no iPad (2026-12-28)**, puxando a janela para vários tamanhos.
   Com isso, as provas `system-switcher-browser.ts` e `system-switcher-7b-browser.ts` deixaram de exigir a rolagem lateral e exigem tudo à vista.
 - **Medidas dos iPads, para testar a tela:** o do usuário é o Pro de 11" (M5), e ele pensa no de 13".
 
