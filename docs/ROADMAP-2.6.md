@@ -35,6 +35,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   aparece apagado até a 3.0; onde ficam os botões quando faltar espaço (iPad em pé, teclado virtual).
 - A estudar: os botões podem vir antes das duas páginas vivas, trocando como hoje (recarrega a página), se ele quiser mais cedo.
 - Medir no iPad físico a memória, a bateria e o que acontece ao bloquear e voltar, com dois sistemas.
+- **Botões prontos e juntados na `feat/versao-2.6` (2026-12-28):** trocam recarregando a página. Verificação completa verde (1118 testes, 1112
+  passaram, 6 pulados; e2e, Swift e build do iOS). Falta reinstalar o app e o usuário testar a troca no iPad.
 - Aceite: o usuário experimenta no iPad e decide se segue. Se não ficar bom, a 2.6 para aqui.
 
 ### 2. Tela dividida entre sistemas — ⬜
