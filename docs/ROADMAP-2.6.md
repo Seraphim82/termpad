@@ -65,6 +65,9 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   Bateria antes da medição (Ajustes do iPad, por hora de tela): 25/12 22% em 2h07 = 10,4%/h; 26/12 27% em 2h31 = 10,7%/h; 27/12 38% em 4h25 = 8,6%/h; média
   9,6%/h, com uma página. Em 28/12, até 18:11: 15% em 57 min = 15,8%/h, dia misto (só depois das 15:07 com duas páginas, e cheio de testes: girar,
   redimensionar, reabrir). Não conclui; medir em uso normal a partir de 15% e 57 min.
+  Segunda leitura (28/12, 19:00): 22% em 1h30 na tela. De 18:11 a 19:00 foram 7% em 33 min, cerca de 12,7% por hora (de 11% a 14,5%, pelo
+  arredondamento), ainda com testes no meio e só 2 min em segundo plano no dia. Fica entre o normal (9,6%) e o limite combinado (15%): sem conclusão,
+  medir de novo em 1 a 2 h de uso normal.
 - **iPad em pé (foto do usuário, 2026-12-28):** a barra cortava a tecla `ctrl` e escondia as setas. As 18 teclas agora encolhem juntas
   (mínimo 36 px) e cabem numa linha.
   Conferido no iPad dele às 17:45: as 18 teclas e os três sistemas inteiros em pé. Às 17:50, com o Mail ao lado, os três sistemas aparecem inteiros e as teclas rolam.
