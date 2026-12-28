@@ -640,6 +640,8 @@ enum AddServerInput: Equatable {
 struct ServerVault: Codable, Equatable {
     var profiles: [ServerProfile] = []
     var activeID: UUID? = nil
+    /// Só grava depois de a navegação terminar; opcional para ler cofres antigos.
+    var lastUsedBySystem: [String: UUID]? = nil
 
     /// Os outros servidores salvos (saída oferecida quando o ativo não responde).
     var otherProfiles: [ServerProfile] {
@@ -724,5 +726,62 @@ struct ServerVault: Codable, Equatable {
         if activeID == id {
             activeID = profiles.first?.id
         }
+    }
+}
+
+/// Classificação estrita dos botões; não altera o comportamento legado de HostSystem.
+enum SwitchSystem: String, CaseIterable {
+    case mac, linux, windows
+
+    static func from(platform: String?) -> SwitchSystem? {
+        switch platform {
+        case "darwin": return .mac
+        case "linux": return .linux
+        case "win32": return .windows
+        default: return nil
+        }
+    }
+
+    static func fromPageMessage(_ body: Any, isMainFrame: Bool, scheme: String, host: String,
+                                port: Int, baseURL: String) -> SwitchSystem? {
+        guard isMainFrame, ConnectionConfig.isSameOrigin(scheme: scheme, host: host, port: port, baseURL: baseURL),
+              let word = body as? String else { return nil }
+        return SwitchSystem(rawValue: word)
+    }
+}
+
+struct SwitchState: Codable, Equatable {
+    let saved: Bool
+    let online: Bool
+    let inUse: Bool
+}
+
+extension ServerVault {
+    func target(for system: SwitchSystem) -> ServerProfile? {
+        let candidates = profiles.filter { SwitchSystem.from(platform: $0.platform) == system }
+        if let id = lastUsedBySystem?[system.rawValue], let last = candidates.first(where: { $0.id == id }) { return last }
+        return candidates.first
+    }
+
+    @discardableResult
+    mutating func confirmUse(_ id: UUID) -> Bool {
+        guard let profile = profiles.first(where: { $0.id == id }),
+              let system = SwitchSystem.from(platform: profile.platform),
+              lastUsedBySystem?[system.rawValue] != id else { return false }
+        if lastUsedBySystem == nil { lastUsedBySystem = [:] }
+        lastUsedBySystem?[system.rawValue] = id
+        return true
+    }
+
+    func switchStates(online: Set<UUID>, displayedID: UUID?) -> [String: SwitchState] {
+        var result: [String: SwitchState] = [:]
+        for system in SwitchSystem.allCases {
+            let target = target(for: system)
+            let displayed = profiles.first { $0.id == displayedID }
+            result[system.rawValue] = SwitchState(saved: target != nil,
+                online: target.map { online.contains($0.id) } ?? false,
+                inUse: displayed.map { SwitchSystem.from(platform: $0.platform) == system } ?? false)
+        }
+        return result
     }
 }
