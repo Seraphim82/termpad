@@ -182,6 +182,26 @@ try {
   assert.equal(await run("document.querySelectorAll('.start').length"), 1);
   await esc();
   step("app aberto numa aba parada: pergunta sozinha");
+
+  // Rede ruim ao abrir: a consulta falha duas vezes e a pergunta ainda aparece.
+  const early = await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `{ const real = window.fetch; let fails = 2; window.fetch = (u, i) => String(u).startsWith("/api/start") && fails-- > 0 ? Promise.reject(new TypeError("Load failed")) : real(u, i); }` });
+  await run("Object.assign(window, { __x: 1 })");
+  await cdp("Page.reload"); await until("window.__x === undefined && document.querySelectorAll('.tab').length === 4"); await shown();
+  await esc();
+  await cdp("Page.removeScriptToEvaluateOnNewDocument", early);
+  step("rede falhou ao abrir: tenta de novo e pergunta");
+
+  // O app carrega a página de outro computador escondida: a pergunta espera a tela aparecer.
+  const veil = await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `{ let h = true; window.__show = () => { h = false; document.dispatchEvent(new Event("visibilitychange")); }; Object.defineProperty(document, "hidden", { get: () => h }); Object.defineProperty(document, "visibilityState", { get: () => (h ? "hidden" : "visible") }); }` });
+  await run("Object.assign(window, { __x: 1 })");
+  await cdp("Page.reload"); await until("window.__x === undefined && document.querySelectorAll('.tab').length === 4"); await pause(1200);
+  assert.equal(await run("document.querySelectorAll('.start').length"), 0);
+  await run("window.__show()"); await shown();
+  await esc();
+  await cdp("Page.removeScriptToEvaluateOnNewDocument", veil);
+  await run("Object.assign(window, { __x: 1 })");
+  await cdp("Page.reload"); await until("window.__x === undefined && document.querySelectorAll('.tab').length === 4"); await shown(); await esc();
+  step("carregou escondida: pergunta quando a tela aparece");
   idle = false;
 
   const before = ptys.length;

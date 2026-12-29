@@ -396,6 +396,7 @@ function applyFontSize(nextSize, announce = false) {
  * @property {string | null} startCwd pasta pedida para a aba nova (workspace); some no 1º { t: "s" }
  * @property {string | null} pendingName nome do workspace a dar à aba quando o Mac disser o id dela
  * @property {StartState | null} start cartão "Como você quer trabalhar?" (só aba nova; null = resolvido)
+ * @property {boolean} [askOnShow] perguntar assim que a tela aparecer (a página carregou escondida)
  * @property {boolean} [askOnOpen] perguntar assim que a aba conectar (app aberto agora)
  * @property {number} idleWarmUntil até quando a saída não conta para o palpite de "tarefa concluída"
  */
@@ -1419,11 +1420,15 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
 const START_COLORS = { codex: ["cyan", "#4fd6e8"], claude: ["yellow", "#f0a35e"], agy: ["blue", "#7aa2ff"], opencode: ["magenta", "#d58cff"], project: ["green", "#3ddc84"] };
 /** Tempo para o histórico ser desenhado e o prompt assentar antes de perguntar de novo. */
 const START_AGAIN_MS = 600;
+/** Esperas entre as tentativas de buscar a pergunta quando a rede falha. */
+const START_RETRY_MS = [500, 1500, 4000];
 
 /** Pergunta de novo numa aba que já existia: só se ela estiver parada no terminal. @param {Tab} tab */
 function askAgain(tab) {
   setTimeout(() => {
-    if (tab.start || tab.closing || tab.exited || !tab.sessionId || tab !== activeTab || document.hidden) return;
+    if (tab.start || tab.closing || tab.exited || !tab.sessionId || tab !== activeTab) return;
+    tab.askOnShow = document.hidden; // tela escondida (o app carrega o outro computador antes): pergunta quando ela aparecer
+    if (tab.askOnShow) return;
     tab.start = { phase: "wait", again: true, items: [], selected: 0, el: null };
     void loadStart(tab);
   }, START_AGAIN_MS);
@@ -1439,7 +1444,8 @@ document.addEventListener("visibilitychange", () => {
   // Voltou depois de um tempo fora: para a pessoa, é abrir o app de novo.
   const back = hiddenAt > 0 && Date.now() - hiddenAt >= MIN_AWAY_MS;
   hiddenAt = 0;
-  if (!back || !activeTab) return;
+  if (!activeTab || !(back || activeTab.askOnShow)) return;
+  activeTab.askOnShow = false;
   if (activeTab.ws?.readyState === WebSocket.OPEN) askAgain(activeTab);
   else activeTab.askOnOpen = true;
 });
@@ -1450,11 +1456,17 @@ async function loadStart(tab) {
   if (!start) return;
   start.phase = "load";
   let card = null;
-  try {
-    const res = await apiFetch(`/api/start?session=${encodeURIComponent(tab.sessionId ?? "")}`);
-    // Servidor antigo (404) ou sem a função (503): a aba segue como sempre foi.
-    if (res.ok) card = startCard(await res.json());
-  } catch {}
+  // Rede ruim: tenta de novo por alguns segundos, em vez de sumir com a pergunta. Digitar cancela.
+  for (const wait of [...START_RETRY_MS, 0]) {
+    try {
+      const res = await apiFetch(`/api/start?session=${encodeURIComponent(tab.sessionId ?? "")}`);
+      // Servidor antigo (404) ou sem a função (503): a aba segue como sempre foi.
+      if (res.ok) card = startCard(await res.json());
+      break;
+    } catch {}
+    await new Promise((r) => setTimeout(r, wait));
+    if (tab.start !== start) return;
+  }
   if (tab.start !== start) return; // já digitou ou fechou a aba enquanto isso
   const busy = start.again && (!card?.idle || tab.blocks.busy || tab.term.buffer.active.type === "alternate");
   if (!card || card.items.length === 0 || busy || tab.exited || tab.closing) return endStart(tab);
