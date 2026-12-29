@@ -153,7 +153,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
   na rodada seguinte. Provável: o zsh ainda gravava na pasta. A decidir: esperar o zsh sair antes de apagar.
 
-### 9. "Como você quer trabalhar?" ao abrir um terminal — 🟨 parte A ✅, parte B com código pronto, falta o iPad (pedido do usuário, 2026-12-28)
+### 9. "Como você quer trabalhar?" ao abrir um terminal — ✅ (pedido do usuário, 2026-12-28; aprovado no iPad com o Linux em 2026-12-29)
 - **Plano aprovado pelo usuário (2026-12-29), em duas partes:** A, o cartão; B, "Novo projeto", só depois da A aprovada no iPad e começando só com o Claude Code.
 - **Parte A, código (2026-12-29):** `src/start-options.ts` acha as IAs perguntando ao mesmo shell das abas e lê só modelo e esforço; `GET /api/start`;
   `public/start.js` tem a lista fechada de nomes e comandos (nada que venha do servidor é digitado). O shell abre atrás do cartão; a escolha digita o comando nele.
@@ -228,7 +228,8 @@ Como você quer trabalhar?
   Codex como revisor; "aprovo" em 21 s, sem começar a tarefa; o Codex, aberto na pasta, repetiu as regras certas.
   **Não provado:** uma tarefa inteira feita e revisada seguindo o padrão (é o piloto da ideia B).
 - **No iPad com o Linux (2026-12-29), aprovado pelo usuário:** a pergunta aparece sozinha ao abrir o app e ao sair da IA; "Novo projeto" cria a pasta e abre
-  a entrevista; a entrevista vai até o fim; com `/exit`, a montagem abre sozinha. Falta ver a ficha e o "aprovo" lá.
+  a entrevista; a entrevista vai até o fim; com `/exit`, a montagem abre sozinha. A ficha saiu em cerca de 4 min,
+  com as cinco funções cobertas, e o "aprovo" gravou as regras e parou antes da tarefa 1.
   Achados do teste, corrigidos na entrevista: não ficava claro que era a vez da pessoa (agora cada rodada termina em "Sua vez"); "celular ou computador" ficou
   sem decidir (agora pergunta o aparelho); supôs o gênero da pessoa; e, num teste meu, adiou justo o que foi pedido (agora o pedido original entra na 1ª versão).
 - **Achar as IAs (medido no Mac, 2026-12-29):** perguntar ao shell de login leva 0,1 s e achou claude, codex, agy, gemini e opencode. Só com o `PATH` do serviço
