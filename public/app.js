@@ -101,7 +101,7 @@ import {
   statusLabel,
   unreviewedPaths,
 } from "./git.js?v=__VERSION__";
-import { MAX_LINK_ROWS, isLocalLogin, linksOnRow, rowText } from "./links.js?v=__VERSION__";
+import { MAX_LINK_ROWS, doubtIfCut, isLocalLogin, linksOnRow, rowText } from "./links.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 import { awayDetail, awayRows, leaveMark, MIN_AWAY_MS, parseMark as parseAwayMark } from "./away.js?v=__VERSION__";
 import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
@@ -3929,8 +3929,10 @@ function wrappedLinks(term, y) {
       } else rows.push(item);
     }
   }
+  const more = rows.length - row > MAX_LINK_ROWS && Boolean(buffer.getLine(y + MAX_LINK_ROWS + 1)?.translateToString(true).trim());
   const joined = Boolean(rows[row]?.wrapped || rows[row + 1]?.wrapped);
   return linksOnRow(rows, row, term.cols)
+    .map((l) => ({ ...l, link: doubtIfCut(l.link, rows.length - 1, more) }))
     .map((l) => ({ ...l, panel: l.link.doubtful || l.link.start.row !== l.link.end.row }))
     .filter((l) => l.panel || joined || isLocalLogin(l.link.uri));
 }

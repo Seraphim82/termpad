@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ROUTES } from "../src/static.ts";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
-import { findLinkAt, isLocalLogin, linksOnRow, rowText } from "../public/links.js";
+import { findLinkAt, isLocalLogin, linksOnRow, rowText, doubtIfCut } from "../public/links.js";
 // @ts-ignore: idem.
 import { resolveClickableUrl } from "../public/keys.js";
 
@@ -270,4 +270,16 @@ test("abrir continua trocando o endereço local pelo do Mac e recusando o resto"
   assert.equal(resolveClickableUrl("http://[::1]:3000/", "100.64.0.10"), "http://100.64.0.10:3000/");
   assert.equal(resolveClickableUrl("http://[::1]:3000/", "[::1]"), "http://[::1]:3000/");
   assert.equal(resolveClickableUrl("javascript:alert(1)", "100.64.0.10"), null);
+});
+
+test("na dúvida avisa: continuação com acento e link maior que o trecho lido", () => {
+  const cut = [{ text: "https://example.com/a", wrapped: false }, { text: "café?state=abc", wrapped: false }];
+  assert.equal(findLinkAt(cut, 0, 2, 21)?.doubtful, true);
+  const phrase = [{ text: "https://example.com/a", wrapped: false }, { text: "não esqueça", wrapped: false }];
+  assert.equal(findLinkAt(phrase, 0, 2, 21)?.doubtful, false, "frase com acento não é continuação");
+  const link = findLinkAt([{ text: "https://example.com/a", wrapped: false }, { text: "bc", wrapped: true }], 0, 2, 21)!;
+  assert.equal(link.doubtful, false);
+  assert.equal(doubtIfCut(link, 1, true).doubtful, true, "chegou à última linha lida e há mais");
+  assert.equal(doubtIfCut(link, 1, false).doubtful, false);
+  assert.equal(doubtIfCut(link, 5, true).doubtful, false);
 });

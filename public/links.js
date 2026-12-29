@@ -65,7 +65,8 @@ function continues(token, more, full) {
     return "no"; // "---", "- item", ")", "•"
   }
   if (token.startsWith("'")) return "maybe"; // resto do link ou texto entre aspas
-  if (/[^\x00-\x7f]/.test(token)) return "no"; // palavra com acento: endereço quebrado vem com %XX
+  // Palavra com acento: endereço quebrado costuma vir com %XX. Com sinal de endereço, avisa.
+  if (/[^\x00-\x7f]/.test(token)) return /[/%&=?#]/.test(token) ? "maybe" : "no";
   if (/^[\w.-]+@[\w.-]+(?::\S*[$#%]$|$)/.test(token) && (more || /[$#%]$/.test(token))) return "no"; // prompt
   if (/^[\w./@+~-]+\.[a-z]\w*:\d+(?::\d+)?:?$/i.test(token)) return "no"; // arquivo:linha
   if (more && /^\d+[.)]$/.test(token)) return "no"; // item de lista
@@ -236,6 +237,15 @@ export function linksOnRow(rows, row, cols) {
   return found.flatMap(({ link, pieces }) =>
     pieces.filter((p) => p.row === row).map((p) => ({ link, from: p.col, to: p.col + p.text.length })),
   );
+}
+
+/**
+ * A página lê só `MAX_LINK_ROWS` linhas para baixo. Link que chega à última lida, com mais linhas depois, pode estar
+ * cortado: vira dúvida, nunca um endereço pela metade apresentado como inteiro.
+ * @param {FoundLink} link @param {number} lastRow @param {boolean} more @returns {FoundLink}
+ */
+export function doubtIfCut(link, lastRow, more) {
+  return more && link.end.row >= lastRow ? { ...link, doubtful: true } : link;
 }
 
 /**

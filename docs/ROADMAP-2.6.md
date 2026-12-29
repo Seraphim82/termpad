@@ -107,10 +107,14 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - Mostrar porcentagem, com a hora da última leitura. Sem dado, dizer "sem informação", nunca zero. Contagem exata de tokens só se o agente informar.
 - Só números chegam à página: nenhum texto de conversa, conta ou token. Rota nova com `checkHttpAuth`.
 
-### 6. Copiar o link inteiro — ⬜ (pedido do usuário, 2026-12-27)
+### 6. Copiar o link inteiro — 🟨 código pronto, falta o iPad (pedido do usuário, 2026-12-27)
 - Link comprido quebrado em várias linhas (como os de login das IAs): oferecer **Copiar inteiro** e **Abrir**, sem precisar selecionar.
 - Juntar só linhas quebradas pela largura da tela; na dúvida, mostrar o link antes. Nada abre sozinho; o link não vai para logs nem avisos.
 - Login que termina em `127.0.0.1` ou `localhost`: avisar "termine este login no navegador do computador".
+
+- **Código (2026-12-29), feito no piloto da ideia B:** `public/links.js` (lógica) e painel em `app.js`. Link numa linha só abre direto, como antes; em várias
+  linhas, abre o painel; `localhost` sempre mostra o aviso de login. Provas: `test/links.test.ts`, `test/links-browser.ts`.
+  Limite: a mais de 200 linhas do começo de um link, o toque não o encontra. Só a página e o servidor mudam; não precisa reinstalar o app.
 
 ### 7. "Atualizar tudo" pelo app — ⬜ (aprovado pelo usuário, 2026-12-27)
 - No menu Ajuda: atualiza o TermPad do Mac e depois reinstala o app do iPad, sem precisar ir até o Mac. Avisa antes que as abas vão fechar.
@@ -341,6 +345,12 @@ Como você quer trabalhar?
   - O caminho é um **condutor leve** dentro do TermPad (fila de tarefas, registro do andamento, vai e volta entre quem faz e quem revisa).
   - **Antes de escrever o condutor, um piloto:** projeto pequeno no Mac, Claude fazendo e Codex revisando, comparado com uma IA sozinha em tempo, token e
     qualidade. Sem ganho, o condutor não é feito.
+  - **Resultado do piloto (2026-12-29), item 6 desta lista, mesma tarefa e mesmo modelo nos dois lados; avaliação escrita antes das entregas:**
+    Claude sozinho: 14 min, 48 de 49 casos de lógica e 25 de 25 de tela. Claude com o Codex revisando: 14,5 min para fazer e mais 13,5 min em 3 revisões e
+    correções (o preço de tabela dos tokens do Claude foi de US$ 3,33 a US$ 4,48; sozinho, US$ 3,87); 49 de 49 e 25 de 25.
+    Antes da revisão essa versão já acertava os 49 e os 25: o Codex achou **6 erros reais que nem o Claude nem a avaliação viram**, 4 deles também na versão
+    feita sozinha. Uma 4ª leitura achou mais 2, raros, tratados com aviso. Escolhida a versão revisada.
+    Vale para uma tarefa só; não mediu duas IAs em paralelo nem tarefa grande.
   - Aprovações: uma para começar (a ficha), outra para publicar; no meio, só se travar ou mudar o combinado. A skill sugere as IAs, a pessoa troca se quiser.
   - A 3.0 continua sendo o Windows.
 - **Padrão de qualidade (decisão do usuário, 2026-12-29):** "tudo de melhor em práticas de codificação, segurança, revisão, auditoria e coerência tem que
