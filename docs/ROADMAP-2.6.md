@@ -221,6 +221,12 @@ Como você quer trabalhar?
   - Provado: saída real das 4 IAs no Mac e das 3 no Linux; entrevista real no Haiku (respostas de 4 a 13 s) e montagem no Opus (54 s, nada instalado, avisos do
     serviço na ficha). Não provado: os dois passos seguidos num terminal de verdade, com `/exit` no meio, e o iPad.
   - Ideia do usuário, sem decisão: escolher o modelo antes de abrir a IA. Hoje ela abre no modelo já configurado.
+- **Finalidade e padrão de qualidade (pedido do usuário, 2026-12-29):** a entrevista pergunta "é para você, para vender, ou para você agora e talvez vender
+  depois?" e dá uma opinião franca antes de seguir; a montagem tem um padrão fixo de 7 itens (coerência, testes, prova, segurança desde o desenho, revisão por
+  quem não fez, auditoria final, sim da pessoa para publicar), gravado no `AGENTS.md` do projeto depois do "aprovo", para toda IA seguir.
+  Provado com um projeto inventado (recibos de jardinagem): entrevista no Haiku, respostas de 1 a 16 s; montagem no Opus, 79 s, F1 a F7 com tarefa e teste,
+  Codex como revisor; "aprovo" em 21 s, sem começar a tarefa; o Codex, aberto na pasta, repetiu as regras certas.
+  **Não provado:** uma tarefa inteira feita e revisada seguindo o padrão (é o piloto da ideia B).
 - **Achar as IAs (medido no Mac, 2026-12-29):** perguntar ao shell de login leva 0,1 s e achou claude, codex, agy, gemini e opencode. Só com o `PATH` do serviço
   (`src/launchd.ts`) aparece apenas o gemini. Lista fechada de IAs conhecidas. Proposto: deixar o Gemini CLI de fora, porque não aceita mais conta pessoal.
 
@@ -317,6 +323,18 @@ Como você quer trabalhar?
 - Proposto, a confirmar: um projeto só, com o que é comum feito uma vez e o que é próprio de cada sistema dividido entre as IAs; uma etapa só fecha
   quando passa em todos os escolhidos; sistema desligado conta como "não verificado", nunca como "passou". Windows depende da 3.0.
 - A estudar: como o TermPad garante o combinado em cada IA (permissões diferentes em cada uma), em vez de só pedir por escrito.
+
+- **Decisões do usuário (2026-12-29), depois de dois documentos escritos pelo Dot** (`TermPad_Plano_Seguranca_4_Portoes.md` e
+  `TermPad_AlFork_Arquitetura_Orquestracao.md`, nos Downloads dele):
+  - O **AlFork fica guardado** no GitHub como referência, sem investimento novo e sem apagar nada; não entra no TermPad. Vão as ideias: programa confere o
+    teste, quem revisa não é quem fez, outra IA continua quando a cota acaba, nada é publicado sem a pessoa.
+  - O caminho é um **condutor leve** dentro do TermPad (fila de tarefas, registro do andamento, vai e volta entre quem faz e quem revisa).
+  - **Antes de escrever o condutor, um piloto:** projeto pequeno no Mac, Claude fazendo e Codex revisando, comparado com uma IA sozinha em tempo, token e
+    qualidade. Sem ganho, o condutor não é feito.
+  - Aprovações: uma para começar (a ficha), outra para publicar; no meio, só se travar ou mudar o combinado. A skill sugere as IAs, a pessoa troca se quiser.
+  - A 3.0 continua sendo o Windows.
+- **Padrão de qualidade (decisão do usuário, 2026-12-29):** "tudo de melhor em práticas de codificação, segurança, revisão, auditoria e coerência tem que
+  estar presente", mesmo que só ele use: "é essa nossa marca". O risco muda a profundidade, nunca tira um item.
 
 ### C. Tailscale do Linux e do Windows
 - Pedido do usuário em 2026-12-28: "anota ai para discutirmos depois o tailscale do linux e provavelmente do windows também". Falta ele dizer o que quer discutir.

@@ -349,6 +349,13 @@ test("a entrevista abre no modelo mais simples e a montagem no de sempre, só co
 test("as instruções param antes de construir e pedem uma aprovação só", () => {
   const read = (f: string) => readFileSync(join(kit, f, "SKILL.md"), "utf8");
   assert.match(read("novo-projeto"), /\*\*Pare aí\.\*\*[\s\S]*\/exit/);
+  assert.match(read("novo-projeto"), /É para você, para vender, ou para você agora e talvez vender depois\?[\s\S]*`grilling`/);
+  // O padrão de qualidade é a marca do "Novo projeto": nenhum item pode sumir.
+  const standard = read("montar-operacao").split("## 5. Padrão de qualidade")[1]!.split("## 6.")[0]!;
+  assert.match(standard, /\*\*todo\*\* projeto[\s\S]*nenhum item sai/);
+  for (const item of ["Coerência", "Testes", "Prova", "Segurança desde o desenho", "Revisão de cada tarefa", "Auditoria final", "Publicar, gastar ou mexer em dados reais"])
+    assert.ok(standard.includes(`**${item}:**`), item);
+  assert.match(read("montar-operacao"), /Grave também `AGENTS\.md`, com o padrão de qualidade inteiro/);
   assert.match(read("montar-operacao"), /Antes da aprovação, só escreva `OPERACAO\.md`/);
   assert.match(read("montar-operacao"), /avisos e as recomendações dos próprios autores[\s\S]*antes\*\* da aprovação/);
   assert.match(readFileSync(join(kit, "grilling/LICENSE"), "utf8"), /MIT License[\s\S]*Matt Pocock/);
