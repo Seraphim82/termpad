@@ -36,6 +36,11 @@
     <button type="button" id="search-next" aria-label="Próximo resultado" title="Próximo (Enter)">↓</button>
     <button type="button" id="search-close" aria-label="Fechar busca" title="Fechar (Esc)">×</button>
   </form>
+  <div id="update-bar" hidden role="status" aria-live="polite">
+    <span id="update-text"></span>
+    <button type="button" id="update-reload">Recarregar</button>
+    <button type="button" id="update-close" aria-label="Agora não" title="Agora não">×</button>
+  </div>
   <div id="term"></div>
   <div id="status" hidden></div>
   <!-- Item 11: o iOS só deixa gravar na área de transferência num toque; a seleção feita com o dedo é copiada aqui. -->

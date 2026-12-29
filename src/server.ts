@@ -89,6 +89,8 @@ export interface ServerOptions {
   newProject?: (name: unknown) => NewProject;
   /** O shell da aba está parado no prompt? Padrão: pergunta ao sistema (os testes trocam). */
   shellIdle?: (pid: number | undefined) => Promise<boolean>;
+  /** Versão dos arquivos da página (testes); padrão: `assetVersion`. */
+  pageVersion?: () => string;
   /** Limite máximo em bytes por download (padrão 50 MB). */
   maxDownloadBytes?: number;
   /** Limite máximo em bytes por upload (padrão 20 MB). */
@@ -1104,7 +1106,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
     });
     if (file.template || (process.platform === "linux" && hasHostTexts(file))) {
       const text = applyHostName(readFileSync(file.path, "utf8"));
-      res.end(file.template ? applyHostMark(applyVersion(text, assetVersion()), systemMark(opts.platform)) : text);
+      res.end(file.template ? applyHostMark(applyVersion(text, (opts.pageVersion ?? assetVersion)()), systemMark(opts.platform)) : text);
       return;
     }
     createReadStream(file.path)
@@ -1552,6 +1554,10 @@ export function createServer(opts: ServerOptions): TermpadServer {
     for (const a of approvals.pendingFor(session.id)) viewer.approval!(a);
     // Painel dos agentes: o aparelho recebe o estado de todas as abas logo ao conectar.
     send(encode({ t: "ag", s: agentRows() }));
+    // Página aberta desde antes de uma atualização: ela compara e oferece recarregar.
+    try {
+      send(encode({ t: "pv", v: (opts.pageVersion ?? assetVersion)() }));
+    } catch {} // arquivo sendo trocado agora: a próxima conexão avisa
 
     let alive = true;
     ws.on("pong", () => (alive = true));

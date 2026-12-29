@@ -185,6 +185,33 @@ body {
   color: #ddd !important;
 }
 
+/* Servidor atualizado com a página aberta: linha entre as abas e o terminal, sem cobrir nada. */
+#update-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 12px;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--chrome-border);
+  color: #ccc;
+  font: 13px -apple-system, system-ui, sans-serif;
+}
+#update-bar[hidden] { display: none; }
+#update-text { flex: 1; min-width: 0; }
+#update-bar button {
+  flex: 0 0 auto;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #333;
+  background: #1f1f1f;
+  color: #ddd;
+  font: inherit;
+}
+#update-reload { background: #2f6fed !important; border-color: #2f6fed !important; color: #fff !important; }
+
 #term {
   position: relative;
   flex: 1;

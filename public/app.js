@@ -58,7 +58,7 @@ import { REDEPLOY_GIVE_UP_MS, REDEPLOY_POLL_MS, REDEPLOY_PROMPT, redeployDone, r
 import { DEFAULT_FONT_SIZE, THEMES, clampFontSize, nextTheme, resolveTheme, themeSwatch } from "./themes.js?v=__VERSION__";
 import { projectCommand, projectError, startCard, startKey, startRoom } from "./start.js?v=__VERSION__";
 import { addSnippet, mergeMissingSnippets, parseSnippets, removeSnippet, RESUME_SNIPPETS } from "./snippets.js?v=__VERSION__";
-import { describeConnection, lostSessionNotice, outputSeq, reconnectMessage, resumeStart } from "./connection.js?v=__VERSION__";
+import { describeConnection, lostSessionNotice, newPageVersion, outputSeq, reconnectMessage, resumeStart } from "./connection.js?v=__VERSION__";
 import {
   analyzePaste,
   composerText,
@@ -462,6 +462,49 @@ function setStatus(text, visible = true) {
   statusEl.textContent = text;
   statusEl.hidden = !visible;
 }
+
+// === Versão nova no servidor (roteiro 2.6) ===
+const PAGE_VERSION = "__VERSION__";
+const updateBar = /** @type {HTMLElement} */ (document.getElementById("update-bar"));
+const updateText = /** @type {HTMLElement} */ (document.getElementById("update-text"));
+/** Versão oferecida agora, e a que a pessoa dispensou no ×. @type {string | null} */
+let offeredVersion = null;
+/** @type {string | null} */
+let dismissedVersion = null;
+/** Já avisou que há algo não salvo: o próximo toque recarrega. */
+let reloadConfirmed = false;
+
+/** @param {unknown} msg mensagem { t: "pv" } do servidor */
+function offerReload(msg) {
+  const version = newPageVersion(msg, PAGE_VERSION, dismissedVersion);
+  if (version !== null && version === offeredVersion) return; // outra aba reconectando: a linha já está certa
+  offeredVersion = version;
+  showUpdateBar(version !== null);
+}
+
+/** @param {boolean} visible */
+function showUpdateBar(visible) {
+  reloadConfirmed = false;
+  updateText.textContent = visible ? "Há uma versão nova do TermPad." : "";
+  if (updateBar.hidden === !visible) return;
+  updateBar.hidden = !visible;
+  relayout();
+}
+
+document.getElementById("update-reload")?.addEventListener("click", () => {
+  if (hasUnsavedPageState() && !reloadConfirmed) {
+    reloadConfirmed = true;
+    updateText.textContent = "Há algo não enviado ou não salvo nesta tela. Toque de novo para recarregar assim mesmo.";
+    return;
+  }
+  location.reload();
+});
+document.getElementById("update-close")?.addEventListener("click", () => {
+  dismissedVersion = offeredVersion;
+  offeredVersion = null;
+  showUpdateBar(false);
+  activeTab?.term.focus();
+});
 
 /** Atualiza a barra de status com base na aba ativa. */
 function syncStatus() {
@@ -924,6 +967,8 @@ function connectTab(tab) {
       }
     } else if (msg.t === "q") {
       askAgain(tab); // saiu de uma IA
+    } else if (msg.t === "pv") {
+      offerReload(msg);
     } else if (msg.t === "h") {
       tab.historyNext = true;
     } else if (msg.t === "s") {

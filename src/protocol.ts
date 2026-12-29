@@ -33,6 +33,8 @@
  *                                            perguntas antigas que estão nele (cor, tipo do terminal)
  *   { t: "q" }                               a pessoa saiu de uma IA e o shell voltou: o app pode perguntar
  *                                            "Como você quer trabalhar?" (app antigo ignora)
+ *   { t: "pv", v: "my99155k" }               versão da página que este servidor entrega agora: página aberta com
+ *                                            outra oferece "Recarregar", nunca sozinha (app antigo ignora)
  *   { t: "np" }                              vem logo antes de um "n" ou "a": esse aviso também sai
  *                                            por push. O iPad que assina o canal do ntfy não repete
  *                                            na notificação local (app antigo ignora).
@@ -71,6 +73,7 @@ export type ServerMessage =
   | { t: "np"; i?: string[] }
   | { t: "h" }
   | { t: "q" }
+  | { t: "pv"; v: string }
   | { t: "a"; id: string; agent: NotifyAgent; tool: string; detail: string; ms: number; noAllow?: true; diff?: ApprovalDiff }
   | { t: "ad"; id: string; r: ApprovalOutcome | "invalid" }
   | { t: "ag"; s: AgentsRow[] };
