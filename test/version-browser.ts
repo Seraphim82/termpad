@@ -53,6 +53,9 @@ try {
     await pause(80);
   };
   const newTab = () => run("document.querySelector('#tab-add').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))");
+  /** Só a primeira aba a tentar consegue voltar; as outras ficam fora do ar até `__hold` sair. */
+  const hold = () => run(`(() => { const Real = WebSocket; let first; window.__hold = true;
+    window.WebSocket = Object.assign(function (u) { const id = new URL(u).searchParams.get("session"); first ??= id; return new Real(window.__hold && id !== first ? "ws://127.0.0.1:9/" : u); }, { OPEN: 1, CONNECTING: 0, CLOSING: 2, CLOSED: 3 }); })()`);
   const step = (s: string) => console.log(`ok  ${s}`);
 
   await cdp("Runtime.enable");
@@ -123,8 +126,7 @@ try {
 
   // Servidor reiniciado, a primeira aba volta antes da segunda: recarregar agora perderia a segunda.
   version = "eee5";
-  await run(`(() => { const Real = WebSocket; let first; window.__hold = true;
-    window.WebSocket = Object.assign(function (u) { const id = new URL(u).searchParams.get("session"); first ??= id; return new Real(window.__hold && id !== first ? "ws://127.0.0.1:9/" : u); }, { OPEN: 1, CONNECTING: 0, CLOSING: 2, CLOSED: 3 }); })()`);
+  await hold();
   for (const c of sockets) c.destroy(); // como num reinício: a conexão cai antes de os shells acabarem
   await pause(50); srv.sessions.disposeAll();
   await until("!document.querySelector('#update-bar').hidden && document.querySelector('#update-text').textContent.startsWith('Há uma versão')");
@@ -137,6 +139,21 @@ try {
   await until("window.__x === undefined && document.querySelectorAll('.tab').length > 0"); await pause(500);
   assert.equal(await run("document.querySelectorAll('.tab').length"), 2, "as duas abas continuam");
   step("aba ainda reconectando: espera por ela e nenhuma se perde");
+
+  // Aba fora do ar E rascunho: cada aviso aparece uma vez, e o terceiro toque recarrega (nunca em círculo).
+  version = "fff6";
+  await until(online);
+  await run("Object.assign(window, { __x: 1 }); document.querySelector('#git-message').value = 'rascunho'");
+  await hold();
+  for (const c of sockets) c.destroy();
+  await until("!document.querySelector('#update-bar').hidden"); await pause(300);
+  const seen: string[] = [];
+  for (let i = 0; i < 2; i++) { await tap("document.querySelector('#update-reload')"); await pause(200); seen.push(await text()); }
+  assert.match(seen[0]!, /reconectando/); assert.match(seen[1]!, /não salvo/);
+  assert.equal(await run("window.__x"), 1);
+  await tap("document.querySelector('#update-reload')");
+  await until("window.__x === undefined && document.querySelectorAll('.tab').length > 0");
+  step("aba fora do ar e rascunho: dois avisos e recarrega");
   assert.deepEqual(errors, []);
   console.log("Tudo certo. Fotos em artifacts/version/");
 } finally {

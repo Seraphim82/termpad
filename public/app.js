@@ -472,14 +472,14 @@ const updateText = /** @type {HTMLElement} */ (document.getElementById("update-t
 let offeredVersion = null;
 /** @type {string | null} */
 let dismissedVersion = null;
-/** Do que a pessoa já foi avisada: outro toque, pelo mesmo motivo, recarrega. @type {"" | "draft" | "tabs"} */
-let reloadWarned = "";
+/** Do que a pessoa já foi avisada: cada motivo avisa uma vez só. @type {Set<"draft" | "tabs">} */
+const reloadWarned = new Set();
 
 /** @param {unknown} msg mensagem { t: "pv" } do servidor */
 function offerReload(msg) {
   const version = newPageVersion(msg, PAGE_VERSION, dismissedVersion);
   // Outra aba reconectando: a linha já está certa, a não ser que esperasse por ela.
-  if (version !== null && version === offeredVersion && !(reloadWarned === "tabs" && tabsAway().length === 0)) return;
+  if (version !== null && version === offeredVersion && !(reloadWarned.has("tabs") && tabsAway().length === 0)) return;
   offeredVersion = version;
   showUpdateBar(version !== null);
 }
@@ -491,7 +491,7 @@ function tabsAway() {
 
 /** @param {boolean} visible */
 function showUpdateBar(visible) {
-  reloadWarned = "";
+  reloadWarned.clear();
   updateText.textContent = visible ? "Há uma versão nova do TermPad." : "";
   if (updateBar.hidden === !visible) return;
   updateBar.hidden = !visible;
@@ -501,14 +501,14 @@ function showUpdateBar(visible) {
 document.getElementById("update-reload")?.addEventListener("click", () => {
   // Servidor reiniciado: a aba que ainda não voltou não existe lá, e a página recarregada não a acharia.
   const away = tabsAway();
-  if (away.length > 0 && reloadWarned !== "tabs") {
+  if (away.length > 0 && !reloadWarned.has("tabs")) {
     for (const tab of away) connectTab(tab);
-    reloadWarned = "tabs";
+    reloadWarned.add("tabs");
     updateText.textContent = "Ainda reconectando uma aba. Espere alguns segundos: tocar já recarrega sem ela.";
     return;
   }
-  if (hasUnsavedPageState() && reloadWarned !== "draft") {
-    reloadWarned = "draft";
+  if (hasUnsavedPageState() && !reloadWarned.has("draft")) {
+    reloadWarned.add("draft");
     updateText.textContent = "Há algo não enviado ou não salvo nesta tela. Toque de novo para recarregar assim mesmo.";
     return;
   }
