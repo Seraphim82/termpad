@@ -157,6 +157,10 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
   na rodada seguinte. Provável: o zsh ainda gravava na pasta. A decidir: esperar o zsh sair antes de apagar.
 
+- **Página antiga depois de atualizar o servidor (achado no iPad, 2026-12-29):** a página aberta só se reconecta e continua com o código velho, sem dizer nada;
+  o usuário achou que o "copiar o link inteiro" não funcionava. ⌘R resolveu. Proposto: ao reconectar, comparar a versão da página com a do servidor e oferecer
+  "Há uma versão nova. Recarregar", sem recarregar sozinha. Fazer antes ou junto do item 7 ("Atualizar tudo").
+
 ### 9. "Como você quer trabalhar?" ao abrir um terminal — ✅ (pedido do usuário, 2026-12-28; aprovado no iPad com o Linux em 2026-12-29)
 - **Plano aprovado pelo usuário (2026-12-29), em duas partes:** A, o cartão; B, "Novo projeto", só depois da A aprovada no iPad e começando só com o Claude Code.
 - **Parte A, código (2026-12-29):** `src/start-options.ts` acha as IAs perguntando ao mesmo shell das abas e lê só modelo e esforço; `GET /api/start`;
