@@ -193,7 +193,7 @@ Como você quer trabalhar?
 - **Achar as IAs (medido no Mac, 2026-12-29):** perguntar ao shell de login leva 0,1 s e achou claude, codex, agy, gemini e opencode. Só com o `PATH` do serviço
   (`src/launchd.ts`) aparece apenas o gemini. Lista fechada de IAs conhecidas. Proposto: deixar o Gemini CLI de fora, porque não aceita mais conta pessoal.
 
-### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 4 aprovada (pedido do usuário, 2026-12-28)
+### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 5 aprovada (pedido do usuário, 2026-12-28)
 
 - **Problema:** um ícone por servidor, todos com a cara do TermPad, confunde na hora de abrir. Só o app deve abrir terminal.
 - **Decidido pelo usuário:** um ícone branco com "T|>" (o `>` verde no alto da barra forma um P, pontas retas) e "Avisos" embaixo:
@@ -219,16 +219,15 @@ Como você quer trabalhar?
   presa se o serviço de avisos não respondesse. **No iPad (28/12, 20:49):** um ícone só
   conectou ao Mac de teste e ao Linux pelo link do app, e o usuário viu chegar o aviso dos dois. **Etapa 3 aprovada.** O usuário já apagou os ícones
   antigos. A melhorar: a pessoa leu o QR sem saber se era pelo app ou pela câmera, e o primeiro link saiu só com o Linux sem a tela dizer isso no Safari.
-- **Etapa 5, começada (2026-12-29), falta provar e instalar:** o app registra `termpad://abrir?c=<impressão digital do computador>` (começo do SHA-256 do
+- **Etapa 5 aprovada no iPad (2026-12-29):** o app registra `termpad://abrir?c=<impressão digital do computador>` (começo do SHA-256 do
   endereço, igual ao `scopeOf` do ícone) e só troca para um servidor já salvo; o toque no aviso abre `/avisos/?c=`, que tenta passar para o app e mostra o
   botão "Abrir no TermPad"; "Configurar TP Avisos" no 🔔 abre Configurar servidor pelo canal `termpadSettings`. Prova: `test/avisos-abrir-app.test.ts`.
   **Provado (2026-12-29):** no simulador, com três computadores falsos por HTTPS e o link aberto pelo sistema: troca com o app aberto, em segundo plano e
   fechado; computador desconhecido, link com algo a mais e configuração aberta não trocam nada; o pedido da página abre Configurar servidor. No Chrome:
   `?c=` e mensagem chamam o app uma vez, sem o app a lista segue funcionando (`test/avisos-browser.ts`), e o botão do 🔔 (`test/avisos-painel-browser.ts`).
-  **A observar:** no simulador o sistema perguntou "Abrir com termpad?" na primeira vez; ver se o iPad pergunta uma vez só ou a cada aviso.
-  **Falta:** reinstalar o app com `-- --renovar`, depois pôr nos servidores de teste (nesta ordem: com o app antigo, tocar no aviso daria erro); no iPad,
-  comparar B (a tela passa sozinha) e C (o botão). O jeito A (`openWindow("termpad://…")` direto no service worker, ainda não escrito) só se B incomodar.
-  Num aparelho sem o app, B não pode atrapalhar a lista.
+  **No iPad (29/12, Mac e Linux de teste, app reinstalado antes):** o usuário tocou nos avisos e o app abriu sozinho, no computador certo. Fica o jeito B (a
+  tela passa sozinha), com o botão de reserva; o jeito A (abrir o app direto do service worker) não foi preciso e não foi escrito.
+  A confirmar com o usuário: se o iPad pergunta "Abrir com termpad?" (o simulador perguntou). Ordem ao publicar: primeiro o app novo, depois os servidores.
 - **Etapa 4 aprovada no iPad (2026-12-29):** o 🔔 do app mostra TP Avisos e ntfy, cada um com Testar e Desligar. "Confirmar TP Avisos" manda um aviso a um
   ícone só e pergunta se chegou neste iPad; com o sim, o app guarda o id curto dele e para de repetir. O servidor manda junto de cada aviso (`np`, campo `i`) os
   ícones ligados naquela hora, então desligar vale no aviso seguinte. Na dúvida, o app avisa. Prova: `test/avisos-sem-dobro.test.ts` e
