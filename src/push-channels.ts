@@ -42,6 +42,8 @@ export interface PushChannels {
   unsubscribe(endpoint: unknown): boolean;
   /** Endereços na lista de envio (só para uso interno do servidor: nunca vão para a página). */
   endpoints(): string[];
+  /** Inscrição completa deste endereço (uso interno, como `endpoints`). null = não está na lista. */
+  subscription(endpoint: string): unknown;
   /** Este endereço ainda está na lista de envio? */
   isSubscribed(endpoint: string): boolean;
   /** Liga os hooks no Claude Code e, se existir, no Codex. `codex`: o Codex precisa aprovar. */
@@ -105,6 +107,7 @@ export function createPushChannels(opts: {
       return typeof endpoint === "string" && removeSubscription(subscriptionsFile, endpoint);
     },
     endpoints: () => loadSubscriptions(subscriptionsFile).map((s) => s.endpoint),
+    subscription: (endpoint) => loadSubscriptions(subscriptionsFile).find((s) => s.endpoint === endpoint) ?? null,
     isSubscribed: (endpoint) => loadSubscriptions(subscriptionsFile).some((s) => s.endpoint === endpoint),
     testDevice: async (endpoint) => (await webPush("test", undefined, endpoint)).sent > 0,
     installHooks() {

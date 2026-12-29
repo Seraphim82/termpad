@@ -791,7 +791,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       try {
         switch (route) {
           case "GET /api/push/config":
-            sendJson(res, 200, { ...ch.config(), icons: opts.avisos?.icons() ?? [], oldIcons: opts.avisos?.oldIcons() ?? 0 });
+            sendJson(res, 200, { ...ch.config(), icons: opts.avisos?.icons() ?? [], pausedIcons: opts.avisos?.pausedIcons() ?? [], oldIcons: opts.avisos?.oldIcons() ?? 0 });
             return;
           case "POST /api/push/subscribe":
             withBody((body) => {
@@ -818,15 +818,20 @@ export function createServer(opts: ServerOptions): TermpadServer {
             req.resume();
             sendJson(res, 200, { disabled: ch.disableNtfy() });
             return;
-          // Ícone "TP Avisos" visto pelo 🔔: testar um só (para saber se é deste iPad) e desligar.
+          // Ícone "TP Avisos" visto pelo 🔔: testar um só (para saber se é deste iPad), desligar e religar.
           case "POST /api/push/icon/test":
+          case "POST /api/push/icon/on":
           case "POST /api/push/icon/off":
             withBody(async (body) => {
               const id = typeof body === "object" && body !== null ? (body as { id?: unknown }).id : null;
               const icon = opts.avisos?.iconById(id);
               if (!opts.avisos || !icon) return sendJson(res, 404, { error: "unknown_icon" });
-              if (route.endsWith("/test") && !notifyThrottle.allow(`avisos-test|${icon}`, 3_000)) return sendJson(res, 429, { error: "too_many_notifications" });
-              const r = route.endsWith("/off") ? opts.avisos.turnOff(icon, HERE) : await opts.avisos.test(icon, HERE);
+              if (!route.endsWith("/off") && !notifyThrottle.allow(`avisos-test|${icon}`, 3_000)) return sendJson(res, 429, { error: "too_many_notifications" });
+              if (route.endsWith("/off")) {
+                opts.avisos.pause(icon);
+                return sendJson(res, 200, { icons: opts.avisos.icons(), pausedIcons: opts.avisos.pausedIcons() });
+              }
+              const r = route.endsWith("/on") ? await opts.avisos.resume(icon) : await opts.avisos.test(icon, HERE);
               if (r.ok) sendJson(res, 200, { icons: opts.avisos.icons() });
               else sendJson(res, r.error === "off" ? 409 : 502, { error: r.error });
             });

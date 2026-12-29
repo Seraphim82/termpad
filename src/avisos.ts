@@ -6,7 +6,8 @@
  * aos arquivos nem ao git.
  *
  * ~/.termpad/avisos.json (0600) guarda, por ícone, o hash da chave e o endereço de push dele. A chave em si
- * nunca vai para o disco daqui, e a inscrição completa fica em push-subscriptions.json, como as outras.
+ * nunca vai para o disco daqui, e a inscrição completa fica em push-subscriptions.json, como as outras. Só a de um
+ * ícone desligado pelo 🔔 do app espera aqui (`paused`), para o próprio 🔔 poder religar.
  */
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { chmodSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -23,6 +24,8 @@ interface Icon {
   keyHash: string;
   /** Endereço de push deste ícone para este computador; null = avisos desligados. */
   endpoint: string | null;
+  /** Inscrição guardada ao desligar pelo 🔔 do app. O ícone continua inscrito no aparelho. */
+  paused?: unknown;
 }
 
 export interface AvisosSystem {
@@ -55,6 +58,12 @@ export interface Avisos {
   icons(): IconState[];
   /** Ícone pelo identificador curto de `icons()`. null = não existe mais. */
   iconById(id: unknown): string | null;
+  /** Desliga pelo 🔔 do app: guarda a inscrição para `resume`. */
+  pause(icon: string): void;
+  /** Religa o que `pause` desligou e manda um aviso de teste. "off" = não dá mais: só abrindo o TP Avisos. */
+  resume(icon: string): Promise<AvisosResult>;
+  /** Ids curtos dos ícones que `resume` pode religar. */
+  pausedIcons(): string[];
   /** Quantos aparelhos recebem por fora do TP Avisos: o ícone antigo, que abre o terminal e avisa. */
   oldIcons(): number;
   /** Desliga esses. Devolve quantos saíram. */
@@ -86,7 +95,7 @@ function load(file: string): Icon[] {
     if (!Array.isArray(d.icons)) return [];
     return d.icons.flatMap((i: Partial<Icon> | null) =>
       typeof i?.keyHash === "string" && /^[0-9a-f]{64}$/.test(i.keyHash)
-        ? [{ keyHash: i.keyHash, endpoint: typeof i.endpoint === "string" ? i.endpoint : null }]
+        ? [{ keyHash: i.keyHash, endpoint: typeof i.endpoint === "string" ? i.endpoint : null, ...(i.paused ? { paused: i.paused } : {}) }]
         : [],
     );
   } catch {
@@ -107,8 +116,8 @@ export function createAvisos(opts: { stateDir: string; name: string; channels: P
   const pairingFile = join(opts.stateDir, "avisos-pairing.json");
   const { channels } = opts;
   const find = (id: string) => load(file).find((i) => i.keyHash === id);
-  const setEndpoint = (id: string, endpoint: string | null) =>
-    save(file, load(file).map((i) => (i.keyHash === id ? { ...i, endpoint } : i)));
+  const setEndpoint = (id: string, endpoint: string | null, paused?: unknown) =>
+    save(file, load(file).map((i) => (i.keyHash === id ? { keyHash: id, endpoint, ...(paused ? { paused } : {}) } : i)));
 
   // A Apple pode ter dito que o endereço morreu (404/410): aí ele já saiu da lista de envio.
   const isOn = (endpoint: string | null) => endpoint !== null && channels.isSubscribed(endpoint);
@@ -170,6 +179,23 @@ export function createAvisos(opts: { stateDir: string; name: string; channels: P
     },
     icons: () => load(file).map((i) => ({ id: publicId(i), on: isOn(i.endpoint) })).reverse(),
     iconById: (id) => load(file).find((i) => publicId(i) === id)?.keyHash ?? null,
+    pause(id) {
+      const { endpoint = null, paused } = find(id) ?? {};
+      const sub = endpoint === null ? paused : channels.subscription(endpoint);
+      if (endpoint) channels.unsubscribe(endpoint);
+      setEndpoint(id, null, sub);
+    },
+    async resume(id) {
+      const { endpoint = null, paused } = find(id) ?? {};
+      if (isOn(endpoint)) return { ok: true };
+      if (!paused || !channels.subscribe(paused).ok) return { ok: false, error: "off" };
+      const back = (paused as { endpoint: string }).endpoint;
+      setEndpoint(id, back);
+      await channels.testDevice(back);
+      // Ícone apagado do aparelho nesse meio-tempo: a Apple recusa e ele já saiu da lista de envio.
+      return isOn(back) ? { ok: true } : { ok: false, error: "off" };
+    },
+    pausedIcons: () => load(file).flatMap((i) => (i.endpoint === null && i.paused ? [publicId(i)] : [])),
     oldIcons: () => old().length,
     turnOffOld: () => old().filter((e) => channels.unsubscribe(e)).length,
   };

@@ -159,6 +159,16 @@ try {
   assert.equal(again.local, 1, "volta a avisar");
   assert.deepEqual(again.push, [iphone.endpoint]);
 
+  // Religado pelo próprio 🔔, mesmo com outro aparelho ligado: sem abrir o TP Avisos nem confirmar de novo.
+  await bell(); await shows("TP Avisos: desligado neste iPad");
+  assert.ok(!(await labels()).includes("Confirmar TP Avisos"));
+  await shot("religar");
+  sent.length = 0;
+  await tap("Ligar TP Avisos"); await shows("TP Avisos: ligado neste iPad");
+  assert.deepEqual(sent, [ipad.endpoint], "só o teste deste iPad");
+  await tap("Fechar");
+  assert.equal((await notice("gemini")).local, 0, "volta a chegar um só");
+
   // 6. No Safari, o 🔔 leva à tela do TP Avisos com o código próprio dela.
   await run("localStorage.setItem('termpad.welcome.install', '1')");
   await cdp("Page.navigate", { url: `${base}/?safari=1` });

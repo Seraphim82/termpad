@@ -219,12 +219,17 @@ Como você quer trabalhar?
   presa se o serviço de avisos não respondesse. **No iPad (28/12, 20:49):** um ícone só
   conectou ao Mac de teste e ao Linux pelo link do app, e o usuário viu chegar o aviso dos dois. **Etapa 3 aprovada.** O usuário já apagou os ícones
   antigos. A melhorar: a pessoa leu o QR sem saber se era pelo app ou pela câmera, e o primeiro link saiu só com o Linux sem a tela dizer isso no Safari.
-- **Etapa 4, código (2026-12-29), falta o iPad:** o 🔔 do app mostra TP Avisos e ntfy, cada um com Testar e Desligar. "Confirmar TP Avisos" manda um aviso a um
+- **Etapa 4, código (2026-12-29), falta só religar pelo 🔔 no iPad:** o 🔔 do app mostra TP Avisos e ntfy, cada um com Testar e Desligar. "Confirmar TP Avisos" manda um aviso a um
   ícone só e pergunta se chegou neste iPad; com o sim, o app guarda o id curto dele e para de repetir. O servidor manda junto de cada aviso (`np`, campo `i`) os
   ícones ligados naquela hora, então desligar vale no aviso seguinte. Na dúvida, o app avisa. Prova: `test/avisos-sem-dobro.test.ts` e
   `test/avisos-painel-browser.ts`. Não precisa reinstalar o app.
   **No iPad (29/12, Linux de teste):** ícone confirmado pelo 🔔; com o app aberto, o primeiro aviso chegou dobrado, mas o segundo vinha do ícone antigo, ainda na
   Tela de Início; apagado o ícone, chegou um só (13:25:53). Por isso o 🔔 passou a mostrar também o **ícone antigo**, com "Desligar ícone antigo".
+  Também conferido: iPad bloqueado recebe; com o TP Avisos desligado pelo 🔔, o app volta a avisar, uma vez só (13:52:08).
+  **Religar pelo 🔔 (pedido do usuário):** desligar pelo app guarda a inscrição no servidor, e "Ligar TP Avisos" a devolve com um aviso de teste, sem abrir o
+  ícone. Desligado pelo próprio TP Avisos, só religa por ele. Prova: `test/avisos-religar.test.ts`.
+  **Defeito corrigido no caminho:** os três sistemas às vezes não apareciam na página recém-aberta (o app avisava antes de `systems.js` rodar); agora
+  `boot-check.js` guarda esse aviso. Prova: `test/system-switcher-cedo.test.ts` e simulador do iPad.
   Limite: ícone apagado do iPad só é descoberto no primeiro envio (a Apple responde 410); nesse aviso o app fica calado, no seguinte volta.
   O 🔔 não oferece mais o ícone antigo. O código dele no app (`openNativeInstallGuide`) ficou, sem uso, porque três testes o exigem: tirar só com o ok do usuário.
   As boas-vindas do Safari continuam ensinando o ícone que abre o terminal, que os guias recomendam a quem não tem o app nativo.

@@ -4647,7 +4647,7 @@ const mode = pushMode({
   hasServiceWorker: "serviceWorker" in navigator,
   hasPushManager: "PushManager" in window,
 });
-/** @type {{ vapidPublicKey: string, webPushDevices: number, ntfy: { enabled: boolean, topic: string | null, server: string }, icons?: Array<{ id: string, on: boolean }>, oldIcons?: number, hooksInstalled: boolean, codexHooksInstalled?: boolean | null } | null} */
+/** @type {{ vapidPublicKey: string, webPushDevices: number, ntfy: { enabled: boolean, topic: string | null, server: string }, icons?: Array<{ id: string, on: boolean }>, pausedIcons?: string[], oldIcons?: number, hooksInstalled: boolean, codexHooksInstalled?: boolean | null } | null} */
 let pushConfig = null;
 let pushOn = false;
 let pushBusy = false;
@@ -4675,6 +4675,11 @@ function pushShows(tab) {
 /** Canais deste computador, do ponto de vista deste iPad. */
 function channelsNow() {
   return noticeChannels(pushConfig, { icon: store.get(STORE.iconHere), topic: store.get(STORE.ntfyHere) });
+}
+
+/** O ícone deste iPad foi desligado pelo 🔔 e pode ser religado por ele? */
+function iconPaused() {
+  return Boolean(pushConfig?.pausedIcons?.includes(store.get(STORE.iconHere) ?? ""));
 }
 
 /** Aparelhos avisados pelo ícone antigo, que abre o terminal. Servidor antigo não diz: 0. */
@@ -5404,12 +5409,13 @@ function showChannels(note = "") {
   const c = channelsNow();
   const says = { here: "ligado neste iPad", on: "ligado, falta confirmar se é neste iPad", off: "desligado" };
   const back = () => showChannels();
+  const paused = iconPaused();
   const old = oldIconsNow();
   showPushPanel(
     `${note ? `${note}\n\n` : ""}Avisos do ${HOST_SYSTEM} com o iPad bloqueado\n\n` +
-      `${c.icon === "off" ? "○" : "●"} TP Avisos: ${says[c.icon]}\n${c.ntfy === "off" ? "○" : "●"} ntfy: ${says[c.ntfy]}` +
+      `${paused || c.icon === "off" ? "○" : "●"} TP Avisos: ${paused ? "desligado neste iPad" : says[c.icon]}\n${c.ntfy === "off" ? "○" : "●"} ntfy: ${says[c.ntfy]}` +
       (old ? `\n● Ícone antigo (termpad): ligado em ${old} aparelho${old > 1 ? "s" : ""}` : "") +
-      (c.icon !== "off" && c.ntfy !== "off"
+      (!paused && c.icon !== "off" && c.ntfy !== "off"
         ? "\n\nCom os dois ligados, cada aviso chega duas vezes. Sugestão: desligue o ntfy, se nenhum outro aparelho seu usa esse canal."
         : "") +
       (old
@@ -5422,6 +5428,8 @@ function showChannels(note = "") {
             { label: "Testar TP Avisos", run: () => testIcon([store.get(STORE.iconHere) ?? ""]) },
             { label: "Desligar TP Avisos", run: turnOffIcon },
           ]
+        : paused
+          ? [{ label: "Ligar TP Avisos", primary: true, run: turnOnIcon }]
         : c.icon === "on"
           ? [{ label: "Confirmar TP Avisos", primary: true, run: () => testIcon(c.toConfirm) }]
           : [{ label: "Configurar TP Avisos", primary: true, run: showAvisosSetup }]),
@@ -5493,9 +5501,27 @@ function testIcon(ids) {
 function turnOffIcon() {
   return channelAction(async () => {
     const r = await pushApi("icon/off", "POST", { id: store.get(STORE.iconHere) });
-    if (pushConfig) pushConfig.icons = r.icons;
+    if (pushConfig) Object.assign(pushConfig, { icons: r.icons, pausedIcons: r.pausedIcons });
     renderNotifyBtn();
-    showChannels("TP Avisos desligado neste computador. Para religar, abra o ícone TP Avisos.");
+    showChannels("TP Avisos desligado neste computador.");
+  });
+}
+
+/** Religa o que `turnOffIcon` desligou, sem abrir o TP Avisos. O servidor já manda um aviso de teste. */
+function turnOnIcon() {
+  return channelAction(async () => {
+    try {
+      await pushApi("icon/on", "POST", { id: store.get(STORE.iconHere) });
+    } catch (e) {
+      const status = /HTTP (\d+)/.exec(String(e))?.[1];
+      if (status === "429") return showChannels("Espere alguns segundos antes de ligar de novo.");
+      if (status !== "404" && status !== "409") throw e;
+      await refreshPush();
+      return showChannels("Não dá mais para ligar por aqui: o ícone foi apagado ou mudou. Abra o TP Avisos e ligue este computador.");
+    }
+    await refreshPush();
+    renderNotifyBtn();
+    showChannels("TP Avisos ligado. Mandei um aviso de teste.");
   });
 }
 
