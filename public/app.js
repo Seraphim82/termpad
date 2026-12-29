@@ -56,6 +56,7 @@ import {
 } from "./keys.js?v=__VERSION__";
 import { REDEPLOY_GIVE_UP_MS, REDEPLOY_POLL_MS, REDEPLOY_PROMPT, redeployDone, redeployStartMessage } from "./redeploy.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, THEMES, clampFontSize, nextTheme, resolveTheme, themeSwatch } from "./themes.js?v=__VERSION__";
+import { startCard, startKey } from "./start.js?v=__VERSION__";
 import { addSnippet, mergeMissingSnippets, parseSnippets, removeSnippet, RESUME_SNIPPETS } from "./snippets.js?v=__VERSION__";
 import { describeConnection, lostSessionNotice, outputSeq, reconnectMessage, resumeStart } from "./connection.js?v=__VERSION__";
 import {
@@ -357,6 +358,10 @@ function applyFontSize(nextSize, announce = false) {
 }
 
 /**
+ * `wait` = a aba ainda não conectou; `load` = perguntando ao computador; `ask` = cartão na tela.
+ * @typedef {{ phase: "wait" | "load" | "ask", items: import("./start.js").StartItem[], selected: number, el: HTMLElement | null }} StartState
+ */
+/**
  * @typedef {object} Tab
  * @property {string} localId
  * @property {string | null} sessionId
@@ -387,6 +392,7 @@ function applyFontSize(nextSize, announce = false) {
  * @property {boolean} blocksSeen já chegou algum marcador válido (os blocos estão ligados no zsh)
  * @property {string | null} startCwd pasta pedida para a aba nova (workspace); some no 1º { t: "s" }
  * @property {string | null} pendingName nome do workspace a dar à aba quando o Mac disser o id dela
+ * @property {StartState | null} start cartão "Como você quer trabalhar?" (só aba nova; null = resolvido)
  * @property {number} idleWarmUntil até quando a saída não conta para o palpite de "tarefa concluída"
  */
 
@@ -491,6 +497,7 @@ function send(tab, msg) {
 /** Envia teclas ao Mac, aplicando o Ctrl da barra se estiver armado. @param {Tab} tab @param {string} data */
 function sendInput(tab, data) {
   if (!data || systemSwitchFrozen) return;
+  if (tab.start && startInput(tab, data)) return;
   if (tab.ws?.readyState !== WebSocket.OPEN) {
     const recovery = offlineInputDecision(data, composerState !== null, composerState?.tab === tab);
     if (recovery.kind === 'discard') return;
@@ -931,6 +938,7 @@ function connectTab(tab) {
         if (refused) tab.term.write(refused);
         tab.startCwd = null;
       }
+      if (tab.start?.phase === "wait") void loadStart(tab);
       if (tab.pendingName) {
         const wanted = tab.pendingName;
         tab.pendingName = null;
@@ -963,6 +971,7 @@ function connectTab(tab) {
       finishApproval(tab, msg.id, msg.r);
     } else if (msg.t === "x") {
       tab.exited = true;
+      endStart(tab);
       tab.sessionId = null;
       tab.outSeq = null;
       if (tab === activeTab) store.del(STORE.activeSession);
@@ -1197,6 +1206,8 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     blocksKey: null,
     blocksSeen: false,
     startCwd: sessionId ? null : extra.cwd ?? null,
+    // Só aba nova de verdade pergunta: nem sessão que volta, nem aba de workspace (essa traz `cwd`).
+    start: sessionId || "cwd" in extra ? null : { phase: "wait", items: [], selected: 0, el: null },
     pendingName: extra.rename ?? null,
     idleWarmUntil: 0,
   };
@@ -1368,6 +1379,122 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
   connectTab(tab);
   return tab;
 }
+
+// === "Como você quer trabalhar?" (roteiro 2.6, item 9) ===
+// O cartão fica dentro da aba, por cima do shell que já abriu. O foco continua no terminal: as teclas chegam
+// por sendInput e valem para o cartão enquanto ele estiver na tela (teclado físico, da tela e a barra).
+
+/** @param {Tab} tab */
+async function loadStart(tab) {
+  const start = tab.start;
+  if (!start) return;
+  start.phase = "load";
+  let card = null;
+  try {
+    const res = await apiFetch(`/api/start?session=${encodeURIComponent(tab.sessionId ?? "")}`);
+    // Servidor antigo (404) ou sem a função (503): a aba segue como sempre foi.
+    if (res.ok) card = startCard(await res.json());
+  } catch {}
+  if (tab.start !== start) return; // já digitou ou fechou a aba enquanto isso
+  if (!card || card.items.length === 0 || tab.exited || tab.closing) return endStart(tab);
+  start.phase = "ask";
+  start.items = card.items;
+  showStart(tab, start, card.folder);
+}
+
+/** @param {Tab} tab @param {StartState} start @param {string} folder */
+function showStart(tab, start, folder) {
+  const el = document.createElement("div");
+  el.className = "start";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", "Como você quer trabalhar?");
+  const box = document.createElement("div");
+  box.className = "start-box";
+  const title = document.createElement("h2");
+  title.textContent = "Como você quer trabalhar?";
+  box.append(title);
+  if (folder) {
+    const p = document.createElement("p");
+    p.className = "start-folder";
+    p.textContent = folder;
+    box.append(p);
+  }
+  start.items.forEach((item, i) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "start-item";
+    for (const [cls, text] of [["start-num", String(i + 1)], ["start-name", item.name], ["start-detail", item.detail]]) {
+      const span = document.createElement("span");
+      span.className = cls;
+      span.textContent = text;
+      btn.append(span);
+    }
+    onPress(btn, () => chooseStart(tab, i));
+    box.append(btn);
+  });
+  const hint = document.createElement("p");
+  hint.className = "start-hint";
+  hint.textContent = "Número, setas e Enter, ou toque. Esc: só terminal.";
+  box.append(hint);
+  el.append(box);
+  // O toque no cartão não rola nem seleciona o terminal que está atrás.
+  for (const type of ["touchstart", "touchmove", "touchend"]) el.addEventListener(type, (ev) => ev.stopPropagation(), { passive: true });
+  start.el = el;
+  tab.pane.append(el);
+  markStart(start);
+}
+
+/** @param {StartState} start */
+function markStart(start) {
+  start.el?.querySelectorAll(".start-item").forEach((b, i) => {
+    b.classList.toggle("on", i === start.selected);
+    if (i !== start.selected) return b.removeAttribute("aria-current");
+    b.setAttribute("aria-current", "true");
+    b.scrollIntoView({ block: "nearest" });
+  });
+}
+
+/** Tira o cartão (ou desiste dele) sem mandar nada ao terminal. @param {Tab} tab */
+function endStart(tab) {
+  tab.start?.el?.remove();
+  tab.start = null;
+}
+
+/** @param {Tab} tab @param {number} index */
+function chooseStart(tab, index) {
+  const command = tab.start?.items[index]?.command;
+  if (command === undefined) return;
+  if (command !== null && tab.ws?.readyState !== WebSocket.OPEN) {
+    flashStatus("Sem conexão: escolha de novo quando a aba reconectar.");
+    return;
+  }
+  endStart(tab);
+  if (command !== null) send(tab, { t: "i", d: `${command}\r` });
+  if (tab === activeTab) tab.term.focus();
+}
+
+/** Tecla com o cartão pendente. true = o cartão ficou com ela. @param {Tab} tab @param {string} data */
+function startInput(tab, data) {
+  // Resposta automática do terminal, mouse e foco não são escolha sua: seguem para o shell.
+  if (!tab.start || !isUserKeystroke(data)) return false;
+  if (tab.start.phase !== "ask" || ctrlArmed) {
+    endStart(tab); // digitou antes de o cartão aparecer: ele não entra por cima do que já foi escrito
+    return false;
+  }
+  const act = startKey(data, tab.start.selected, tab.start.items.length);
+  if (act.kind === "pass") {
+    endStart(tab);
+    return false;
+  }
+  if (act.kind === "choose") chooseStart(tab, act.index);
+  else if (act.kind === "shell") endStart(tab);
+  else if (act.kind === "move") {
+    tab.start.selected = act.to;
+    markStart(tab.start);
+  }
+  return true;
+}
+// === fim do cartão da aba nova ===
 
 /** @param {Tab} tab */
 function activateTab(tab) {
@@ -1754,6 +1881,7 @@ function sendPasteBytes(tab, data) {
     return false;
   }
   if (!data) return true;
+  endStart(tab);
   if (noticeTab === tab) hideNotice();
   clearTimeout(tab.holdTimer);
   const pending = tab.inputFilter.flush();

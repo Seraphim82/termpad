@@ -1,0 +1,156 @@
+/** Prova opcional: node test/start-browser.ts (Chrome instalado, perfil temporário). Página e servidor reais, shell falso:
+ *  o que chega a `written` é exatamente o que o cartão "Como você quer trabalhar?" mandou ao terminal. */
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as pause } from "node:timers/promises";
+import { WebSocket } from "ws";
+import { createServer } from "../src/server.ts";
+import type { StartOption } from "../src/start-options.ts";
+import { FakePty } from "./helpers.ts";
+
+const TOKEN = "token-de-teste-cartao-1234567890";
+const dir = mkdtempSync(join(tmpdir(), "termpad-cartao-chrome-"));
+const artifacts = new URL("../artifacts/start/", import.meta.url);
+mkdirSync(artifacts, { recursive: true });
+const ptys: FakePty[] = [];
+let options: StartOption[] = [{ id: "codex", model: "gpt-6.1-sol", effort: "medium" }, { id: "claude" }, { id: "agy", model: "Gemini Carbon", effort: "Medium" }, { id: "opencode" }];
+let wait = 0;
+const srv = createServer({
+  token: TOKEN, sessionTtlMs: 60_000, scrollbackChars: 1_000, filesDir: dir, processCwd: async () => dir, workspacesFile: join(dir, "w.json"),
+  spawn: (c, r) => { const p = Object.assign(new FakePty(c, r), { pid: 9000 + ptys.length }); ptys.push(p); return p; },
+  startOptions: async () => { await pause(wait); return options; },
+});
+await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+const base = `http://127.0.0.1:${(srv.http.address() as AddressInfo).port}`;
+const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${join(dir, "chrome")}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+let ws: WebSocket | undefined;
+try {
+  const port = await new Promise<string>((ok, no) => {
+    let e = "";
+    setTimeout(() => no(new Error("Chrome não abriu")), 15_000).unref();
+    chrome.stderr.on("data", (d) => { const m = /ws:\/\/[^:]+:(\d+)\//.exec((e += d)); if (m) ok(m[1]!); });
+  });
+  const page = ((await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as { type: string; webSocketDebuggerUrl: string }[]).find((t) => t.type === "page")!;
+  const sock = (ws = new WebSocket(page.webSocketDebuggerUrl));
+  await new Promise((r) => sock.once("open", r));
+  let n = 0;
+  const waiting = new Map<number, (v: any) => void>();
+  const errors: string[] = [];
+  sock.on("message", (m) => {
+    const d = JSON.parse(String(m));
+    if (d.id) waiting.get(d.id)?.(d.result);
+    if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.exception?.description ?? "erro");
+  });
+  const cdp = (method: string, params: object = {}) => new Promise<any>((r) => { waiting.set(++n, r); sock.send(JSON.stringify({ id: n, method, params })); });
+  const run = async (e: string) => (await cdp("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true })).result.value;
+  const until = async (e: string) => { for (let i = 0; i < 120; i++) { if (await run(e)) return; await pause(50); } assert.fail(`${e}\n${errors}`); };
+  const press = async (key: string, code: number, text?: string) => {
+    await cdp("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key, code: key, windowsVirtualKeyCode: code, ...(text ? { text } : {}) });
+    await cdp("Input.dispatchKeyEvent", { type: "keyUp", key, code: key, windowsVirtualKeyCode: code });
+    await pause(80);
+  };
+  const enter = () => press("Enter", 13, "\r"), esc = () => press("Escape", 27), down = () => press("ArrowDown", 40), up = () => press("ArrowUp", 38);
+  const tap = async (sel: string) => {
+    const [x, y] = await run(`(() => { const r = ${sel}.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+    for (const type of ["mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
+    await pause(80);
+  };
+  const VISIBLE = "[...document.querySelectorAll('.start')].filter((e) => e.offsetParent)";
+  const cards = () => run(`${VISIBLE}.length`) as Promise<number>;
+  const shown = () => until(`${VISIBLE}.length === 1`);
+  const on = () => run("document.querySelector('.pane.active .start-item.on .start-name')?.textContent") as Promise<string>;
+  /** Só o que é tecla (o xterm também responde sozinho a consultas). */
+  const typed = (i = ptys.length - 1) => ptys[i]!.written.join("");
+  const newTab = () => run("document.querySelector('#tab-add').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))");
+  const step = (s: string) => console.log(`ok  ${s}`);
+
+  await cdp("Runtime.enable");
+  await cdp("Page.enable");
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `localStorage.setItem("termpad.token", ${JSON.stringify(TOKEN)}); localStorage.setItem("termpad.snippets.resume", "1"); localStorage.setItem("termpad.welcome", "done");` });
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1210, height: 834, deviceScaleFactor: 1, mobile: true });
+  await cdp("Page.navigate", { url: base });
+  await until("document.querySelectorAll('.tab').length > 0");
+  // As boas-vindas do Safari cobrem a primeira abertura: fecha, se estiver na tela.
+  await run("document.querySelectorAll('[id*=welcome] button').forEach((b) => { if (/depois|fechar|agora não|continuar/i.test(b.textContent)) b.click(); })");
+  await shown();
+  assert.deepEqual(await run("[...document.querySelectorAll('.start-item')].map((b) => [...b.children].map((s) => s.textContent).join('|'))"),
+    ["1|Codex|gpt-6.1-sol · medium", "2|Claude Code|padrão", "3|Antigravity|Gemini Carbon · Medium", "4|OpenCode|padrão", "5|Só terminal|"]);
+  assert.equal(await run("document.querySelector('.start-folder').textContent"), "~");
+  for (const [name, width, height] of [["deitado", 1210, 834], ["em-pe", 834, 1210], ["com-teclado", 1210, 420], ["estreito", 400, 834]] as const) {
+    await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
+    await pause(200);
+    assert.equal(await run("(() => { const c = document.querySelector('.start'); return c.scrollWidth <= c.clientWidth && [...c.querySelectorAll('button')].every((b) => b.scrollWidth <= b.clientWidth && b.clientHeight >= 44); })()"), true, `cabe: ${name}`);
+    writeFileSync(new URL(`${name}.png`, artifacts), Buffer.from((await cdp("Page.captureScreenshot")).data, "base64"));
+  }
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1210, height: 834, deviceScaleFactor: 1, mobile: true });
+  step("primeira aba: cartão certo e cabendo em quatro tamanhos");
+
+  await run("document.querySelector('.pane.active textarea').focus()");
+  await down(); assert.equal(await on(), "Claude Code");
+  await up(); await up(); assert.equal(await on(), "Só terminal");
+  await down(); await down();
+  assert.equal(typed(), "", "as setas não vazam para o shell");
+  await enter();
+  assert.equal(typed(), "claude\r"); assert.equal(await cards(), 0);
+  await press("l", 76, "l"); assert.equal(typed(), "claude\rl", "depois do cartão o teclado é do terminal");
+  step("setas e Enter");
+
+  await newTab(); await shown();
+  await press("9", 57, "9"); assert.equal(await cards(), 1); assert.equal(typed(), "");
+  await press("1", 49, "1"); assert.equal(typed(), "codex\r");
+  step("número");
+
+  await newTab(); await shown(); await esc();
+  assert.equal(await cards(), 0); assert.equal(typed(), "");
+  await newTab(); await shown(); await tap("document.querySelector('.pane.active .start-item:last-of-type')");
+  assert.equal(await cards(), 0); assert.equal(typed(), "");
+  step("Esc e Só terminal não mandam nada");
+
+  await newTab(); await shown(); await tap("document.querySelectorAll('.pane.active .start-item')[2]");
+  assert.equal(typed(), "agy\r");
+  assert.equal(await run("document.activeElement === document.querySelector('.pane.active textarea')"), true, "foco no terminal");
+  step("toque");
+
+  await newTab(); await shown(); await press("p", 80, "p"); await press("w", 87, "w");
+  assert.equal(await cards(), 0); assert.equal(typed(), "pw");
+  step("começar a digitar tira o cartão sem perder letra");
+
+  wait = 600;
+  await newTab(); await pause(250); await press("p", 80, "p"); await pause(900);
+  assert.equal(await cards(), 0); assert.equal(typed(), "p");
+  wait = 0;
+  step("digitou antes de o cartão chegar: ele não aparece");
+
+  // Dividir com uma aba só na tela cria a parceira: o cartão sai na metade dela, com o foco na outra.
+  await run("(async () => { for (const s of (await (await fetch('/api/sessions', { headers: { Authorization: 'Bearer ' + localStorage.getItem('termpad.token') } })).json()).sessions.slice(1)) await fetch('/api/sessions/' + s.id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + localStorage.getItem('termpad.token') } }); })()");
+  await cdp("Page.reload"); await until("document.querySelectorAll('.tab').length === 1"); await pause(400);
+  await run("document.querySelector('#split-btn, [id*=split]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }))");
+  await shown();
+  assert.equal(await run("document.querySelectorAll('.pane.active .start').length"), 0);
+  writeFileSync(new URL("dividida.png", artifacts), Buffer.from((await cdp("Page.captureScreenshot")).data, "base64"));
+  await tap("document.querySelectorAll('.start-item')[1]");
+  assert.equal(typed(), "claude\r"); assert.equal(await cards(), 0);
+  assert.equal(await run("document.activeElement === document.querySelector('.pane.active textarea')"), true);
+  step("tela dividida: o cartão vale para a metade dele");
+
+  const before = ptys.length;
+  await cdp("Page.reload"); await until("document.querySelectorAll('.tab').length === 2"); await pause(600);
+  assert.equal(await run("document.querySelectorAll('.start').length"), 0); assert.equal(ptys.length, before);
+  step("recarregar a página não pergunta de novo");
+
+  options = [];
+  await newTab(); await pause(500); assert.equal(await cards(), 0);
+  step("sem IA: sem cartão");
+  assert.deepEqual(errors, []);
+  console.log("Tudo certo. Fotos em artifacts/start/");
+} finally {
+  ws?.close();
+  chrome.kill();
+  await srv.close();
+  await pause(300);
+  rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+}

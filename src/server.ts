@@ -22,6 +22,7 @@ import { GitService, type GitError } from "./git.ts";
 import type { PortShares } from "./port-share.ts";
 import { processCwd } from "./proc-cwd.ts";
 import { resolveSessionCwd } from "./session-cwd.ts";
+import type { StartOption } from "./start-options.ts";
 import {
   loadWorkspaces,
   parseSaveRequest,
@@ -81,6 +82,8 @@ export interface ServerOptions {
   workspacesFile?: string;
   /** Acha a pasta atual do shell da aba (para `arquivo:linha` relativo). Padrão: lsof/proc. */
   processCwd?: (pid: number | undefined) => Promise<string | null>;
+  /** IAs deste computador, para o cartão da aba nova. Ausente = GET /api/start dá 503 (sem cartão). */
+  startOptions?: () => Promise<StartOption[]>;
   /** Limite máximo em bytes por download (padrão 50 MB). */
   maxDownloadBytes?: number;
   /** Limite máximo em bytes por upload (padrão 20 MB). */
@@ -978,6 +981,20 @@ export function createServer(opts: ServerOptions): TermpadServer {
       const rows = agentRows();
       void Promise.all(rows.map((r) => sessionCwd(r.id).then((cwd) => folderName(cwd))))
         .then((folders) => sendJson(res, 200, { agents: rows.map((r, i) => ({ ...r, folder: folders[i] })) }))
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
+      return;
+    }
+
+    // Cartão "Como você quer trabalhar?" da aba nova: IAs instaladas, modelo, esforço e a pasta da aba.
+    // Nenhum comando sai daqui: a página tem a lista fechada.
+    if (pathname === "/api/start" && req.method === "GET") {
+      if (!checkHttpAuth(req, res)) return;
+      if (!opts.startOptions) return sendJson(res, 503, { error: "start_disabled" });
+      const session = new URL(req.url ?? "/", "http://x").searchParams.get("session");
+      void Promise.all([opts.startOptions(), sessionCwd(session)])
+        .then(([list, cwd]) => sendJson(res, 200, { agents: list, folder: workspaceDir(cwd) }))
         .catch(() => {
           if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
         });

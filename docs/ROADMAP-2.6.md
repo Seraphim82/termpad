@@ -153,7 +153,14 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
   na rodada seguinte. Provável: o zsh ainda gravava na pasta. A decidir: esperar o zsh sair antes de apagar.
 
-### 9. "Como você quer trabalhar?" ao abrir um terminal — ⬜ (pedido do usuário, 2026-12-28)
+### 9. "Como você quer trabalhar?" ao abrir um terminal — 🟨 parte A pronta, falta o iPad (pedido do usuário, 2026-12-28)
+- **Plano aprovado pelo usuário (2026-12-29), em duas partes:** A, o cartão; B, "Novo projeto", só depois da A aprovada no iPad e começando só com o Claude Code.
+- **Parte A, código (2026-12-29):** `src/start-options.ts` acha as IAs perguntando ao mesmo shell das abas e lê só modelo e esforço; `GET /api/start`;
+  `public/start.js` tem a lista fechada de nomes e comandos (nada que venha do servidor é digitado). O shell abre atrás do cartão; a escolha digita o comando nele.
+  Codex, Claude Code, Antigravity e OpenCode, nesta ordem; o Gemini CLI fica de fora. Sem IA, ou com servidor antigo, a aba abre como antes.
+  Escolha do Claude, a confirmar no uso: começar a digitar outra coisa tira o cartão, e a letra vai para o terminal.
+  Limite: tocar para abrir outro shell na mesma aba, depois de um `exit`, não mostra o cartão.
+  Prova: `test/start.test.ts` e `test/start-browser.ts` (página real no Chrome, tela dividida incluída). **Falta:** iPad com o Mac e com o Linux.
 Ideia anotada em `docs/IDEIAS.md`. Ao abrir um terminal novo, um cartão pergunta:
 
 ```text
