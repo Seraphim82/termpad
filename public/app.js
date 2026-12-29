@@ -30,6 +30,8 @@ import {
   createTerminalClipboard,
   hasNativeBridge,
   isTerminalReply,
+  iconCoversNotice,
+  noticeChannels,
   ntfyCoversNotice,
   nativeNoticeStep,
   onPress,
@@ -160,6 +162,7 @@ const STORE = {
   welcomeInstall: "termpad.welcome.install",
   welcomeNotify: "termpad.welcome.notify",
   ntfyHere: "termpad.ntfy.here", // canal do ntfy que ESTE iPad confirmou que assina
+  iconHere: "termpad.avisos.here", // ícone "TP Avisos" que a pessoa confirmou neste iPad (id curto)
   nativeNotice: "termpad.native.notice", // localStorage: uma escolha por origem (também no WKWebView)
 };
 /** Código de uso único que este Safari deixou no #p= para o ícone da Tela de Início levar. */
@@ -377,6 +380,7 @@ function applyFontSize(nextSize, announce = false) {
  * @property {boolean} [historyNext] o próximo "o" é histórico reenviado (`h`)
  * @property {number} [replaying] pedaços de histórico que o xterm ainda está lendo
  * @property {boolean} [pushNext] o próximo aviso desta aba também sai por push (`np`)
+ * @property {unknown} [pushIcons] ícones "TP Avisos" ligados que vieram nesse `np`
  * @property {boolean} [claudeHooks] já recebeu aviso de verdade do Claude (desliga o "palpite" de fim de tarefa)
  * @property {ReturnType<typeof createBlockTracker<any>>} blocks blocos de comando da aba (item 7)
  * @property {string | null} blocksKey chave dos marcadores desta sessão (vem no { t: "s" })
@@ -566,7 +570,7 @@ function hideNotice() {
 
 /**
  * Mostra o aviso da IA (Claude ou Codex) no topo e, se o app não estiver olhando para essa
- * aba, notificação local. `quiet`: o ntfy deste iPad já mostra este aviso, então sem notificação local.
+ * aba, notificação local. `quiet`: o ntfy ou o TP Avisos deste iPad já mostra este aviso, então sem notificação local.
  * @param {Tab} tab @param {boolean} quiet @param {string} kind @param {unknown} [agent]
  */
 function showClaudeNotice(tab, quiet, kind, agent) {
@@ -763,7 +767,7 @@ function showApproval(tab, msg) {
   }
   if (noticeTab === tab && noticeEl.classList.contains("permission")) hideNotice();
   renderApproval();
-  if (!ntfyShows(tab.pushNext) && (tab !== activeTab || document.hidden)) {
+  if (!pushShows(tab) && (tab !== activeTab || document.hidden)) {
     // Notificação local só com o texto fixo: o comando fica dentro do app.
     try {
       g.webkit?.messageHandlers?.termpadNotify?.postMessage(localNotice(HOST_SYSTEM, "permission", tab.name, card.agent));
@@ -946,11 +950,12 @@ function connectTab(tab) {
       updateAgents(msg.s);
       void checkAway(); // conexão de volta: tenta o resumo que a rede ainda não deixou buscar
     } else if (msg.t === "n") {
-      const quiet = ntfyShows(tab.pushNext);
+      const quiet = pushShows(tab);
       tab.pushNext = false;
       showClaudeNotice(tab, quiet, msg.kind, msg.agent);
     } else if (msg.t === "np") {
       tab.pushNext = true; // o próximo aviso desta aba também sai por push
+      tab.pushIcons = msg.i;
     } else if (msg.t === "a") {
       showApproval(tab, msg);
       tab.pushNext = false;
@@ -4642,7 +4647,7 @@ const mode = pushMode({
   hasServiceWorker: "serviceWorker" in navigator,
   hasPushManager: "PushManager" in window,
 });
-/** @type {{ vapidPublicKey: string, webPushDevices: number, ntfy: { enabled: boolean, topic: string | null, server: string }, hooksInstalled: boolean, codexHooksInstalled?: boolean | null } | null} */
+/** @type {{ vapidPublicKey: string, webPushDevices: number, ntfy: { enabled: boolean, topic: string | null, server: string }, icons?: Array<{ id: string, on: boolean }>, hooksInstalled: boolean, codexHooksInstalled?: boolean | null } | null} */
 let pushConfig = null;
 let pushOn = false;
 let pushBusy = false;
@@ -4662,12 +4667,26 @@ function ntfyShows(pushed) {
   return mode === "ntfy" && ntfyCoversNotice(pushed, pushConfig, store.get(STORE.ntfyHere));
 }
 
+/** O ntfy ou o TP Avisos deste iPad já mostra o próximo aviso desta aba? @param {Tab} tab */
+function pushShows(tab) {
+  return ntfyShows(tab.pushNext) || (isNativeApp && iconCoversNotice(tab.pushNext, tab.pushIcons, store.get(STORE.iconHere)));
+}
+
+/** Canais deste computador, do ponto de vista deste iPad. */
+function channelsNow() {
+  return noticeChannels(pushConfig, { icon: store.get(STORE.iconHere), topic: store.get(STORE.ntfyHere) });
+}
+
 function renderNotifyBtn() {
+  if (isNativeApp && pushConfig) {
+    const c = channelsNow();
+    pushOn = c.icon !== "off" || c.ntfy !== "off";
+  }
   notifyBtn.textContent = pushOn ? "🔔" : "🔕";
   notifyBtn.classList.toggle("on", pushOn);
   const what = pushOn ? "ligados" : "desligados";
   notifyBtn.setAttribute("aria-label", `Avisos das IAs no iPad: ${what}`);
-  notifyBtn.title = `Avisos das IAs com o iPad bloqueado: ${what} (toque para ${!pushOn ? "ligar" : mode === "ntfy" ? "ver o canal ou desligar" : "desligar"})`;
+  notifyBtn.title = `Avisos das IAs com o iPad bloqueado: ${what} (toque para ${!pushOn ? "ligar" : mode === "ntfy" ? "ver, testar ou desligar" : "desligar"})`;
 }
 
 /**
@@ -4885,7 +4904,7 @@ function showNtfyPanel(r, on) {
           flashStatus("teste enviado: deve chegar no ntfy em alguns segundos", 5000);
         },
       },
-      ...(isNativeApp ? [{ label: "Voltar à escolha", run: showNativeNoticeChoice }] : []),
+      ...(isNativeApp ? [{ label: "Voltar", run: openChannels }] : []),
     ],
   );
 }
@@ -4906,11 +4925,11 @@ notifyBtn.addEventListener("click", async () => {
   if (pushBusy) return;
   if (isNativeApp) {
     if (nativeNoticeBlocked()) return;
-    showNativeNoticeChoice();
+    await openChannels();
     return;
   }
   if (mode === "install") {
-    showInstallGuide(false);
+    showAvisosFromSafari();
     return;
   }
   await togglePush();
@@ -5323,13 +5342,13 @@ function showNativeNoticeChoice() {
   store.set(STORE.nativeNotice, "1");
   showPushPanel(
     "Como receber avisos com o iPad bloqueado?\n\n" +
-      "Ícone na Tela de Início (recomendado): avisos com o nome do TermPad, sem outro app. Você continua usando este app; o ícone só recebe os avisos.\n\n" +
+      "TP Avisos (recomendado): um ícone na Tela de Início, um só para todos os seus computadores, sem instalar outro app. Você continua trabalhando neste app; o ícone só recebe os avisos.\n\n" +
       "App ntfy: gratuito; precisa instalar o app e assinar um canal.\n\n" +
-      "Com o ícone e o ntfy ligados, você recebe dois avisos. Sem um deles, este app não garante avisos com o iPad bloqueado.\n\n" +
+      "Com o TP Avisos e o ntfy ligados, você recebe dois avisos. Sem um deles, este app não garante avisos com o iPad bloqueado.\n\n" +
       "Pode voltar à escolha pelo 🔔.",
     null,
     [
-      { label: "Criar ícone na Tela de Início", primary: true, run: openNativeInstallGuide },
+      { label: "Usar TP Avisos", primary: true, run: () => openChannels(true) },
       { label: "Usar app ntfy", run: async () => {
         nativeNoticeActive = false;
         if (pushBusy) return;
@@ -5353,6 +5372,153 @@ function showNativeNoticeChoice() {
   nativeNoticeActive = true;
 }
 
+// ---- Painel do 🔔 no app: o que está ligado neste computador, com testar e desligar ----
+
+/** Lê o estado de novo (o TP Avisos pode ter mudado por fora) e mostra. `setup`: veio de "Usar TP Avisos". */
+async function openChannels(setup = false) {
+  if (pushBusy) return;
+  nativeNoticeActive = false;
+  pushBusy = true;
+  try {
+    while (pushConfigLoading) await new Promise((r) => setTimeout(r, 50)); // leitura já em andamento (prazo de 5 s)
+    await refreshPush();
+  } finally { pushBusy = false; }
+  if (!pushConfigReady || !pushConfig) {
+    showPushPanel("Não consegui ler os avisos deste computador. Confira se ele está ligado e no Tailscale.", null, [
+      { label: "Fechar", run: hidePushPanel },
+      { label: "Tentar de novo", primary: true, run: () => openChannels(setup) },
+    ]);
+    return;
+  }
+  if (setup && channelsNow().icon === "off") showAvisosSetup();
+  else showChannels();
+}
+
+/** @param {string} [note] resultado da última ação */
+function showChannels(note = "") {
+  const c = channelsNow();
+  const says = { here: "ligado neste iPad", on: "ligado, falta confirmar se é neste iPad", off: "desligado" };
+  const back = () => showChannels();
+  showPushPanel(
+    `${note ? `${note}\n\n` : ""}Avisos do ${HOST_SYSTEM} com o iPad bloqueado\n\n` +
+      `${c.icon === "off" ? "○" : "●"} TP Avisos: ${says[c.icon]}\n${c.ntfy === "off" ? "○" : "●"} ntfy: ${says[c.ntfy]}` +
+      (c.icon !== "off" && c.ntfy !== "off"
+        ? "\n\nCom os dois ligados, cada aviso chega duas vezes. Sugestão: desligue o ntfy, se nenhum outro aparelho seu usa esse canal."
+        : ""),
+    null,
+    [
+      ...(c.icon === "here"
+        ? [
+            { label: "Testar TP Avisos", run: () => testIcon([store.get(STORE.iconHere) ?? ""]) },
+            { label: "Desligar TP Avisos", run: turnOffIcon },
+          ]
+        : c.icon === "on"
+          ? [{ label: "Confirmar TP Avisos", primary: true, run: () => testIcon(c.toConfirm) }]
+          : [{ label: "Configurar TP Avisos", primary: true, run: showAvisosSetup }]),
+      ...(c.ntfy === "off"
+        ? [{ label: "Usar app ntfy", run: () => channelAction(turnOnNtfy) }]
+        : [
+            { label: "Ver ou testar ntfy", run: () => { if (pushConfig) showNtfyPanel(pushConfig.ntfy, false); } },
+            { label: "Desligar ntfy", run: () => channelAction(async () => { await turnOffNtfy(); back(); }) },
+          ]),
+      { label: "Fechar", run: hidePushPanel },
+    ],
+  );
+}
+
+/** Uma ação por vez; se falhar, volta ao painel dizendo. @param {() => Promise<void>} work */
+async function channelAction(work) {
+  if (pushBusy) return;
+  pushBusy = true;
+  try {
+    await work();
+  } catch {
+    showChannels("Não consegui mudar os avisos agora. Tente de novo.");
+  } finally { pushBusy = false; }
+}
+
+/**
+ * Manda um aviso só para um ícone e pergunta se chegou aqui: é assim que o app sabe qual ícone é deste iPad.
+ * Com mais de um ícone ligado (iPhone, outro iPad), o "não" passa para o próximo.
+ * @param {string[]} ids
+ */
+function testIcon(ids) {
+  return channelAction(async () => {
+    const [id, ...rest] = ids;
+    if (!id) return showChannels();
+    try {
+      await pushApi("icon/test", "POST", { id });
+    } catch (e) {
+      const status = /HTTP (\d+)/.exec(String(e))?.[1];
+      if (status === "429") return showChannels("Espere alguns segundos antes de testar de novo.");
+      if (status !== "404" && status !== "409") throw e;
+      await refreshPush(); // o ícone foi apagado ou desligado por fora
+      return showChannels("Esse ícone não recebe mais avisos.");
+    }
+    showPushPanel("Enviei um aviso de teste pelo TP Avisos.\n\nChegou neste iPad?", null, [
+      { label: "Sim, chegou aqui", primary: true, run: async () => {
+        store.set(STORE.iconHere, id);
+        renderNotifyBtn();
+        await askInstallHooks();
+        showChannels("Pronto: este app não repete mais os avisos que o TP Avisos mostra.");
+      } },
+      { label: "Não chegou", run: () => {
+        if (store.get(STORE.iconHere) === id) store.del(STORE.iconHere); // na dúvida, o app volta a avisar
+        renderNotifyBtn();
+        if (rest.length) return testIcon(rest);
+        showChannels("Olhe a Central de Notificações, o modo Foco e Ajustes › Notificações › TP Avisos. Enquanto não confirmar, este app continua avisando.");
+      } },
+    ]);
+  });
+}
+
+function turnOffIcon() {
+  return channelAction(async () => {
+    const r = await pushApi("icon/off", "POST", { id: store.get(STORE.iconHere) });
+    if (pushConfig) pushConfig.icons = r.icons;
+    renderNotifyBtn();
+    showChannels("TP Avisos desligado neste computador. Para religar, abra o ícone TP Avisos.");
+  });
+}
+
+function showAvisosSetup() {
+  showPushPanel(
+    "TP Avisos é um ícone branco na Tela de Início, um só para todos os seus computadores.\n\n" +
+      "Se você já tem o ícone: abra o TP Avisos e ligue este computador.\n\n" +
+      "Se ainda não tem:\n1. Aqui no app, abra Configurar servidor (⌘,).\n2. Toque em “Configurar avisos no Safari” e siga os passos.\n\n" +
+      "Depois volte ao 🔔 para confirmar o ícone neste iPad." +
+      (location.protocol === "https:" ? "" : "\n\nEste servidor está salvo sem HTTPS: assim ele não entra no TP Avisos. Conecte por HTTPS ou use o ntfy."),
+    null,
+    [
+      { label: "Voltar", run: () => showChannels() },
+      { label: "Entendi", primary: true, run: hidePushPanel },
+    ],
+  );
+}
+
+/** No Safari: leva à tela do TP Avisos com um código próprio, de uso único, que não abre o terminal. */
+function showAvisosFromSafari() {
+  showPushPanel(
+    "Os avisos com o iPad bloqueado chegam pelo TP Avisos, um ícone na Tela de Início só para isso.\n\nToque em Continuar e siga os passos. O link vale 3 minutos.",
+    null,
+    [
+      { label: "Agora não", run: hidePushPanel },
+      { label: "Continuar", primary: true, run: async () => {
+        try {
+          const res = await apiFetch("/api/avisos/code", { method: "POST", signal: AbortSignal.timeout(5000) });
+          const code = res.ok ? (await res.json())?.code : null;
+          if (typeof code !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(code)) throw new Error("sem código");
+          location.assign(`/avisos/#p=${code}`);
+        } catch {
+          hidePushPanel();
+          flashStatus("não consegui preparar o TP Avisos; confira a conexão e tente de novo");
+        }
+      } },
+    ],
+  );
+}
+
+/** Ícone antigo, que abre o terminal: o 🔔 não oferece mais (item 10 da 2.6). */
 async function openNativeInstallGuide() {
   nativeNoticeActive = false;
   if (location.protocol !== "https:") {

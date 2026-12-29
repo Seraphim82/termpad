@@ -32,6 +32,12 @@ export interface AvisosSystem {
   on: boolean;
 }
 
+/** Um ícone, como o 🔔 do app o vê: nunca a chave nem o endereço de push. */
+export interface IconState {
+  id: string;
+  on: boolean;
+}
+
 export type AvisosResult = { ok: true } | { ok: false; error: "unknown_system" | "invalid_subscription" | "off" | "failed" };
 
 export interface Avisos {
@@ -45,6 +51,10 @@ export interface Avisos {
   turnOn(icon: string, system: unknown, subscription: unknown): AvisosResult;
   turnOff(icon: string, system: unknown): AvisosResult;
   test(icon: string, system: unknown): Promise<AvisosResult>;
+  /** Para o 🔔 do app (que usa o token do termpad): os ícones deste computador, do mais novo ao mais antigo. */
+  icons(): IconState[];
+  /** Ícone pelo identificador curto de `icons()`. null = não existe mais. */
+  iconById(id: unknown): string | null;
 }
 
 /**
@@ -62,6 +72,8 @@ export function isAvisosOrigin(origin: unknown): origin is string {
 }
 
 const KEY_RE = /^[A-Za-z0-9_-]{43}$/;
+/** Identificador curto do ícone para a página: pedaço do hash, que não serve de chave. */
+const publicId = (icon: Icon) => icon.keyHash.slice(0, 16);
 const hashOf = (key: string) => createHash("sha256").update(key).digest("hex");
 
 function load(file: string): Icon[] {
@@ -94,6 +106,9 @@ export function createAvisos(opts: { stateDir: string; name: string; channels: P
   const setEndpoint = (id: string, endpoint: string | null) =>
     save(file, load(file).map((i) => (i.keyHash === id ? { ...i, endpoint } : i)));
 
+  // A Apple pode ter dito que o endereço morreu (404/410): aí ele já saiu da lista de envio.
+  const isOn = (endpoint: string | null) => endpoint !== null && channels.isSubscribed(endpoint);
+
   return {
     newCode: () => createPairingCode(pairingFile),
     redeem(code) {
@@ -113,14 +128,12 @@ export function createAvisos(opts: { stateDir: string; name: string; channels: P
       return found;
     },
     systems(id) {
-      const endpoint = find(id)?.endpoint ?? null;
       return [
         {
           id: HERE,
           name: opts.name,
           vapidPublicKey: channels.config().vapidPublicKey,
-          // A Apple pode ter dito que o endereço morreu (404/410): aí ele já saiu da lista de envio.
-          on: endpoint !== null && channels.isSubscribed(endpoint),
+          on: isOn(find(id)?.endpoint ?? null),
         },
       ];
     },
@@ -146,5 +159,7 @@ export function createAvisos(opts: { stateDir: string; name: string; channels: P
       if (!endpoint || !channels.isSubscribed(endpoint)) return { ok: false, error: "off" };
       return (await channels.testDevice(endpoint)) ? { ok: true } : { ok: false, error: "failed" };
     },
+    icons: () => load(file).map((i) => ({ id: publicId(i), on: isOn(i.endpoint) })).reverse(),
+    iconById: (id) => load(file).find((i) => publicId(i) === id)?.keyHash ?? null,
   };
 }

@@ -35,7 +35,7 @@ import {
 import { TERMPAD_VERSION } from "./version.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
-import { type Avisos, type AvisosResult, isAvisosOrigin } from "./avisos.ts";
+import { type Avisos, type AvisosResult, HERE, isAvisosOrigin } from "./avisos.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
 import type { ApprovalDiff } from "./approval-diff.ts";
 import {
@@ -415,6 +415,15 @@ export function createServer(opts: ServerOptions): TermpadServer {
     } else push = "throttled";
   }
 
+  /** `np`: o próximo aviso também sai por push. Leva os ícones ligados agora, lidos na hora. */
+  function pushedMark(): string {
+    let i: string[] = [];
+    try {
+      i = opts.avisos?.icons().flatMap((x) => (x.on ? [x.id] : [])) ?? [];
+    } catch {} // sem a lista o app pode repetir o aviso, nunca perder
+    return encode(i.length ? { t: "np", i } : { t: "np" });
+  }
+
   /** Todas as abas do Mac com o estado da IA (só tipo do estado e qual IA; nada do que ela escreveu). */
   function agentRows(): AgentsRow[] {
     return sessions.list().map((info) => {
@@ -773,7 +782,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
         return;
       }
       const route = `${req.method} ${pathname}`;
-      const withBody = (fn: (body: unknown) => void) =>
+      const withBody = (fn: (body: unknown) => void | Promise<void>) =>
         void readJsonBody(req)
           .then(fn)
           .catch(() => {
@@ -782,7 +791,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       try {
         switch (route) {
           case "GET /api/push/config":
-            sendJson(res, 200, ch.config());
+            sendJson(res, 200, { ...ch.config(), icons: opts.avisos?.icons() ?? [] });
             return;
           case "POST /api/push/subscribe":
             withBody((body) => {
@@ -808,6 +817,19 @@ export function createServer(opts: ServerOptions): TermpadServer {
           case "DELETE /api/push/ntfy":
             req.resume();
             sendJson(res, 200, { disabled: ch.disableNtfy() });
+            return;
+          // Ícone "TP Avisos" visto pelo 🔔: testar um só (para saber se é deste iPad) e desligar.
+          case "POST /api/push/icon/test":
+          case "POST /api/push/icon/off":
+            withBody(async (body) => {
+              const id = typeof body === "object" && body !== null ? (body as { id?: unknown }).id : null;
+              const icon = opts.avisos?.iconById(id);
+              if (!opts.avisos || !icon) return sendJson(res, 404, { error: "unknown_icon" });
+              if (route.endsWith("/test") && !notifyThrottle.allow(`avisos-test|${icon}`, 3_000)) return sendJson(res, 429, { error: "too_many_notifications" });
+              const r = route.endsWith("/off") ? opts.avisos.turnOff(icon, HERE) : await opts.avisos.test(icon, HERE);
+              if (r.ok) sendJson(res, 200, { icons: opts.avisos.icons() });
+              else sendJson(res, r.error === "off" ? 409 : 502, { error: r.error });
+            });
             return;
           case "POST /api/push/test":
             req.resume();
@@ -1456,11 +1478,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
       // Claude sem `agent` (como sempre foi); Codex leva o nome para o iPad usar as teclas certas.
       history: () => send(encode({ t: "h" })),
       notify: (kind, agent, pushed) => {
-        if (pushed) send(encode({ t: "np" }));
+        if (pushed) send(pushedMark());
         send(encode(agent === "claude" ? { t: "n", kind } : { t: "n", kind, agent }));
       },
       approval: (a) => {
-        if (a.pushed) send(encode({ t: "np" }));
+        if (a.pushed) send(pushedMark());
         send(encode({ t: "a", id: a.id, agent: a.agent, tool: a.tool, detail: a.detail, ms: a.ms, ...(a.noAllow ? { noAllow: true as const } : {}), ...(a.diff ? { diff: a.diff } : {}) }));
       },
       approvalDone: (id, r) => send(encode({ t: "ad", id, r })),

@@ -704,6 +704,36 @@ export function ntfyCoversNotice(pushed, config, confirmedTopic) {
 }
 
 /**
+ * O ícone "TP Avisos" deste iPad já vai mostrar este aviso? Só quando o aviso sai por push E o ícone que a
+ * pessoa confirmou ("Chegou neste iPad") está entre os ligados que o servidor mandou junto. Na dúvida, false.
+ * @param {unknown} pushed veio um `{ t: "np" }` logo antes do aviso
+ * @param {unknown} icons `i` desse `np` @param {string | null} here ícone confirmado neste iPad
+ */
+export function iconCoversNotice(pushed, icons, here) {
+  return pushed === true && Boolean(here) && Array.isArray(icons) && icons.includes(here);
+}
+
+/**
+ * Estado de cada canal para o painel do 🔔. "here" = ligado e confirmado neste iPad; "on" = ligado, sem saber
+ * se é neste iPad; "off" = desligado. `toConfirm`: ícones ligados que podem ser deste iPad.
+ * @param {{ icons?: unknown, ntfy?: { enabled?: boolean, topic?: string | null } } | null} config
+ * @param {{ icon: string | null, topic: string | null }} here o que este iPad confirmou
+ * @returns {{ icon: "here" | "on" | "off", ntfy: "here" | "on" | "off", toConfirm: string[] }}
+ */
+export function noticeChannels(config, here) {
+  const list = Array.isArray(config?.icons) ? config.icons : [];
+  /** @type {string[]} */
+  const on = list.flatMap((/** @type {any} */ i) => (i?.on === true && typeof i.id === "string" ? [i.id] : []));
+  const mine = Boolean(here.icon) && on.includes(/** @type {string} */ (here.icon));
+  const topic = config?.ntfy?.enabled ? config.ntfy.topic : null;
+  return {
+    icon: mine ? "here" : on.length ? "on" : "off",
+    ntfy: !topic ? "off" : topic === here.topic ? "here" : "on",
+    toConfirm: mine ? [] : on,
+  };
+}
+
+/**
  * Escolha própria do app nativo; não altera as boas-vindas do Safari/PWA.
  * Configuração desconhecida (erro, timeout ou 503) nunca conta como avisos desligados.
  * @param {{ isNativeApp: boolean, connected: boolean, configReady: boolean, seen: boolean,

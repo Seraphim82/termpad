@@ -33,7 +33,9 @@
  *                                            perguntas antigas que estão nele (cor, tipo do terminal)
  *   { t: "np" }                              vem logo antes de um "n" ou "a": esse aviso também sai
  *                                            por push. O iPad que assina o canal do ntfy não repete
- *                                            na notificação local (app antigo ignora)
+ *                                            na notificação local (app antigo ignora).
+ *                                            `i` = ícones "TP Avisos" ligados agora (id curto): o app que
+ *                                            confirmou um deles também não repete
  *   { t: "a", id, agent, tool, detail, ms }  pedido de aprovação desta aba esperando o iPad
  *                                            (ms = quanto falta; detail = comando/arquivo;
  *                                            noAllow: true = sem "Permitir", só Negar: Gemini)
@@ -64,7 +66,7 @@ export type ServerMessage =
   | { t: "o"; d: string; n?: number }
   | { t: "x"; code: number }
   | { t: "n"; kind: NotifyKind; agent?: NotifyAgent }
-  | { t: "np" }
+  | { t: "np"; i?: string[] }
   | { t: "h" }
   | { t: "a"; id: string; agent: NotifyAgent; tool: string; detail: string; ms: number; noAllow?: true; diff?: ApprovalDiff }
   | { t: "ad"; id: string; r: ApprovalOutcome | "invalid" }

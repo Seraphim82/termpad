@@ -219,6 +219,13 @@ Como você quer trabalhar?
   presa se o serviço de avisos não respondesse. **No iPad (28/12, 20:49):** um ícone só
   conectou ao Mac de teste e ao Linux pelo link do app, e o usuário viu chegar o aviso dos dois. **Etapa 3 aprovada.** O usuário já apagou os ícones
   antigos. A melhorar: a pessoa leu o QR sem saber se era pelo app ou pela câmera, e o primeiro link saiu só com o Linux sem a tela dizer isso no Safari.
+- **Etapa 4, código (2026-12-29), falta o iPad:** o 🔔 do app mostra TP Avisos e ntfy, cada um com Testar e Desligar. "Confirmar TP Avisos" manda um aviso a um
+  ícone só e pergunta se chegou neste iPad; com o sim, o app guarda o id curto dele e para de repetir. O servidor manda junto de cada aviso (`np`, campo `i`) os
+  ícones ligados naquela hora, então desligar vale no aviso seguinte. Na dúvida, o app avisa. Prova: `test/avisos-sem-dobro.test.ts` e
+  `test/avisos-painel-browser.ts`. Não precisa reinstalar o app.
+  Limite: ícone apagado do iPad só é descoberto no primeiro envio (a Apple responde 410); nesse aviso o app fica calado, no seguinte volta.
+  O 🔔 não oferece mais o ícone antigo. O código dele no app (`openNativeInstallGuide`) ficou, sem uso, porque três testes o exigem: tirar só com o ok do usuário.
+  As boas-vindas do Safari continuam ensinando o ícone que abre o terminal, que os guias recomendam a quem não tem o app nativo.
 - **Windows (pedido do usuário):** quando existir, entra neste mesmo ícone como mais um sistema, sem criar ícone novo. A lista não pode ter o número
   de sistemas fixo.
 - **Instalador:** ícone e tela vão no pacote do Mac e do Linux. A Apple não deixa instalador criar ícone no iPad: o app oferece na primeira conexão e

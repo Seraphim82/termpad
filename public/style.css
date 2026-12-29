@@ -724,6 +724,9 @@ body.approval-open :is(#composer, #files, #git, #ports, #blocks, #agents, #reply
   -webkit-user-select: all;
 }
 #push-panel code[hidden] { display: none; }
+/* Até cinco ações: quebram a linha em vez de apertar o texto. */
+#push-panel .rename-actions { flex-wrap: wrap; }
+#push-panel .rename-actions button { flex: 1 1 auto; height: auto; min-height: 42px; padding: 8px 14px; }
 #tab-tools #notify-btn.on { background: #16291e; }
 
 /* Leitor de QR Code do ícone da Tela de Início */
