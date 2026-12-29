@@ -350,6 +350,9 @@ test("as instruções param antes de construir e pedem uma aprovação só", () 
   const read = (f: string) => readFileSync(join(kit, f, "SKILL.md"), "utf8");
   assert.match(read("novo-projeto"), /\*\*Pare aí\.\*\*[\s\S]*\/exit/);
   assert.match(read("novo-projeto"), /É para você, para vender, ou para você agora e talvez vender depois\?[\s\S]*`grilling`/);
+  assert.match(read("novo-projeto"), /Nunca sugira deixar para depois algo que ela pediu/);
+  assert.match(read("novo-projeto"), /em que aparelho vai ser usado/);
+  assert.match(read("novo-projeto"), /\*\*Sua vez:\*\* responda \*\*sim\*\*/);
   // O padrão de qualidade é a marca do "Novo projeto": nenhum item pode sumir.
   const standard = read("montar-operacao").split("## 5. Padrão de qualidade")[1]!.split("## 6.")[0]!;
   assert.match(standard, /\*\*todo\*\* projeto[\s\S]*nenhum item sai/);

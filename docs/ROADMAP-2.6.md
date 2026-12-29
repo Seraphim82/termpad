@@ -227,6 +227,10 @@ Como você quer trabalhar?
   Provado com um projeto inventado (recibos de jardinagem): entrevista no Haiku, respostas de 1 a 16 s; montagem no Opus, 79 s, F1 a F7 com tarefa e teste,
   Codex como revisor; "aprovo" em 21 s, sem começar a tarefa; o Codex, aberto na pasta, repetiu as regras certas.
   **Não provado:** uma tarefa inteira feita e revisada seguindo o padrão (é o piloto da ideia B).
+- **No iPad com o Linux (2026-12-29), aprovado pelo usuário:** a pergunta aparece sozinha ao abrir o app e ao sair da IA; "Novo projeto" cria a pasta e abre
+  a entrevista; a entrevista vai até o fim; com `/exit`, a montagem abre sozinha. Falta ver a ficha e o "aprovo" lá.
+  Achados do teste, corrigidos na entrevista: não ficava claro que era a vez da pessoa (agora cada rodada termina em "Sua vez"); "celular ou computador" ficou
+  sem decidir (agora pergunta o aparelho); supôs o gênero da pessoa; e, num teste meu, adiou justo o que foi pedido (agora o pedido original entra na 1ª versão).
 - **Achar as IAs (medido no Mac, 2026-12-29):** perguntar ao shell de login leva 0,1 s e achou claude, codex, agy, gemini e opencode. Só com o `PATH` do serviço
   (`src/launchd.ts`) aparece apenas o gemini. Lista fechada de IAs conhecidas. Proposto: deixar o Gemini CLI de fora, porque não aceita mais conta pessoal.
 
