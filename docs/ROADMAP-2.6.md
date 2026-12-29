@@ -201,7 +201,7 @@ Como você quer trabalhar?
 - **Achar as IAs (medido no Mac, 2026-12-29):** perguntar ao shell de login leva 0,1 s e achou claude, codex, agy, gemini e opencode. Só com o `PATH` do serviço
   (`src/launchd.ts`) aparece apenas o gemini. Lista fechada de IAs conhecidas. Proposto: deixar o Gemini CLI de fora, porque não aceita mais conta pessoal.
 
-### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapas 1 a 6 prontas, falta o teste final (pedido do usuário, 2026-12-28)
+### 10. Ícone "TP Avisos", um só para todos os sistemas — ✅ (pedido do usuário, 2026-12-28; aprovado no iPad em 2026-12-29)
 
 - **Problema:** um ícone por servidor, todos com a cara do TermPad, confunde na hora de abrir. Só o app deve abrir terminal.
 - **Decidido pelo usuário:** um ícone branco com "T|>" (o `>` verde no alto da barra forma um P, pontas retas) e "Avisos" embaixo:
@@ -260,7 +260,7 @@ Como você quer trabalhar?
 - **Cuidados:** segredo em arquivo 0600, nunca em log; revogar um servidor sem derrubar os outros; ícone apagado (404/410) some de todos.
 - **Por que não o ntfy:** em 2026-12-28 um aviso saiu do Linux às 15:25:59 e só apareceu no iPad uns 3 minutos depois.
 - Aceite: um ícone, avisos do Mac e do Linux chegando por ele com o iPad bloqueado, e o do Linux também com o Mac desligado.
-  **Pendente (2026-12-29):** só o aviso do Linux com o Mac desligado; o usuário adiou, porque agora não pode desligar o Mac.
+  **Teste final (2026-12-29):** com o Mac desligado, o aviso do Linux chegou ao iPad (relato do usuário). **Item 10 aprovado.**
 
 ## Ideias em conversa com o usuário (2026-12-27, ainda sem ordem nem aprovação para fazer)
 
