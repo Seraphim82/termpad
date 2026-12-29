@@ -166,6 +166,10 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   tivesse carregado escondida (o app carrega o outro computador antes). Agora tenta de novo por alguns segundos e espera a tela aparecer.
   Provado em `test/start-browser.ts`; não dá para saber qual dos dois foi o caso no iPad. Falta conferir lá.
 
+- **⌘R do app não recarregava e o "Conectando" ficava preso (achado no iPad, 2026-12-29):** o app pedia o mesmo endereço, só com o `#t=`, e o WebKit tratava como
+  troca de âncora (provado com o WKWebView no Mac: nenhum pedido ao servidor). Corrigido no app (`reload()` com endereço novo, vale na próxima instalação)
+  e na página (serve ao app já instalado). Falta conferir no iPad.
+
 ### 9. "Como você quer trabalhar?" ao abrir um terminal — ✅ (pedido do usuário, 2026-12-28; aprovado no iPad com o Linux em 2026-12-29)
 - **Plano aprovado pelo usuário (2026-12-29), em duas partes:** A, o cartão; B, "Novo projeto", só depois da A aprovada no iPad e começando só com o Claude Code.
 - **Parte A, código (2026-12-29):** `src/start-options.ts` acha as IAs perguntando ao mesmo shell das abas e lê só modelo e esforço; `GET /api/start`;

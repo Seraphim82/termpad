@@ -266,8 +266,9 @@ if (hashToken || hashPairCode) {
 // página, então adotamos o token aqui e recarregamos para todas as abas usarem o novo.
 window.addEventListener("hashchange", () => {
   const fresh = hashTokenChange(location.hash, token);
-  if (!fresh) return;
-  store.set(STORE.token, fresh);
+  // Mesmo token: é o ⌘R de um app instalado antes da correção, que só troca a âncora e fica esperando a página recarregar.
+  if (!fresh && !(isNativeApp && tokenFromHash(location.hash))) return;
+  if (fresh) store.set(STORE.token, fresh);
   try { history.replaceState(null, "", location.pathname + location.search); } catch {}
   location.reload();
 });

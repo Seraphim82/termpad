@@ -37,3 +37,8 @@ test("o app confere o token no Mac antes de gravar, e a troca não recarrega a p
   assert.match(content, /bridge\.onPageToken = \{ token in Task \{ await adoptPageToken\(token\) \} \}/);
   assert.match(webView, /if let adopted = bridge\.adoptedURL, adopted == url \{[\s\S]{0,200}context\.coordinator\.lastLoadedURL = url[\s\S]{0,80}return/);
 });
+
+test("⌘R recarrega de verdade: endereço novo, nunca só a troca de âncora", () => {
+  const reload = webView.slice(webView.indexOf("    func reload() {"), webView.indexOf("    private func eval("));
+  assert.match(reload, /URLRequest\(url: ConnectionConfig\.forcedReloadURL\(url, nonce: UUID\(\)\.uuidString\)/);
+});

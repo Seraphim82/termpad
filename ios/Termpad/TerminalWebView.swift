@@ -110,7 +110,8 @@ final class TerminalBridge: ObservableObject {
         onDisplayed?(nil)
         isLoading = true
         if let url = currentURL ?? webView?.url {
-            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            // Endereço novo: com o mesmo, só o `#t=` muda, o WebKit não recarrega e o "Conectando" fica preso.
+            var request = URLRequest(url: ConnectionConfig.forcedReloadURL(url, nonce: UUID().uuidString), cachePolicy: .reloadIgnoringLocalCacheData)
             request.timeoutInterval = 10
             webView?.load(request)
         } else {
