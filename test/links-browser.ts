@@ -195,8 +195,12 @@ try {
   console.log("Tudo certo. Fotos em artifacts/links/");
 } finally {
   ws?.close();
+  const gone = new Promise((r) => chrome.once("exit", r));
   chrome.kill();
-  await srv.close();
+  await Promise.race([gone, pause(5_000)]);
+  const closed = srv.close();
+  srv.http.closeAllConnections(); // conexão que o Chrome deixou aberta seguraria o fim da prova
+  await closed;
   await pause(300);
   rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
 }

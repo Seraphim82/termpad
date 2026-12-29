@@ -14,7 +14,7 @@ const WIDE_TAIL = "\ufdd0";
 const UNKNOWN = "\ufffd";
 
 /** Fora de um link: espaço, aspas, sinais proibidos, molduras e caracteres invisíveis ou de direção. */
-const RUN = /[^\s\x00-\x1f\x7f-\x9f"'<>`{}|\\^\u00ab\u00bb\u200b-\u200f\u2018-\u201f\u202a-\u202e\u2060-\u2069\u2500-\u259f\ufeff]+/y;
+const RUN = /[^\s\x00-\x1f\x7f-\x9f"<>`{}|\\^\u00ab\u00bb\u200b-\u200f\u2018-\u201f\u202a-\u202e\u2060-\u2069\u2500-\u259f\ufeff]+/y;
 const BAR = /[|│┃║┆┇┊┋╎╏▌▍▎▏▐▕]/;
 /** Começo de link, ou só um pedaço de "https://" no fim da linha (o resto está na de baixo). */
 const START = /https?:\/\/|(?<![A-Za-z0-9])(?:https?(?::\/?)?|htt?|h)(?=\s*(?:$|[|│┃║┆┇┊┋╎╏▌▍▎▏▐▕]))/gi;
@@ -61,9 +61,10 @@ function continues(token, more, full) {
     if (/^(?:={1,2}|\/)$/.test(token)) return "yes";
     if (/^(?=.)[_-]{0,2}={0,2}$/.test(token)) return full ? "yes" : "maybe"; // fim de código; em tabela, "-" é célula vazia
     // Pode ser o fim do link, um prompt ou um enfeite. Traços seguidos e linha comprida são separador.
-    if (!/^-{3,}$/.test(token) && /^[-_=~&%+#$@!.,:;?*/]{1,7}$/.test(token)) return "maybe";
+    if (!/^-{3,}$/.test(token) && /^[-_=~&%+#$@!.,:;?*'/]{1,7}$/.test(token)) return "maybe";
     return "no"; // "---", "- item", ")", "•"
   }
+  if (token.startsWith("'")) return "maybe"; // resto do link ou texto entre aspas
   if (/[^\x00-\x7f]/.test(token)) return "no"; // palavra com acento: endereço quebrado vem com %XX
   if (/^[\w.-]+@[\w.-]+(?::\S*[$#%]$|$)/.test(token) && (more || /[$#%]$/.test(token))) return "no"; // prompt
   if (/^[\w./@+~-]+\.[a-z]\w*:\d+(?::\d+)?:?$/i.test(token)) return "no"; // arquivo:linha
@@ -78,10 +79,16 @@ function continues(token, more, full) {
   return clue || (full && !more) ? "yes" : "maybe";
 }
 
-/** @param {string} text @param {number} col */
-function runAt(text, col) {
+/**
+ * Trecho de link a partir de `col`. O apóstrofo vale no endereço (`/O'Reilly`), menos quando fecha aspas simples:
+ * as que abriram logo antes do link (`quoted`) ou as de uma lista (`'a','b'`).
+ * @param {string} text @param {number} col @param {boolean} quoted
+ */
+function runAt(text, col, quoted) {
   RUN.lastIndex = col;
-  return RUN.exec(text)?.[0] ?? "";
+  const run = RUN.exec(text)?.[0] ?? "";
+  const close = run.search(quoted ? /'/ : /'[,;:]/);
+  return close < 0 ? run : run.slice(0, close);
 }
 
 /**
@@ -97,8 +104,9 @@ function awaitsValue(pieces) {
  * @param {Row[]} rows @param {number} row @param {number} col @param {number} cols
  */
 function follow(rows, row, col, cols) {
+  const quoted = rows[row]?.text[col - 1] === "'";
   /** @type {Piece[]} */
-  const pieces = [{ row, col, text: runAt(rows[row]?.text ?? "", col), hard: false }];
+  const pieces = [{ row, col, text: runAt(rows[row]?.text ?? "", col, quoted), hard: false }];
   let unsure = false;
   /** Recuo e fim das linhas já juntadas por palpite: as próximas têm de repetir os dois. */
   let indent = -1;
@@ -112,7 +120,7 @@ function follow(rows, row, col, cols) {
     if (next.wrapped) {
       // Linha que não chegou ao fim tinha um espaço ali (ou um caractere largo que desceu inteiro).
       if (stop < text.length || (stop < cols && !(stop === cols - 1 && next.text[1] === WIDE_TAIL))) break;
-      const run = runAt(next.text, 0);
+      const run = runAt(next.text, 0, quoted);
       if (!run) break;
       if (/^https?:\/\//i.test(run)) {
         if (!last.text.endsWith("/") && !awaitsValue(pieces)) break; // outro link
@@ -133,7 +141,7 @@ function follow(rows, row, col, cols) {
     if (below.left !== here.left || below.end <= below.left || (here.framed && below.right !== here.right)) break;
     if (indent >= 0 ? below.indent !== indent : below.indent > Math.max(8, last.col - here.left)) break;
     const at = below.left + below.indent;
-    const token = runAt(next.text, at);
+    const token = runAt(next.text, at, quoted);
     if (!token) break;
     if (/^https?:\/\//i.test(token)) {
       if (!awaitsValue(pieces)) break; // outro link
@@ -147,6 +155,10 @@ function follow(rows, row, col, cols) {
     indent = below.indent;
     edge = here.end;
   }
+  // Parou num apóstrofo que pode não ser o fim: letra logo depois, ou aspas que não abriram junto do link.
+  const last = /** @type {Piece} */ (pieces.at(-1));
+  const after = (rows[last.row]?.text ?? "").slice(last.col + last.text.length);
+  if (quoted ? /^'[a-z0-9]/i.test(after) : pieces.length > 1 && after.startsWith("'")) unsure = true;
   return { pieces, unsure };
 }
 
@@ -169,7 +181,7 @@ function linkLength(s) {
   if (open[0]) end = open[0].i;
   // "!" depois de "?" ou "#" costuma ser parte do valor; no caminho, fim de frase.
   const query = s.search(/[?#]/);
-  while (end > 0 && (/[:;,.?*]/.test(s[end - 1] ?? "") || (s[end - 1] === "!" && (query < 0 || query >= end - 2)))) end--;
+  while (end > 0 && (/[:;,.?*']/.test(s[end - 1] ?? "") || (s[end - 1] === "!" && (query < 0 || query >= end - 2)))) end--;
   return end;
 }
 

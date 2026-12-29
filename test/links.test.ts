@@ -158,6 +158,25 @@ test("revisão 2: sequência de sinais na última linha nunca some calada", () =
   assert.equal(findLinkAt(hard(start, "_".repeat(40)), 0, 5, 40)?.doubtful, false, "linha separadora");
 });
 
+test("revisão 3: apóstrofo dentro do endereço não corta o link", () => {
+  const uri = "https://example.com/O'Reilly/login?state=abc";
+  whole([row("https://example.com/"), row("O'Reilly/login?state", true), row("=abc", true)], uri, 20, false);
+  whole([row("https://example.com/O'"), row("Reilly/login?state=abc", true)], uri, 22, false);
+  whole([row("https://example.com/O"), row("'Reilly/login?state=a", true), row("bc", true)], uri, 21, false);
+  whole(hard("https://example.com/O'Re", "illy/login?state=abc"), uri, 24, true);
+  // Aspas em volta continuam fora, e cercado por elas o fim é certo.
+  const quoted = findLinkAt([row("x='https://example.c"), row("om/abc' fim", true)], 0, 5, 20);
+  assert.deepEqual([quoted?.uri, quoted?.doubtful], ["https://example.com/abc", false]);
+  const list = hard("['https://a.com/x','https://b.com/y'] 'veja https://c.com/z', 'https://d.com/w'");
+  for (const u of ["https://a.com/x", "https://b.com/y", "https://c.com/z", "https://d.com/w"])
+    assert.equal(findLinkAt(list, 0, list[0]!.text.indexOf(u), 120)?.uri, u);
+  // Aberto por aspas e com letra logo depois da segunda: pode não ser o fim.
+  assert.equal(findLinkAt(hard("'https://example.com/O'Reilly'"), 0, 3, 80)?.doubtful, true);
+  // Frase entre aspas na linha de baixo não entra.
+  const full = "https://exemplo.com/aaaaaaaaaaaaaaaaaaaa";
+  for (const next of ["'texto' entre aspas", "'texto'"]) assert.equal(findLinkAt(hard(full, next), 0, 3, 40)?.uri, full);
+});
+
 test("colunas vizinhas (tela do tmux, tabela) não se misturam", () => {
   const line = (l: string, r: string) => `${l.padEnd(20)}│${r}`;
   const rows = hard(line("https://exemplo.com/", "outro painel"), line("caminho?a=1", "mais texto"));
