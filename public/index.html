@@ -215,6 +215,17 @@
     <div id="blocks-list" aria-label="Comandos da aba"></div>
     <p id="blocks-note" role="status" aria-live="polite"></p>
   </section>
+  <section id="link-panel" class="link-panel" hidden tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="link-title" aria-describedby="link-note">
+    <h2 id="link-title">Link inteiro</h2>
+    <div class="link-url"></div>
+    <p id="link-note" class="link-note" hidden></p>
+    <p class="link-status" role="status" aria-live="polite"></p>
+    <div class="link-actions">
+      <button type="button" data-link="copy">Copiar inteiro</button>
+      <button type="button" data-link="open">Abrir</button>
+      <button type="button" data-link="close" title="Fechar (Esc)">Fechar</button>
+    </div>
+  </section>
   <section id="palette" hidden role="dialog" aria-label="Paleta de comandos">
     <form id="palette-form" autocomplete="off">
       <label id="palette-prompt" for="palette-input" hidden></label>

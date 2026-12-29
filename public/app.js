@@ -101,6 +101,7 @@ import {
   statusLabel,
   unreviewedPaths,
 } from "./git.js?v=__VERSION__";
+import { MAX_LINK_ROWS, isLocalLogin, linksOnRow, rowText } from "./links.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 import { awayDetail, awayRows, leaveMark, MIN_AWAY_MS, parseMark as parseAwayMark } from "./away.js?v=__VERSION__";
 import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
@@ -1152,17 +1153,37 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     // O xterm trata o iPad como Mac: com o Claude/Codex "pegando" o mouse, a seleção só é forçada
     // com Option+arrastar, e isso vinha desligado (não havia jeito de selecionar).
     macOptionClickForcesSelection: true,
+    // Link que o programa marcou (OSC 8): o endereço já vem inteiro. Abre direto só se for o texto à vista.
+    linkHandler: {
+      activate: (/** @type {MouseEvent} */ ev, /** @type {string} */ uri, /** @type {any} */ range) => {
+        const shown = term.buffer.active.getLine(range.start.y - 1)?.translateToString(false, range.start.x - 1, range.end.x);
+        activateLink(term, ev, uri, { panel: shown !== uri, doubtful: false });
+      },
+    },
   });
   const fit = new g.FitAddon.FitAddon();
   term.loadAddon(fit);
   const search = g.SearchAddon?.SearchAddon ? new g.SearchAddon.SearchAddon() : null;
   if (search) term.loadAddon(search);
+  // Link quebrado em várias linhas: vem antes do addon, que fica com os que cabem numa linha.
+  term.registerLinkProvider({
+    provideLinks(/** @type {number} */ y, /** @type {(links: any[] | undefined) => void} */ callback) {
+      const links = wrappedLinks(term, y - 1);
+      callback(
+        links.length === 0
+          ? undefined
+          : links.map(({ link, from, to, panel }) => ({
+              // Só o pedaço desta linha: a faixa inteira pegaria a moldura e o recuo das outras.
+              range: { start: { x: from + 1, y }, end: { x: to, y } },
+              text: link.uri,
+              activate: (/** @type {MouseEvent} */ ev) => activateLink(term, ev, link.uri, { panel, doubtful: link.doubtful }),
+            })),
+      );
+    },
+  });
   if (g.WebLinksAddon?.WebLinksAddon) {
     term.loadAddon(
-      new g.WebLinksAddon.WebLinksAddon((/** @type {MouseEvent} */ _ev, /** @type {string} */ uri) => {
-        const safe = resolveClickableUrl(uri, location.hostname);
-        if (safe) window.open(safe, "_blank", "noopener,noreferrer");
-      }),
+      new g.WebLinksAddon.WebLinksAddon((/** @type {MouseEvent} */ ev, /** @type {string} */ uri) => activateLink(term, ev, uri)),
     );
   }
   // `arquivo:linha` na saída abre no editor (o servidor só abre dentro da raiz permitida).
@@ -3828,8 +3849,8 @@ async function copyBlockText(text, what) {
   }
 }
 
-/** Campo invisível, só leitura (não abre o teclado), selecionado e copiado na hora. @param {string} text */
-function copyWithTextarea(text) {
+/** Campo invisível, só leitura (não abre o teclado), selecionado e copiado na hora. @param {string} text @param {HTMLElement} [host] painel aberto */
+function copyWithTextarea(text, host = blocksEl) {
   const ta = document.createElement("textarea");
   ta.value = text;
   ta.setAttribute("readonly", "");
@@ -3839,7 +3860,7 @@ function copyWithTextarea(text) {
   ta.style.left = "0";
   ta.style.opacity = "0";
   ta.style.fontSize = "16px"; // menor que isso o Safari dá zoom ao focar
-  blocksEl.append(ta);
+  host.append(ta);
   let ok = false;
   try {
     ta.focus({ preventScroll: true });
@@ -3850,7 +3871,7 @@ function copyWithTextarea(text) {
     ok = false;
   } finally {
     ta.remove();
-    blocksEl.focus({ preventScroll: true }); // Esc continua fechando o painel
+    host.focus({ preventScroll: true }); // Esc continua fechando o painel
   }
   return ok;
 }
@@ -3876,6 +3897,162 @@ blocksEl.addEventListener("keydown", (ev) => {
   }
 });
 // === fim dos blocos de comando ===
+
+// === Link inteiro (roteiro 2.6, item 6) ===
+// O link fica só na tela: não vai para o servidor, para o registro nem para o armazenamento.
+// Nada é copiado nem aberto sem o toque no botão.
+const linkPanelEl = /** @type {HTMLElement} */ (document.getElementById("link-panel"));
+const linkUrlEl = /** @type {HTMLElement} */ (linkPanelEl.querySelector(".link-url"));
+const linkNoteEl = /** @type {HTMLElement} */ (linkPanelEl.querySelector(".link-note"));
+const linkStatusEl = /** @type {HTMLElement} */ (linkPanelEl.querySelector(".link-status"));
+let linkPanelUri = "";
+
+/**
+ * Links desta linha que o addon não resolve sozinho: os de várias linhas, os de login local e os de
+ * linha quebrada pelo terminal. @param {any} term @param {number} y linha do buffer, a partir de 0
+ */
+function wrappedLinks(term, y) {
+  const buffer = term.buffer.active;
+  const line = buffer.getLine(y);
+  if (!line) return [];
+  const rows = [{ text: rowText(line), wrapped: line.isWrapped }];
+  let row = 0;
+  for (const step of [-1, 1]) {
+    for (let i = 1; i <= MAX_LINK_ROWS; i++) {
+      const other = buffer.getLine(y + step * i);
+      const text = other ? rowText(other) : "";
+      if (!other || !text) break; // linha vazia: nenhum link passa por ela
+      const item = { text, wrapped: other.isWrapped };
+      if (step < 0) {
+        rows.unshift(item);
+        row++;
+      } else rows.push(item);
+    }
+  }
+  const joined = Boolean(rows[row]?.wrapped || rows[row + 1]?.wrapped);
+  return linksOnRow(rows, row, term.cols)
+    .map((l) => ({ ...l, panel: l.link.doubtful || l.link.start.row !== l.link.end.row }))
+    .filter((l) => l.panel || joined || isLocalLogin(l.link.uri));
+}
+
+/**
+ * Toque num link do terminal: abre direto, ou mostra o painel.
+ * @param {any} term @param {MouseEvent} ev @param {string} uri
+ * @param {{ panel: boolean, doubtful: boolean }} [how]
+ */
+function activateLink(term, ev, uri, how = { panel: false, doubtful: false }) {
+  if (ev.button !== 0 || term.hasSelection()) return; // botão direito, ou arrasto para selecionar
+  if (how.panel || isLocalLogin(uri)) openLinkPanel(uri, how.doubtful);
+  else openLink(uri);
+}
+
+/** @param {string} uri */
+function openLink(uri) {
+  const safe = resolveClickableUrl(uri, location.hostname);
+  if (safe) window.open(safe, "_blank", "noopener,noreferrer");
+}
+
+/** @param {string} uri @param {boolean} doubtful */
+function openLinkPanel(uri, doubtful) {
+  if (!resolveClickableUrl(uri)) return; // só http e https
+  linkPanelUri = uri;
+  linkUrlEl.textContent = uri;
+  const notes = [];
+  if (isLocalLogin(uri)) notes.push("Termine este login no navegador do computador.");
+  if (doubtful) notes.push("Confira se o link está completo: não dá para ter certeza de onde ele termina.");
+  linkNoteEl.textContent = notes.join("\n");
+  linkNoteEl.hidden = notes.length === 0;
+  linkStatusEl.textContent = "";
+  hideTouchCopy();
+  linkPanelEl.hidden = false;
+  linkUrlEl.scrollTop = 0;
+  activeTab?.term.blur();
+  linkPanelEl.focus();
+}
+
+function closeLinkPanel() {
+  if (linkPanelEl.hidden) return;
+  linkPanelEl.hidden = true;
+  linkPanelUri = "";
+  linkUrlEl.textContent = "";
+  if (activeTab) wakeLinks(activeTab.pane);
+  activeTab?.term.focus();
+}
+
+/**
+ * O xterm só procura link quando o ponteiro muda de célula, e o painel por cima fez ele esquecer o atual: tocar
+ * de novo no mesmo ponto não faria nada. Dois movimentos resolvem; sem `bubbles`, não chegam ao programa da aba.
+ * @param {HTMLElement} pane
+ */
+function wakeLinks(pane) {
+  const screen = pane.querySelector(".xterm-screen");
+  if (!screen) return;
+  const r = screen.getBoundingClientRect();
+  for (const [clientX, clientY] of [[r.left + 1, r.top + 1], [r.right - 1, r.bottom - 1]]) {
+    screen.dispatchEvent(new MouseEvent("mousemove", { clientX, clientY, bubbles: false }));
+  }
+}
+
+/** Sem nenhum await antes do campo temporário: em http o Safari exige o gesto. */
+async function copyLink() {
+  const uri = linkPanelUri;
+  if (!uri) return;
+  let ok = sendCopyToApp(uri);
+  if (!ok && copyMethod({ secure: window.isSecureContext, hasClipboardApi: Boolean(navigator.clipboard?.writeText) }) === "fallback") {
+    ok = copyWithTextarea(uri, linkPanelEl);
+  } else if (!ok) {
+    ok = await navigator.clipboard.writeText(uri).then(() => true, () => false);
+  }
+  if (linkPanelUri === uri) linkStatusEl.textContent = ok ? "Link copiado." : "O iPad não deixou copiar. Segure o dedo no link para selecionar.";
+}
+
+const LINK_ACTIONS = {
+  copy: () => void copyLink(),
+  open: () => {
+    openLink(linkPanelUri);
+    closeLinkPanel();
+  },
+  close: closeLinkPanel,
+};
+for (const btn of /** @type {NodeListOf<HTMLButtonElement>} */ (linkPanelEl.querySelectorAll("[data-link]"))) {
+  let pressed = false;
+  btn.addEventListener("pointerdown", () => { pressed = true; });
+  btn.addEventListener("click", (ev) => {
+    // O toque que abriu o painel ainda pode soltar um click em cima do botão: só vale o que começou nele.
+    const own = pressed || ev.detail === 0; // detail 0 = teclado
+    pressed = false;
+    if (own) LINK_ACTIONS[/** @type {keyof typeof LINK_ACTIONS} */ (btn.dataset.link)]();
+  });
+}
+
+// Na captura: tocar num botão no Safari não dá foco a ele, e o Esc precisa fechar assim mesmo.
+document.addEventListener("keydown", (ev) => {
+  if (linkPanelEl.hidden) return;
+  const target = /** @type {Element} */ (ev.target);
+  const dialog = target.closest?.('[role="dialog"], [role="alertdialog"]');
+  if (dialog && dialog !== linkPanelEl) return; // a aprovação aparece por cima e cuida das próprias teclas
+  ev.stopPropagation(); // nada vai para o terminal nem para os atalhos de abas
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closeLinkPanel();
+  } else if (ev.key === "Tab") {
+    ev.preventDefault();
+    const stops = /** @type {HTMLElement[]} */ ([...linkPanelEl.querySelectorAll("[data-link]")]);
+    const at = stops.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+    const to = at < 0 ? (ev.shiftKey ? stops.length - 1 : 0) : (at + (ev.shiftKey ? -1 : 1) + stops.length) % stops.length;
+    stops[to]?.focus();
+  } else if (!linkPanelEl.contains(target) && !ev.metaKey) {
+    ev.preventDefault(); // o foco escapou: a letra não pode virar texto no terminal
+    linkPanelEl.focus();
+  }
+}, true);
+// Colar com o painel aberto também não chega ao terminal.
+document.addEventListener("paste", (ev) => {
+  if (linkPanelEl.hidden || (ev.target instanceof Element && ev.target.closest("#approval"))) return;
+  ev.preventDefault();
+  ev.stopImmediatePropagation();
+}, true);
+// === fim do link inteiro ===
 
 // === Paleta de comandos e workspaces (item 8) ===
 // Nada roda sozinho: cada item só age com Enter ou toque. Restaurar workspace só abre abas novas

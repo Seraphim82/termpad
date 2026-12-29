@@ -1177,6 +1177,64 @@ button.git-no { color: #7a8fa8; text-decoration: underline dotted; }
 .block-mark.block-running { background: #58a6ff; }
 .block-mark.block-unknown { background: #777; }
 
+/* === Link inteiro (roteiro 2.6, item 6) === */
+.link-panel {
+  position: fixed;
+  /* Sem transform: o ::before abaixo precisa cobrir a tela toda, não só o painel. */
+  inset: 0;
+  margin: auto;
+  width: min(560px, calc(100% - 24px));
+  height: fit-content;
+  max-height: calc(100% - 24px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid #333;
+  background: #161616;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.6);
+  color: #ddd;
+  font: 15px -apple-system, system-ui, sans-serif;
+  outline: none;
+  z-index: 27;
+}
+.link-panel[hidden] { display: none; }
+/* Segura os toques fora do painel: nada chega ao terminal enquanto ele está aberto. */
+.link-panel::before { content: ""; position: fixed; inset: 0; z-index: -1; }
+body.approval-open .link-panel { top: var(--approval-bottom, 0px); max-height: calc(100% - var(--approval-bottom, 0px) - 24px); }
+.link-panel h2 { margin: 0; font-size: 17px; color: #fff; }
+.link-url {
+  flex: 0 1 auto;
+  min-height: 40px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px;
+  border-radius: 8px;
+  background: #0b0b0b;
+  color: #fff;
+  font: 14px/1.4 ui-monospace, Menlo, monospace;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.link-note, .link-status { margin: 0; font-size: 14px; }
+.link-note { color: #f3d27a; white-space: pre-line; }
+.link-note[hidden], .link-status:empty { display: none; }
+.link-actions { flex: none; display: flex; flex-wrap: wrap; gap: 8px; }
+.link-actions button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #333;
+  background: #222;
+  color: #eee;
+  font: inherit;
+}
+.link-actions [data-link="copy"] { background: #2f6fed; border-color: #2f6fed; color: #fff; }
+
 /* Paleta de comandos (item 8) */
 #palette {
   position: fixed;

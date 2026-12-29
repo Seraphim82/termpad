@@ -287,7 +287,8 @@ export function resolveClickableUrl(raw, macHostname = "") {
     macHostname &&
     macHostname !== "localhost" &&
     macHostname !== "127.0.0.1" &&
-    (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "0.0.0.0")
+    macHostname !== "[::1]" &&
+    (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]" || u.hostname === "0.0.0.0")
   ) {
     u.hostname = macHostname;
   }
