@@ -409,6 +409,7 @@ struct TerminalWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "termpadToken")
         config.userContentController.add(context.coordinator, name: "termpadCopy")
         config.userContentController.add(context.coordinator, name: "termpadAwake")
+        config.userContentController.add(context.coordinator, name: "termpadSettings")
         config.userContentController.add(context.coordinator, name: "termpadSystem")
         config.userContentController.add(context.coordinator, name: "termpadSystemRequest")
 
@@ -470,6 +471,7 @@ struct TerminalWebView: UIViewRepresentable {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadSystemRequest")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadSystem")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadAwake")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadSettings")
         coordinator.setAwake(false)
     }
 
@@ -609,6 +611,16 @@ struct TerminalWebView: UIViewRepresentable {
                       )
                 else { return }
                 setAwake(on)
+                return
+            }
+            if message.name == "termpadSettings" {
+                let origin = message.frameInfo.securityOrigin
+                guard bridge.isFront, !bridge.switching, let loadedURL = lastLoadedURL,
+                      let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
+                      ConnectionConfig.isSettingsRequest(message.body, isMainFrame: message.frameInfo.isMainFrame,
+                        originScheme: origin.protocol, originHost: origin.host, originPort: origin.port, baseURL: loaded.baseURL)
+                else { return }
+                Task { @MainActor in bridge.openSettings() }
                 return
             }
             if message.name == "termpadCopy" {

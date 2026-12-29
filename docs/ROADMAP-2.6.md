@@ -219,6 +219,13 @@ Como você quer trabalhar?
   presa se o serviço de avisos não respondesse. **No iPad (28/12, 20:49):** um ícone só
   conectou ao Mac de teste e ao Linux pelo link do app, e o usuário viu chegar o aviso dos dois. **Etapa 3 aprovada.** O usuário já apagou os ícones
   antigos. A melhorar: a pessoa leu o QR sem saber se era pelo app ou pela câmera, e o primeiro link saiu só com o Linux sem a tela dizer isso no Safari.
+- **Etapa 5, começada (2026-12-29), falta provar e instalar:** o app registra `termpad://abrir?c=<impressão digital do computador>` (começo do SHA-256 do
+  endereço, igual ao `scopeOf` do ícone) e só troca para um servidor já salvo; o toque no aviso abre `/avisos/?c=`, que tenta passar para o app e mostra o
+  botão "Abrir no TermPad"; "Configurar TP Avisos" no 🔔 abre Configurar servidor pelo canal `termpadSettings`. Prova: `test/avisos-abrir-app.test.ts`.
+  **Falta:** troca no simulador (app aberto, em segundo plano e fechado); `?c=` na prova do Chrome (`test/avisos-browser.ts`) e o botão do 🔔 em
+  `test/avisos-painel-browser.ts`; reinstalar o app com `-- --renovar`; no iPad, comparar os três jeitos (A: `openWindow("termpad://…")` direto no service
+  worker, ainda não escrito; B: a tela passa sozinha; C: o botão) e ficar com o melhor. Num aparelho sem o app, B não pode atrapalhar a lista.
+  Só pôr nos servidores de teste depois de instalar o app novo: com o antigo, tocar no aviso daria erro.
 - **Etapa 4 aprovada no iPad (2026-12-29):** o 🔔 do app mostra TP Avisos e ntfy, cada um com Testar e Desligar. "Confirmar TP Avisos" manda um aviso a um
   ícone só e pergunta se chegou neste iPad; com o sim, o app guarda o id curto dele e para de repetir. O servidor manda junto de cada aviso (`np`, campo `i`) os
   ícones ligados naquela hora, então desligar vale no aviso seguinte. Na dúvida, o app avisa. Prova: `test/avisos-sem-dobro.test.ts` e

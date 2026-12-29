@@ -1,5 +1,6 @@
 import Foundation
 import CoreFoundation
+import CryptoKit
 
 /// Decisão pura de navegação para `WKNavigationDelegate.decidePolicyFor`.
 enum NavigationDecision: Equatable {
@@ -358,6 +359,13 @@ struct ConnectionConfig: Codable, Equatable {
               let dict = body as? [String: Any]
         else { return nil }
         return dict["on"] as? Bool
+    }
+
+    /// A página pede para abrir "Configurar servidor" (`termpadSettings`, sempre `true`). Mesmas exigências das outras.
+    static func isSettingsRequest(_ body: Any, isMainFrame: Bool, originScheme: String, originHost: String,
+                                  originPort: Int, baseURL: String) -> Bool {
+        isMainFrame && isSameOrigin(scheme: originScheme, host: originHost, port: originPort, baseURL: baseURL)
+            && body as? Bool == true
     }
 
     enum TokenStatus: Equatable { case valid, rejected, unknown }
@@ -733,6 +741,22 @@ struct ServerVault: Codable, Equatable {
 /// Ícone "TP Avisos": um link só leva um código de uso único de cada computador salvo. O token nunca sai do app;
 /// o ícone troca cada código, direto com o computador dele, por uma chave que só serve para os avisos.
 enum AvisosSetup {
+    /// Computador num aviso do TP Avisos: começo do SHA-256 do endereço, igual ao `scopeOf` de `public/avisos.js`.
+    static func fingerprint(_ baseURL: String) -> String? {
+        origin(baseURL).map { SHA256.hash(data: Data($0.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() }
+    }
+
+    /// `termpad://abrir?c=<computador>`: qual servidor salvo mostrar. Qualquer app pode mandar este endereço, então ele
+    /// só escolhe entre o que já está salvo; com algo a mais (token, caminho, outro campo), só abre o app (nil).
+    static func profile(for url: URL, in profiles: [ServerProfile]) -> ServerProfile? {
+        guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              c.scheme?.lowercased() == "termpad", c.host?.lowercased() == "abrir",
+              c.user == nil, c.password == nil, c.port == nil, c.fragment == nil, c.path.isEmpty || c.path == "/",
+              let items = c.queryItems, items.count == 1, items[0].name == "c", let wanted = items[0].value,
+              wanted.range(of: "^[0-9a-f]{16}$", options: .regularExpression) != nil else { return nil }
+        return profiles.first { fingerprint($0.baseURL) == wanted }
+    }
+
     struct Invite: Equatable {
         let baseURL: String
         let code: String

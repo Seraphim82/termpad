@@ -15,6 +15,10 @@ struct ContentView: View {
     @State private var systemsForeground = false
     @State private var checkingSystem: SwitchSystem?
     @State private var touchProbeTask: Task<Void, Never>?
+    /// Computador pedido por um aviso (termpad://), até a tela estar pronta para trocar.
+    @State private var linkTarget: (id: UUID, at: Date)?
+    /// Troca pedida por um aviso que espera a confirmação de fechar uma página.
+    @State private var pendingLink: ServerProfile?
     @StateObject private var systemProber = SystemProber()
 
 
@@ -138,6 +142,11 @@ struct ContentView: View {
             syncPages()
             checkAppExpiry()
         }
+        .onOpenURL { url in
+            guard !showSettings, let target = AvisosSetup.profile(for: url, in: vault.profiles) else { return }
+            linkTarget = (target.id, Date())
+            openLinked()
+        }
         // Escolha na lista, QR novo ou servidor apagado: as páginas acompanham o cofre.
         .onChange(of: vault) { syncPages() }
         .task(id: scenePhase == .active && !showSettings) {
@@ -147,12 +156,19 @@ struct ContentView: View {
             }
             systemsForeground = true
             publishSystems()
+            openLinked()
             await pollSystems()
         }
         .alert("Trocar de sistema?", isPresented: Binding(
-            get: { pendingSystem != nil }, set: { if !$0 { pendingSystem = nil } }
+            get: { pendingSystem != nil || pendingLink != nil }, set: { if !$0 { pendingSystem = nil; pendingLink = nil } }
         )) {
             Button("Trocar e fechar", role: .destructive) {
+                if let target = pendingLink {
+                    pendingLink = nil
+                    guard scenePhase == .active, displayedID == switchSource else { return }
+                    touchProbeTask = Task { await finishLink(target, confirmed: true) }
+                    return
+                }
                 guard scenePhase == .active, displayedID == switchSource,
                       let system = pendingSystem, switchSource == vault.activeProfile?.id,
                       let target = vault.target(for: system), onlineSystems.contains(target.id) else {
@@ -161,7 +177,7 @@ struct ContentView: View {
                 pendingSystem = nil
                 touchProbeTask = Task { await finishSystemSwitch(system, confirmed: true) }
             }
-            Button("Cancelar", role: .cancel) { pendingSystem = nil }
+            Button("Cancelar", role: .cancel) { pendingSystem = nil; pendingLink = nil }
         } message: {
             Text("Só cabem dois sistemas abertos: a página do que está escondido vai fechar. Texto ainda não enviado, edições e colagens abertas podem se perder. Termine ou copie antes de trocar. Caracteres em composição ou aguardando envio também podem ser descartados. Os programas e o texto já enviado continuam no servidor de origem.")
         }
@@ -287,6 +303,7 @@ struct ContentView: View {
         if let id = displayedID, vault.confirmUse(id) { persistVault() }
         publishSystems()
         preloadOther()
+        openLinked()
     }
 
     /// Com a página da tela pronta, abre por trás a do outro sistema que já respondeu.
@@ -307,6 +324,7 @@ struct ContentView: View {
         systemProber.cancel()
         checkingSystem = nil
         pendingSystem = nil
+        pendingLink = nil
     }
 
     private func contextIsCurrent(source: UUID?, epoch: UUID) -> Bool {
@@ -362,10 +380,16 @@ struct ContentView: View {
         let source = displayedID, epoch = activityEpoch
         guard let target = vault.target(for: system), onlineSystems.contains(target.id),
               contextIsCurrent(source: source, epoch: epoch), !bridge.switching else { return }
+        await switchPage(to: target, confirmed: confirmed, source: source, epoch: epoch,
+                         valid: { vault.target(for: system) == target }, ask: { pendingSystem = system })
+    }
+
+    private func switchPage(to target: ServerProfile, confirmed: Bool, source: UUID?, epoch: UUID,
+                            valid: () -> Bool, ask: () -> Void) async {
         if let victim = pages.victim(target.id, sameSystem: vault.sameSystem(as: target.id)), !victim.needsRevival {
             let latestRisk = await victim.prepareSystemSwitch(confirmed: confirmed)
             guard !Task.isCancelled, contextIsCurrent(source: source, epoch: epoch),
-                  vault.target(for: system) == target else {
+                  valid() else {
                 victim.cancelPreparedSwitch(); return
             }
             let action = SystemSwitchRules.request(sameSystem: false, saved: true, online: true,
@@ -373,13 +397,49 @@ struct ContentView: View {
             if action == .confirm {
                 victim.cancelPreparedSwitch()
                 switchSource = source
-                pendingSystem = system
+                ask()
                 return
             }
         }
         vault.select(target.id)
         persistVault()
         syncPages()
+    }
+
+    /// Aviso tocado no TP Avisos: mostra o computador dele, com as mesmas regras do toque nos botões dos sistemas.
+    private func openLinked() {
+        guard let link = linkTarget, systemsForeground, !showSettings else { return }
+        // Pedido velho não troca a tela do nada.
+        guard Date().timeIntervalSince(link.at) < 15, let target = vault.profiles.first(where: { $0.id == link.id }),
+              vault.activeProfile?.id != target.id else { linkTarget = nil; return }
+        if displayedID == nil {
+            // App acabando de abrir: nada na tela para perder. Com outra página por fechar, espera a da frente ficar pronta.
+            guard pages.victim(target.id, sameSystem: vault.sameSystem(as: target.id)) == nil else { return }
+            linkTarget = nil
+            vault.select(target.id)
+            persistVault()
+            syncPages()
+            return
+        }
+        guard !bridge.switching, displayedID == vault.activeProfile?.id else { return }
+        linkTarget = nil
+        cancelSystemRequests()
+        touchProbeTask = Task { await finishLink(target, confirmed: false) }
+    }
+
+    private func finishLink(_ target: ServerProfile, confirmed: Bool) async {
+        let source = displayedID, epoch = activityEpoch
+        if !onlineSystems.contains(target.id) {
+            let reply = await systemProber.check(target, priority: true)
+            guard !Task.isCancelled, !reply.cancelled, contextIsCurrent(source: source, epoch: epoch) else { return }
+            applySystemReply(reply, profile: target)
+            if reply.status == .offline { systemMessage = "Esse servidor não está respondendo."; return }
+            if reply.status == .refused { systemMessage = "Esse servidor recusou o acesso; leia o QR de novo."; return }
+        }
+        guard contextIsCurrent(source: source, epoch: epoch), !bridge.switching,
+              let current = vault.profiles.first(where: { $0.id == target.id }) else { return }
+        await switchPage(to: current, confirmed: confirmed, source: source, epoch: epoch,
+                         valid: { vault.profiles.contains(current) }, ask: { pendingLink = current })
     }
 
     private func applySystemReply(_ reply: SystemProbeReply, profile: ServerProfile) {

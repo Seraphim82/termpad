@@ -103,6 +103,12 @@ export async function scopeOf(origin) {
   return `/avisos/s/${[...hash.slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("")}/`;
 }
 
+/** Endereço que abre o app TermPad num computador. Leva só a impressão digital dele, nunca o endereço nem a chave.
+ * @param {unknown} computer @returns {string | null} */
+export function appLink(computer) {
+  return typeof computer === "string" && /^[0-9a-f]{16}$/.test(computer) ? `termpad://abrir?c=${computer}` : null;
+}
+
 /** @param {ArrayBuffer | null | undefined} a @param {Uint8Array} b */
 export function sameKey(a, b) {
   if (!a) return false;
@@ -400,7 +406,25 @@ function start() {
     say("");
     void join(invites);
   });
+  const openBox = el("open"), openText = el("open-text");
+  const openApp = /** @type {HTMLAnchorElement} */ (el("open-app"));
+  /** Veio do toque num aviso: passa para o app no computador que avisou. O botão fica para quando o iPad não deixar.
+   * @param {unknown} computer */
+  async function openFromNotice(computer) {
+    const link = appLink(computer);
+    if (!link) return;
+    for (const c of state.computers) {
+      if (await scopeOf(c.origin) !== `/avisos/s/${computer}/`) continue;
+      openText.textContent = `Aviso do ${labelOf(c, state.computers)}`;
+      openApp.href = link;
+      openBox.hidden = false;
+      location.href = link;
+      return;
+    }
+  }
+
   document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") openBox.hidden = true; // já foi para o app: na volta, só a lista
     if (document.visibilityState === "visible" && standalone) void refresh();
   });
 
@@ -422,6 +446,13 @@ function start() {
   }
   // O navegador não procura versão nova destes service workers sozinho: a página fica fora da pasta deles.
   void navigator.serviceWorker.getRegistrations().then((all) => Promise.allSettled(all.map((r) => r.update())));
+  navigator.serviceWorker.addEventListener("message", (e) => void openFromNotice(e.data?.aviso));
+  navigator.serviceWorker.startMessages();
+  const tapped = new URLSearchParams(location.search).get("c");
+  if (tapped !== null) {
+    history.replaceState(null, "", "/avisos/"); // reabrir depois mostra só a lista
+    void openFromNotice(tapped);
+  }
   // O endereço do ícone guarda o link para sempre: cada link é usado uma vez só.
   const invites = invitesFrom(location.href, own);
   if (invites.length && state.used !== location.hash) {

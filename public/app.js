@@ -5418,6 +5418,9 @@ function showChannels(note = "") {
       (!paused && c.icon !== "off" && c.ntfy !== "off"
         ? "\n\nCom os dois ligados, cada aviso chega duas vezes. Sugestão: desligue o ntfy, se nenhum outro aparelho seu usa esse canal."
         : "") +
+      (c.icon === "off" && !paused && g.webkit?.messageHandlers?.termpadSettings
+        ? "\n\nJá tem o ícone TP Avisos? Abra-o e ligue este computador. Se não tem, toque em Configurar TP Avisos e depois em “Configurar avisos no Safari”."
+        : "") +
       (old
         ? "\n\nO ícone antigo avisa por conta própria. Se ele está ou esteve neste iPad, desligue para não receber o mesmo aviso repetido. Se você usa o termpad por ele em outro aparelho, deixe ligado."
         : ""),
@@ -5526,6 +5529,12 @@ function turnOnIcon() {
 }
 
 function showAvisosSetup() {
+  const settings = g.webkit?.messageHandlers?.termpadSettings; // app anterior: só a explicação abaixo
+  if (settings && location.protocol === "https:") {
+    hidePushPanel();
+    settings.postMessage(true);
+    return;
+  }
   showPushPanel(
     "TP Avisos é um ícone branco na Tela de Início, um só para todos os seus computadores.\n\n" +
       "Se você já tem o ícone: abra o TP Avisos e ligue este computador.\n\n" +
