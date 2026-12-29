@@ -341,7 +341,7 @@ test("falhou no meio: a pasta nova não fica para trás", () => {
 });
 
 test("a entrevista abre no modelo mais simples e a montagem no de sempre, só com o PROJETO.md gravado", () => {
-  assert.equal(projectCommand("/Users/ana/Projetos/loja", shellQuotePath), 'cd /Users/ana/Projetos/loja && claude --model haiku "/novo-projeto" && test -f PROJETO.md && claude "/montar-operacao"');
+  assert.equal(projectCommand("/Users/ana/Projetos/loja", shellQuotePath), 'cd /Users/ana/Projetos/loja && claude --model haiku "/novo-projeto" && test -f /Users/ana/Projetos/loja/PROJETO.md && claude "/montar-operacao"; test -d /Users/ana/Projetos/loja || cd');
   assert.match(projectCommand("/Users/ana b/Projetos/loja", shellQuotePath)!, /^cd '\/Users\/ana b\/Projetos\/loja' && /);
   for (const v of ["/etc", "/a/Projetos/x; rm -rf ~", "/a/Projetos/x/../y", "Projetos/x", "/a\n/Projetos/x", "/a/Projetos/$(x)", null, 3]) assert.equal(projectCommand(v, shellQuotePath), null, String(v));
 });
@@ -358,7 +358,8 @@ test("as instruções param antes de construir e pedem uma aprovação só", () 
   assert.match(standard, /\*\*todo\*\* projeto[\s\S]*nenhum item sai/);
   for (const item of ["Coerência", "Testes", "Prova", "Segurança desde o desenho", "Revisão de cada tarefa", "Auditoria final", "Publicar, gastar ou mexer em dados reais"])
     assert.ok(standard.includes(`**${item}:**`), item);
-  assert.match(read("montar-operacao"), /Grave também `AGENTS\.md`, com o padrão de qualidade inteiro/);
+  assert.match(read("montar-operacao"), /Grave também `AGENTS\.md`, com o padrão de qualidade inteiro, a regra de apagar ou recomeçar \*\*numa seção só dela/);
+  assert.match(standard, /espere um segundo sim\. Com o sim, mande a \*\*pasta inteira\*\*[\s\S]*não sugira \/novo-projeto/);
   assert.match(read("montar-operacao"), /Antes da aprovação, só escreva `OPERACAO\.md`/);
   assert.match(read("montar-operacao"), /avisos e as recomendações dos próprios autores[\s\S]*antes\*\* da aprovação/);
   assert.match(readFileSync(join(kit, "grilling/LICENSE"), "utf8"), /MIT License[\s\S]*Matt Pocock/);

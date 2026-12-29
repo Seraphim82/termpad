@@ -153,7 +153,7 @@ try {
   writeFileSync(new URL("novo-projeto.png", artifacts), Buffer.from((await cdp("Page.captureScreenshot")).data, "base64"));
   await enter(); await until("!document.querySelector('.start')");
   await pause(100);
-  assert.equal(typed(), `cd ${dir}/Projetos/loja-da-avo && claude --model haiku "/novo-projeto" && test -f PROJETO.md && claude "/montar-operacao"\r`);
+  assert.equal(typed(), `cd ${dir}/Projetos/loja-da-avo && claude --model haiku "/novo-projeto" && test -f ${dir}/Projetos/loja-da-avo/PROJETO.md && claude "/montar-operacao"; test -d ${dir}/Projetos/loja-da-avo || cd\r`);
   assert.ok(existsSync(join(dir, "Projetos/loja-da-avo/.claude/skills/grilling/SKILL.md")));
   await newTab(); await shown(); await press("5", 53, "5");
   await cdp("Input.insertText", { text: "loja da avo" }); await enter();

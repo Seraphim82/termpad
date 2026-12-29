@@ -78,7 +78,10 @@ export function startKey(data, selected, count) {
  */
 export function projectCommand(path, quote) {
   if (typeof path !== "string" || !/^\/[^\x00-\x1f\x7f]*\/Projetos\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)) return null;
-  return `cd ${quote(path)} && claude --model haiku "/novo-projeto" && test -f PROJETO.md && claude "/montar-operacao"`;
+  // Caminho inteiro no `test` e volta para a pasta pessoal no fim: a pessoa pode ter mandado o projeto para a
+  // lixeira, e o shell continuaria dentro dele, agora na lixeira.
+  const dir = quote(path);
+  return `cd ${dir} && claude --model haiku "/novo-projeto" && test -f ${dir}/PROJETO.md && claude "/montar-operacao"; test -d ${dir} || cd`;
 }
 
 /** @param {number} status @param {unknown} error */

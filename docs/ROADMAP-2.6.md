@@ -232,6 +232,11 @@ Como você quer trabalhar?
   com as cinco funções cobertas, e o "aprovo" gravou as regras e parou antes da tarefa 1.
   Achados do teste, corrigidos na entrevista: não ficava claro que era a vez da pessoa (agora cada rodada termina em "Sua vez"); "celular ou computador" ficou
   sem decidir (agora pergunta o aparelho); supôs o gênero da pessoa; e, num teste meu, adiou justo o que foi pedido (agora o pedido original entra na 1ª versão).
+- **Apagar e recomeçar (pedido do usuário, 2026-12-29):** o projeto só é apagado depois de um segundo sim, a pasta inteira vai para a lixeira, e a IA orienta
+  a usar `/exit` e "Novo projeto". Se a pasta sumiu, o terminal volta para a pasta pessoal quando a IA fecha (senão a próxima IA abriria dentro da lixeira).
+  Provado: 4 sessões reais pediram a confirmação, uma recebeu o sim e mandou a pasta inteira; comando conferido no zsh e no bash. A regra precisa de título
+  próprio no `AGENTS.md`: colada no fim de outro parágrafo, uma sessão nova a ignorou. Limite: projeto reaberto pela opção "Claude Code" (e não pelo
+  "Novo projeto") e apagado ali deixa o terminal dentro da lixeira.
 - **Achar as IAs (medido no Mac, 2026-12-29):** perguntar ao shell de login leva 0,1 s e achou claude, codex, agy, gemini e opencode. Só com o `PATH` do serviço
   (`src/launchd.ts`) aparece apenas o gemini. Lista fechada de IAs conhecidas. Proposto: deixar o Gemini CLI de fora, porque não aceita mais conta pessoal.
 

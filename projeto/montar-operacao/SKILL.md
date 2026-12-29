@@ -45,6 +45,8 @@ Vale para **todo** projeto, pequeno ou grande, para uso próprio ou para vender.
 6. **Auditoria final:** uma sessão nova examina o projeto inteiro: segurança, coerência com o `PROJETO.md`, testes rodados de novo do zero. Com falha grave aberta, não há entrega.
 7. **Publicar, gastar ou mexer em dados reais:** só com o sim da pessoa, na hora.
 
+**Apagar ou recomeçar do zero:** antes de apagar, diga o que será perdido e espere um segundo sim. Com o sim, mande a **pasta inteira** do projeto para a lixeira, como última ação; nunca apague de vez nem deixe pasta vazia para trás. Para começar outro projeto, oriente a pessoa a digitar /exit e escolher "Novo projeto" na pergunta do TermPad, com outro nome; não sugira /novo-projeto, porque por esse caminho a etapa seguinte não abre sozinha.
+
 Cada tarefa pequena é um commit. Nunca prometa que não haverá erro: diga o que foi conferido e o que ficou sem conferir.
 
 ## 6. Escrever a ficha
@@ -63,4 +65,4 @@ Cada tarefa pequena é um commit. Nunca prometa que não haverá erro: diga o qu
 Antes de mostrar, releia o `PROJETO.md` função por função e os 7 itens do padrão, e corrija o que faltar na ficha.
 
 ## 7. Pedir a aprovação
-Resuma a ficha em até cinco linhas e pergunte só: aprova assim ou quer mudar algo? Mudou, atualize a ficha e pergunte de novo. Aprovou, instale apenas o que está na ficha, na versão da ficha e só dentro deste projeto. Grave também `AGENTS.md`, com o padrão de qualidade inteiro e a ordem de ler `PROJETO.md` e `OPERACAO.md` antes de qualquer trabalho, e `CLAUDE.md` com a linha `@AGENTS.md`, para toda IA que abrir o projeto seguir as mesmas regras. Depois mostre a primeira tarefa.
+Resuma a ficha em até cinco linhas e pergunte só: aprova assim ou quer mudar algo? Mudou, atualize a ficha e pergunte de novo. Aprovou, instale apenas o que está na ficha, na versão da ficha e só dentro deste projeto. Grave também `AGENTS.md`, com o padrão de qualidade inteiro, a regra de apagar ou recomeçar **numa seção só dela, com o título "## Apagar ou recomeçar do zero"**, e a ordem de ler `PROJETO.md` e `OPERACAO.md` antes de qualquer trabalho, e `CLAUDE.md` com a linha `@AGENTS.md`, para toda IA que abrir o projeto seguir as mesmas regras. Depois mostre a primeira tarefa.
