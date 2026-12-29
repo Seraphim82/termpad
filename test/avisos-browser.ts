@@ -5,7 +5,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { request } from "node:http";
 import { createServer as createTls } from "node:https";
 import type { AddressInfo } from "node:net";
-import { createECDH, randomBytes } from "node:crypto";
+import { createECDH, createHash, randomBytes } from "node:crypto";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -73,10 +73,12 @@ try {
   let n = 0;
   const waiting = new Map<number, (v: any) => void>();
   const errors: string[] = [];
+  const opened: string[] = []; // termpad://… que a tela tentou abrir
   sock.on("message", (m) => {
     const d = JSON.parse(String(m));
     if (d.id) waiting.get(d.id)?.(d.result);
     if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.exception?.description ?? "erro");
+    if (d.method === "Page.frameRequestedNavigation" && d.params.url.startsWith("termpad:")) opened.push(d.params.url);
     if (d.method === "Log.entryAdded" && /Content Security/.test(d.params.entry.text)) errors.push(d.params.entry.text);
   });
   const cdp = (method: string, params: object = {}) => new Promise<any>((r) => { waiting.set(++n, r); sock.send(JSON.stringify({ id: n, method, params })); });
@@ -133,6 +135,28 @@ try {
   assert.ok(mac.asked.includes("/avisos-sw.js"), "ao abrir, procura versão nova do recebedor de avisos");
   assert.equal(await run(`document.querySelector("#guide").hidden`), true);
 
+  // Toque num aviso: a tela nasce com ?c= (ou recebe a mensagem, se já aberta), chama o app e deixa o botão à mão.
+  const idOf = (origin: string) => createHash("sha256").update(origin).digest("hex").slice(0, 16);
+  const box = `document.querySelector("#open").hidden ? "" : document.querySelector("#open-text").textContent + "|" + document.querySelector("#open-app").getAttribute("href")`;
+  const fromNotice = async (name: string, origin: string) => {
+    const link = `termpad://abrir?c=${idOf(origin)}`;
+    await until(`(${box}) === ${JSON.stringify(`Aviso do ${name}|${link}`)}`);
+    for (let i = 0; i < 40 && !opened.length; i++) await pause(50);
+    assert.deepEqual(opened.splice(0), [link], "tenta abrir o app uma vez só");
+  };
+  await cdp("Page.navigate", { url: `${mac.origin}/avisos/?c=${idOf(linux.origin)}` });
+  await fromNotice("Linux", linux.origin);
+  assert.equal(await run("location.pathname + location.search"), "/avisos/", "reabrir o ícone depois não chama o app de novo");
+  await until(`${rows} === "Mac:true,Linux:true"`); // sem o app instalado, a lista segue funcionando
+  await shot("aviso-tocado", 1408, 970);
+  await shot("aviso-tocado-estreito", 375, 700);
+  await run(`navigator.serviceWorker.dispatchEvent(new MessageEvent("message", { data: { aviso: "${idOf(mac.origin)}" } }))`);
+  await fromNotice("Mac", mac.origin);
+  await cdp("Page.navigate", { url: `${mac.origin}/avisos/?c=${idOf("https://estranho.rede.ts.net")}` });
+  await until(`${rows} === "Mac:true,Linux:true"`);
+  assert.equal(await run(box), "", "computador que não está na lista não abre nada");
+  assert.deepEqual(opened, []);
+
   // Computador novo entra pelo link colado; quem está fora do ar não trava os outros.
   await run(`document.querySelector("#code").value = "${windows.origin}/avisos/#p=${windows.avisos.newCode().code}"; document.querySelector("#access button").click()`);
   await asks("Tudo pronto");
@@ -150,7 +174,7 @@ try {
   await until(`!document.querySelector("#steps").hidden && document.querySelectorAll("#steps li").length === 3`);
   await shot("safari-passos", 1408, 970);
   assert.deepEqual(errors, []);
-  console.log("PASSOU: passo a passo com dois computadores, lista, liga/desliga, computador novo, fora do ar e Safari");
+  console.log("PASSOU: passo a passo com dois computadores, lista, liga/desliga, toque no aviso, computador novo, fora do ar e Safari");
 } finally {
   ws?.close();
   chrome.kill();

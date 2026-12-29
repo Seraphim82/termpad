@@ -1,9 +1,10 @@
 /** Prova opcional: node test/avisos-painel-browser.ts (Chrome instalado, perfil temporário, push simulado).
  *  Página e servidor reais; a ponte do app é falsa e só conta as notificações locais. */
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { createECDH, randomBytes } from "node:crypto";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer as createTls } from "node:https";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,6 +27,13 @@ const avisos = createAvisos({ stateDir: dir, name: "Linux", channels });
 const srv = createServer({ token: TOKEN, notifyKey: KEY, spawn: (c, r) => new FakePty(c, r), sessionTtlMs: 60_000, scrollbackChars: 1_000, channels, avisos, push: (k, a) => channels.push(k, a) });
 await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${(srv.http.address() as AddressInfo).port}`;
+// A mesma página por HTTPS, como no iPad (certificado só desta prova).
+const cert = join(dir, "cert.pem"), certKey = join(dir, "key.pem");
+execFileSync("openssl", ["req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1", "-subj", "/CN=rede.ts.net", "-keyout", certKey, "-out", cert], { stdio: "ignore" });
+const tls = createTls({ cert: readFileSync(cert), key: readFileSync(certKey) }, (req, res) => void srv.http.emit("request", req, res));
+tls.on("upgrade", (...a) => void srv.http.emit("upgrade", ...a));
+await new Promise<void>((r) => tls.listen(0, "127.0.0.1", r));
+const secure = `https://linux.rede.ts.net:${(tls.address() as AddressInfo).port}`;
 function newIcon(name: string) {
   const ua = createECDH("prime256v1");
   ua.generateKeys();
@@ -34,7 +42,7 @@ function newIcon(name: string) {
   avisos.turnOn(key, HERE, { endpoint, keys: { p256dh: ua.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") } });
   return { endpoint, key, id: avisos.icons()[0]!.id };
 }
-const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", `--user-data-dir=${join(dir, "chrome")}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
+const chrome = spawn("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", ["--headless=new", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", "--ignore-certificate-errors", "--host-resolver-rules=MAP *.rede.ts.net 127.0.0.1", `--user-data-dir=${join(dir, "chrome")}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 let ws: WebSocket | undefined;
 try {
   const port = await new Promise<string>((ok, no) => {
@@ -94,8 +102,8 @@ try {
   await cdp("Runtime.enable");
   await cdp("Page.enable");
   await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `
-    window.__local = [];
-    if (!location.search.includes("safari")) window.webkit = { messageHandlers: { termpadNotify: { postMessage(m) { window.__local.push(m); } } } };
+    window.__local = []; window.__settings = [];
+    if (!location.search.includes("safari")) window.webkit = { messageHandlers: { termpadNotify: { postMessage(m) { window.__local.push(m); } }, termpadSettings: { postMessage(m) { window.__settings.push(m); } } } };
     localStorage.setItem("termpad.token", ${JSON.stringify(TOKEN)}); localStorage.setItem("termpad.native.notice", "1"); localStorage.setItem("termpad.snippets.resume", "1");` });
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1210, height: 834, deviceScaleFactor: 1, mobile: true });
   await cdp("Page.navigate", { url: base });
@@ -109,6 +117,18 @@ try {
   assert.match(await text(), /sem HTTPS/);
   await shot("configurar");
   await tap("Entendi");
+
+  assert.deepEqual(await run("window.__settings"), [], "sem HTTPS, só explica");
+
+  // Por HTTPS, o mesmo botão abre Configurar servidor no app, com um pedido só.
+  await cdp("Page.navigate", { url: secure });
+  await until("location.protocol === 'https:' && document.querySelectorAll('.tab').length > 0 && document.querySelector('#notify-btn')?.title.includes('desligados')");
+  await bell(); await shows("Já tem o ícone TP Avisos?");
+  await tap("Configurar TP Avisos");
+  await until("window.__settings.length > 0 && document.querySelector('#push-panel').hidden");
+  assert.deepEqual(await run("window.__settings"), [true]);
+  await cdp("Page.navigate", { url: base });
+  await until("location.protocol === 'http:' && document.querySelectorAll('.tab').length > 0 && document.querySelector('#notify-btn')?.title.includes('desligados')");
 
   // 2. Dois ícones ligados; sem confirmar, o app continua avisando.
   const ipad = newIcon("ipad"), iphone = newIcon("iphone");
@@ -181,6 +201,8 @@ try {
 } finally {
   ws?.close();
   chrome.kill();
+  tls.closeAllConnections();
+  tls.close();
   await srv.close();
   await pause(300);
   rmSync(dir, { recursive: true, force: true });
