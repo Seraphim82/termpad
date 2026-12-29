@@ -57,6 +57,8 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/reply.js": { path: join(publicDir, "reply.js"), type: "text/javascript; charset=utf-8", template: true },
   // Cartão "Como você quer trabalhar?" (lógica pura; a tela fica em app.js).
   "/start.js": { path: join(publicDir, "start.js"), type: "text/javascript; charset=utf-8" },
+  // Link inteiro, mesmo quebrado em várias linhas (lógica pura; a tela fica em app.js).
+  "/links.js": { path: join(publicDir, "links.js"), type: "text/javascript; charset=utf-8" },
   // Paleta de comandos e workspaces (lógica pura; a tela fica em app.js).
   "/palette.js": { path: join(publicDir, "palette.js"), type: "text/javascript; charset=utf-8" },
   "/workspaces.js": { path: join(publicDir, "workspaces.js"), type: "text/javascript; charset=utf-8" },
