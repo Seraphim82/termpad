@@ -193,7 +193,7 @@ Como você quer trabalhar?
 - **Achar as IAs (medido no Mac, 2026-12-29):** perguntar ao shell de login leva 0,1 s e achou claude, codex, agy, gemini e opencode. Só com o `PATH` do serviço
   (`src/launchd.ts`) aparece apenas o gemini. Lista fechada de IAs conhecidas. Proposto: deixar o Gemini CLI de fora, porque não aceita mais conta pessoal.
 
-### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 3 aprovada (pedido do usuário, 2026-12-28)
+### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 4 aprovada (pedido do usuário, 2026-12-28)
 
 - **Problema:** um ícone por servidor, todos com a cara do TermPad, confunde na hora de abrir. Só o app deve abrir terminal.
 - **Decidido pelo usuário:** um ícone branco com "T|>" (o `>` verde no alto da barra forma um P, pontas retas) e "Avisos" embaixo:
@@ -219,7 +219,7 @@ Como você quer trabalhar?
   presa se o serviço de avisos não respondesse. **No iPad (28/12, 20:49):** um ícone só
   conectou ao Mac de teste e ao Linux pelo link do app, e o usuário viu chegar o aviso dos dois. **Etapa 3 aprovada.** O usuário já apagou os ícones
   antigos. A melhorar: a pessoa leu o QR sem saber se era pelo app ou pela câmera, e o primeiro link saiu só com o Linux sem a tela dizer isso no Safari.
-- **Etapa 4, código (2026-12-29), falta só religar pelo 🔔 no iPad:** o 🔔 do app mostra TP Avisos e ntfy, cada um com Testar e Desligar. "Confirmar TP Avisos" manda um aviso a um
+- **Etapa 4 aprovada no iPad (2026-12-29):** o 🔔 do app mostra TP Avisos e ntfy, cada um com Testar e Desligar. "Confirmar TP Avisos" manda um aviso a um
   ícone só e pergunta se chegou neste iPad; com o sim, o app guarda o id curto dele e para de repetir. O servidor manda junto de cada aviso (`np`, campo `i`) os
   ícones ligados naquela hora, então desligar vale no aviso seguinte. Na dúvida, o app avisa. Prova: `test/avisos-sem-dobro.test.ts` e
   `test/avisos-painel-browser.ts`. Não precisa reinstalar o app.
