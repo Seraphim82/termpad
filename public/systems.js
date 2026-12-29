@@ -9,6 +9,7 @@ export function bindSystems(doc, win) {
   const buttons = bar.querySelectorAll('button[data-system]');
   let current = {};
   let previous = {};
+  const early = win.termpadSystems?.early; // chegou antes deste módulo (boot-check.js guardou)
   win.termpadSystems = {
     update(states) {
       current = states ?? {};
@@ -27,6 +28,7 @@ export function bindSystems(doc, win) {
       }
     },
   };
+  if (early) win.termpadSystems.update(early);
   for (const button of buttons) {
     // Não rouba foco nem abre teclado ao tocar. Não participa dos atalhos data-key.
     button.addEventListener('pointerdown', event => { event.preventDefault(); event.stopImmediatePropagation(); });
