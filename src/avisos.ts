@@ -55,6 +55,10 @@ export interface Avisos {
   icons(): IconState[];
   /** Ícone pelo identificador curto de `icons()`. null = não existe mais. */
   iconById(id: unknown): string | null;
+  /** Quantos aparelhos recebem por fora do TP Avisos: o ícone antigo, que abre o terminal e avisa. */
+  oldIcons(): number;
+  /** Desliga esses. Devolve quantos saíram. */
+  turnOffOld(): number;
 }
 
 /**
@@ -109,6 +113,11 @@ export function createAvisos(opts: { stateDir: string; name: string; channels: P
   // A Apple pode ter dito que o endereço morreu (404/410): aí ele já saiu da lista de envio.
   const isOn = (endpoint: string | null) => endpoint !== null && channels.isSubscribed(endpoint);
 
+  const old = () => {
+    const mine = new Set(load(file).map((i) => i.endpoint));
+    return channels.endpoints().filter((e) => !mine.has(e));
+  };
+
   return {
     newCode: () => createPairingCode(pairingFile),
     redeem(code) {
@@ -161,5 +170,7 @@ export function createAvisos(opts: { stateDir: string; name: string; channels: P
     },
     icons: () => load(file).map((i) => ({ id: publicId(i), on: isOn(i.endpoint) })).reverse(),
     iconById: (id) => load(file).find((i) => publicId(i) === id)?.keyHash ?? null,
+    oldIcons: () => old().length,
+    turnOffOld: () => old().filter((e) => channels.unsubscribe(e)).length,
   };
 }

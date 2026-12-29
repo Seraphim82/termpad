@@ -139,6 +139,17 @@ try {
   await tap("Desligar ntfy"); await shows("ntfy: desligado");
   assert.equal(channels.config().ntfy.enabled, false);
 
+  // Ícone antigo ainda inscrito: aparece com explicação e sai pelo próprio painel.
+  const ua = createECDH("prime256v1");
+  ua.generateKeys();
+  channels.subscribe({ endpoint: "https://web.push.apple.com/antigo", keys: { p256dh: ua.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") } });
+  channels.enableNtfy();
+  await tap("Fechar"); await bell(); await shows("Ícone antigo (termpad): ligado em 1 aparelho");
+  await shot("tres-canais");
+  await tap("Desligar ícone antigo"); await shows("Ícone antigo desligado");
+  assert.equal(channels.endpoints().length, 2, "os dois do TP Avisos continuam");
+  await tap("Desligar ntfy"); await shows("ntfy: desligado");
+
   // 5. Desligado pelo 🔔: o app volta a avisar.
   await tap("Desligar TP Avisos"); await shows("TP Avisos desligado neste computador");
   assert.equal(channels.isSubscribed(ipad.endpoint), false);

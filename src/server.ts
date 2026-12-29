@@ -791,7 +791,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       try {
         switch (route) {
           case "GET /api/push/config":
-            sendJson(res, 200, { ...ch.config(), icons: opts.avisos?.icons() ?? [] });
+            sendJson(res, 200, { ...ch.config(), icons: opts.avisos?.icons() ?? [], oldIcons: opts.avisos?.oldIcons() ?? 0 });
             return;
           case "POST /api/push/subscribe":
             withBody((body) => {
@@ -830,6 +830,10 @@ export function createServer(opts: ServerOptions): TermpadServer {
               if (r.ok) sendJson(res, 200, { icons: opts.avisos.icons() });
               else sendJson(res, r.error === "off" ? 409 : 502, { error: r.error });
             });
+            return;
+          case "POST /api/push/old/off":
+            req.resume();
+            sendJson(res, 200, { removed: opts.avisos?.turnOffOld() ?? 0 });
             return;
           case "POST /api/push/test":
             req.resume();

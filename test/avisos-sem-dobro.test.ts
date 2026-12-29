@@ -139,6 +139,24 @@ test("o `np` diz quais ícones estão ligados naquela hora; desligar pelo 🔔 v
   ws.close();
 });
 
+test("ícone antigo: o 🔔 conta e desliga só ele, sem tocar nos ícones do TP Avisos", async () => {
+  const old = async () => ((await (await call("/api/push/config", TOKEN)).json()) as { oldIcons: number }).oldIcons;
+  const tp = newIcon("tp");
+  assert.equal(await old(), 0, "ícone do TP Avisos não conta como antigo");
+  const ua = createECDH("prime256v1");
+  ua.generateKeys();
+  const endpoint = "https://web.push.apple.com/antigo";
+  const sub = { endpoint, keys: { p256dh: ua.getPublicKey().toString("base64url"), auth: randomBytes(16).toString("base64url") } };
+  assert.equal((await call("/api/push/subscribe", TOKEN, sub)).status, 201);
+  assert.equal(await old(), 1);
+  assert.ok(!(await (await call("/api/push/config", TOKEN)).text()).includes(endpoint), "o endereço não vai para a página");
+  for (const key of [null, KEY, tp.key]) assert.equal((await call("/api/push/old/off", key, {})).status, 401);
+  assert.deepEqual(await (await call("/api/push/old/off", TOKEN, {})).json(), { removed: 1 });
+  assert.equal(await old(), 0);
+  assert.equal(channels.isSubscribed(endpoint), false);
+  assert.equal(channels.isSubscribed(tp.endpoint), true);
+});
+
 test("servidor sem TP Avisos: lista vazia, sem erro", async () => {
   const s = createServer({ ...base0, channels });
   await new Promise<void>((r) => s.http.listen(0, "127.0.0.1", r));

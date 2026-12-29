@@ -4647,7 +4647,7 @@ const mode = pushMode({
   hasServiceWorker: "serviceWorker" in navigator,
   hasPushManager: "PushManager" in window,
 });
-/** @type {{ vapidPublicKey: string, webPushDevices: number, ntfy: { enabled: boolean, topic: string | null, server: string }, icons?: Array<{ id: string, on: boolean }>, hooksInstalled: boolean, codexHooksInstalled?: boolean | null } | null} */
+/** @type {{ vapidPublicKey: string, webPushDevices: number, ntfy: { enabled: boolean, topic: string | null, server: string }, icons?: Array<{ id: string, on: boolean }>, oldIcons?: number, hooksInstalled: boolean, codexHooksInstalled?: boolean | null } | null} */
 let pushConfig = null;
 let pushOn = false;
 let pushBusy = false;
@@ -4677,10 +4677,15 @@ function channelsNow() {
   return noticeChannels(pushConfig, { icon: store.get(STORE.iconHere), topic: store.get(STORE.ntfyHere) });
 }
 
+/** Aparelhos avisados pelo ícone antigo, que abre o terminal. Servidor antigo não diz: 0. */
+function oldIconsNow() {
+  return Number(pushConfig?.oldIcons) || 0;
+}
+
 function renderNotifyBtn() {
   if (isNativeApp && pushConfig) {
     const c = channelsNow();
-    pushOn = c.icon !== "off" || c.ntfy !== "off";
+    pushOn = c.icon !== "off" || c.ntfy !== "off" || oldIconsNow() > 0;
   }
   notifyBtn.textContent = pushOn ? "🔔" : "🔕";
   notifyBtn.classList.toggle("on", pushOn);
@@ -5399,11 +5404,16 @@ function showChannels(note = "") {
   const c = channelsNow();
   const says = { here: "ligado neste iPad", on: "ligado, falta confirmar se é neste iPad", off: "desligado" };
   const back = () => showChannels();
+  const old = oldIconsNow();
   showPushPanel(
     `${note ? `${note}\n\n` : ""}Avisos do ${HOST_SYSTEM} com o iPad bloqueado\n\n` +
       `${c.icon === "off" ? "○" : "●"} TP Avisos: ${says[c.icon]}\n${c.ntfy === "off" ? "○" : "●"} ntfy: ${says[c.ntfy]}` +
+      (old ? `\n● Ícone antigo (termpad): ligado em ${old} aparelho${old > 1 ? "s" : ""}` : "") +
       (c.icon !== "off" && c.ntfy !== "off"
         ? "\n\nCom os dois ligados, cada aviso chega duas vezes. Sugestão: desligue o ntfy, se nenhum outro aparelho seu usa esse canal."
+        : "") +
+      (old
+        ? "\n\nO ícone antigo avisa por conta própria. Se ele está ou esteve neste iPad, desligue para não receber o mesmo aviso repetido. Se você usa o termpad por ele em outro aparelho, deixe ligado."
         : ""),
     null,
     [
@@ -5421,6 +5431,14 @@ function showChannels(note = "") {
             { label: "Ver ou testar ntfy", run: () => { if (pushConfig) showNtfyPanel(pushConfig.ntfy, false); } },
             { label: "Desligar ntfy", run: () => channelAction(async () => { await turnOffNtfy(); back(); }) },
           ]),
+      ...(old
+        ? [{ label: "Desligar ícone antigo", run: () => channelAction(async () => {
+            await pushApi("old/off", "POST");
+            if (pushConfig) pushConfig.oldIcons = 0;
+            renderNotifyBtn();
+            showChannels("Ícone antigo desligado neste computador.");
+          }) }]
+        : []),
       { label: "Fechar", run: hidePushPanel },
     ],
   );

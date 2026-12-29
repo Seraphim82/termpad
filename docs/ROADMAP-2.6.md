@@ -223,6 +223,8 @@ Como você quer trabalhar?
   ícone só e pergunta se chegou neste iPad; com o sim, o app guarda o id curto dele e para de repetir. O servidor manda junto de cada aviso (`np`, campo `i`) os
   ícones ligados naquela hora, então desligar vale no aviso seguinte. Na dúvida, o app avisa. Prova: `test/avisos-sem-dobro.test.ts` e
   `test/avisos-painel-browser.ts`. Não precisa reinstalar o app.
+  **No iPad (29/12, Linux de teste):** ícone confirmado pelo 🔔; com o app aberto, o primeiro aviso chegou dobrado, mas o segundo vinha do ícone antigo, ainda na
+  Tela de Início; apagado o ícone, chegou um só (13:25:53). Por isso o 🔔 passou a mostrar também o **ícone antigo**, com "Desligar ícone antigo".
   Limite: ícone apagado do iPad só é descoberto no primeiro envio (a Apple responde 410); nesse aviso o app fica calado, no seguinte volta.
   O 🔔 não oferece mais o ícone antigo. O código dele no app (`openNativeInstallGuide`) ficou, sem uso, porque três testes o exigem: tirar só com o ok do usuário.
   As boas-vindas do Safari continuam ensinando o ícone que abre o terminal, que os guias recomendam a quem não tem o app nativo.
