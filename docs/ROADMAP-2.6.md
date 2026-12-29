@@ -153,7 +153,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
   na rodada seguinte. Provável: o zsh ainda gravava na pasta. A decidir: esperar o zsh sair antes de apagar.
 
-### 9. "Como você quer trabalhar?" ao abrir um terminal — 🟨 parte A ✅, falta a parte B (pedido do usuário, 2026-12-28)
+### 9. "Como você quer trabalhar?" ao abrir um terminal — 🟨 parte A ✅, parte B com código pronto, falta o iPad (pedido do usuário, 2026-12-28)
 - **Plano aprovado pelo usuário (2026-12-29), em duas partes:** A, o cartão; B, "Novo projeto", só depois da A aprovada no iPad e começando só com o Claude Code.
 - **Parte A, código (2026-12-29):** `src/start-options.ts` acha as IAs perguntando ao mesmo shell das abas e lê só modelo e esforço; `GET /api/start`;
   `public/start.js` tem a lista fechada de nomes e comandos (nada que venha do servidor é digitado). O shell abre atrás do cartão; a escolha digita o comando nele.
@@ -205,13 +205,22 @@ Como você quer trabalhar?
   `DietrichGebert/ponytail`, `cloudflare/security-audit-skill`. Há muitas cópias com nomes parecidos: a skill precisa achar o original.
 - A estudar: o Superpowers já traz entrevista (`brainstorming`), planos e worktrees, e pode disputar com a Grill me e com a nossa skill.
 - **Teste das duas skills à mão (2026-12-29), em projetos inventados, com o Claude fazendo o papel da pessoa:** rascunho da skill em
-  `docs/novo-projeto/montar-operacao.md`, projetos e fichas em `docs/novo-projeto/exemplos/`.
+  `projeto/montar-operacao/SKILL.md` (vai junto no pacote), projetos e fichas em `docs/novo-projeto/exemplos/`.
   Entrevista (Grill me, commit `558baad`): 4 rodadas de 12 a 18 s, em português simples, perguntas com resposta sugerida; aceitou os "não" e parou no
   `PROJETO.md` quando pedido. Sem esse pedido, ela diz que vai construir em seguida: o cartão precisa mandar parar.
   Montagem: biblioteca (2 min) e cardápio (1 min) sem nenhuma ferramenta de fora; clínica (7 min) escolheu sozinha a `security-audit` original da
   Cloudflare, com commit fixo, e recusou uma cópia. Não instalou nada antes da aprovação.
   **Não provado:** a instalação depois do "aprovo"; Codex, agy e OpenCode rodando as duas skills; pessoa de verdade respondendo.
   **A acertar:** a leitura do conteúdo de fora foi feita por agentes que relataram, e a ficha disse isso; decidir se basta. A espera de 7 min pede um aviso na tela.
+- **2ª volta (pedida pelo usuário, 2026-12-29), código pronto, falta o iPad:**
+  - A pergunta aparece sozinha ao abrir o app numa aba parada, ao voltar depois de 5 min fora e ao sair de uma IA; nunca com um programa rodando nem com algo
+    escrito na linha. Fica abaixo do prompt, sem cobrir o texto. Uma cor por linha, que se escreve uma vez, e um brilho na escolhida (sem animação contínua).
+  - "Novo projeto": pede o nome, cria `~/Projetos/<nome>` (nunca usa uma que já exista) com as skills de `projeto/` e abre o Claude Code.
+  - **Decisão do usuário:** a Grill me roda no modelo mais simples, para gastar pouco. A entrevista abre com `--model haiku`; com `/exit`, a montagem abre sozinha
+    no modelo normal da pessoa, só se o `PROJETO.md` existir.
+  - Provado: saída real das 4 IAs no Mac e das 3 no Linux; entrevista real no Haiku (respostas de 4 a 13 s) e montagem no Opus (54 s, nada instalado, avisos do
+    serviço na ficha). Não provado: os dois passos seguidos num terminal de verdade, com `/exit` no meio, e o iPad.
+  - Ideia do usuário, sem decisão: escolher o modelo antes de abrir a IA. Hoje ela abre no modelo já configurado.
 - **Achar as IAs (medido no Mac, 2026-12-29):** perguntar ao shell de login leva 0,1 s e achou claude, codex, agy, gemini e opencode. Só com o `PATH` do serviço
   (`src/launchd.ts`) aparece apenas o gemini. Lista fechada de IAs conhecidas. Proposto: deixar o Gemini CLI de fora, porque não aceita mais conta pessoal.
 
