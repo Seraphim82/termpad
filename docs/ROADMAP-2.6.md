@@ -107,14 +107,14 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - Mostrar porcentagem, com a hora da última leitura. Sem dado, dizer "sem informação", nunca zero. Contagem exata de tokens só se o agente informar.
 - Só números chegam à página: nenhum texto de conversa, conta ou token. Rota nova com `checkHttpAuth`.
 
-### 6. Copiar o link inteiro — ✅ (pedido do usuário, 2026-12-27; aprovado no iPad com o Mac em 2026-12-29)
+### 6. Copiar o link inteiro — ✅ (pedido do usuário, 2026-12-27; aprovado no iPad com o Mac e o Linux em 2026-12-29)
 - Link comprido quebrado em várias linhas (como os de login das IAs): oferecer **Copiar inteiro** e **Abrir**, sem precisar selecionar.
 - Juntar só linhas quebradas pela largura da tela; na dúvida, mostrar o link antes. Nada abre sozinho; o link não vai para logs nem avisos.
 - Login que termina em `127.0.0.1` ou `localhost`: avisar "termine este login no navegador do computador".
 
 - **Código (2026-12-29), feito no piloto da ideia B:** `public/links.js` (lógica) e painel em `app.js`. Link numa linha só abre direto, como antes; em várias
   linhas, abre o painel; `localhost` sempre mostra o aviso de login. Provas: `test/links.test.ts`, `test/links-browser.ts`.
-  No iPad (app nativo, Mac de teste): toque na segunda linha, **Copiar inteiro** e colar no Notas, link completo. Falta repetir com o Linux e com um login real.
+  No iPad (app nativo, Mac de teste): toque na segunda linha, **Copiar inteiro** e colar no Notas, link completo. Repetido e aprovado com o Linux. Falta um login real.
   Limite: a mais de 200 linhas do começo de um link, o toque não o encontra. Só a página e o servidor mudam; não precisa reinstalar o app.
 
 ### 7. "Atualizar tudo" pelo app — ⬜ (aprovado pelo usuário, 2026-12-27)
