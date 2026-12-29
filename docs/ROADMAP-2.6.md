@@ -190,6 +190,14 @@ Como você quer trabalhar?
 - Originais dos exemplos, conferidos no GitHub em 2026-12-29, todos MIT: `mattpocock/skills` (a `grill-me` só chama a `grilling`: levar as duas), `obra/superpowers`,
   `DietrichGebert/ponytail`, `cloudflare/security-audit-skill`. Há muitas cópias com nomes parecidos: a skill precisa achar o original.
 - A estudar: o Superpowers já traz entrevista (`brainstorming`), planos e worktrees, e pode disputar com a Grill me e com a nossa skill.
+- **Teste das duas skills à mão (2026-12-29), em projetos inventados, com o Claude fazendo o papel da pessoa:** rascunho da skill em
+  `docs/novo-projeto/montar-operacao.md`, projetos e fichas em `docs/novo-projeto/exemplos/`.
+  Entrevista (Grill me, commit `558baad`): 4 rodadas de 12 a 18 s, em português simples, perguntas com resposta sugerida; aceitou os "não" e parou no
+  `PROJETO.md` quando pedido. Sem esse pedido, ela diz que vai construir em seguida: o cartão precisa mandar parar.
+  Montagem: biblioteca (2 min) e cardápio (1 min) sem nenhuma ferramenta de fora; clínica (7 min) escolheu sozinha a `security-audit` original da
+  Cloudflare, com commit fixo, e recusou uma cópia. Não instalou nada antes da aprovação.
+  **Não provado:** a instalação depois do "aprovo"; Codex, agy e OpenCode rodando as duas skills; pessoa de verdade respondendo.
+  **A acertar:** a leitura do conteúdo de fora foi feita por agentes que relataram, e a ficha disse isso; decidir se basta. A espera de 7 min pede um aviso na tela.
 - **Achar as IAs (medido no Mac, 2026-12-29):** perguntar ao shell de login leva 0,1 s e achou claude, codex, agy, gemini e opencode. Só com o `PATH` do serviço
   (`src/launchd.ts`) aparece apenas o gemini. Lista fechada de IAs conhecidas. Proposto: deixar o Gemini CLI de fora, porque não aceita mais conta pessoal.
 
