@@ -56,7 +56,12 @@ function fullness(r, cols) {
  * @returns {"yes" | "maybe" | "no"}
  */
 function continues(token, more, full) {
-  if (!/[a-z0-9]/i.test(token)) return !more && /^(?:={1,2}|\/)$/.test(token) ? "yes" : "no"; // "---", "$", "•"
+  if (!/[a-z0-9]/i.test(token)) {
+    if (/^(?:={1,2}|\/)$/.test(token) && !more) return "yes";
+    if (/^[=_-]{1,2}$/.test(token) && !more) return full ? "yes" : "maybe"; // fim de código; em tabela, "-" é célula vazia
+    if (more ? /^[=_]{1,2}$/.test(token) : /^[~&%+#$@]{1,2}$/.test(token)) return "maybe"; // fim do link ou prompt
+    return "no"; // "---", "- item", ")", "•"
+  }
   if (/[^\x00-\x7f]/.test(token)) return "no"; // palavra com acento: endereço quebrado vem com %XX
   if (/^[\w.-]+@[\w.-]+(?::\S*[$#%]$|$)/.test(token) && (more || /[$#%]$/.test(token))) return "no"; // prompt
   if (/^[\w./@+~-]+\.[a-z]\w*:\d+(?::\d+)?:?$/i.test(token)) return "no"; // arquivo:linha
@@ -75,6 +80,14 @@ function continues(token, more, full) {
 function runAt(text, col) {
   RUN.lastIndex = col;
   return RUN.exec(text)?.[0] ?? "";
+}
+
+/**
+ * Termina num parâmetro ainda sem valor (`?redirect_uri=`)? Aí o "https://" de baixo é o endereço de retorno.
+ * O "=" que completa um Base64 (`?token=YWJj==`) não conta. @param {Piece[]} pieces
+ */
+function awaitsValue(pieces) {
+  return /[?&#][^?&#=]+=$/.test(pieces.map((p) => p.text).join(""));
 }
 
 /**
@@ -100,7 +113,7 @@ function follow(rows, row, col, cols) {
       const run = runAt(next.text, 0);
       if (!run) break;
       if (/^https?:\/\//i.test(run)) {
-        if (!/[=/]$/.test(last.text)) break; // outro link
+        if (!last.text.endsWith("/") && !awaitsValue(pieces)) break; // outro link
         if (last.text.endsWith("/")) unsure = true;
       }
       pieces.push({ row: last.row + 1, col: 0, text: run, hard: false });
@@ -121,7 +134,7 @@ function follow(rows, row, col, cols) {
     const token = runAt(next.text, at);
     if (!token) break;
     if (/^https?:\/\//i.test(token)) {
-      if (!last.text.endsWith("=")) break; // outro link; depois de "=" é o endereço de retorno
+      if (!awaitsValue(pieces)) break; // outro link
     } else {
       const more = /[\p{L}\p{N}]/u.test(next.text.slice(at + token.length, below.end));
       const verdict = continues(token, more, full === "yes");
@@ -152,7 +165,7 @@ function linkLength(s) {
     }
   }
   if (open[0]) end = open[0].i;
-  while (end > 0 && /[:;,.!?*~]/.test(s[end - 1] ?? "")) end--;
+  while (end > 0 && /[:;,.!?*]/.test(s[end - 1] ?? "")) end--;
   return end;
 }
 

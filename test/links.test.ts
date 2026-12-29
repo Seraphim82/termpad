@@ -99,6 +99,44 @@ test("dois links seguidos continuam dois", () => {
   assert.deepEqual([findLinkAt(hard(back, "http://localhost:1455/cb"), 1, 3, 40)?.uri, back.length], [`${back}http://localhost:1455/cb`, 40]);
 });
 
+test("revisão: o ~ do fim faz parte do endereço", () => {
+  const rows = [row("https://example.com/"), row("?token=abc~", true)];
+  assert.deepEqual(findLinkAt(rows, 1, 2, 20), { uri: "https://example.com/?token=abc~", start: { row: 0, col: 0 }, end: { row: 1, col: 11 }, doubtful: false });
+});
+
+test("revisão: última linha só com sinais do link junta com aviso, ou pelo menos avisa", () => {
+  const start = "https://auth.example.com/oauth?state=abc"; // 40 colunas exatas
+  for (const tail of ["_", "-", "__", "-_", "="]) whole(hard(start, tail), start + tail, 40, true);
+  // Pode ser o fim do link ou o prompt: não junta, mas não abre calado.
+  for (const next of ["~", "%", "$", "&", "_ e cole o código"]) {
+    const l = findLinkAt(hard(start, next), 0, 5, 40);
+    assert.deepEqual([l?.uri, l?.doubtful], [start, true], next);
+  }
+  // Separador, item de lista e fecho de código continuam fora, sem aviso à toa.
+  for (const next of ["---", "___", "- item", ")", "},"]) {
+    const l = findLinkAt(hard(start, next), 0, 5, 40);
+    assert.deepEqual([l?.uri, l?.doubtful], [start, false], next);
+  }
+  // Tabela estreita: "-" é célula vazia, não o resto do link.
+  assert.equal(findLinkAt(hard("│ https://exemplo.com/a │", "│ -                     │"), 0, 4, 80)?.uri, "https://exemplo.com/a");
+});
+
+test("revisão: \"=\" de Base64 no fim não puxa o link de baixo", () => {
+  const b = "https://example.org/help";
+  for (const a of ["https://example.com/?token=YWJjZGVmZw==", "https://example.com/?token=YWJjZGVmZzE=", "https://example.com/YWJjZGVmZzEyMzQ1Ng=="])
+    for (const wrapped of [false, true]) {
+      const rows = [row(a), row(b, wrapped)];
+      assert.equal(findLinkAt(rows, 0, 3, a.length)?.uri, a);
+      assert.equal(findLinkAt(rows, 1, 3, a.length)?.uri, b);
+    }
+  // Parâmetro ainda sem valor, mesmo com o nome cortado entre linhas: é o endereço de retorno.
+  const parts = ["https://example.com/entrar?x=1&redirect_", "uri=", "http://localhost:1455/cb"];
+  assert.equal(findLinkAt([row(parts[0]! + parts[1]!), row(parts[2]!)], 1, 3, 44)?.uri, parts.join(""));
+  assert.equal(findLinkAt([row("https://a.com/?url"), row("=", true), row("http://localhost:1", false)], 0, 3, 18)?.uri, "https://a.com/?url=");
+  const split = [row("https://a.com/?aaa&redirect_"), row("uri_de_retorno_do_programa1=", true), row("http://localhost:1/cb", true)];
+  assert.equal(findLinkAt(split, 2, 3, 28)?.uri, split.map((r) => r.text).join(""));
+});
+
 test("colunas vizinhas (tela do tmux, tabela) não se misturam", () => {
   const line = (l: string, r: string) => `${l.padEnd(20)}│${r}`;
   const rows = hard(line("https://exemplo.com/", "outro painel"), line("caminho?a=1", "mais texto"));
