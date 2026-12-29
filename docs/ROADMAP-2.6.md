@@ -19,7 +19,7 @@ O app nativo mantém **uma página viva por sistema**. Cada página continua fal
 nenhum token passa de um sistema para outro, e a conferência de origem não é afrouxada.
 
 ## O que fecha a 2.6 (decidido pelo usuário, 2026-12-29)
-- **Falta:** aviso de versão nova (código pronto, falta o iPad), item 5 (relógio de uso), item 7 ("Atualizar tudo"), os acertos do item 8, a medida da
+- **Falta:** item 5 (relógio de uso), item 7 ("Atualizar tudo"), os acertos do item 8, a medida da
   bateria com dois sistemas e a publicação (só com o ok dele).
 - **Fica para depois do Windows (3.0),** para nascer já com os três sistemas e não dar retrabalho: itens 2 (tela dividida entre sistemas), 3 (painel 🤖 único)
   e 4 (arquivo de um sistema para o outro), e o condutor leve (ideia B).
@@ -167,8 +167,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Página antiga depois de atualizar o servidor (achado no iPad, 2026-12-29):** a página aberta só se reconecta e continua com o código velho, sem dizer nada;
   o usuário achou que o "copiar o link inteiro" não funcionava. ⌘R resolveu. Proposto: ao reconectar, comparar a versão da página com a do servidor e oferecer
   "Há uma versão nova. Recarregar", sem recarregar sozinha.
-  **Código pronto (2026-12-29), falta o iPad:** mensagem `pv` ao conectar e linha entre as abas e o terminal. O Codex revisou e achou dois erros reais, corrigidos:
-  o nome de "Novo projeto" pela metade se perdia, e recarregar com uma aba ainda reconectando a perdia. Provas: `test/page-version.test.ts` e
+  **Pronto e aprovado no iPad com o Linux (2026-12-29):** mensagem `pv` ao conectar e linha entre as abas e o terminal. O Codex revisou duas vezes e achou três erros reais, corrigidos:
+  o nome de "Novo projeto" pela metade se perdia, recarregar com uma aba ainda reconectando a perdia, e os dois avisos se repetiam em círculo. Provas: `test/page-version.test.ts` e
   `test/version-browser.ts`. O servidor precisa reiniciar para começar a avisar.
 
 - **Pergunta que não aparecia ao reabrir uma aba (achado no iPad com o Linux, 2026-12-29):** a página desistia em silêncio se a consulta falhasse na rede ou se
