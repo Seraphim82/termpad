@@ -176,6 +176,23 @@ Como você quer trabalhar?
   configurada no servidor, não na pasta da aba anterior.
 - Muda só o servidor e a página; pela leitura do código, não exige reinstalar o app.
 
+**"Novo projeto" no mesmo cartão (ideia do usuário, 2026-12-29; plano antes do código):**
+- Ordem do cartão: as IAs encontradas (Codex, Claude Code, Antigravity, OpenCode…), **Novo projeto** e **Só terminal**.
+- **Caminho definido pelo usuário:** 1. a **Grill me** entrevista e pauta o projeto; 2. uma skill nossa, de **montagem da operação**, lê o projeto e decide
+  quais ferramentas usar. **Quem sabe o que usar é a skill (decisão do usuário, 2026-12-29):** worktree, security-audit-skill, Ponytail e Superpowers foram
+  só exemplos dele, não uma lista.
+- Proposto, a confirmar: a entrevista termina num `PROJETO.md`; a montagem escreve um `OPERACAO.md` com cada ferramenta, o motivo, e quem faz o quê; a pessoa
+  aprova ou altera antes de instalar ou começar qualquer coisa. A skill parte do que o projeto precisa, olha o que já está instalado e procura fora o que
+  faltar. Antes de propor algo de fora, confere origem, licença, manutenção e lê o conteúdo; instala com versão fixa e só naquele projeto.
+- Proposto, a confirmar: na 2.6, até a operação aprovada e as tarefas escritas, com envio manual; mandar, cobrar e devolver sozinha fica para a ideia B.
+- **Aprovação única (decisão do usuário, 2026-12-29):** a skill decide sozinha, mas só instala depois que a pessoa aprovar a ficha, no fim.
+- Worktree só quando houver tarefas paralelas de verdade; projeto novo começa numa pasta só.
+- Originais dos exemplos, conferidos no GitHub em 2026-12-29, todos MIT: `mattpocock/skills` (a `grill-me` só chama a `grilling`: levar as duas), `obra/superpowers`,
+  `DietrichGebert/ponytail`, `cloudflare/security-audit-skill`. Há muitas cópias com nomes parecidos: a skill precisa achar o original.
+- A estudar: o Superpowers já traz entrevista (`brainstorming`), planos e worktrees, e pode disputar com a Grill me e com a nossa skill.
+- **Achar as IAs (medido no Mac, 2026-12-29):** perguntar ao shell de login leva 0,1 s e achou claude, codex, agy, gemini e opencode. Só com o `PATH` do serviço
+  (`src/launchd.ts`) aparece apenas o gemini. Lista fechada de IAs conhecidas. Proposto: deixar o Gemini CLI de fora, porque não aceita mais conta pessoal.
+
 ### 10. Ícone "TP Avisos", um só para todos os sistemas — 🟨 etapa 3 aprovada (pedido do usuário, 2026-12-28)
 
 - **Problema:** um ícone por servidor, todos com a cara do TermPad, confunde na hora de abrir. Só o app deve abrir terminal.
