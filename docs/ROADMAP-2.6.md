@@ -175,6 +175,10 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   tivesse carregado escondida (o app carrega o outro computador antes). Agora tenta de novo por alguns segundos e espera a tela aparecer.
   Provado em `test/start-browser.ts`. Aprovado no iPad com o Linux em 2026-12-29.
 
+- **Pergunta só na aba da frente ao reabrir (visto pelo usuário no iPad, 2026-12-29):** com duas abas paradas, só a que estava na tela perguntou; a outra ficou no
+  terminal puro. É como foi feito (`askOnOpen` só vai para a aba ativa). Proposto, a confirmar com ele: cada aba parada pergunta na primeira vez que for
+  mostrada depois de abrir o app, com as mesmas regras (nada rodando, nada escrito) e sem repetir ao ir e voltar entre abas.
+
 - **⌘R do app não recarregava e o "Conectando" ficava preso (achado no iPad, 2026-12-29):** o app pedia o mesmo endereço, só com o `#t=`, e o WebKit tratava como
   troca de âncora (provado com o WKWebView no Mac: nenhum pedido ao servidor). Corrigido no app (`reload()` com endereço novo, vale na próxima instalação)
   e na página (serve ao app já instalado; aprovado no iPad com o Linux em 2026-12-29). A correção do app em si só entra na próxima instalação.
