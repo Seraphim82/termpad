@@ -18,6 +18,7 @@ const ptys: FakePty[] = [];
 let version = "aaa1";
 const srv = createServer({
   token: TOKEN, sessionTtlMs: 60_000, scrollbackChars: 1_000, filesDir: dir, processCwd: async () => dir, workspacesFile: join(dir, "w.json"), pageVersion: () => version,
+  shellIdle: async () => true, startOptions: async () => [{ id: "claude" }], newProject: () => { throw new Error("não usado"); },
   spawn: (c, r) => { const p = Object.assign(new FakePty(c, r), { pid: 9000 + ptys.length, process: "zsh" }); ptys.push(p); return p; },
 });
 await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
@@ -51,6 +52,7 @@ try {
     for (const type of ["mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: 1 });
     await pause(80);
   };
+  const newTab = () => run("document.querySelector('#tab-add').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }))");
   const step = (s: string) => console.log(`ok  ${s}`);
 
   await cdp("Runtime.enable");
@@ -107,6 +109,34 @@ try {
   await until("window.__x === undefined && document.querySelectorAll('.tab').length === 1"); await until(online); await pause(300);
   assert.equal(await bar(), false); assert.equal(ptys.length, 1, "a mesma aba continua no servidor");
   step("rascunho aberto pede o segundo toque; recarregou, a aba continua e a linha some");
+  // Nome de "Novo projeto" digitado e não confirmado também é rascunho.
+  version = "ddd4";
+  await reconnect(); await until("!document.querySelector('#update-bar').hidden");
+  await newTab(); await until("document.querySelectorAll('.tab').length === 2 && document.querySelector('.pane.active .start-item')");
+  await run("[...document.querySelectorAll('.pane.active .start-item')].find((b) => /Novo projeto/.test(b.textContent)).click()");
+  await until("document.querySelector('.pane.active .start input')");
+  await run("document.querySelector('.pane.active .start input').value = 'horta'; Object.assign(window, { __x: 1 })");
+  await tap("document.querySelector('#update-reload')"); await pause(300);
+  assert.equal(await run("window.__x"), 1, "o nome digitado não se perde no primeiro toque"); assert.match(await text(), /não salvo/);
+  await run("document.querySelector('.pane.active .start input').value = ''");
+  step("nome de projeto pela metade: pede o segundo toque");
+
+  // Servidor reiniciado, a primeira aba volta antes da segunda: recarregar agora perderia a segunda.
+  version = "eee5";
+  await run(`(() => { const Real = WebSocket; let first; window.__hold = true;
+    window.WebSocket = Object.assign(function (u) { const id = new URL(u).searchParams.get("session"); first ??= id; return new Real(window.__hold && id !== first ? "ws://127.0.0.1:9/" : u); }, { OPEN: 1, CONNECTING: 0, CLOSING: 2, CLOSED: 3 }); })()`);
+  for (const c of sockets) c.destroy(); // como num reinício: a conexão cai antes de os shells acabarem
+  await pause(50); srv.sessions.disposeAll();
+  await until("!document.querySelector('#update-bar').hidden && document.querySelector('#update-text').textContent.startsWith('Há uma versão')");
+  await pause(500);
+  await tap("document.querySelector('#update-reload')"); await pause(300);
+  assert.equal(await run("window.__x"), 1, "não recarrega com aba fora do ar"); assert.match(await text(), /reconectando/);
+  await run("window.__hold = false");
+  await until("document.querySelector('#update-text').textContent.startsWith('Há uma versão')"); // a aba voltou
+  await tap("document.querySelector('#update-reload')");
+  await until("window.__x === undefined && document.querySelectorAll('.tab').length > 0"); await pause(500);
+  assert.equal(await run("document.querySelectorAll('.tab').length"), 2, "as duas abas continuam");
+  step("aba ainda reconectando: espera por ela e nenhuma se perde");
   assert.deepEqual(errors, []);
   console.log("Tudo certo. Fotos em artifacts/version/");
 } finally {

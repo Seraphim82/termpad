@@ -420,6 +420,7 @@ function hasUnsavedPageState() {
     busy: systemMutations > 0,
     draft: (!renameForm.hidden && renameInput.value !== renamingTab?.name) ||
       Boolean(snippetLabelInput.value || snippetCmdInput.value) ||
+      tabs.some(tab => Boolean(tab.start?.input?.value)) || // nome de "Novo projeto" pela metade
       (!paletteEl.hidden && paletteMode?.kind === 'save' && Boolean(paletteInput.value)) ||
       (!downloadModal.hidden && Boolean(downloadPathInput.value)),
     composing: composingFields.size > 0,
@@ -471,20 +472,26 @@ const updateText = /** @type {HTMLElement} */ (document.getElementById("update-t
 let offeredVersion = null;
 /** @type {string | null} */
 let dismissedVersion = null;
-/** Já avisou que há algo não salvo: o próximo toque recarrega. */
-let reloadConfirmed = false;
+/** Do que a pessoa já foi avisada: outro toque, pelo mesmo motivo, recarrega. @type {"" | "draft" | "tabs"} */
+let reloadWarned = "";
 
 /** @param {unknown} msg mensagem { t: "pv" } do servidor */
 function offerReload(msg) {
   const version = newPageVersion(msg, PAGE_VERSION, dismissedVersion);
-  if (version !== null && version === offeredVersion) return; // outra aba reconectando: a linha já está certa
+  // Outra aba reconectando: a linha já está certa, a não ser que esperasse por ela.
+  if (version !== null && version === offeredVersion && !(reloadWarned === "tabs" && tabsAway().length === 0)) return;
   offeredVersion = version;
   showUpdateBar(version !== null);
 }
 
+/** Abas que ainda não voltaram ao servidor. */
+function tabsAway() {
+  return tabs.filter((tab) => !tab.exited && !tab.closing && tab.ws?.readyState !== WebSocket.OPEN);
+}
+
 /** @param {boolean} visible */
 function showUpdateBar(visible) {
-  reloadConfirmed = false;
+  reloadWarned = "";
   updateText.textContent = visible ? "Há uma versão nova do TermPad." : "";
   if (updateBar.hidden === !visible) return;
   updateBar.hidden = !visible;
@@ -492,8 +499,16 @@ function showUpdateBar(visible) {
 }
 
 document.getElementById("update-reload")?.addEventListener("click", () => {
-  if (hasUnsavedPageState() && !reloadConfirmed) {
-    reloadConfirmed = true;
+  // Servidor reiniciado: a aba que ainda não voltou não existe lá, e a página recarregada não a acharia.
+  const away = tabsAway();
+  if (away.length > 0 && reloadWarned !== "tabs") {
+    for (const tab of away) connectTab(tab);
+    reloadWarned = "tabs";
+    updateText.textContent = "Ainda reconectando uma aba. Espere alguns segundos: tocar já recarrega sem ela.";
+    return;
+  }
+  if (hasUnsavedPageState() && reloadWarned !== "draft") {
+    reloadWarned = "draft";
     updateText.textContent = "Há algo não enviado ou não salvo nesta tela. Toque de novo para recarregar assim mesmo.";
     return;
   }

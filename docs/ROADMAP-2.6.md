@@ -18,9 +18,15 @@ tempo?". Ele aprovou o registro como versão **2.6**, depois da 2.5 (`docs/ROADM
 O app nativo mantém **uma página viva por sistema**. Cada página continua falando só com o próprio servidor, com o próprio token:
 nenhum token passa de um sistema para outro, e a conferência de origem não é afrouxada.
 
+## O que fecha a 2.6 (decidido pelo usuário, 2026-12-29)
+- **Falta:** aviso de versão nova (código pronto, falta o iPad), item 5 (relógio de uso), item 7 ("Atualizar tudo"), os acertos do item 8, a medida da
+  bateria com dois sistemas e a publicação (só com o ok dele).
+- **Fica para depois do Windows (3.0),** para nascer já com os três sistemas e não dar retrabalho: itens 2 (tela dividida entre sistemas), 3 (painel 🤖 único)
+  e 4 (arquivo de um sistema para o outro), e o condutor leve (ideia B).
+
 ## Itens, em ordem
 
-### 1. Protótipo da troca instantânea — ⬜
+### 1. Protótipo da troca instantânea — 🟨 aprovado no iPad, falta medir a bateria
 - Mac e Linux abertos ao mesmo tempo, com uma barra para pular de um para o outro sem recarregar.
 - **A barra, como o usuário pediu (2026-12-27):** três botões, **MAC**, **LINUX** e **WINDOWS**, no espaço vazio do canto inferior direito, na
   linha das teclas. Sistema operando = colorido; fora do ar = apagado. Tocar troca o servidor. O topo da tela e o ⌘, (Configurar servidor…)
@@ -87,17 +93,17 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   Fonte: support.apple.com/en-us/125406 (11") e 125407 (13"). Tela padrão = pixels ÷ 2.
 - Aceite: o usuário experimenta no iPad e decide se segue. Se não ficar bom, a 2.6 para aqui.
 
-### 2. Tela dividida entre sistemas — ⬜
+### 2. Tela dividida entre sistemas — ⬜ → depois do Windows (3.0)
 - Um sistema de cada lado, sempre com o nome do sistema visível. Teclado, colar e atalhos vão só para o lado ativo.
 - Definir como convive com os pares de abas que já existem dentro de cada página.
 - Copiar e colar entre sistemas: selecionar com o trackpad num lado e colar no outro. A cópia feita pelo programa (OSC 52, `bindProgramCopy` em
   `public/keys.js`) hoje exige a aba ativa e a página na tela; com duas páginas na tela, só a do **lado ativo** pode gravar.
 
-### 3. Painel 🤖 único — ⬜
+### 3. Painel 🤖 único — ⬜ → depois do Windows (3.0)
 - Agentes de todos os sistemas numa lista só (ex.: "Linux · Codex · esperando aprovação"); um toque leva à aba certa.
 - O cartão de aprovação diz de qual sistema é o pedido, e a resposta vai só para ele. Sistema fora do ar aparece como desligado.
 
-### 4. Arquivo de um sistema para o outro — ⬜ (a estudar)
+### 4. Arquivo de um sistema para o outro — ⬜ (a estudar) → depois do Windows (3.0)
 - Só por gesto explícito, com confirmação do destino e as mesmas proteções de envio e download de hoje.
 
 ### 5. Relógio de uso de cada agente — ⬜ (pedido do usuário, 2026-12-27)
@@ -160,7 +166,10 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 
 - **Página antiga depois de atualizar o servidor (achado no iPad, 2026-12-29):** a página aberta só se reconecta e continua com o código velho, sem dizer nada;
   o usuário achou que o "copiar o link inteiro" não funcionava. ⌘R resolveu. Proposto: ao reconectar, comparar a versão da página com a do servidor e oferecer
-  "Há uma versão nova. Recarregar", sem recarregar sozinha. Fazer antes ou junto do item 7 ("Atualizar tudo").
+  "Há uma versão nova. Recarregar", sem recarregar sozinha.
+  **Código pronto (2026-12-29), falta o iPad:** mensagem `pv` ao conectar e linha entre as abas e o terminal. O Codex revisou e achou dois erros reais, corrigidos:
+  o nome de "Novo projeto" pela metade se perdia, e recarregar com uma aba ainda reconectando a perdia. Provas: `test/page-version.test.ts` e
+  `test/version-browser.ts`. O servidor precisa reiniciar para começar a avisar.
 
 - **Pergunta que não aparecia ao reabrir uma aba (achado no iPad com o Linux, 2026-12-29):** a página desistia em silêncio se a consulta falhasse na rede ou se
   tivesse carregado escondida (o app carrega o outro computador antes). Agora tenta de novo por alguns segundos e espera a tela aparecer.
