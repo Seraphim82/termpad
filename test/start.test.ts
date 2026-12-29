@@ -8,7 +8,14 @@ import { join } from "node:path";
 import { createServer } from "../src/server.ts";
 import { createStartOptions, findAgents, parseFound, readSettings, type StartOption } from "../src/start-options.ts";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
-import { startCard, startKey } from "../public/start.js";
+import { projectCommand, projectError, startCard, startKey, startRoom } from "../public/start.js";
+import { ForegroundWatch, shellIdle } from "../src/foreground.ts";
+import { createProject, projectSlug } from "../src/new-project.ts";
+// @ts-ignore: módulo JS do navegador, testado direto no Node.
+import { shellQuotePath } from "../public/keys.js";
+import { spawn } from "node-pty";
+import { setTimeout as pause } from "node:timers/promises";
+import { WebSocket } from "ws";
 import { FakePty } from "./helpers.ts";
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), "termpad-start-")));
@@ -196,11 +203,180 @@ test("GET /api/start exige o token (a chave dos avisos não serve) e só aceita 
 test("GET /api/start: IAs e a pasta da aba; aba desconhecida fica sem pasta", async () => {
   const { srv, get } = await serve(async () => [{ id: "codex", model: "m" }]);
   const { id } = srv.sessions.getOrCreate(null, 80, 24);
-  assert.deepEqual(await (await get(`/api/start?session=${id}`)).json(), { agents: [{ id: "codex", model: "m" }], folder: "~/proj" });
-  assert.deepEqual(await (await get("/api/start?session=nada")).json(), { agents: [{ id: "codex", model: "m" }], folder: null });
+  assert.deepEqual(await (await get(`/api/start?session=${id}`)).json(), { agents: [{ id: "codex", model: "m" }], folder: "~/proj", idle: false, project: false });
+  assert.deepEqual(await (await get("/api/start?session=nada")).json(), { agents: [{ id: "codex", model: "m" }], folder: null, idle: false, project: false });
 });
 
 test("GET /api/start sem a função dá 503 e falha interna dá 500", async () => {
   assert.equal((await (await serve()).get("/api/start")).status, 503);
   assert.equal((await (await serve(async () => { throw new Error("x"); })).get("/api/start")).status, 500);
+});
+
+// --- a pergunta volta sozinha: aba parada no terminal ---
+
+test("shellIdle com um shell de verdade: parado = sim, programa na frente = não, depois = sim", async () => {
+  assert.equal(await shellIdle(undefined), false);
+  assert.equal(await shellIdle(99_999_999), false);
+  const p = spawn("/bin/bash", ["--norc", "--noprofile"], { cols: 80, rows: 24, env: { PATH: "/usr/bin:/bin", PS1: "$ " } });
+  const until = async (want: boolean) => {
+    for (let i = 0; i < 60; i++) { if ((await shellIdle(p.pid)) === want) return; await pause(50); }
+    assert.fail(`esperava ${want}`);
+  };
+  try {
+    await until(true);
+    p.write("sleep 1\r");
+    await until(false);
+    await until(true);
+  } finally {
+    p.kill("SIGKILL");
+  }
+});
+
+function watch(programs: { now: string }, idle: () => boolean, minRunMs = 0) {
+  let left = 0;
+  const w = new ForegroundWatch({ program: () => programs.now, idle: async () => idle(), onLeft: () => left++, delayMs: 5, minRunMs });
+  return { left: () => left, out: async () => { w.output(); await pause(25); }, w };
+}
+
+test("sair de uma IA avisa uma vez, com o nome de cada sistema; outros programas não avisam", async () => {
+  for (const name of ["claude", "codex", "agy-bin", "/usr/local/bin/opencode"]) {
+    const p = { now: "zsh" };
+    const t = watch(p, () => p.now === "zsh");
+    await t.out(); p.now = name; await t.out(); p.now = "zsh"; await t.out(); await t.out();
+    assert.equal(t.left(), 1, name);
+  }
+  const p = { now: "vim" };
+  const t = watch(p, () => p.now === "zsh");
+  await t.out(); p.now = "zsh"; await t.out();
+  assert.equal(t.left(), 0);
+});
+
+test("IA que durou um instante, ou que deu lugar a outro programa, não conta como volta ao terminal", async () => {
+  const p = { now: "claude" };
+  const quick = watch(p, () => true, 10_000);
+  await quick.out(); p.now = "zsh"; await quick.out();
+  assert.equal(quick.left(), 0);
+  const q = { now: "claude" };
+  const chained = watch(q, () => q.now === "zsh");
+  await chained.out(); q.now = "npm"; await chained.out(); await pause(150);
+  q.now = "zsh"; await chained.out();
+  assert.equal(chained.left(), 0);
+});
+
+test("o prompt que demora a assentar ainda avisa; aba fechada não avisa", async () => {
+  const p = { now: "claude" };
+  let ready = false;
+  const t = watch(p, () => ready);
+  await t.out(); p.now = "git"; t.w.output(); await pause(12); ready = true; await pause(60);
+  assert.equal(t.left(), 1);
+  const q = { now: "claude" };
+  const closed = watch(q, () => true);
+  await closed.out(); q.now = "zsh"; closed.w.output(); closed.w.stop(); await pause(30);
+  assert.equal(closed.left(), 0);
+});
+
+test("idle: só com o shell parado e a linha vazia; e o aviso de saída da IA chega ao app", async () => {
+  let idle = true;
+  let pty!: FakePty & { process: string };
+  const srv = createServer({
+    token: TOKEN, sessionTtlMs: 60_000, scrollbackChars: 1_000, startOptions: async () => [{ id: "claude" }], shellIdle: async () => idle,
+    newProject: () => ({ ok: false, error: "exists" }),
+    spawn: (c, r) => (pty = Object.assign(new FakePty(c, r), { pid: 4242, process: "zsh" })),
+  });
+  await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+  after(() => srv.close());
+  const base = `127.0.0.1:${(srv.http.address() as AddressInfo).port}`;
+  const ws = new WebSocket(`ws://${base}/ws?token=${TOKEN}&cols=80&rows=24`);
+  after(() => ws.close());
+  const seen: any[] = [];
+  ws.on("message", (m) => seen.push(JSON.parse(String(m))));
+  const wait = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await pause(50); assert.ok(f()); };
+  await wait(() => seen.some((m) => m.t === "s"));
+  const id = seen.find((m) => m.t === "s").id;
+  const session = srv.sessions.get(id)!;
+  const ask = async () => ((await (await fetch(`http://${base}/api/start?session=${id}`, { headers: { Authorization: `Bearer ${TOKEN}` } })).json()) as { idle: boolean; project: boolean });
+  assert.deepEqual([(await ask()).idle, (await ask()).project], [true, true]);
+  for (const [keys, want] of [["ls", false], ["\r", true], ["\x1b[A", false], ["\x03", true], ["\x1b[?1;2c", true], ["\x1b[200~oi\x1b[201~", false], ["\x15", true]] as const) {
+    session.write(keys);
+    assert.equal((await ask()).idle, want, JSON.stringify(keys));
+  }
+  idle = false;
+  assert.equal((await ask()).idle, false);
+  idle = true;
+  pty.process = "claude"; pty.emit("oi");
+  await pause(3_400); pty.emit("ainda aqui"); await pause(400);
+  assert.ok(!seen.some((m) => m.t === "q"));
+  pty.process = "zsh"; pty.emit("$ ");
+  await wait(() => seen.some((m) => m.t === "q"));
+});
+
+// --- Novo projeto ---
+
+test("nome do projeto vira uma pasta simples", () => {
+  assert.equal(projectSlug("Loja da Ana"), "loja-da-ana");
+  assert.equal(projectSlug("  Avó & Cão 2 "), "avo-cao-2");
+  assert.equal(projectSlug("../../etc/passwd"), "etc-passwd");
+  for (const v of ["", "   ", "...", "/", "日本", "x".repeat(61), null, 3, {}]) assert.equal(projectSlug(v), null, String(v));
+});
+
+const kit = new URL("../projeto", import.meta.url).pathname;
+
+test("cria a pasta com as três instruções e a licença; nunca usa uma que já existe", () => {
+  const base = newDir();
+  const r = createProject({ base, kit }, "Loja da Ana");
+  assert.deepEqual(r, { ok: true, path: join(base, "Projetos/loja-da-ana"), folder: "~/Projetos/loja-da-ana" });
+  for (const f of ["novo-projeto/SKILL.md", "montar-operacao/SKILL.md", "grilling/SKILL.md", "grilling/LICENSE"]) {
+    assert.ok(readFileSync(join(base, "Projetos/loja-da-ana/.claude/skills", f), "utf8").length > 100, f);
+  }
+  writeFileSync(join(base, "Projetos/loja-da-ana/meu.txt"), "meu");
+  assert.deepEqual(createProject({ base, kit }, "loja da ANA"), { ok: false, error: "exists" });
+  assert.equal(readFileSync(join(base, "Projetos/loja-da-ana/meu.txt"), "utf8"), "meu");
+  assert.deepEqual(createProject({ base, kit }, "!!"), { ok: false, error: "invalid_name" });
+});
+
+test("falhou no meio: a pasta nova não fica para trás", () => {
+  const base = newDir();
+  assert.deepEqual(createProject({ base, kit: join(base, "nao-existe") }, "x"), { ok: false, error: "failed" });
+  assert.equal(createProject({ base, kit }, "x").ok, true);
+});
+
+test("a entrevista abre no modelo mais simples e a montagem no de sempre, só com o PROJETO.md gravado", () => {
+  assert.equal(projectCommand("/Users/ana/Projetos/loja", shellQuotePath), 'cd /Users/ana/Projetos/loja && claude --model haiku "/novo-projeto" && test -f PROJETO.md && claude "/montar-operacao"');
+  assert.match(projectCommand("/Users/ana b/Projetos/loja", shellQuotePath)!, /^cd '\/Users\/ana b\/Projetos\/loja' && /);
+  for (const v of ["/etc", "/a/Projetos/x; rm -rf ~", "/a/Projetos/x/../y", "Projetos/x", "/a\n/Projetos/x", "/a/Projetos/$(x)", null, 3]) assert.equal(projectCommand(v, shellQuotePath), null, String(v));
+});
+
+test("as instruções param antes de construir e pedem uma aprovação só", () => {
+  const read = (f: string) => readFileSync(join(kit, f, "SKILL.md"), "utf8");
+  assert.match(read("novo-projeto"), /\*\*Pare aí\.\*\*[\s\S]*\/exit/);
+  assert.match(read("montar-operacao"), /Antes da aprovação, só escreva `OPERACAO\.md`/);
+  assert.match(read("montar-operacao"), /avisos e as recomendações dos próprios autores[\s\S]*antes\*\* da aprovação/);
+  assert.match(readFileSync(join(kit, "grilling/LICENSE"), "utf8"), /MIT License[\s\S]*Matt Pocock/);
+});
+
+test("mensagens de erro do nome", () => {
+  assert.match(projectError(409, "exists"), /Já existe/);
+  assert.match(projectError(400, "invalid_name"), /letras ou números/);
+  assert.match(projectError(0, null), /Sem conexão/);
+  assert.match(projectError(500, "failed"), /Nada foi alterado/);
+});
+
+test("POST /api/projects: token, criação, repetido, nome ruim e desligado", async () => {
+  const base = newDir();
+  const srv = createServer({ token: TOKEN, notifyKey: "chave-de-aviso-start-abcdef", sessionTtlMs: 60_000, scrollbackChars: 1_000, spawn: (c, r) => new FakePty(c, r), newProject: (n) => createProject({ base, kit }, n) });
+  await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+  after(() => srv.close());
+  const post = (body: string, key = TOKEN) => fetch(`http://127.0.0.1:${(srv.http.address() as AddressInfo).port}/api/projects`, { method: "POST", headers: { Authorization: `Bearer ${key}` }, body });
+  assert.equal((await post('{"name":"a"}', "chave-de-aviso-start-abcdef")).status, 401);
+  const ok = await post('{"name":"Meu Site"}');
+  assert.deepEqual([ok.status, await ok.json()], [200, { path: join(base, "Projetos/meu-site"), folder: "~/Projetos/meu-site" }]);
+  assert.equal((await post('{"name":"meu site"}')).status, 409);
+  for (const b of ['{"name":"//"}', "{}", "null", "x"]) assert.equal((await post(b)).status, 400, b);
+});
+
+test("espaço abaixo do cursor: sobe só o que faltar e nunca passa da tela", () => {
+  assert.deepEqual(startRoom({ rows: 30, cursorY: 0, needed: 9 }), { lines: 9, free: 29, scroll: 0 });
+  assert.deepEqual(startRoom({ rows: 30, cursorY: 29, needed: 9 }), { lines: 9, free: 0, scroll: 9 });
+  assert.deepEqual(startRoom({ rows: 30, cursorY: 25, needed: 9 }), { lines: 9, free: 4, scroll: 5 });
+  assert.deepEqual(startRoom({ rows: 6, cursorY: 5, needed: 9 }), { lines: 5, free: 0, scroll: 5 });
 });

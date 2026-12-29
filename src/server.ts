@@ -22,6 +22,7 @@ import { GitService, type GitError } from "./git.ts";
 import type { PortShares } from "./port-share.ts";
 import { processCwd } from "./proc-cwd.ts";
 import { resolveSessionCwd } from "./session-cwd.ts";
+import type { NewProject } from "./new-project.ts";
 import type { StartOption } from "./start-options.ts";
 import {
   loadWorkspaces,
@@ -84,6 +85,10 @@ export interface ServerOptions {
   processCwd?: (pid: number | undefined) => Promise<string | null>;
   /** IAs deste computador, para o cartão da aba nova. Ausente = GET /api/start dá 503 (sem cartão). */
   startOptions?: () => Promise<StartOption[]>;
+  /** Cria a pasta do "Novo projeto". Ausente = a opção não aparece e POST /api/projects dá 503. */
+  newProject?: (name: unknown) => NewProject;
+  /** O shell da aba está parado no prompt? Padrão: pergunta ao sistema (os testes trocam). */
+  shellIdle?: (pid: number | undefined) => Promise<boolean>;
   /** Limite máximo em bytes por download (padrão 50 MB). */
   maxDownloadBytes?: number;
   /** Limite máximo em bytes por upload (padrão 20 MB). */
@@ -321,6 +326,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
     ttlMs: opts.sessionTtlMs,
     scrollbackChars: opts.scrollbackChars,
     shellName: opts.shellName,
+    shellIdle: opts.shellIdle,
   });
 
   // Painel dos agentes (item 9): estado de cada aba, para TODOS os aparelhos conectados.
@@ -993,11 +999,34 @@ export function createServer(opts: ServerOptions): TermpadServer {
       if (!checkHttpAuth(req, res)) return;
       if (!opts.startOptions) return sendJson(res, 503, { error: "start_disabled" });
       const session = new URL(req.url ?? "/", "http://x").searchParams.get("session");
-      void Promise.all([opts.startOptions(), sessionCwd(session)])
-        .then(([list, cwd]) => sendJson(res, 200, { agents: list, folder: workspaceDir(cwd) }))
+      const idle = (session ? sessions.get(session)?.isIdle() : undefined) ?? Promise.resolve(false);
+      void Promise.all([opts.startOptions(), sessionCwd(session), idle])
+        .then(([list, cwd, isIdle]) =>
+          sendJson(res, 200, {
+            agents: list,
+            folder: workspaceDir(cwd),
+            idle: isIdle,
+            // Por enquanto só o Claude Code conduz a entrevista e a montagem.
+            project: Boolean(opts.newProject) && list.some((a) => a.id === "claude"),
+          }),
+        )
         .catch(() => {
           if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
         });
+      return;
+    }
+
+    // "Novo projeto": cria a pasta com as instruções. Quem abre a IA é a página, no terminal da pessoa.
+    if (pathname === "/api/projects" && req.method === "POST") {
+      if (!checkHttpAuth(req, res)) return;
+      const create = opts.newProject;
+      if (!create) return sendJson(res, 503, { error: "projects_disabled" });
+      void readJsonBody(req).then((body) => {
+        if (res.destroyed) return;
+        const r = create((body as { name?: unknown } | null)?.name);
+        if (r.ok) sendJson(res, 200, { path: r.path, folder: r.folder });
+        else sendJson(res, r.error === "invalid_name" ? 400 : r.error === "exists" ? 409 : 500, { error: r.error });
+      });
       return;
     }
 
@@ -1503,6 +1532,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       },
       // Claude sem `agent` (como sempre foi); Codex leva o nome para o iPad usar as teclas certas.
       history: () => send(encode({ t: "h" })),
+      agentLeft: () => send(encode({ t: "q" })),
       notify: (kind, agent, pushed) => {
         if (pushed) send(pushedMark());
         send(encode(agent === "claude" ? { t: "n", kind } : { t: "n", kind, agent }));

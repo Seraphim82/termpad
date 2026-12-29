@@ -1357,28 +1357,48 @@ body.neon-glow .xterm-rows span,
 #reply-note { margin: 0; min-height: 1.4em; color: #f3d27a; font-size: 14px; }
 #reply-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 8px; }
 #reply #reply-enter { margin-top: 8px; border-color: #4169e1; }
-/* "Como você quer trabalhar?": texto do terminal, por cima do shell que já abriu (letra e cores vêm do app.js). */
-.start { position: absolute; inset: 0; z-index: 12; overflow: auto; background: var(--term-bg); line-height: 1.3; }
-#term.split .start { padding: 4px 6px 0; }
+/* "Como você quer trabalhar?": linhas do próprio terminal, abaixo do prompt (letra, cores e posição vêm do app.js). */
+.start { position: absolute; z-index: 12; box-sizing: border-box; overflow: auto; background: var(--term-bg); line-height: 1.3; padding-top: 0.5em; }
 .start p { margin: 0; overflow-wrap: anywhere; }
-.start .start-folder { opacity: 0.65; }
-.start-title + .start-item, .start-folder + .start-item { margin-top: 0.8em; }
+.start-note, .start-folder { opacity: 0.65; font-weight: 400; white-space: pre-wrap; }
+.start-title { margin-bottom: 0.3em !important; font-weight: 700; }
 .start-item {
   display: flex;
   width: 100%;
-  padding: 5px 0;
+  padding: 4px 0;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--c);
   font: inherit;
   text-align: left;
+  /* Cada linha se escreve da esquerda para a direita, uma depois da outra. Máscara, e não clip-path: a parte
+     ainda não escrita precisa aceitar o toque. */
+  -webkit-mask: linear-gradient(#000, #000) no-repeat 0 0 / 100% 100%;
+  mask: linear-gradient(#000, #000) no-repeat 0 0 / 100% 100%;
+  animation: start-write 0.32s steps(24) both;
+  animation-delay: calc(var(--i) * 55ms);
 }
 .start-item span { flex: none; white-space: pre; }
 .start-item .start-mark { width: 2ch; }
-.start-item .start-num { width: 3ch; }
+.start-item .start-num { width: 3ch; opacity: 0.7; }
 .start-item .start-name { width: var(--start-name); }
-.start-item .start-detail { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; opacity: 0.65; }
-.start-item.on { color: var(--start-on); }
+.start-item .start-detail { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; opacity: 0.6; }
+/* Na linha escolhida passa um brilho, uma vez só: animação sem fim gastaria a bateria do iPad. */
+.start-item.on { font-weight: 700; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 20%, transparent), transparent 70%); }
+.start-item.on .start-name {
+  background: linear-gradient(100deg, var(--c) 42%, #fff 50%, var(--c) 58%) 100% 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: start-shine 0.9s ease-out both;
+}
+.start-item.on .start-detail { opacity: 0.85; font-weight: 400; }
+.start-ask { display: flex; padding: 4px 0; }
+.start-ask span { white-space: pre; }
+.start-ask input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: #3ddc84; font: inherit; }
+@keyframes start-write { from { -webkit-mask-size: 0% 100%; mask-size: 0% 100%; } to { -webkit-mask-size: 100% 100%; mask-size: 100% 100%; } }
+@keyframes start-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .start-item, .start-item.on .start-name { animation: none; } }
 #agents {
   position: fixed;
   inset: 0;

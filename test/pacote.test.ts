@@ -19,7 +19,7 @@ test("pacote: leva o que o servidor usa e deixa de fora iPad, testes, documentos
 
 test("pacote: toda pasta que o código abre a partir da raiz do projeto está incluída", () => {
   const tracked = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" }).split("\n");
-  for (const folder of ["src/", "public/", "shell/"]) {
+  for (const folder of ["src/", "public/", "shell/", "projeto/"]) {
     const files = tracked.filter((f) => f.startsWith(folder));
     assert.ok(files.length > 0 && files.every(belongsInPackage), folder);
   }

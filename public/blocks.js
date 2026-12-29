@@ -148,6 +148,11 @@ export function createBlockTracker(max = MAX_BLOCKS) {
       return { changed, discard };
     },
 
+    /** Há um comando rodando agora? */
+    get busy() {
+      return running !== null;
+    },
+
     /** Tela apagada (conexão nova, histórico de novo): tudo sai. @returns {R[]} */
     reset() {
       const all = blocks.flatMap(refsOf);

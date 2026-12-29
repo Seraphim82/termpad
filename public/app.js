@@ -56,7 +56,7 @@ import {
 } from "./keys.js?v=__VERSION__";
 import { REDEPLOY_GIVE_UP_MS, REDEPLOY_POLL_MS, REDEPLOY_PROMPT, redeployDone, redeployStartMessage } from "./redeploy.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, THEMES, clampFontSize, nextTheme, resolveTheme, themeSwatch } from "./themes.js?v=__VERSION__";
-import { startCard, startKey } from "./start.js?v=__VERSION__";
+import { projectCommand, projectError, startCard, startKey, startRoom } from "./start.js?v=__VERSION__";
 import { addSnippet, mergeMissingSnippets, parseSnippets, removeSnippet, RESUME_SNIPPETS } from "./snippets.js?v=__VERSION__";
 import { describeConnection, lostSessionNotice, outputSeq, reconnectMessage, resumeStart } from "./connection.js?v=__VERSION__";
 import {
@@ -359,7 +359,9 @@ function applyFontSize(nextSize, announce = false) {
 
 /**
  * `wait` = a aba ainda não conectou; `load` = perguntando ao computador; `ask` = cartão na tela.
- * @typedef {{ phase: "wait" | "load" | "ask", items: import("./start.js").StartItem[], selected: number, el: HTMLElement | null }} StartState
+ * @typedef {{ phase: "wait" | "load" | "ask", items: import("./start.js").StartItem[], selected: number, el: HTMLElement | null,
+ *   again?: boolean, folder?: string, input?: HTMLInputElement | null, making?: boolean, watch?: { dispose(): void } }} StartState
+ *   `again` = aba que já existia: só pergunta com o shell parado; `input` = pedindo o nome do projeto.
  */
 /**
  * @typedef {object} Tab
@@ -393,6 +395,7 @@ function applyFontSize(nextSize, announce = false) {
  * @property {string | null} startCwd pasta pedida para a aba nova (workspace); some no 1º { t: "s" }
  * @property {string | null} pendingName nome do workspace a dar à aba quando o Mac disser o id dela
  * @property {StartState | null} start cartão "Como você quer trabalhar?" (só aba nova; null = resolvido)
+ * @property {boolean} [askOnOpen] perguntar assim que a aba conectar (app aberto agora)
  * @property {number} idleWarmUntil até quando a saída não conta para o palpite de "tarefa concluída"
  */
 
@@ -916,6 +919,8 @@ function connectTab(tab) {
         tab.unread = true;
         renderTabs();
       }
+    } else if (msg.t === "q") {
+      askAgain(tab); // saiu de uma IA
     } else if (msg.t === "h") {
       tab.historyNext = true;
     } else if (msg.t === "s") {
@@ -939,6 +944,10 @@ function connectTab(tab) {
         tab.startCwd = null;
       }
       if (tab.start?.phase === "wait") void loadStart(tab);
+      if (tab.askOnOpen) {
+        tab.askOnOpen = false;
+        askAgain(tab);
+      }
       if (tab.pendingName) {
         const wanted = tab.pendingName;
         tab.pendingName = null;
@@ -1381,8 +1390,38 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
 }
 
 // === "Como você quer trabalhar?" (roteiro 2.6, item 9) ===
-// O cartão fica dentro da aba, por cima do shell que já abriu. O foco continua no terminal: as teclas chegam
-// por sendInput e valem para o cartão enquanto ele estiver na tela (teclado físico, da tela e a barra).
+// A pergunta fica logo abaixo do prompt, com a letra do terminal. O foco continua nele: as teclas chegam por
+// sendInput e valem para ela enquanto estiver na tela (teclado físico, da tela e a barra). Nada disso vai para o
+// shell: só o comando da escolha.
+
+/** Cores de cada linha quando o tema não define a sua. */
+const START_COLORS = { codex: ["cyan", "#4fd6e8"], claude: ["yellow", "#f0a35e"], agy: ["blue", "#7aa2ff"], opencode: ["magenta", "#d58cff"], project: ["green", "#3ddc84"] };
+/** Tempo para o histórico ser desenhado e o prompt assentar antes de perguntar de novo. */
+const START_AGAIN_MS = 600;
+
+/** Pergunta de novo numa aba que já existia: só se ela estiver parada no terminal. @param {Tab} tab */
+function askAgain(tab) {
+  setTimeout(() => {
+    if (tab.start || tab.closing || tab.exited || !tab.sessionId || tab !== activeTab || document.hidden) return;
+    tab.start = { phase: "wait", again: true, items: [], selected: 0, el: null };
+    void loadStart(tab);
+  }, START_AGAIN_MS);
+}
+
+/** Quando o app saiu da tela (0 = está nela). */
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    hiddenAt ||= Date.now();
+    return;
+  }
+  // Voltou depois de um tempo fora: para a pessoa, é abrir o app de novo.
+  const back = hiddenAt > 0 && Date.now() - hiddenAt >= MIN_AWAY_MS;
+  hiddenAt = 0;
+  if (!back || !activeTab) return;
+  if (activeTab.ws?.readyState === WebSocket.OPEN) askAgain(activeTab);
+  else activeTab.askOnOpen = true;
+});
 
 /** @param {Tab} tab */
 async function loadStart(tab) {
@@ -1396,17 +1435,16 @@ async function loadStart(tab) {
     if (res.ok) card = startCard(await res.json());
   } catch {}
   if (tab.start !== start) return; // já digitou ou fechou a aba enquanto isso
-  if (!card || card.items.length === 0 || tab.exited || tab.closing) return endStart(tab);
+  const busy = start.again && (!card?.idle || tab.blocks.busy || tab.term.buffer.active.type === "alternate");
+  if (!card || card.items.length === 0 || busy || tab.exited || tab.closing) return endStart(tab);
   start.phase = "ask";
   start.items = card.items;
-  showStart(tab, start, card.folder);
+  start.folder = card.folder;
+  showStart(tab, start);
 }
 
-/**
- * Aparece como texto do próprio terminal (pedido do usuário): mesma letra, tamanho e cores, sem caixa.
- * @param {Tab} tab @param {StartState} start @param {string} folder
- */
-function showStart(tab, start, folder) {
+/** @param {Tab} tab @param {StartState} start */
+function showStart(tab, start) {
   const el = document.createElement("div");
   el.className = "start";
   el.setAttribute("role", "dialog");
@@ -1415,22 +1453,47 @@ function showStart(tab, start, folder) {
   el.style.fontFamily = fontFamily;
   el.style.fontSize = `${fontSize}px`;
   el.style.color = theme?.foreground ?? "";
-  el.style.setProperty("--start-on", theme?.green ?? "#3ddc84");
   // As colunas alinham pelo nome mais comprido, como num programa de terminal.
   el.style.setProperty("--start-name", `${Math.max(...start.items.map((i) => i.name.length)) + 2}ch`);
-  /** @param {string} cls @param {string} text */
-  const line = (cls, text) => {
-    const p = document.createElement("p");
-    p.className = cls;
-    p.textContent = text;
-    el.append(p);
-  };
-  line("start-title", "Como você quer trabalhar?");
-  if (folder) line("start-folder", folder);
+  // O toque na pergunta não rola nem seleciona o terminal que está atrás.
+  for (const type of ["touchstart", "touchmove", "touchend"]) el.addEventListener(type, (ev) => ev.stopPropagation(), { passive: true });
+  start.el = el;
+  tab.pane.append(el);
+  // O terminal se redesenha quando o prompt chega, a janela muda ou a letra cresce: a pergunta acompanha.
+  start.watch = tab.term.onRender(() => placeStart(tab));
+  listStart(tab, start);
+}
+
+/** @param {HTMLElement} el @param {string} cls @param {string} text */
+function startLine(el, cls, text) {
+  const p = document.createElement("p");
+  p.className = cls;
+  p.textContent = text;
+  el.append(p);
+  return p;
+}
+
+/** Lista de opções, uma linha colorida para cada. @param {Tab} tab @param {StartState} start */
+function listStart(tab, start) {
+  const el = start.el;
+  if (!el) return;
+  start.input = null;
+  el.replaceChildren();
+  const title = startLine(el, "start-title", "Como você quer trabalhar?");
+  if (start.folder) {
+    const folder = document.createElement("span");
+    folder.className = "start-folder";
+    folder.textContent = `  ${start.folder}`;
+    title.append(folder);
+  }
+  const theme = tab.term.options.theme;
   start.items.forEach((item, i) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "start-item";
+    const [key, fallback] = START_COLORS[/** @type {keyof typeof START_COLORS} */ (item.id)] ?? ["foreground", "#e6e6e6"];
+    btn.style.setProperty("--c", theme?.[key] ?? fallback);
+    btn.style.setProperty("--i", String(i + 1));
     for (const [cls, text] of [["start-mark", ""], ["start-num", `${i + 1}.`], ["start-name", item.name], ["start-detail", item.detail && `· ${item.detail}`]]) {
       const span = document.createElement("span");
       span.className = cls;
@@ -1440,11 +1503,38 @@ function showStart(tab, start, folder) {
     onPress(btn, () => chooseStart(tab, i));
     el.append(btn);
   });
-  // O toque na pergunta não rola nem seleciona o terminal que está atrás.
-  for (const type of ["touchstart", "touchmove", "touchend"]) el.addEventListener(type, (ev) => ev.stopPropagation(), { passive: true });
-  start.el = el;
-  tab.pane.append(el);
   markStart(start);
+  placeStart(tab);
+}
+
+/** Encosta a pergunta na linha de baixo do cursor; sem espaço, o terminal sobe o que faltar. @param {Tab} tab */
+function placeStart(tab) {
+  const start = tab.start;
+  const el = start?.el;
+  const screen = /** @type {HTMLElement | null} */ (tab.pane.querySelector(".xterm-screen"));
+  if (!start || !el || !screen || !tab.pane.offsetParent) return;
+  const { term } = tab;
+  const buf = term.buffer.active;
+  const cell = screen.clientHeight / term.rows;
+  if (!(cell > 0)) return;
+  const box = tab.pane.getBoundingClientRect();
+  const at = screen.getBoundingClientRect();
+  el.style.left = `${at.left - box.left - tab.pane.clientLeft}px`;
+  el.style.width = `${at.width}px`;
+  const room = startRoom({ rows: term.rows, cursorY: buf.cursorY, needed: Math.ceil(el.scrollHeight / cell) });
+  if (room.scroll > 0 && !start.making) {
+    // Só nesta tela, nunca no shell: desce até o fim, abre as linhas e volta o cursor à coluna e ao texto de antes.
+    start.making = true;
+    const down = room.free > 0 ? `\x1b[${room.free}B` : "";
+    term.write(`${down}${"\n".repeat(room.scroll)}\x1b[${room.free + room.scroll}A`, () => {
+      start.making = false;
+      placeStart(tab);
+    });
+  }
+  const row = buf.baseY + buf.cursorY - buf.viewportY + 1;
+  el.style.top = `${at.top - box.top - tab.pane.clientTop + row * cell}px`;
+  el.style.maxHeight = `${room.lines * cell}px`;
+  el.style.visibility = row + room.lines <= term.rows ? "" : "hidden"; // rolou para ler o histórico
 }
 
 /** @param {StartState} start */
@@ -1459,34 +1549,115 @@ function markStart(start) {
   });
 }
 
-/** Tira o cartão (ou desiste dele) sem mandar nada ao terminal. @param {Tab} tab */
+/** Tira a pergunta (ou desiste dela) sem mandar nada ao terminal. @param {Tab} tab */
 function endStart(tab) {
-  tab.start?.el?.remove();
+  const start = tab.start;
   tab.start = null;
+  start?.watch?.dispose();
+  start?.el?.remove();
+}
+
+/** Digita um comando no shell da aba. false = sem conexão, nada foi enviado. @param {Tab} tab @param {string} command */
+function runStart(tab, command) {
+  if (tab.ws?.readyState !== WebSocket.OPEN) return false;
+  endStart(tab);
+  send(tab, { t: "i", d: `${command}\r` });
+  if (tab === activeTab) tab.term.focus();
+  return true;
 }
 
 /** @param {Tab} tab @param {number} index */
 function chooseStart(tab, index) {
-  const command = tab.start?.items[index]?.command;
-  if (command === undefined) return;
-  if (command !== null && tab.ws?.readyState !== WebSocket.OPEN) {
-    flashStatus("Sem conexão: escolha de novo quando a aba reconectar.");
-    return;
-  }
-  endStart(tab);
-  if (command !== null) send(tab, { t: "i", d: `${command}\r` });
-  if (tab === activeTab) tab.term.focus();
+  const start = tab.start;
+  const item = start?.items[index];
+  if (!start || !item) return;
+  if (item.id === "project") return nameStart(tab, start);
+  if (item.command === null) {
+    endStart(tab);
+    if (tab === activeTab) tab.term.focus();
+  } else if (!runStart(tab, item.command)) flashStatus("Sem conexão: escolha de novo quando a aba reconectar.");
 }
 
-/** Tecla com o cartão pendente. true = o cartão ficou com ela. @param {Tab} tab @param {string} data */
+/** "Novo projeto": pede o nome, cria a pasta e abre a entrevista nela. @param {Tab} tab @param {StartState} start */
+function nameStart(tab, start) {
+  const el = start.el;
+  if (!el) return;
+  el.replaceChildren();
+  startLine(el, "start-title", "Novo projeto");
+  const label = document.createElement("label");
+  label.className = "start-ask";
+  const text = document.createElement("span");
+  text.textContent = "Nome: ";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 60;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.setAttribute("autocapitalize", "off");
+  input.enterKeyHint = "go";
+  label.append(text, input);
+  el.append(label);
+  const note = startLine(el, "start-note", "Enter cria a pasta em ~/Projetos e começa a entrevista. Esc volta.");
+  note.setAttribute("role", "status");
+  let busy = false;
+  const create = async () => {
+    if (busy || tab.start !== start) return;
+    if (!input.value.trim()) return;
+    if (tab.ws?.readyState !== WebSocket.OPEN) {
+      note.textContent = projectError(0, null); // antes de criar a pasta: sem a aba ela ficaria sobrando
+      return;
+    }
+    busy = true;
+    note.textContent = "Criando…";
+    let status = 0;
+    let data = null;
+    try {
+      const res = await apiFetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: input.value }) });
+      status = res.status;
+      data = await res.json().catch(() => null);
+    } catch {}
+    busy = false;
+    if (tab.start !== start) return;
+    const command = status === 200 ? projectCommand(data?.path, shellQuotePath) : null;
+    if (command && runStart(tab, command)) return;
+    note.textContent = command ? `A pasta ${data.folder} foi criada, mas a aba desconectou. Abra a pasta e a IA quando voltar.` : projectError(status, data?.error);
+  };
+  input.addEventListener("keydown", (ev) => {
+    if (ev.isComposing) return;
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      void create();
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      listStart(tab, start);
+      tab.term.focus();
+    }
+  });
+  start.input = input;
+  placeStart(tab);
+  input.focus();
+}
+
+/** Tecla com a pergunta pendente. true = ficou com ela. @param {Tab} tab @param {string} data */
 function startInput(tab, data) {
+  const start = tab.start;
   // Resposta automática do terminal, mouse e foco não são escolha sua: seguem para o shell.
-  if (!tab.start || !isUserKeystroke(data)) return false;
-  if (tab.start.phase !== "ask" || ctrlArmed) {
-    endStart(tab); // digitou antes de o cartão aparecer: ele não entra por cima do que já foi escrito
+  if (!start || !isUserKeystroke(data)) return false;
+  if (start.phase !== "ask" || ctrlArmed) {
+    endStart(tab); // digitou antes de a pergunta aparecer: ela não entra por cima do que já foi escrito
     return false;
   }
-  const act = startKey(data, tab.start.selected, tab.start.items.length);
+  if (start.input) {
+    // Pedindo o nome, com o foco no terminal: a tecla vai para o nome, nunca para o shell.
+    if (data === "\x1b") listStart(tab, start);
+    else {
+      if (!/[\x00-\x1f\x7f]/.test(data)) start.input.value = (start.input.value + data).slice(0, 60);
+      start.input.focus();
+    }
+    return true;
+  }
+  tab.term.scrollToBottom();
+  const act = startKey(data, start.selected, start.items.length);
   if (act.kind === "pass") {
     endStart(tab);
     return false;
@@ -1494,8 +1665,8 @@ function startInput(tab, data) {
   if (act.kind === "choose") chooseStart(tab, act.index);
   else if (act.kind === "shell") endStart(tab);
   else if (act.kind === "move") {
-    tab.start.selected = act.to;
-    markStart(tab.start);
+    start.selected = act.to;
+    markStart(start);
   }
   return true;
 }
@@ -4709,6 +4880,7 @@ async function initSessions() {
           createTab(s.id, s.name, s.id === savedActive);
         }
         if (!activeTab && tabs[0]) activateTab(tabs[0]);
+        if (activeTab) activeTab.askOnOpen = true;
         // Os pares voltam como estavam (só os das sessões que ainda existem no Mac).
         pairs = restorePairs(savedPairs, (id) => tabs.find((t) => t.sessionId === id));
         syncSplitPanes();

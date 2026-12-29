@@ -31,6 +31,8 @@
  *                                            agent: claude | codex | agy | gemini, ausente = claude)
  *   { t: "h" }                               o próximo "o" é histórico reenviado: o app não responde às
  *                                            perguntas antigas que estão nele (cor, tipo do terminal)
+ *   { t: "q" }                               a pessoa saiu de uma IA e o shell voltou: o app pode perguntar
+ *                                            "Como você quer trabalhar?" (app antigo ignora)
  *   { t: "np" }                              vem logo antes de um "n" ou "a": esse aviso também sai
  *                                            por push. O iPad que assina o canal do ntfy não repete
  *                                            na notificação local (app antigo ignora).
@@ -68,6 +70,7 @@ export type ServerMessage =
   | { t: "n"; kind: NotifyKind; agent?: NotifyAgent }
   | { t: "np"; i?: string[] }
   | { t: "h" }
+  | { t: "q" }
   | { t: "a"; id: string; agent: NotifyAgent; tool: string; detail: string; ms: number; noAllow?: true; diff?: ApprovalDiff }
   | { t: "ad"; id: string; r: ApprovalOutcome | "invalid" }
   | { t: "ag"; s: AgentsRow[] };

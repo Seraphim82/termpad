@@ -17,7 +17,7 @@ const AGENTS = Object.freeze({
 
 /**
  * @typedef {{ id: string, name: string, detail: string, command: string | null }} StartItem
- *   `command` null = só o terminal.
+ *   `command` null = não digita nada (só o terminal, ou "Novo projeto", que antes pergunta o nome).
  */
 
 /** @param {unknown} v */
@@ -27,10 +27,10 @@ const text = (v) => (typeof v === "string" ? v.trim().slice(0, 60) : "");
  * Linhas do cartão a partir da resposta do computador. Lista vazia = sem cartão (nenhuma IA instalada ou
  * resposta estranha): a aba abre como sempre.
  * @param {unknown} data
- * @returns {{ folder: string, items: StartItem[] }}
+ * @returns {{ folder: string, idle: boolean, items: StartItem[] }}
  */
 export function startCard(data) {
-  const d = /** @type {{ folder?: unknown, agents?: unknown } | null} */ (typeof data === "object" ? data : null);
+  const d = /** @type {{ folder?: unknown, agents?: unknown, idle?: unknown, project?: unknown } | null} */ (typeof data === "object" ? data : null);
   /** @type {StartItem[]} */
   const items = [];
   for (const a of Array.isArray(d?.agents) ? d.agents : []) {
@@ -42,8 +42,9 @@ export function startCard(data) {
     const detail = model || effort ? `${model || "modelo padrão"} · ${effort || "esforço padrão"}` : "padrão";
     items.push({ id, name: AGENTS[id].name, detail, command: AGENTS[id].command });
   }
+  if (items.length > 0 && d?.project === true) items.push({ id: "project", name: "Novo projeto", detail: "a IA pergunta, você responde", command: null });
   if (items.length > 0) items.push({ id: "shell", name: "Só terminal", detail: "", command: null });
-  return { folder: text(d?.folder), items };
+  return { folder: text(d?.folder), idle: d?.idle === true, items };
 }
 
 /**
@@ -65,4 +66,35 @@ export function startKey(data, selected, count) {
     return index >= 0 && index < count ? { kind: "choose", index } : { kind: "ignore" };
   }
   return { kind: "pass" };
+}
+
+/**
+ * Comando do "Novo projeto". A entrevista abre no modelo mais simples, para gastar pouco (decisão do
+ * usuário); ao sair dela, a montagem abre sozinha no modelo de sempre, se o PROJETO.md tiver sido gravado.
+ * O caminho vem do computador: só entra se for uma pasta dentro de `Projetos`, com nome simples, e entre aspas.
+ * @param {unknown} path
+ * @param {(p: string) => string} quote
+ * @returns {string | null}
+ */
+export function projectCommand(path, quote) {
+  if (typeof path !== "string" || !/^\/[^\x00-\x1f\x7f]*\/Projetos\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)) return null;
+  return `cd ${quote(path)} && claude --model haiku "/novo-projeto" && test -f PROJETO.md && claude "/montar-operacao"`;
+}
+
+/** @param {number} status @param {unknown} error */
+export function projectError(status, error) {
+  if (error === "exists") return "Já existe um projeto com esse nome. Escolha outro.";
+  if (error === "invalid_name") return "Use letras ou números, até 60 caracteres.";
+  return status === 0 ? "Sem conexão. Tente de novo." : "Não consegui criar a pasta. Nada foi alterado.";
+}
+
+/**
+ * Quantas linhas o terminal precisa subir para a pergunta caber abaixo do cursor.
+ * @param {{ rows: number, cursorY: number, needed: number }} s
+ * @returns {{ lines: number, free: number, scroll: number }} `lines` = altura que ela terá
+ */
+export function startRoom({ rows, cursorY, needed }) {
+  const lines = Math.max(1, Math.min(needed, rows - 1));
+  const free = Math.max(0, rows - 1 - cursorY);
+  return { lines, free, scroll: Math.max(0, lines - free) };
 }

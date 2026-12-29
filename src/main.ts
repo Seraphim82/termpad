@@ -19,6 +19,7 @@ import { createSpawner, notifyUrlFor } from "./pty.ts";
 import { printConnectionInfo } from "./qr.ts";
 import { createRedeployRunner } from "./redeploy.ts";
 import { createServer } from "./server.ts";
+import { createProject } from "./new-project.ts";
 import { createStartOptions } from "./start-options.ts";
 
 export { localAddresses } from "./qr.ts";
@@ -69,6 +70,7 @@ const server = createServer({
   spawn: createSpawner(config, { url: notifyUrlFor(config.host, config.port), key: notifyKey }),
   shellName: shellTabName(config.shell),
   startOptions: createStartOptions({ shell: config.shell, shellArgs: config.shellArgs, home: homedir() }),
+  newProject: (name) => createProject({ base: config.filesDir ?? homedir(), kit: join(projectDir, "projeto") }, name),
   sessionTtlMs: config.sessionTtlMs,
   scrollbackChars: config.scrollbackChars,
   uploadDir: config.uploadDir,

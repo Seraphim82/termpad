@@ -2,7 +2,7 @@
  *  o que chega a `written` é exatamente o que o cartão "Como você quer trabalhar?" mandou ao terminal. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { setTimeout as pause } from "node:timers/promises";
 import { WebSocket } from "ws";
 import { createServer } from "../src/server.ts";
 import type { StartOption } from "../src/start-options.ts";
+import { createProject } from "../src/new-project.ts";
 import { FakePty } from "./helpers.ts";
 
 const TOKEN = "token-de-teste-cartao-1234567890";
@@ -17,11 +18,14 @@ const dir = mkdtempSync(join(tmpdir(), "termpad-cartao-chrome-"));
 const artifacts = new URL("../artifacts/start/", import.meta.url);
 mkdirSync(artifacts, { recursive: true });
 const ptys: FakePty[] = [];
+let idle = true;
 let options: StartOption[] = [{ id: "codex", model: "gpt-6.1-sol", effort: "medium" }, { id: "claude" }, { id: "agy", model: "Gemini Carbon", effort: "Medium" }, { id: "opencode" }];
 let wait = 0;
 const srv = createServer({
   token: TOKEN, sessionTtlMs: 60_000, scrollbackChars: 1_000, filesDir: dir, processCwd: async () => dir, workspacesFile: join(dir, "w.json"),
-  spawn: (c, r) => { const p = Object.assign(new FakePty(c, r), { pid: 9000 + ptys.length }); ptys.push(p); return p; },
+  spawn: (c, r) => { const p = Object.assign(new FakePty(c, r), { pid: 9000 + ptys.length, process: "zsh" }); ptys.push(p); return p; },
+  shellIdle: async () => idle,
+  newProject: (n) => createProject({ base: dir, kit: new URL("../projeto", import.meta.url).pathname }, n),
   startOptions: async () => { await pause(wait); return options; },
 });
 await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
@@ -46,7 +50,7 @@ try {
     if (d.method === "Runtime.exceptionThrown") errors.push(d.params.exceptionDetails.exception?.description ?? "erro");
   });
   const cdp = (method: string, params: object = {}) => new Promise<any>((r) => { waiting.set(++n, r); sock.send(JSON.stringify({ id: n, method, params })); });
-  const run = async (e: string) => (await cdp("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true })).result.value;
+  const run = async (e: string) => (await cdp("Runtime.evaluate", { expression: e, awaitPromise: true, returnByValue: true }))?.result?.value; // sem resposta no meio de uma recarga
   const until = async (e: string) => { for (let i = 0; i < 120; i++) { if (await run(e)) return; await pause(50); } assert.fail(`${e}\n${errors}`); };
   const press = async (key: string, code: number, text?: string) => {
     await cdp("Input.dispatchKeyEvent", { type: text ? "keyDown" : "rawKeyDown", key, code: key, windowsVirtualKeyCode: code, ...(text ? { text } : {}) });
@@ -78,8 +82,8 @@ try {
   await run("document.querySelectorAll('[id*=welcome] button').forEach((b) => { if (/depois|fechar|agora não|continuar/i.test(b.textContent)) b.click(); })");
   await shown();
   assert.deepEqual(await run("[...document.querySelectorAll('.start-item')].map((b) => [...b.children].map((s) => s.textContent).join('|'))"),
-    [">|1.|Codex|· gpt-6.1-sol · medium", "|2.|Claude Code|· padrão", "|3.|Antigravity|· Gemini Carbon · Medium", "|4.|OpenCode|· padrão", "|5.|Só terminal|"]);
-  assert.equal(await run("document.querySelector('.start-folder').textContent"), "~");
+    [">|1.|Codex|· gpt-6.1-sol · medium", "|2.|Claude Code|· padrão", "|3.|Antigravity|· Gemini Carbon · Medium", "|4.|OpenCode|· padrão", "|5.|Novo projeto|· a IA pergunta, você responde", "|6.|Só terminal|"]);
+  assert.equal(await run("document.querySelector('.start-title').textContent"), "Como você quer trabalhar?  ~");
   for (const [name, width, height] of [["deitado", 1210, 834], ["em-pe", 834, 1210], ["com-teclado", 1210, 420], ["estreito", 400, 834]] as const) {
     await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
     await pause(200);
@@ -88,7 +92,8 @@ try {
   }
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1210, height: 834, deviceScaleFactor: 1, mobile: true });
   // Como texto do terminal: a mesma letra e o mesmo tamanho das linhas do xterm, sem caixa.
-  assert.deepEqual(await run("(() => { const a = getComputedStyle(document.querySelector('.start-item')), b = getComputedStyle(document.querySelector('.pane.active .xterm-rows')); return [a.fontFamily === b.fontFamily, a.fontSize === b.fontSize, a.borderTopWidth, a.backgroundColor]; })()"), [true, true, "0px", "rgba(0, 0, 0, 0)"]);
+  assert.deepEqual(await run("(() => { const a = getComputedStyle(document.querySelector('.start-item')), b = getComputedStyle(document.querySelector('.pane.active .xterm-rows')); return [a.fontFamily === b.fontFamily, a.fontSize === b.fontSize, a.borderTopWidth]; })()"), [true, true, "0px"]);
+  assert.equal(await run("new Set([...document.querySelectorAll('.start-item')].map((b) => getComputedStyle(b).color)).size"), 6, "uma cor para cada linha");
   step("primeira aba: cartão certo e cabendo em quatro tamanhos");
 
   await run("document.querySelector('.pane.active textarea').focus()");
@@ -129,7 +134,8 @@ try {
 
   // Dividir com uma aba só na tela cria a parceira: o cartão sai na metade dela, com o foco na outra.
   await run("(async () => { for (const s of (await (await fetch('/api/sessions', { headers: { Authorization: 'Bearer ' + localStorage.getItem('termpad.token') } })).json()).sessions.slice(1)) await fetch('/api/sessions/' + s.id, { method: 'DELETE', headers: { Authorization: 'Bearer ' + localStorage.getItem('termpad.token') } }); })()");
-  await cdp("Page.reload"); await until("document.querySelectorAll('.tab').length === 1"); await pause(400);
+  await cdp("Page.reload"); await until("document.querySelectorAll('.tab').length === 1"); await pause(1_200);
+  assert.equal(await cards(), 0, "há um 'l' escrito na linha desde o primeiro passo: a pergunta não entra por cima");
   await run("document.querySelector('#split-btn, [id*=split]').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 }))");
   await shown();
   assert.equal(await run("document.querySelectorAll('.pane.active .start').length"), 0);
@@ -139,10 +145,49 @@ try {
   assert.equal(await run("document.activeElement === document.querySelector('.pane.active textarea')"), true);
   step("tela dividida: o cartão vale para a metade dele");
 
+  // Novo projeto: nome com acento, pasta criada e comando no shell; repetido avisa e deixa corrigir.
+  await newTab(); await shown(); await press("5", 53, "5");
+  const NAME = "document.querySelector('.start-ask input')";
+  assert.equal(await run(`document.activeElement === ${NAME}`), true);
+  await cdp("Input.insertText", { text: "Loja da Avó" }); await pause(80);
+  writeFileSync(new URL("novo-projeto.png", artifacts), Buffer.from((await cdp("Page.captureScreenshot")).data, "base64"));
+  await enter(); await until("!document.querySelector('.start')");
+  await pause(100);
+  assert.equal(typed(), `cd ${dir}/Projetos/loja-da-avo && claude --model haiku "/novo-projeto" && test -f PROJETO.md && claude "/montar-operacao"\r`);
+  assert.ok(existsSync(join(dir, "Projetos/loja-da-avo/.claude/skills/grilling/SKILL.md")));
+  await newTab(); await shown(); await press("5", 53, "5");
+  await cdp("Input.insertText", { text: "loja da avo" }); await enter();
+  await until("document.querySelector('.start-note')?.textContent.includes('Já existe')");
+  await esc(); assert.equal(await run("document.querySelectorAll('.start-item').length"), 6); await esc();
+  assert.equal(typed(), "");
+  step("novo projeto");
+
+  // Sozinha: saiu da IA, com a tela cheia de texto. O terminal sobe e a pergunta fica abaixo do prompt.
+  const pty = ptys.at(-1)! as FakePty & { process: string };
+  pty.process = "claude"; pty.emit("texto da IA\r\n".repeat(80)); await pause(3_500);
+  assert.equal(await cards(), 0);
+  pty.process = "zsh"; pty.emit("tchau\r\nana@mac ~ % "); await shown(); await pause(700);
+  assert.deepEqual(await run(`(() => {
+    const p = document.querySelector('.pane.active'), s = p.querySelector('.start').getBoundingClientRect(), h = p.querySelector('.xterm-screen').getBoundingClientRect();
+    const rows = [...p.querySelectorAll('.xterm-rows > div')], prompt = rows.find((r) => r.textContent.includes('ana@mac'));
+    return [Math.abs(prompt.getBoundingClientRect().bottom - s.top) < 3, s.bottom <= h.bottom + 1, rows.some((r) => r.textContent.includes('tchau'))];
+  })()`), [true, true, true], "logo abaixo do prompt, dentro da tela, sem esconder a despedida da IA");
+  writeFileSync(new URL("saiu-da-ia.png", artifacts), Buffer.from((await cdp("Page.captureScreenshot")).data, "base64"));
+  await press("1", 49, "1"); assert.equal(typed(), "codex\r");
+  step("saiu da IA: pergunta sozinha, abaixo do prompt");
+
+  // App aberto de novo: pergunta só na aba ativa e só com o shell parado.
+  await run("Object.assign(window, { __x: 1 })");
+  await cdp("Page.reload"); await until("window.__x === undefined && document.querySelectorAll('.tab').length === 4"); await shown();
+  assert.equal(await run("document.querySelectorAll('.start').length"), 1);
+  await esc();
+  step("app aberto numa aba parada: pergunta sozinha");
+  idle = false;
+
   const before = ptys.length;
-  await cdp("Page.reload"); await until("document.querySelectorAll('.tab').length === 2"); await pause(600);
+  await cdp("Page.reload"); await until("document.querySelectorAll('.tab').length === 4"); await pause(600);
   assert.equal(await run("document.querySelectorAll('.start').length"), 0); assert.equal(ptys.length, before);
-  step("recarregar a página não pergunta de novo");
+  step("app aberto com programa rodando: não pergunta");
 
   options = [];
   await newTab(); await pause(500); assert.equal(await cards(), 0);
