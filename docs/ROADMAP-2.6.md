@@ -164,11 +164,11 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 
 - **Pergunta que não aparecia ao reabrir uma aba (achado no iPad com o Linux, 2026-12-29):** a página desistia em silêncio se a consulta falhasse na rede ou se
   tivesse carregado escondida (o app carrega o outro computador antes). Agora tenta de novo por alguns segundos e espera a tela aparecer.
-  Provado em `test/start-browser.ts`; não dá para saber qual dos dois foi o caso no iPad. Falta conferir lá.
+  Provado em `test/start-browser.ts`. Aprovado no iPad com o Linux em 2026-12-29.
 
 - **⌘R do app não recarregava e o "Conectando" ficava preso (achado no iPad, 2026-12-29):** o app pedia o mesmo endereço, só com o `#t=`, e o WebKit tratava como
   troca de âncora (provado com o WKWebView no Mac: nenhum pedido ao servidor). Corrigido no app (`reload()` com endereço novo, vale na próxima instalação)
-  e na página (serve ao app já instalado). Falta conferir no iPad.
+  e na página (serve ao app já instalado; aprovado no iPad com o Linux em 2026-12-29). A correção do app em si só entra na próxima instalação.
 
 ### 9. "Como você quer trabalhar?" ao abrir um terminal — ✅ (pedido do usuário, 2026-12-28; aprovado no iPad com o Linux em 2026-12-29)
 - **Plano aprovado pelo usuário (2026-12-29), em duas partes:** A, o cartão; B, "Novo projeto", só depois da A aprovada no iPad e começando só com o Claude Code.
