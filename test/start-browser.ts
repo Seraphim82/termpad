@@ -78,15 +78,17 @@ try {
   await run("document.querySelectorAll('[id*=welcome] button').forEach((b) => { if (/depois|fechar|agora não|continuar/i.test(b.textContent)) b.click(); })");
   await shown();
   assert.deepEqual(await run("[...document.querySelectorAll('.start-item')].map((b) => [...b.children].map((s) => s.textContent).join('|'))"),
-    ["1|Codex|gpt-6.1-sol · medium", "2|Claude Code|padrão", "3|Antigravity|Gemini Carbon · Medium", "4|OpenCode|padrão", "5|Só terminal|"]);
+    [">|1.|Codex|· gpt-6.1-sol · medium", "|2.|Claude Code|· padrão", "|3.|Antigravity|· Gemini Carbon · Medium", "|4.|OpenCode|· padrão", "|5.|Só terminal|"]);
   assert.equal(await run("document.querySelector('.start-folder').textContent"), "~");
   for (const [name, width, height] of [["deitado", 1210, 834], ["em-pe", 834, 1210], ["com-teclado", 1210, 420], ["estreito", 400, 834]] as const) {
     await cdp("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: true });
     await pause(200);
-    assert.equal(await run("(() => { const c = document.querySelector('.start'); return c.scrollWidth <= c.clientWidth && [...c.querySelectorAll('button')].every((b) => b.scrollWidth <= b.clientWidth && b.clientHeight >= 44); })()"), true, `cabe: ${name}`);
+    assert.equal(await run("(() => { const c = document.querySelector('.start'); return c.scrollWidth <= c.clientWidth && [...c.querySelectorAll('button')].every((b) => b.scrollWidth <= b.clientWidth && b.clientHeight >= 24); })()"), true, `cabe: ${name}`);
     writeFileSync(new URL(`${name}.png`, artifacts), Buffer.from((await cdp("Page.captureScreenshot")).data, "base64"));
   }
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1210, height: 834, deviceScaleFactor: 1, mobile: true });
+  // Como texto do terminal: a mesma letra e o mesmo tamanho das linhas do xterm, sem caixa.
+  assert.deepEqual(await run("(() => { const a = getComputedStyle(document.querySelector('.start-item')), b = getComputedStyle(document.querySelector('.pane.active .xterm-rows')); return [a.fontFamily === b.fontFamily, a.fontSize === b.fontSize, a.borderTopWidth, a.backgroundColor]; })()"), [true, true, "0px", "rgba(0, 0, 0, 0)"]);
   step("primeira aba: cartão certo e cabendo em quatro tamanhos");
 
   await run("document.querySelector('.pane.active textarea').focus()");

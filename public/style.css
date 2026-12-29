@@ -1357,40 +1357,28 @@ body.neon-glow .xterm-rows span,
 #reply-note { margin: 0; min-height: 1.4em; color: #f3d27a; font-size: 14px; }
 #reply-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 8px; }
 #reply #reply-enter { margin-top: 8px; border-color: #4169e1; }
-/* Cartão "Como você quer trabalhar?": dentro da aba nova, por cima do shell que já abriu. */
-.start {
-  position: absolute;
-  inset: 0;
-  z-index: 12;
-  display: flex;
-  overflow: auto;
-  padding: 12px;
-  background: var(--term-bg);
-  color: #ddd;
-  font: 15px -apple-system, system-ui, sans-serif;
-}
-.start-box { margin: auto; width: 100%; max-width: 520px; display: flex; flex-direction: column; gap: 8px; }
-.start h2 { margin: 0; font-size: 20px; color: #fff; }
-.start p { margin: 0; color: #aaa; font-size: 13px; overflow-wrap: anywhere; }
-.start .start-folder { margin-bottom: 6px; font-family: ui-monospace, Menlo, monospace; }
+/* "Como você quer trabalhar?": texto do terminal, por cima do shell que já abriu (letra e cores vêm do app.js). */
+.start { position: absolute; inset: 0; z-index: 12; overflow: auto; background: var(--term-bg); line-height: 1.3; }
+#term.split .start { padding: 4px 6px 0; }
+.start p { margin: 0; overflow-wrap: anywhere; }
+.start .start-folder { opacity: 0.65; }
+.start-title + .start-item, .start-folder + .start-item { margin-top: 0.8em; }
 .start-item {
   display: flex;
-  align-items: baseline;
-  gap: 12px;
-  flex: none;
-  min-height: 48px;
-  padding: 12px 14px;
-  border: 1px solid #333;
-  border-radius: 10px;
-  background: #1a1a1a;
-  color: #eee;
+  width: 100%;
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  color: inherit;
   font: inherit;
   text-align: left;
 }
-.start-item.on { border-color: #3ddc84; background: #16281e; }
-.start-num { color: #3ddc84; font-family: ui-monospace, Menlo, monospace; }
-.start-name { flex: none; font-size: 17px; }
-.start-detail { flex: 1; min-width: 0; color: #aaa; font-size: 13px; text-align: right; overflow-wrap: anywhere; }
+.start-item span { flex: none; white-space: pre; }
+.start-item .start-mark { width: 2ch; }
+.start-item .start-num { width: 3ch; }
+.start-item .start-name { width: var(--start-name); }
+.start-item .start-detail { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; opacity: 0.65; }
+.start-item.on { color: var(--start-on); }
 #agents {
   position: fixed;
   inset: 0;

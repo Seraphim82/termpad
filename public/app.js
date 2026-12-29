@@ -1402,42 +1402,45 @@ async function loadStart(tab) {
   showStart(tab, start, card.folder);
 }
 
-/** @param {Tab} tab @param {StartState} start @param {string} folder */
+/**
+ * Aparece como texto do próprio terminal (pedido do usuário): mesma letra, tamanho e cores, sem caixa.
+ * @param {Tab} tab @param {StartState} start @param {string} folder
+ */
 function showStart(tab, start, folder) {
   const el = document.createElement("div");
   el.className = "start";
   el.setAttribute("role", "dialog");
   el.setAttribute("aria-label", "Como você quer trabalhar?");
-  const box = document.createElement("div");
-  box.className = "start-box";
-  const title = document.createElement("h2");
-  title.textContent = "Como você quer trabalhar?";
-  box.append(title);
-  if (folder) {
+  const { fontFamily, fontSize, theme } = tab.term.options;
+  el.style.fontFamily = fontFamily;
+  el.style.fontSize = `${fontSize}px`;
+  el.style.color = theme?.foreground ?? "";
+  el.style.setProperty("--start-on", theme?.green ?? "#3ddc84");
+  // As colunas alinham pelo nome mais comprido, como num programa de terminal.
+  el.style.setProperty("--start-name", `${Math.max(...start.items.map((i) => i.name.length)) + 2}ch`);
+  /** @param {string} cls @param {string} text */
+  const line = (cls, text) => {
     const p = document.createElement("p");
-    p.className = "start-folder";
-    p.textContent = folder;
-    box.append(p);
-  }
+    p.className = cls;
+    p.textContent = text;
+    el.append(p);
+  };
+  line("start-title", "Como você quer trabalhar?");
+  if (folder) line("start-folder", folder);
   start.items.forEach((item, i) => {
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "start-item";
-    for (const [cls, text] of [["start-num", String(i + 1)], ["start-name", item.name], ["start-detail", item.detail]]) {
+    for (const [cls, text] of [["start-mark", ""], ["start-num", `${i + 1}.`], ["start-name", item.name], ["start-detail", item.detail && `· ${item.detail}`]]) {
       const span = document.createElement("span");
       span.className = cls;
       span.textContent = text;
       btn.append(span);
     }
     onPress(btn, () => chooseStart(tab, i));
-    box.append(btn);
+    el.append(btn);
   });
-  const hint = document.createElement("p");
-  hint.className = "start-hint";
-  hint.textContent = "Número, setas e Enter, ou toque. Esc: só terminal.";
-  box.append(hint);
-  el.append(box);
-  // O toque no cartão não rola nem seleciona o terminal que está atrás.
+  // O toque na pergunta não rola nem seleciona o terminal que está atrás.
   for (const type of ["touchstart", "touchmove", "touchend"]) el.addEventListener(type, (ev) => ev.stopPropagation(), { passive: true });
   start.el = el;
   tab.pane.append(el);
@@ -1447,8 +1450,10 @@ function showStart(tab, start, folder) {
 /** @param {StartState} start */
 function markStart(start) {
   start.el?.querySelectorAll(".start-item").forEach((b, i) => {
-    b.classList.toggle("on", i === start.selected);
-    if (i !== start.selected) return b.removeAttribute("aria-current");
+    const on = i === start.selected;
+    b.classList.toggle("on", on);
+    /** @type {HTMLElement} */ (b.firstElementChild).textContent = on ? ">" : "";
+    if (!on) return b.removeAttribute("aria-current");
     b.setAttribute("aria-current", "true");
     b.scrollIntoView({ block: "nearest" });
   });

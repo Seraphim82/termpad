@@ -163,6 +163,11 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   Prova: `test/start.test.ts` e `test/start-browser.ts` (página real no Chrome, tela dividida incluída).
   **Aprovada no iPad (2026-12-29, Mac e Linux de teste):** toque (Claude Code), setas e Enter (Só terminal, nada digitado), número (Codex) e
   tela dividida (cartão só na metade nova, OpenCode abriu ali).
+  **Pedido do usuário depois do teste (2026-12-29):** "só queria que aparecesse o texto igual ao terminal, não abrir um card", "clicar em + ninguém vai usar".
+  Saiu o visual de cartão: agora é texto com a letra, o tamanho e as cores do terminal. A combinar com ele: em que momento a pergunta aparece sem o +.
+- **Parte B, instalação depois do "aprovo" (2026-12-29, projetos inventados, Claude Code):** clínica em 140 s, só a `security-audit` no commit da ficha, sem os
+  arquivos de teste, dentro do projeto; cardápio em 26 s, nada instalado, porque a ficha não pedia. Pastas de skills e configuração do usuário não mudaram. As duas
+  pararam na primeira tarefa. Achado: só ao instalar a skill avisou que os autores recomendam um contêiner; isso devia estar na ficha, antes da aprovação.
 Ideia anotada em `docs/IDEIAS.md`. Ao abrir um terminal novo, um cartão pergunta:
 
 ```text
