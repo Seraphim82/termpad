@@ -57,9 +57,11 @@ function fullness(r, cols) {
  */
 function continues(token, more, full) {
   if (!/[a-z0-9]/i.test(token)) {
-    if (/^(?:={1,2}|\/)$/.test(token) && !more) return "yes";
-    if (/^[=_-]{1,2}$/.test(token) && !more) return full ? "yes" : "maybe"; // fim de código; em tabela, "-" é célula vazia
-    if (more ? /^[=_]{1,2}$/.test(token) : /^[~&%+#$@]{1,2}$/.test(token)) return "maybe"; // fim do link ou prompt
+    if (more) return /^[=_]{1,2}$/.test(token) ? "maybe" : "no";
+    if (/^(?:={1,2}|\/)$/.test(token)) return "yes";
+    if (/^(?=.)[_-]{0,2}={0,2}$/.test(token)) return full ? "yes" : "maybe"; // fim de código; em tabela, "-" é célula vazia
+    // Pode ser o fim do link, um prompt ou um enfeite. Traços seguidos e linha comprida são separador.
+    if (!/^-{3,}$/.test(token) && /^[-_=~&%+#$@!.,:;?*/]{1,7}$/.test(token)) return "maybe";
     return "no"; // "---", "- item", ")", "•"
   }
   if (/[^\x00-\x7f]/.test(token)) return "no"; // palavra com acento: endereço quebrado vem com %XX
@@ -165,7 +167,9 @@ function linkLength(s) {
     }
   }
   if (open[0]) end = open[0].i;
-  while (end > 0 && /[:;,.!?*]/.test(s[end - 1] ?? "")) end--;
+  // "!" depois de "?" ou "#" costuma ser parte do valor; no caminho, fim de frase.
+  const query = s.search(/[?#]/);
+  while (end > 0 && (/[:;,.?*]/.test(s[end - 1] ?? "") || (s[end - 1] === "!" && (query < 0 || query >= end - 2)))) end--;
   return end;
 }
 
@@ -173,6 +177,8 @@ function linkLength(s) {
 function build({ pieces, unsure }) {
   const raw = pieces.map((p) => p.text).join("");
   let left = linkLength(raw);
+  // Em link quebrado, sinal tirado do fim (ou "!" mantido) tanto pode ser do endereço quanto da frase.
+  const punctuated = pieces.length > 1 && (left < raw.length || raw.endsWith("!"));
   const uri = raw.slice(0, left).replaceAll(WIDE_TAIL, "");
   if (!parseHttp(uri)) return null;
   /** @type {Piece[]} */
@@ -190,7 +196,7 @@ function build({ pieces, unsure }) {
       uri,
       start: { row: first.row, col: first.col },
       end: { row: last.row, col: last.col + last.text.length },
-      doubtful: unsure || uri.includes(UNKNOWN) || used.some((p) => p.hard),
+      doubtful: unsure || punctuated || uri.includes(UNKNOWN) || used.some((p) => p.hard),
     },
   };
 }

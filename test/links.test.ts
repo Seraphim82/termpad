@@ -113,7 +113,7 @@ test("revisão: última linha só com sinais do link junta com aviso, ou pelo me
     assert.deepEqual([l?.uri, l?.doubtful], [start, true], next);
   }
   // Separador, item de lista e fecho de código continuam fora, sem aviso à toa.
-  for (const next of ["---", "___", "- item", ")", "},"]) {
+  for (const next of ["---", "- item", ")", "},"]) {
     const l = findLinkAt(hard(start, next), 0, 5, 40);
     assert.deepEqual([l?.uri, l?.doubtful], [start, false], next);
   }
@@ -135,6 +135,27 @@ test("revisão: \"=\" de Base64 no fim não puxa o link de baixo", () => {
   assert.equal(findLinkAt([row("https://a.com/?url"), row("=", true), row("http://localhost:1", false)], 0, 3, 18)?.uri, "https://a.com/?url=");
   const split = [row("https://a.com/?aaa&redirect_"), row("uri_de_retorno_do_programa1=", true), row("http://localhost:1/cb", true)];
   assert.equal(findLinkAt(split, 2, 3, 28)?.uri, split.map((r) => r.text).join(""));
+});
+
+test("revisão 2: ! no parâmetro fica, e pontuação duvidosa no fim de link quebrado avisa", () => {
+  const at = (tail: string) => findLinkAt([row("https://example.com/"), row(tail, true)], 1, 2, 20);
+  assert.deepEqual([at("?state=abc!")?.uri, at("?state=abc!")?.end], ["https://example.com/?state=abc!", { row: 1, col: 11 }]);
+  // Vale no endereço, mas também encerra frase: a pessoa confere, qualquer que seja a escolha.
+  for (const [tail, uri] of [["?state=abc!", "?state=abc!"], ["?state=abc.", "?state=abc"], ["?state=abc*", "?state=abc"], ["caminho!", "caminho"]] as const)
+    assert.deepEqual([at(tail)?.uri, at(tail)?.doubtful], [`https://example.com/${uri}`, true], tail);
+  assert.equal(at("?state=abc")?.doubtful, false);
+  // Numa linha só continua abrindo direto.
+  assert.deepEqual(findLinkAt(hard("Veja https://a.com/x!"), 0, 8, 80), { uri: "https://a.com/x", start: { row: 0, col: 5 }, end: { row: 0, col: 20 }, doubtful: false });
+});
+
+test("revisão 2: sequência de sinais na última linha nunca some calada", () => {
+  const start = "https://auth.example.com/oauth?state=abc"; // 40 colunas exatas
+  for (const next of ["___", "____", "-_-", "!", "."]) {
+    const l = findLinkAt(hard(start, next), 0, 5, 40);
+    assert.deepEqual([l?.uri, l?.doubtful], [start, true], next);
+  }
+  whole(hard(start, "_=="), `${start}_==`, 40, true);
+  assert.equal(findLinkAt(hard(start, "_".repeat(40)), 0, 5, 40)?.doubtful, false, "linha separadora");
 });
 
 test("colunas vizinhas (tela do tmux, tabela) não se misturam", () => {
