@@ -240,8 +240,10 @@ Como você quer trabalhar?
   **Defeito corrigido no caminho:** os três sistemas às vezes não apareciam na página recém-aberta (o app avisava antes de `systems.js` rodar); agora
   `boot-check.js` guarda esse aviso. Prova: `test/system-switcher-cedo.test.ts` e simulador do iPad.
   Limite: ícone apagado do iPad só é descoberto no primeiro envio (a Apple responde 410); nesse aviso o app fica calado, no seguinte volta.
-  O 🔔 não oferece mais o ícone antigo. O código dele no app (`openNativeInstallGuide`) ficou, sem uso, porque três testes o exigem: tirar só com o ok do usuário.
+  O 🔔 não oferece mais o ícone antigo.
   As boas-vindas do Safari continuam ensinando o ícone que abre o terminal, que os guias recomendam a quem não tem o app nativo.
+- **Etapa 6 (2026-12-29):** o usuário já apagou os ícones antigos do iPad. Com o ok dele, saiu o código que ensinava a criá-los pelo app
+  (`openNativeInstallGuide`), o endereço `?install=1`, que só ele gerava, e os três testes dele. Fica "Desligar ícone antigo" no 🔔, para quem ainda tem um.
 - **Windows (pedido do usuário):** quando existir, entra neste mesmo ícone como mais um sistema, sem criar ícone novo. A lista não pode ter o número
   de sistemas fixo.
 - **Instalador:** ícone e tela vão no pacote do Mac e do Linux. A Apple não deixa instalador criar ícone no iPad: o app oferece na primeira conexão e

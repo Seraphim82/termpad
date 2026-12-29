@@ -5155,15 +5155,6 @@ let welcomeShown = false;
 function maybeWelcome() {
   if (isNativeApp) { scheduleNativeNotice(); return; }
   if (welcomeShown || !pushPanel.hidden) return;
-  // Leva ao guia mesmo quando este Safari já viu as boas-vindas antes.
-  if (!standalone && loginForm.hidden && token && new URL(location.href).searchParams.get("install") === "1") {
-    const url = new URL(location.href);
-    url.searchParams.delete("install");
-    history.replaceState(null, "", url.pathname + url.search + url.hash);
-    welcomeShown = true;
-    showInstallGuide(false);
-    return;
-  }
   const step = welcomeStep({
     connected: Boolean(token) && loginForm.hidden,
     isNativeApp,
@@ -5176,7 +5167,7 @@ function maybeWelcome() {
   });
   if (!step) return;
   welcomeShown = true;
-  if (step === "install") showInstallGuide(true);
+  if (step === "install") showInstallGuide();
   else showNotifyWelcome();
 }
 
@@ -5195,11 +5186,11 @@ const INSTALL_STEPS =
   "3. Escolha “Adicionar à Tela de Início” e toque em Adicionar.\n" +
   "4. Abra o termpad pelo ícone novo em até 3 minutos: ele já entra conectado.";
 
-/** Passo a passo da Tela de Início. `first`: boas-vindas da primeira vez. @param {boolean} first */
-function showInstallGuide(first) {
+/** Boas-vindas da primeira vez no Safari, com o passo a passo da Tela de Início. */
+function showInstallGuide() {
   clearInterval(handoffTimer);
   showPushPanel(
-    (first ? "Bem-vindo ao termpad! 👋\n\n" : "") +
+    "Bem-vindo ao termpad! 👋\n\n" +
       "Coloque o termpad na Tela de Início: ele abre como app, em tela cheia, e avisa quando o Claude terminar ou pedir aprovação, mesmo com o iPad bloqueado. Sem baixar nenhum app.\n\n" +
       INSTALL_STEPS,
     null,
@@ -5569,65 +5560,6 @@ function showAvisosFromSafari() {
       } },
     ],
   );
-}
-
-/** Ícone antigo, que abre o terminal: o 🔔 não oferece mais (item 10 da 2.6). */
-async function openNativeInstallGuide() {
-  nativeNoticeActive = false;
-  if (location.protocol !== "https:") {
-    showPushPanel(
-      "O ícone precisa de um endereço HTTPS para receber avisos. Conecte a este servidor por HTTPS e volte ao 🔔, ou use o ntfy.",
-      null,
-      [{ label: "Voltar à escolha", run: showNativeNoticeChoice }],
-    );
-    return;
-  }
-  if (pushBusy) return;
-  pushBusy = true;
-  try {
-    const res = await apiFetch("/api/pair/new", { method: "POST", signal: AbortSignal.timeout(5000) });
-    if (!res.ok) throw new Error("sem código");
-    const data = await res.json();
-    if (typeof data?.code !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(data.code)) throw new Error("código inválido");
-    const link = new URL(location.pathname, location.origin);
-    link.search = "?install=1";
-    link.hash = `p=${data.code}`;
-    const expiresAt = Date.now() + (Number(data.expiresInSec) || 180) * 1000;
-    const stillValid = () => {
-      if (Date.now() < expiresAt) return true;
-      showPushPanel("O link expirou. Prepare outro para abrir o Safari conectado.", null, [
-        { label: "Preparar de novo", run: openNativeInstallGuide },
-        { label: "Voltar à escolha", run: showNativeNoticeChoice },
-      ]);
-      return false;
-    };
-    showPushPanel(
-      "Abra no Safari e toque em Preparar ícone. Siga os passos, abra o ícone novo e ative os avisos. Depois continue usando este app.\n\nSe seu navegador padrão não for Safari, copie o link e cole na barra do Safari. O link vale 3 minutos e só uma vez.\n\nSe desistir, volte à escolha aqui ou pelo 🔔.",
-      null,
-      [
-        { label: "Abrir Safari conectado", primary: true, gesture: true, run: () => {
-          // O WKUIDelegate existente abre _blank fora do app, mesmo sendo o mesmo servidor.
-          // Executa direto no toque, sem await: evita bloqueio de janela no iPad.
-          if (stillValid()) window.open(link.href, "_blank", "noopener,noreferrer");
-        } },
-        { label: "Copiar link para o Safari", gesture: true, run: async () => {
-          if (!stillValid()) return;
-          try {
-            await navigator.clipboard.writeText(link.href);
-            flashStatus("link temporário copiado: cole na barra do Safari");
-          } catch { flashStatus("não consegui copiar; tente Abrir Safari conectado"); }
-        } },
-        { label: "Preparar de novo", run: openNativeInstallGuide },
-        { label: "Voltar à escolha", run: showNativeNoticeChoice },
-        { label: "Concluir", run: hidePushPanel },
-      ],
-    );
-  } catch {
-    showPushPanel("Não consegui abrir o Safari conectado. Confira a conexão com o servidor e tente de novo.", null, [
-      { label: "Voltar à escolha", run: showNativeNoticeChoice },
-      { label: "Tentar de novo", run: openNativeInstallGuide },
-    ]);
-  } finally { pushBusy = false; }
 }
 
 if (isNativeApp) {
