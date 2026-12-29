@@ -227,7 +227,7 @@ Como você quer trabalhar?
   `?c=` e mensagem chamam o app uma vez, sem o app a lista segue funcionando (`test/avisos-browser.ts`), e o botão do 🔔 (`test/avisos-painel-browser.ts`).
   **No iPad (29/12, Mac e Linux de teste, app reinstalado antes):** o usuário tocou nos avisos e o app abriu sozinho, no computador certo. Fica o jeito B (a
   tela passa sozinha), com o botão de reserva; o jeito A (abrir o app direto do service worker) não foi preciso e não foi escrito.
-  A confirmar com o usuário: se o iPad pergunta "Abrir com termpad?" (o simulador perguntou). Ordem ao publicar: primeiro o app novo, depois os servidores.
+  A pergunta "Abrir com termpad?", vista no simulador, o usuário não notou no iPad. Ordem ao publicar: primeiro o app novo, depois os servidores.
 - **Etapa 4 aprovada no iPad (2026-12-29):** o 🔔 do app mostra TP Avisos e ntfy, cada um com Testar e Desligar. "Confirmar TP Avisos" manda um aviso a um
   ícone só e pergunta se chegou neste iPad; com o sim, o app guarda o id curto dele e para de repetir. O servidor manda junto de cada aviso (`np`, campo `i`) os
   ícones ligados naquela hora, então desligar vale no aviso seguinte. Na dúvida, o app avisa. Prova: `test/avisos-sem-dobro.test.ts` e
