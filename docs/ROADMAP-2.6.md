@@ -176,7 +176,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   Provado em `test/start-browser.ts`. Aprovado no iPad com o Linux em 2026-12-29.
 
 - **Pergunta só na aba da frente ao reabrir (visto pelo usuário no iPad, 2026-12-29):** com duas abas paradas, só a que estava na tela perguntou; a outra ficou no
-  terminal puro. É como foi feito (`askOnOpen` só vai para a aba ativa). Proposto, a confirmar com ele: cada aba parada pergunta na primeira vez que for
+  terminal puro. É como foi feito (`askOnOpen` só vai para a aba ativa). **Aprovado por ele, primeiro da próxima sessão:** cada aba parada pergunta na primeira vez que for
   mostrada depois de abrir o app, com as mesmas regras (nada rodando, nada escrito) e sem repetir ao ir e voltar entre abas.
 
 - **⌘R do app não recarregava e o "Conectando" ficava preso (achado no iPad, 2026-12-29):** o app pedia o mesmo endereço, só com o `#t=`, e o WebKit tratava como
