@@ -235,3 +235,6 @@ TypeScript roda direto no **Node 23.6+** (zero-build).
 ## Licença
 
 [MIT](./LICENSE)
+
+Apple, macOS, Linux, Windows e os demais nomes e logotipos são marcas dos respectivos donos; o TermPad não tem ligação com eles.
+Ícones dos sistemas: [Boxicons](https://github.com/box-icons/boxicons) e [Ant Design Icons](https://github.com/ant-design/ant-design-icons), ambos com licença MIT ([textos completos](./docs/ICONES-SISTEMAS-LICENCAS.md)).

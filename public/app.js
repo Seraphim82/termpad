@@ -994,7 +994,6 @@ function connectTab(tab) {
       const start = resumeStart(msg, requestedId);
       if (start.reset) resetScreen(tab);
       tab.sessionId = msg.id;
-      tab.agentFresh = false; // se ainda valer, o servidor diz logo em seguida
       if (typeof msg.name === "string" && msg.name) tab.name = msg.name;
       const lost = lostSessionNotice(msg);
       if (lost) tab.term.write(lost);
@@ -1002,6 +1001,7 @@ function connectTab(tab) {
       // Blocos: chave desta sessão; tela apagada = blocos do zero (o histórico que vem os recria).
       tab.blocksKey = blocksKey(msg.bk);
       if (start.reset) resetBlocks(tab);
+      tab.agentFresh = false; // se ainda valer, o servidor diz logo em seguida
       // Histórico reenviado e prompt inicial não são "tarefa concluída" (várias abas reconectando juntas).
       tab.idleWarmUntil = Date.now() + IDLE_WARMUP_MS;
       tab.idleNotifier.reset();

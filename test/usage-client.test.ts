@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
 import { parseUsage, shownPercent, tightest, usageSummary, whenLabel, windowText } from "../public/usage.js";
-import { parseClaudeUsage, parseReset } from "../src/usage-claude.ts";
+import { CLAUDE_CACHE_MS, createClaudeUsage, parseClaudeUsage, parseReset } from "../src/usage-claude.ts";
+import { createUsageReader } from "../src/usage.ts";
 
 const NOW = Date.UTC(2026, 11, 30, 1, 0); // 29/12, 22:00 em São Paulo
 const H = 3_600_000;
@@ -66,4 +69,31 @@ test("Claude: virada do ano, horário de verão e fuso desconhecido", () => {
   assert.equal(parseReset("Mar 14 at 3:30am (America/New_York)", Date.UTC(2027, 2, 14, 0, 0)), Date.UTC(2027, 2, 14, 7, 30));
   assert.equal(parseReset("Dec 29 at 10pm (Nao/Existe)", NOW), null);
   assert.equal(parseReset("tomorrow", NOW), null);
+});
+
+test("Claude: consulta fora de projeto, sem hooks, uma por vez e guardada; erro não vira zero", async () => {
+  const home = mkdtempSync(join(tmpdir(), "termpad-uso-claude-"));
+  try {
+    const bin = join(home, ".local", "bin");
+    const calls = join(home, "chamadas.txt");
+    mkdirSync(bin, { recursive: true });
+    const install = (body: string) => { writeFileSync(join(bin, "claude"), `#!/bin/sh\n${body}\n`); chmodSync(join(bin, "claude"), 0o755); };
+    install(`pwd -P >> "${calls}"; printf '%s|' "$@" >> "${calls}"; echo >> "${calls}"
+printf '%s\\n' '{"type":"result","is_error":false,"result":"Current session: 99.6% used\\nConta: pessoa@exemplo.com"}'`);
+    let now = Date.parse("2026-12-29T22:00:00Z");
+    const claude = createClaudeUsage({ home, env: { PATH: "/usr/bin:/bin" }, now: () => now });
+    const read = createUsageReader({ home, env: {}, agyExecutable: null, now: () => now, claude });
+    const [a] = await Promise.all([read(), read(), read()]);
+    assert.deepEqual(a!.agents[0], { agent: "claude", state: "ok", readAt: now, windows: [{ label: "5 h", usedPercent: 99, resetsAt: null }] });
+    assert.doesNotMatch(JSON.stringify(a), /exemplo/);
+    const [cwd, args, ...rest] = readFileSync(calls, "utf8").trim().split("\n");
+    assert.equal(cwd, realpathSync(tmpdir()));
+    assert.match(args!, /^-p\|\/usage\|.*--no-session-persistence\|--setting-sources\|\|--strict-mcp-config\|$/);
+    assert.equal(rest.length, 0, "três pedidos juntos = uma consulta");
+    install("exit 1");
+    now += CLAUDE_CACHE_MS + 1;
+    assert.deepEqual((await read()).agents[0], { agent: "claude", state: "none", readAt: null, windows: [] });
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

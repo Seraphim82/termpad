@@ -6,6 +6,11 @@ on:
   pull_request:
     branches: [main]
 
+# Envio novo a um PR cancela a checagem antiga daquele PR. Na main e em tag cada execução tem o próprio grupo: nunca cancela.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check:
     runs-on: macos-latest

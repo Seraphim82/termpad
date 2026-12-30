@@ -3,7 +3,8 @@
  * `/usage`: não chama modelo nenhum (0 rodadas, custo 0) e não gasta cota. Sai em inglês, em texto, e daqui só
  * saem números e horas.
  */
-import type { UsageWindow } from "./usage.ts";
+import { tmpdir } from "node:os";
+import { cachedCommand, execUsageCommand, findAgentExecutable, type UsageSource, type UsageWindow } from "./usage.ts";
 
 /** Sem gravar conversa e sem carregar configurações, hooks nem MCP da pessoa: consultar não pode ter efeito nenhum. */
 export const CLAUDE_USAGE_ARGS: readonly string[] = [
@@ -69,4 +70,30 @@ export function parseClaudeUsage(output: string, now: number): UsageWindow[] {
     out.push({ label: known[1], usedPercent: Math.min(100, Number(m[2])), resetsAt });
   }
   return out;
+}
+
+/** O Claude Code abre um processo inteiro por consulta (~1,3 s): uma a cada 5 minutos basta. */
+export const CLAUDE_CACHE_MS = 5 * 60_000 - 5_000;
+
+export function createClaudeUsage(opts: {
+  home?: string;
+  env?: NodeJS.ProcessEnv;
+  shell?: string;
+  shellArgs?: string[];
+  now?: () => number;
+  timeoutMs?: number;
+}): UsageSource {
+  return cachedCommand({
+    clock: opts.now ?? Date.now,
+    cacheMs: CLAUDE_CACHE_MS,
+    errorCacheMs: 60_000,
+    find: () => findAgentExecutable("claude", opts),
+    // Fora de qualquer projeto: a consulta não lê o CLAUDE.md nem as regras da pasta do serviço.
+    run: (executable) =>
+      execUsageCommand({ executable, args: CLAUDE_USAGE_ARGS, cwd: tmpdir(), env: opts.env, home: opts.home, timeoutMs: opts.timeoutMs ?? 15_000 }),
+    parse: (stdout, readAt) => {
+      const windows = parseClaudeUsage(stdout, readAt);
+      return windows.length > 0 ? { readAt, windows } : null;
+    },
+  });
 }
