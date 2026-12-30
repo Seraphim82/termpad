@@ -660,3 +660,20 @@ sleep 10
   for (let i = 0; i < 20 && isPidAlive(floodPid); i++) await pause(25);
   assert.equal(isPidAlive(floodPid), false, "processo flood do agy ficou aberto");
 });
+
+test("agy: login em arquivo que só a aba conhece (.bashrc) vale também para o relógio; sem a opção, não repete", async () => {
+  for (const [rc, expected, calls] of [["export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\n", "ok", ["sem", "com", "com"]], ["", "none", ["sem", "sem"]]] as const) {
+    const home = newDir();
+    const log = join(home, "chamadas");
+    writeFileSync(join(home, ".bashrc"), rc);
+    const agy = join(home, "agy");
+    writeFileSync(agy, `#!/bin/sh
+if [ -n "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" ]; then echo com >> "${log}"; else echo sem >> "${log}"; exit 1; fi
+printf '%s' '{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.88}]}]}}}'
+`);
+    chmodSync(agy, 0o755);
+    const read = createUsageReader({ home, env: { PATH: "/usr/bin:/bin" }, shell: "/bin/bash", shellArgs: [], agyExecutable: agy, agyCacheMs: 0 });
+    for (let i = 0; i < 2; i++) assert.equal((await read()).agents.find((a) => a.agent === "agy")!.state, expected);
+    assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), calls);
+  }
+});

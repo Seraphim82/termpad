@@ -572,6 +572,18 @@ function parseShellPath(output: string): { done: true; path: string | null } | {
   return { done: true, path: null };
 }
 
+/** Opção do agy que diz onde está o login. Quem a põe no `.bashrc`/`.zshrc` a tem nas abas, mas o serviço não. */
+const AGY_FILE_LOGIN = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE";
+const AGY_LOGIN_SCRIPT = [`echo ${START_MARK}`, `test -n "$${AGY_FILE_LOGIN}" && echo sim`, `echo ${END_MARK}`].join("\n");
+
+function parseShellYes(output: string): { done: true; path: string | null } | { done: false } {
+  const lines = output.split(/\r?\n/).map((l) => l.trim());
+  const end = lines.lastIndexOf(END_MARK);
+  if (end === -1) return { done: false };
+  const start = lines.lastIndexOf(START_MARK, end);
+  return { done: true, path: start !== -1 && lines.slice(start + 1, end).includes("sim") ? "sim" : null };
+}
+
 function killProcessGroup(pid: number | undefined, fallbackKill: () => void): void {
   if (pid) {
     try {
@@ -585,7 +597,8 @@ function killProcessGroup(pid: number | undefined, fallbackKill: () => void): vo
 }
 
 function askShellFor(
-  name: "agy" | "claude",
+  script: string,
+  parse: typeof parseShellPath,
   shell: string,
   args: string[],
   env: NodeJS.ProcessEnv,
@@ -594,7 +607,7 @@ function askShellFor(
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn(shell, [...args, findScript(name)], {
+      child = spawn(shell, [...args, script], {
         env,
         stdio: ["ignore", "pipe", "ignore"],
         detached: true,
@@ -629,13 +642,13 @@ function askShellFor(
         abort();
         return;
       }
-      const parsed = parseShellPath(out);
+      const parsed = parse(out);
       // Só encerra o grupo em timeout/excesso: o que um .zshrc normal deixa rodando (ex.: ssh-agent) fica.
       if (parsed.done) finish(parsed);
     });
     child.on("error", () => finish({ done: false, path: null }));
     child.on("close", () => {
-      const parsed = parseShellPath(out);
+      const parsed = parse(out);
       finish(parsed.done ? parsed : { done: false, path: null });
     });
   });
@@ -661,9 +674,9 @@ export async function findAgentExecutable(name: "agy" | "claude", opts: {
   const env = cleanSpawnEnv(opts.env, opts.home);
   const timeoutMs = opts.timeoutMs ?? FIND_BIN_TIMEOUT_MS;
   const shellArgs = opts.shellArgs ?? [];
-  const interactive = await askShellFor(name, opts.shell, [...shellArgs, "-i", "-c"], env, timeoutMs);
+  const interactive = await askShellFor(findScript(name), parseShellPath, opts.shell, [...shellArgs, "-i", "-c"], env, timeoutMs);
   if (interactive.done) return interactive.path;
-  const login = await askShellFor(name, opts.shell, [...shellArgs, "-c"], env, timeoutMs);
+  const login = await askShellFor(findScript(name), parseShellPath, opts.shell, [...shellArgs, "-c"], env, timeoutMs);
   return login.done ? login.path : null;
 }
 
@@ -811,6 +824,7 @@ export function createUsageReader(opts: CreateUsageReaderOptions = {}): () => Pr
   const cacheMs = Math.max(0, opts.agyCacheMs ?? DEFAULT_AGY_CACHE_MS);
   const errorCacheMs = Math.max(0, opts.agyErrorCacheMs ?? Math.min(cacheMs, DEFAULT_AGY_ERROR_CACHE_MS));
 
+  let fileLogin = false;
   const readAgy = cachedCommand({
     clock,
     cacheMs,
@@ -826,15 +840,27 @@ export function createUsageReader(opts: CreateUsageReaderOptions = {}): () => Pr
         timeoutMs: opts.agyTimeoutMs ? Math.min(FIND_BIN_TIMEOUT_MS, opts.agyTimeoutMs) : FIND_BIN_TIMEOUT_MS,
       });
     },
-    run: (executable) =>
-      execUsageCommand({
+    run: async (executable) => {
+      const ask = (env = opts.env) => execUsageCommand({
         executable,
         args: ["usage", "--json"],
-        env: opts.env,
+        env,
         home: opts.home,
         timeoutMs: opts.agyTimeoutMs,
         maxOutputBytes: opts.agyMaxOutputBytes,
-      }),
+      });
+      const base = opts.env ?? process.env;
+      const asInTab = { ...base, [AGY_FILE_LOGIN]: "1" };
+      if (fileLogin) return ask(asInTab);
+      const first = await ask();
+      if (first !== null || base[AGY_FILE_LOGIN] || !opts.shell) return first;
+      // Falhou: na aba a pessoa pode ter a opção do login em arquivo. Só repete se o terminal dela disser que sim.
+      const said = await askShellFor(AGY_LOGIN_SCRIPT, parseShellYes, opts.shell, [...(opts.shellArgs ?? []), "-i", "-c"], cleanSpawnEnv(opts.env, opts.home), FIND_BIN_TIMEOUT_MS);
+      if (said.path === null) return first;
+      const second = await ask(asInTab);
+      fileLogin = second !== null;
+      return second;
+    },
     parse: parseAgyUsageJson,
   });
 
