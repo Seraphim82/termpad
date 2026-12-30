@@ -37,7 +37,7 @@ Regras:
 8. Girar o iPad com a tela congelada: o desenho continua no lugar.
 
 9. Desenhar, fechar o app sem enviar e abrir o site de novo: o desenho e o texto voltam.
-10. Enviar, abrir o 🔌: a tela está em **Telas marcadas**. Mandar de novo, Aprovar e Descartar funcionam.
+10. Enviar, abrir o 🔌: a tela está em **Telas marcadas**. Mandar de novo, Concluir e Descartar funcionam.
 
 ### Nada se perde até a pessoa aprovar (pedido do usuário, 30/12)
 Se a energia cair, a IA reinicia sem saber o que faltava. Por isso:
@@ -49,6 +49,11 @@ Se a energia cair, a IA reinicia sem saber o que faltava. Por isso:
 - Simulador: app encerrado à força no meio da marcação; ao reabrir, voltaram o traço, o texto e o código. Sem IA: recusa e guarda. Depois de enviar: site recarregado.
 - Testes passaram no Mac, no Linux e no Windows. Revisão do Codex: seis achados corrigidos.
 - Terceira revisão do Codex (30/12): cada imagem nova tem nome próprio, então falhar ao gravar a ficha não troca a foto; aprovar limpa também o que uma queda deixou para trás.
+- **Mudou depois do teste no iPad (30/12):** "Aprovar" enganava (a pessoa entendeu "pode fazer"; o botão apagava). Agora é **Concluir**, e quem coordena é a IA:
+  - na primeira mensagem de cada conversa, o hook que já existia leva à IA o que ficou parado, e ela pergunta (Claude e Codex: `UserPromptSubmit`; Antigravity: `PreInvocation`, grupo `termpad-marks`);
+  - ela conclui ou descarta com `src/marks-cli.ts`, depois da resposta da pessoa; o código da tela inclui o envio, então decisão antiga não vale para pedido novo;
+  - 5 dias sem envio: o servidor apaga; `historico.md` guarda as últimas 200 linhas;
+  - provado com o Claude e o Antigravity reais no Mac; Codex real: falta.
 - Limite no Windows: o Node não garante, no instante da queda, o nome de um arquivo recém-gravado; o conteúdo é garantido.
 - Limite: site aberto pelo 🔌; PDF e imagem não entram.
 

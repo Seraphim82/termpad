@@ -62,11 +62,13 @@ export type MarkResult = { ok: true; started: boolean } | { ok: false; error: "n
 export interface DeliverOptions {
   /** Há pedido de aprovação ou pergunta aberta na aba? */
   questionOpen: () => boolean;
+  /** Telas que esta aba acabou de receber: a IA dela já sabe. */
+  onSent?: (ids: string[]) => void;
   echoWaitMs?: number;
   settleMs?: number;
 }
 
-interface Ready { line: string; code: string; release: () => void }
+interface Ready { line: string; code: string; ids: string[]; release: () => void }
 
 const sending = new WeakSet<Session>();
 
@@ -92,6 +94,7 @@ async function deliver(session: Session | undefined, prepare: () => Ready | null
       if (Date.now() >= until) return { ok: false, error: "not_shown" };
       await pause(50);
     }
+    o.onSent?.(ready.ids);
     await pause(o.settleMs ?? 200);
     // Texto que a pessoa já tinha escrito, tecla dela no meio ou pergunta nova: o Enter fica com ela.
     // A consulta à IA demora; o resto é conferido depois dela, sem nenhuma espera até o Enter.
@@ -111,7 +114,7 @@ const FILE_CODE = (path: string) => basename(path).replace(/\.md$/, "").replace(
 export function sendMark(session: Session | undefined, m: MarkRequest, o: DeliverOptions & { uploadDir: string; store: MarkStore; cwd: string }): Promise<MarkResult> {
   return deliver(session, () => {
     const saved = o.store.save(m, join(resolve(o.uploadDir), m.image), o.cwd);
-    return saved && { ...requestLine(m.mode, saved.doc), release: o.store.hold([saved.mark.id]) };
+    return saved && { ...requestLine(m.mode, saved.doc), ids: [saved.mark.id], release: o.store.hold([saved.mark.id]) };
   }, o);
 }
 
@@ -119,7 +122,7 @@ export function sendMark(session: Session | undefined, m: MarkRequest, o: Delive
 export function resendMark(session: Session | undefined, id: string, o: DeliverOptions & { store: MarkStore }): Promise<MarkResult> {
   return deliver(session, () => {
     const saved = o.store.resend(id);
-    return saved && { ...requestLine(saved.mark.mode, saved.doc), release: o.store.hold([saved.mark.id]) };
+    return saved && { ...requestLine(saved.mark.mode, saved.doc), ids: [saved.mark.id], release: o.store.hold([saved.mark.id]) };
   }, o);
 }
 
@@ -130,7 +133,7 @@ export function continueMarks(session: Session | undefined, key: string, o: Deli
     if (!file) return null;
     const code = randomBytes(4).toString("hex");
     const ids = o.store.list().find((p) => p.key === key)?.marks.map((m) => m.id) ?? [];
-    return { release: o.store.hold(ids), line: `Continue as telas marcadas que ainda não foram aprovadas. Leia a lista em "${file}" (pedido ${code})`, code };
+    return { ids, release: o.store.hold(ids), line: `Continue as telas marcadas que ainda não foram concluídas. Leia a lista em "${file}" (pedido ${code})`, code };
   }, o);
 }
 

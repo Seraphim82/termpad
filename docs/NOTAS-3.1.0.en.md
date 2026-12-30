@@ -11,7 +11,9 @@
 - **Terminal** goes back to the terminal and keeps your marking.
 - If no AI is open in the tab, or if it is waiting for your answer, nothing is sent and your marking stays.
 - Your drawing stays saved on the iPad until you send it, even if the app closes.
-- Every screen you send is kept on the computer until you approve it. In 🔌, **Telas marcadas** (Marked screens) lets you send again, continue all, approve or discard: a power cut loses nothing.
+- Each screen you send is kept on the computer until you decide. In 🔌, **Telas marcadas** (marked screens) has **Mandar de novo** (send again), **Continuar todas** (continue all), **Concluir** (finish) and **Descartar** (discard).
+- If something was left unfinished, the AI itself reminds you on your next message and asks: continue, finish or discard? It only acts after your answer. This needs alerts turned on; if you already used Antigravity, run `termpad notify:setup` again.
+- A screen left for 5 days goes away by itself. One line for each is kept in `historico.md`, without the picture.
 - The site never receives TermPad's key or data. Its address goes to the AI without user, password or parameters.
 
 Both the iPad app and the server need the update. In a browser, **Abrir** still opens another tab.

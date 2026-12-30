@@ -86,14 +86,14 @@ try {
   await until("document.querySelectorAll('#marks-list li').length === 1");
   console.log("ok  descartar pede dois toques");
   const file = store.imagePath("bbbbbbbb")!;
-  await press("Aprovar");
+  await press("Concluir");
   await pause(200);
   assert.ok(existsSync(file), "um toque só não limpa");
-  await press("Aprovar e limpar");
+  await press("Concluir e limpar");
   await until("document.querySelector('#marks-list').hidden");
-  assert.equal(await note(), "Aprovada.");
+  assert.equal(await note(), "Concluída.");
   assert.equal(existsSync(file), false);
-  console.log("ok  a última aprovação limpa tudo e a lista some");
+  console.log("ok  a última conclusão limpa tudo e a lista some");
   assert.deepEqual(errors, []);
 } finally {
   ws?.close();

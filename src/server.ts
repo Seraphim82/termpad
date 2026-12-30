@@ -332,6 +332,31 @@ export function createServer(opts: ServerOptions): TermpadServer {
     resolveClientKey(req.socket.remoteAddress, req.headers, trustLoopbackProxy);
   let activeUploads = 0;
   const markStore = opts.uploadDir ? new MarkStore(opts.uploadDir) : null;
+  // Telas marcadas: o que a conversa de IA de cada aba já conhece (3.1). `sent` espera a conversa se identificar.
+  const markTold = new Map<string, { run: string; ids: Set<string> }>();
+  const markSent = new Map<string, Set<string>>();
+  const markReminder = (session: string, run: string): string | null => {
+    if (!markStore) return null;
+    try {
+      const before = markTold.get(session);
+      const told = before?.run === run ? before : { run, ids: new Set<string>() };
+      for (const id of markSent.get(session) ?? []) told.ids.add(id);
+      markSent.delete(session);
+      for (const id of markTold.keys()) if (!sessions.has(id)) markTold.delete(id);
+      markTold.set(session, told);
+      const r = markStore.reminder(told.ids);
+      for (const id of r?.ids ?? []) told.ids.add(id);
+      return r?.text ?? null;
+    } catch {
+      return null; // lembrete é ajuda: nunca atrapalha o pedido da pessoa
+    }
+  };
+  const expireMarks = () => {
+    try { markStore?.expire(); } catch { /* sem acesso à pasta agora: tenta na próxima */ }
+  };
+  expireMarks();
+  const markTimer = setInterval(expireMarks, 6 * 60 * 60 * 1000);
+  markTimer.unref();
   const notifyThrottle = createNotifyThrottle();
   const approvals = new ApprovalStore();
   const approvalWaitMs = opts.approvalWaitMs ?? APPROVAL_WAIT_MS;
@@ -581,8 +606,10 @@ export function createServer(opts: ServerOptions): TermpadServer {
           const session = parsed.session ? sessions.get(parsed.session) : undefined;
           // "start" (você mandou um pedido à IA): só muda o painel dos agentes. Nunca aviso nem push.
           if (parsed.kind === "start") {
-            if (session) agents.apply(session.id, hookEvent("start", parsed.agent));
-            sendJson(res, 202, { delivered: 0, push: false });
+            // O agy já conta o próprio estado pelo terminal; dele, aqui só vem a consulta das telas marcadas.
+            if (session && parsed.agent !== "agy") agents.apply(session.id, hookEvent("start", parsed.agent));
+            const context = session && parsed.run ? markReminder(session.id, parsed.run) : null;
+            sendJson(res, 202, { delivered: 0, push: false, ...(context ? { context } : {}) });
             return;
           }
           // Terminou ou está esperando você: nenhuma pergunta daquela aba continua aberta.
@@ -1130,6 +1157,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       if (pathname === "/api/marks/image" || req.method !== "POST") return sendJson(res, 405, { error: "method_not_allowed" });
       const delivery = (id: string) => ({
         store,
+        onSent: (ids: string[]) => void markSent.set(id, new Set([...(markSent.get(id) ?? []), ...ids])),
         questionOpen: () => {
           const s = agents.get(id);
           // "waiting" depois de terminar é só a IA parada, pronta para um pedido novo.
@@ -1728,6 +1756,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       const portsClosed = opts.ports?.close();
       await new Promise<void>((resolve) => {
         clearTimeout(agentsTimer);
+        clearInterval(markTimer);
         approvals.cancelAll();
         for (const client of wss.clients) client.terminate();
         sessions.disposeAll();

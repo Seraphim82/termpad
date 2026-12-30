@@ -3425,7 +3425,7 @@ async function changeShare(row, open) {
   portsNote(note);
 }
 
-// Telas marcadas à espera do "Aprovar" (3.1): ficam no computador até a pessoa decidir, mesmo se a energia cair.
+// Telas marcadas sem conclusão (3.1): ficam no computador até a pessoa decidir, mesmo se a energia cair.
 const marksListEl = /** @type {HTMLElement} */ (document.getElementById("marks-list"));
 const marksState = { busy: false, load: 0 };
 
@@ -3465,11 +3465,11 @@ function marksProject(project) {
     const small = document.createElement("small");
     small.textContent = `${new Date(m.at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}${m.page ? ` · ${m.page}` : ""}`;
     what.append(title, small);
-    const approve = portsButton("Aprovar", () => {
-      // A última aprovação apaga as imagens do projeto: pede um segundo toque.
+    const approve = portsButton("Concluir", () => {
+      // A última conclusão apaga as imagens do projeto: pede um segundo toque.
       const run = () => void changeMark({ action: "approve", id: m.id, version: m.version });
       if (pending.length > 1) run();
-      else armMark(approve, "Aprovar e limpar", run);
+      else armMark(approve, "Concluir e limpar", run);
     });
     const discard = portsButton("Descartar", () => armMark(discard, "Descartar mesmo", () => void changeMark({ action: "discard", id: m.id, version: m.version })));
     li.append(img, what, portsButton("Mandar de novo", () => void changeMark({ action: "resend", id: m.id }, m.mode)), approve, discard);
@@ -3521,7 +3521,7 @@ async function changeMark(body, mode) {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) note = markError(res.status, data?.error);
     else if (mode) note = markDone(data?.started === true, mode);
-    else note = body.action === "approve" ? "Aprovada." : "Descartada.";
+    else note = body.action === "approve" ? "Concluída." : "Descartada.";
   } catch {
     // fica a mensagem de rede
   }

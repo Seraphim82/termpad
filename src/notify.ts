@@ -86,7 +86,7 @@ const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
  */
 export function parseNotifyRequest(
   body: unknown,
-): { kind: HookKind; session: string | null; agent: NotifyAgent } | null {
+): { kind: HookKind; session: string | null; agent: NotifyAgent; run?: string } | null {
   if (typeof body !== "object" || body === null) return null;
   const b = body as Record<string, unknown>;
   if (typeof b.kind !== "string" || !(HOOK_KINDS as readonly string[]).includes(b.kind)) return null;
@@ -100,7 +100,9 @@ export function parseNotifyRequest(
     if (typeof b.agent !== "string" || !(NOTIFY_AGENTS as readonly string[]).includes(b.agent)) return null;
     agent = b.agent as NotifyAgent;
   }
-  return { kind: b.kind as HookKind, session, agent };
+  // Conversa da IA, só como código: serve para lembrar das telas marcadas uma vez em cada uma.
+  const run = typeof b.run === "string" && /^[0-9a-f]{16}$/.test(b.run) ? b.run : undefined;
+  return { kind: b.kind as HookKind, session, agent, ...(run ? { run } : {}) };
 }
 
 /**

@@ -27,7 +27,11 @@
  * cartão é o próprio agy, quando mostra a pergunta (OSC 7501 `blocked:permission`).
  * `prompt gemini` (fase C): a Notification `ToolPermission` dispara com a pergunta já na tela; o
  * hook só conta ao termpad e sai. O Gemini não deixa o hook aprovar: o cartão só tem Negar.
+ *
+ * `start` e `remind agy` (3.1): mandam também um código da conversa (nunca o id nem o texto). Se há telas marcadas sem conclusão,
+ * o termpad devolve um lembrete, uma vez por conversa, e o hook o entrega à IA.
  */
+import { createHash } from "node:crypto";
 import { resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BuiltDiff, buildApprovalDiff, checkUncommitted, GIT_CHECK_BUDGET_MS } from "./approval-diff.ts";
@@ -193,6 +197,34 @@ export function approvalHookOutput(decision: unknown): string {
   return "";
 }
 
+/** Código da conversa: muda quando a pessoa abre a IA de novo. null = versão da IA que não conta. */
+export function conversationCode(payload: unknown): string | null {
+  const p = (typeof payload === "object" && payload !== null ? payload : {}) as Record<string, unknown>;
+  const id = p.session_id ?? p.conversationId;
+  return typeof id === "string" && id ? createHash("sha256").update(id).digest("hex").slice(0, 16) : null;
+}
+
+/** O lembrete no formato de cada IA. */
+export function reminderOutput(context: unknown, agent: NotifyAgent): string {
+  if (typeof context !== "string" || !context) return "";
+  if (agent === "agy") return JSON.stringify({ injectSteps: [{ systemMessage: { systemMessage: context } }] });
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: context } });
+}
+
+/** Conta que a pessoa mandou um pedido e traz o lembrete das telas marcadas, se houver. */
+async function start(payload: unknown, agent: NotifyAgent, timeoutMs: number): Promise<string> {
+  const req = buildHookRequest(process.env, "start", agent);
+  if (!req) return "";
+  const run = conversationCode(payload);
+  try {
+    const body = run ? JSON.stringify({ ...(JSON.parse(req.body) as object), run }) : req.body;
+    const res = await fetch(req.url, { method: "POST", headers: req.headers, body, signal: AbortSignal.timeout(timeoutMs) });
+    return reminderOutput(((await res.json()) as { context?: unknown }).context, agent);
+  } catch {
+    return ""; // termpad fora do ar ou antigo: a IA segue normalmente
+  }
+}
+
 /** Pede a decisão ao termpad. Devolve a saída do hook, ou null se o termpad não tem a rota (antigo). */
 async function askApproval(req: { url: string; headers: Record<string, string>; body: string }): Promise<string | null> {
   try {
@@ -283,6 +315,13 @@ async function main(): Promise<void> {
     await new Promise<void>((resolve) => process.stdout.write("{}\n", () => resolve()));
     return;
   }
+  if (event === "start" || (event === "remind" && agent === "agy")) {
+    // O UserPromptSubmit segura o seu pedido até o hook sair: no máximo 1 s.
+    const out = await start(payload, agent, agent === "agy" ? 800 : 1_000);
+    // agy: roda antes de cada chamada ao modelo; `{}` = nada a acrescentar.
+    if (out || agent === "agy") await new Promise<void>((resolve) => process.stdout.write(`${out || "{}"}\n`, () => resolve()));
+    return;
+  }
   if (event === "approve") {
     // Evento grande demais ou ilegível: nada de cartão em branco com "Permitir"; só avisa, e a
     // pergunta normal fica no terminal.
@@ -302,9 +341,7 @@ async function main(): Promise<void> {
   const req = buildHookRequest(process.env, kind, agent);
   if (!req) return;
   try {
-    // O UserPromptSubmit segura o seu pedido até o hook sair: "start" espera no máximo 1 s.
-    const timeoutMs = kind === "start" ? 1_000 : 2_000;
-    await fetch(req.url, { method: "POST", headers: req.headers, body: req.body, signal: AbortSignal.timeout(timeoutMs) });
+    await fetch(req.url, { method: "POST", headers: req.headers, body: req.body, signal: AbortSignal.timeout(2_000) });
   } catch {
     // termpad fora do ar ou reiniciado: o aviso se perde, a IA segue normalmente.
   }

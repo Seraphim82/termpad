@@ -23,7 +23,7 @@
     <div class="card kv"><div class="k">Runtime</div><div class="v">Node.js ≥ 23.6</div></div>
     <div class="card kv"><div class="k">TypeScript</div><div class="v">Zero-Build ESM</div></div>
     <div class="card kv"><div class="k">iPadOS App</div><div class="v">SwiftUI + WebKit</div></div>
-    <div class="card kv"><div class="k">Verificação</div><div class="v">1486 Testes + CI</div></div>
+    <div class="card kv"><div class="k">Verificação</div><div class="v">1495 Testes + CI</div></div>
   </div>
 
   <h2 class="mt">1. Princípios de Design</h2>
@@ -176,13 +176,13 @@
       <li><code>AGENTS.md</code>: nunca commitar <code>DEVELOPMENT_TEAM</code> ou bundle ID pessoal.</li></ul></div>
   </div>
 
-  <h2 class="mt">10. Disciplina de Testes (1486/1486 Verdes)</h2>
+  <h2 class="mt">10. Disciplina de Testes (1495/1495 Verdes)</h2>
   <p class="lead" style="margin-bottom:2.5mm">Regra do <code>AGENTS.md</code>: o código passa no teste — nunca o teste no código. Toda correção vem com teste que falha antes e passa depois.</p>
 <div class="code-block">$ npm run verify        <span class="cm"># tudo abaixo + e2e com zsh real + Swift em 3 fusos + build do iOS (igual à CI)</span>
 $ npm run check
   1. tsc --noEmit                   <span class="cm"># strict em src/ e test/</span>
   2. node --check public/*.js       <span class="cm"># sintaxe dos módulos ESM do cliente</span>
-  3. node --test test/*.test.ts     <span class="cm"># 162 suítes · 1486 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
+  3. node --test test/*.test.ts     <span class="cm"># 163 suítes · 1495 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
 
   <div class="footer"><span>termpad v3.1.0 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar</a> · MIT</span><span>Página 4 de 6</span></div>
 </section>
@@ -223,7 +223,7 @@ $ npm run check
     <tr><td><code>GET /api/agents</code> · <code>/api/agents/history</code></td><td>Estado das abas e o que mudou enquanto o iPad estava fora (memória, até 24 h).</td></tr>
     <tr><td><code>/api/files/list</code> · <code>read</code> · <code>write</code> · <code>undo</code></td><td>Listar, ler, salvar (com conferência de mudança no disco) e desfazer.</td></tr>
     <tr><td><code>/api/git/status</code> · <code>diff</code> · <code>stage</code> · <code>unstage</code> · <code>commit</code> · <code>push</code></td><td>O commit só sai se o que está preparado for o que foi revisado.</td></tr>
-    <tr><td><code>/api/ports</code> · <code>share</code> · <code>unshare</code> · <code>/api/mark</code> · <code>/api/marks</code></td><td>Portas e HTTPS temporário; telas marcadas: enviar à IA, reenviar, aprovar e descartar.</td></tr>
+    <tr><td><code>/api/ports</code> · <code>share</code> · <code>unshare</code> · <code>/api/mark</code> · <code>/api/marks</code></td><td>Portas e HTTPS temporário; telas marcadas: enviar à IA, reenviar, concluir e descartar.</td></tr>
     <tr><td><code>/api/workspaces</code></td><td>Listar, salvar e apagar workspaces.</td></tr>
     <tr><td><code>GET /api/usage</code> · <code>/api/start</code> · <code>POST /api/update-all</code></td><td>Uso das IAs, opções ao abrir um terminal e atualização (comando fixo, um pedido por vez).</td></tr>
   </table>
