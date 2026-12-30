@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, renameSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { applyWindowsUpdate, retryRename, UPDATE_TASK, UPDATE_WRAPPER } from '../src/package-windows.ts';
+import { applyWindowsUpdate, discardLeftover, retryRename, UPDATE_TASK, UPDATE_WRAPPER } from '../src/package-windows.ts';
 import { nodeArchive, hostProblem, keepInNodePty, belongsInPackage } from '../src/pacote.ts';
 import { readMarker, serviceEnv } from '../src/package-update.ts';
 
@@ -201,4 +201,17 @@ test('Windows: CI monta, testa o cmd e bloqueia rascunho transitivamente; gates 
   assert.match(text,/node --test test\/package-windows.test.ts test\/pacote.test.ts/);
   assert.match(text,/testar-mac:\n\s*#[^\n]*\n\s*needs: \[montar-mac, montar-windows\]/);
   assert.match(text,/needs: \[testar-linux, testar-mac\]/);
+});
+
+test('Windows: sobra apagada só depois do fim; arquivo da pessoa fica ao lado; troca pendente não é tocada', async () => {
+  const good={stop:async()=>{},start:async()=>{}};
+  await world(async(p,w)=>{ await applyWindowsUpdate(p,w,good,()=>{}); discardLeftover(p,w,()=>{}); assert.equal(existsSync(w),false); assert.equal(existsSync(p+'-anterior'),false); });
+  await world(async(p,w)=>{ writeFileSync(join(p,'notas'),'minhas'); await applyWindowsUpdate(p,w,good,()=>{}); discardLeftover(p,w,()=>{});
+    assert.equal(readFileSync(join(p+'-anterior','notas'),'utf8'),'minhas'); assert.equal(existsSync(w),false); });
+  await world(async(p,w)=>{ writeFileSync(join(w,'transaction.json'),JSON.stringify({project:p,phase:'switching'})); discardLeftover(p,w,()=>{}); assert.ok(existsSync(join(w,'termpad','version'))); });
+  await world(async(p,w)=>{ discardLeftover(p,w,()=>{}); assert.ok(existsSync(w),'sem registro da troca'); });
+});
+test('Windows: guias no pacote e termpad.cmd com fim de linha do Windows', () => {
+  for (const f of ['INSTALL-WINDOWS.md','INSTALL-WINDOWS.en.md']) assert.ok(belongsInPackage(f), f);
+  assert.match(readFileSync(new URL('../.gitattributes', import.meta.url),'utf8'), /^\*\.cmd text eol=crlf$/m);
 });

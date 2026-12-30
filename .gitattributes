@@ -1,0 +1,2 @@
+# O cmd.exe pode errar os saltos (goto) num arquivo com fim de linha só LF.
+*.cmd text eol=crlf

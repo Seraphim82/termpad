@@ -35,7 +35,7 @@ export type Alvo = keyof typeof NODE_SHA256;
 export const PACKAGE_MARKER = "pacote.json";
 
 const FOLDERS = ["src/", "public/", "shell/", "projeto/"];
-const FILES = new Set(["package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md", "README.en.md", "INSTALL.en.md", "INSTALL-LINUX.en.md", "termpad", "termpad.cmd"]);
+const FILES = new Set(["package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md", "README.en.md", "INSTALL.en.md", "INSTALL-LINUX.en.md", "INSTALL-WINDOWS.md", "INSTALL-WINDOWS.en.md", "termpad", "termpad.cmd"]);
 
 export function isAlvo(value: string | undefined): value is Alvo {
   return value !== undefined && Object.hasOwn(NODE_SHA256, value);

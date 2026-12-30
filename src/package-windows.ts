@@ -1,7 +1,7 @@
 /** Windows package updates run from a private copy, owned by a scheduled task, outside the service tree.
  * Both versions and the journal survive interruption. The task retries recovery at sign-in/every five minutes.
  */
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, win32 } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -10,6 +10,7 @@ import { WindowsService } from './service-windows.ts';
 import { ACL_SCRIPT, encoded, PowerShell, TASK_QUERY, windowsQuote } from './windows-service-tools.ts';
 import { Maintenance } from './maintenance.ts';
 import { downloadUpdate, RELEASE_URL, UpdateError } from './package-update.ts';
+import { detectIdioma, savedIdioma, setIdioma, tr } from './idioma.ts';
 
 type Service = { stop(remove: boolean): Promise<void>; start(): Promise<void> };
 const sleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
@@ -39,15 +40,15 @@ export async function applyWindowsUpdate(project: string, work: string, service:
       if (existsSync(project)) await move(project, next);
       await move(previous, project);
     }
-    if (!existsSync(project)) throw new UpdateError('Recuperação pendente: mantenha as pastas da atualização.');
+    if (!existsSync(project)) throw new UpdateError(tr('Recuperação pendente: mantenha as pastas da atualização.','Recovery pending: keep the update folders.'));
     await service?.start();
     await save('rolled-back');
-    log(service ? 'A versão anterior voltou e está funcionando. A candidata foi preservada.' : 'A pasta anterior foi restaurada. A candidata foi preservada.');
+    log(service ? tr('A versão anterior voltou e está funcionando.','The previous version is back and running.') : tr('A pasta anterior foi restaurada.','The previous folder was restored.'));
     return false;
   };
   if (existsSync(journal)) {
     const t = JSON.parse(readFileSync(journal,'utf8')) as Transaction;
-    if (t.project !== project) throw new UpdateError('Pasta de atualização inválida.');
+    if (t.project !== project) throw new UpdateError(tr('Pasta de atualização inválida.','Invalid update folder.'));
     if (t.phase === 'committed') return true;
     if (t.phase === 'rolled-back') return false;
     return recover();
@@ -59,12 +60,30 @@ export async function applyWindowsUpdate(project: string, work: string, service:
     await move(next, project);
     await service?.start();
     await save('committed');
-    log(`TermPad atualizado. Versão anterior preservada em ${previous}`);
+    log(tr('✅ termpad atualizado.','✅ termpad updated.'));
     return true;
   } catch {
-    log('A versão nova não ligou ou a pasta está em uso. Voltando para a anterior…');
+    log(tr('A versão nova não ligou ou a pasta está em uso. Voltando para a anterior…','The new version did not start or the folder is in use. Going back to the previous one…'));
     return recover();
   }
+}
+
+/** Depois do fim, apaga a versão que sobrou. Arquivo que a pessoa guardou na pasta fica, ao lado da instalação.
+ * Troca sem fim registrado não é tocada: as duas versões servem à recuperação. */
+export function discardLeftover(project: string, work: string, log: (line: string) => void): void {
+  let phase: string | undefined;
+  try { phase = (JSON.parse(readFileSync(join(work,'transaction.json'),'utf8')) as Transaction).phase; } catch { return; }
+  if (phase !== 'committed' && phase !== 'rolled-back') return;
+  const previous = join(work,'anterior');
+  try {
+    if (phase === 'committed' && existsSync(previous) && readdirSync(previous).some(n => !existsSync(join(project,n)))) {
+      let kept = `${project}-anterior`;
+      for (let i = 2; existsSync(kept); i++) kept = `${project}-anterior-${i}`;
+      renameSync(previous, kept);
+      log(tr(`Havia arquivos seus na pasta. Guardei a pasta antiga em ${kept}`,`Your own files were in the folder. I kept the old folder at ${kept}`));
+    }
+    rmSync(work,{recursive:true,force:true,maxRetries:20,retryDelay:250});
+  } catch { log(tr(`Não deu para apagar ${work}. Pode apagar essa pasta à mão.`,`Could not delete ${work}. You can delete that folder by hand.`)); }
 }
 
 /** The scheduler creates a separate process tree, so taskkill /T on the service cannot kill the updater.
@@ -107,7 +126,7 @@ export function launchWindowsUpdate(project: string, opts: { work?: string; stat
   const lock = join(dirname(project), '.'+win32.basename(project)+'.update-lock');
   // Exclusive file also prevents a CLI update racing with Atualizar tudo.
   try { writeFileSync(lock,'pending',{flag:'wx',mode:0o600}); }
-  catch { throw new UpdateError('Já há uma atualização ou recuperação pendente. Veja ~/.termpad/update.log.'); }
+  catch { throw new UpdateError(tr('Já há uma atualização ou recuperação pendente. Veja ~/.termpad/update.log.','An update or recovery is already pending. See ~/.termpad/update.log.')); }
   let worker: string | undefined;
   let taskName: string | undefined;
   try {
@@ -145,7 +164,7 @@ if (process.argv[2] === '--worker' && process.argv[1] === fileURLToPath(import.m
   let work = job.work;
   let terminal = false;
   const maintenance = job.state ? new Maintenance(job.state) : null;
-  if (job.lang) process.env.TERMPAD_LANG=job.lang;
+  setIdioma(detectIdioma({TERMPAD_LANG:job.lang},savedIdioma()));
   try {
     if(maintenance) { maintenance.owner=job.owner; maintenance.claim(); }
     if (!work) {
@@ -156,14 +175,15 @@ if (process.argv[2] === '--worker' && process.argv[1] === fileURLToPath(import.m
     }
     const service = new WindowsService({project:job.project});
     const config=service.config();
-    if (config && resolve(config.cwd).toLowerCase() !== resolve(job.project).toLowerCase()) throw new UpdateError('O serviço pertence a outra pasta. Nada foi alterado.');
-    if (job.state && !config) throw new UpdateError('Este servidor foi aberto à mão. Atualize pelo computador.');
+    if (config && resolve(config.cwd).toLowerCase() !== resolve(job.project).toLowerCase()) throw new UpdateError(tr('O serviço pertence a outra pasta. Nada foi alterado.','The service belongs to another folder. Nothing was changed.'));
+    if (job.state && !config) throw new UpdateError(tr('Este servidor foi aberto à mão. Atualize pelo computador.','This server was started by hand. Update it on the computer.'));
     const ok = !work || await applyWindowsUpdate(job.project,work,config ? service : null,console.log);
     terminal=true;
+    if (work) discardLeftover(job.project,work,console.log);
     maintenance?.finish(ok ? 'Servidor atualizado. O app do iPad é reinstalado pelo Mac.' : 'A atualização falhou. A versão anterior voltou.',!ok);
     if(!ok) process.exitCode=1;
   } catch {
-    console.log('Não foi possível concluir a atualização. Se a troca começou, a tarefa tentará recuperar em até cinco minutos ou no próximo login. Veja ~/.termpad/update.log.');
+    console.log(tr('Não foi possível concluir a atualização. Se a troca começou, o termpad tenta recuperar em até cinco minutos ou quando você entrar na conta.','Could not finish the update. If the switch had started, termpad tries to recover within five minutes or when you sign in.'));
     terminal = !work || !existsSync(join(work,'transaction.json'));
     if(terminal) maintenance?.finish('A atualização falhou. Nada foi alterado.',true);
     process.exitCode=1;
