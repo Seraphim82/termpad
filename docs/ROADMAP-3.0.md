@@ -173,7 +173,9 @@ O que fazer:
   ligar, quando a permissão da chave muda e a cada 5 min, e fecha de novo (`src/windows-private-state.ts`). Provado no Windows com uma permissão
   dada de propósito numa pasta de teste; falta ver com o Codex de verdade. Não impede que a pasta fique aberta por alguns segundos.
 - ✅ **HTTPS do Tailscale no Windows** (2026-12-30): ligado por `termpad setup`, sem administrador; certificado válido e aba aberta pelo endereço novo.
-  O primeiro acesso demorou mais de 24 s, até o certificado ficar pronto. Falta o TP Avisos no iPad.
+  O primeiro acesso demorou mais de 24 s, até o certificado ficar pronto. No iPad: conectado pelo QR novo, e o TP Avisos recebeu o teste do Windows.
+- ⬜ **TP Avisos mostra dois "Mac (macbook-air-de-luis)" iguais** (visto no iPad): dois servidores no mesmo computador, em portas diferentes, ficam
+  com o mesmo nome na lista. Mostrar também a porta quando o nome repetir.
 - ⏸ **Tocar no aviso do ntfy abre o ntfy, não o TermPad:** não será corrigido agora. Decisão do usuário em 2026-12-30: não vai usar o ntfy; o
   caminho é o "TP Avisos", que já abre o TermPad no computador certo e no Windows depende do HTTPS do Tailscale. Se voltar: campo `click` do ntfy
   com `termpad://abrir`.
