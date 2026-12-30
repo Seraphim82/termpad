@@ -15,6 +15,8 @@ import { basename, dirname, join } from "node:path";
 import { plistEnv, plistPathForHome } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses } from "./qr.ts";
+import { PowerShell } from "./windows-service-tools.ts";
+import { windowsConfigPath } from "./service-windows.ts";
 import { unitEnv, unitPathForHome } from "./systemd.ts";
 
 export const RELEASE_URL = "https://github.com/Seraphim82/termpad/releases/latest/download";
@@ -30,7 +32,7 @@ export interface Marker {
 export function readMarker(text: string): Marker | null {
   try {
     const m = JSON.parse(text) as Partial<Marker>;
-    const ok = /^\d+\.\d+\.\d+$/.test(m.version ?? "") && /^[0-9a-f]{40}$/.test(m.commit ?? "") && /^(darwin|linux)-(x64|arm64)$/.test(m.alvo ?? "");
+    const ok = /^\d+\.\d+\.\d+$/.test(m.version ?? "") && /^[0-9a-f]{40}$/.test(m.commit ?? "") && /^(?:(darwin|linux)-(x64|arm64)|win32-x64)$/.test(m.alvo ?? "");
     return ok ? { version: m.version!, commit: m.commit!, alvo: m.alvo! } : null;
   } catch {
     return null;
@@ -66,10 +68,14 @@ async function get(base: string, name: string): Promise<Buffer> {
 }
 
 /** Baixa, confere e abre a versão nova ao lado da pasta atual. null = já está na mais nova. */
-export async function downloadUpdate(projectDir: string, base: string, log: (l: string) => void): Promise<string | null> {
+export async function downloadUpdate(projectDir: string, base: string, log: (l: string) => void, deps: {
+  extract?: (archive: string, work: string, windows: boolean) => void;
+  probe?: (node: string, next: string) => void;
+} = {}): Promise<string | null> {
   const installed = installedMarker(projectDir);
   if (!installed) throw new UpdateError(tr("Esta pasta não foi instalada pelo pacote.", "This folder was not installed from the package."));
-  const name = `termpad-${installed.alvo}.tar.gz`;
+  const windows = installed.alvo === "win32-x64";
+  const name = `termpad-${installed.alvo}.${windows ? "zip" : "tar.gz"}`;
   const latest = readMarker((await get(base, `termpad-${installed.alvo}.json`)).toString("utf8"));
   if (!latest || latest.alvo !== installed.alvo) throw new UpdateError(tr("A versão publicada não serve para este computador. Nada foi alterado.", "The published version does not fit this computer. Nothing was changed."));
   const order = compareRelease(installed, latest);
@@ -88,11 +94,33 @@ export async function downloadUpdate(projectDir: string, base: string, log: (l: 
   try {
     const tar = join(work, name);
     writeFileSync(tar, data);
-    execFileSync("tar", ["-xzf", tar, "-C", work], { stdio: "ignore" });
+    if (deps.extract) deps.extract(tar, work, windows);
+    else if (windows) new PowerShell().json(`
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$z=[IO.Compression.ZipFile]::OpenRead($d.zip)
+try {
+ $root=[IO.Path]::GetFullPath($d.dest)+[IO.Path]::DirectorySeparatorChar
+ foreach($e in $z.Entries) {
+  $path=[IO.Path]::GetFullPath([IO.Path]::Combine($root,$e.FullName))
+  if (!$path.StartsWith($root,[StringComparison]::OrdinalIgnoreCase)) { throw 'Invalid archive path' }
+ }
+} finally { $z.Dispose() }
+[IO.Compression.ZipFile]::ExtractToDirectory($d.zip,$d.dest)
+$true | ConvertTo-Json`, {zip:tar,dest:work}, 120000);
+    else execFileSync("tar", ["-xzf", tar, "-C", work], { stdio: "ignore" });
     rmSync(tar);
     const next = join(work, "termpad");
-    if (readMarker(readFileSync(join(next, "pacote.json"), "utf8"))?.commit !== latest.commit) throw new Error("pacote trocado");
-    execFileSync(join(next, "runtime", "bin", "node"), ["-e", 'require("node-pty")'], { cwd: next, stdio: "ignore", timeout: 30_000 });
+    const inside = readMarker(readFileSync(join(next, "pacote.json"), "utf8"));
+    if (!inside || inside.commit !== latest.commit || inside.alvo !== latest.alvo || inside.version !== latest.version) throw new Error("pacote trocado");
+    const node = windows ? join(next,"runtime","node.exe") : join(next,"runtime","bin","node");
+    if (deps.probe) deps.probe(node,next);
+    else execFileSync(node, ["-e", windows ? `
+const path = require('node:path');
+const p = require('node-pty').spawn(path.join(process.env.SystemRoot || 'C:\\\\Windows','System32','WindowsPowerShell','v1.0','powershell.exe'), ['-NoLogo','-NoProfile','-NonInteractive','-Command',"Write-Output 'termpad-probe-ok'"], {cols:80, rows:24, useConptyDll:true});
+let output=''; p.onData(d => output+=d);
+p.onExit(({exitCode}) => process.exit(exitCode===0 && output.includes('termpad-probe-ok') ? 0 : 1));
+setTimeout(() => {p.kill();process.exit(1);},10000);
+` : 'require("node-pty")'], { cwd: next, stdio: "ignore", windowsHide:true, timeout: 30_000 });
     return work;
   } catch {
     rmSync(work, { recursive: true, force: true });
@@ -146,6 +174,12 @@ export async function applyUpdate(projectDir: string, work: string, restart: () 
 
 /** Arquivo do serviço que roda a partir desta pasta; null = nenhum. */
 export function serviceEnv(projectDir: string, platform: NodeJS.Platform = process.platform, home = homedir()): Record<string, string> | null {
+  if (platform === "win32") {
+    try {
+      const c = JSON.parse(readFileSync(windowsConfigPath(home),"utf8")) as {cwd:string;env:Record<string,string>};
+      return c.cwd.toLowerCase() === projectDir.toLowerCase() ? c.env : null;
+    } catch { return null; }
+  }
   const mac = platform === "darwin";
   const file = mac ? plistPathForHome(home) : unitPathForHome(home);
   if (!existsSync(file)) return null;
@@ -274,6 +308,12 @@ export async function updatePackage(projectDir: string): Promise<number> {
   try {
     const work = await downloadUpdate(projectDir, process.env.TERMPAD_PACOTE_URL || RELEASE_URL, log); // TERMPAD_PACOTE_URL: só para testes
     if (!work) return 0;
+    if (process.platform === "win32") {
+      const { launchWindowsUpdate } = await import("./package-windows.ts");
+      launchWindowsUpdate(projectDir,{work});
+      log(tr("Atualização iniciada fora do serviço. Resultado: ~/.termpad/update.log", "Update started outside the service. Result: ~/.termpad/update.log"));
+      return 0;
+    }
     if (!process.env.TERMPAD || serviceEnv(projectDir) === null) return (await finishUpdate(projectDir, work, log)) ? 0 : 1;
     log(tr("Trocando a versão. As abas do termpad vão fechar agora; o iPad reconecta em alguns segundos.", "Switching versions. The termpad tabs will close now; the iPad reconnects in a few seconds."));
     log(tr("Resultado: ~/.termpad/update.log", "Result: ~/.termpad/update.log"));

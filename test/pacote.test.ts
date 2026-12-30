@@ -28,11 +28,11 @@ test("pacote: toda pasta que o código abre a partir da raiz do projeto está in
 test("pacote: Node oficial, por HTTPS, com versão que o termpad aceita e SHA-256 de cada alvo", () => {
   const [major, minor] = NODE_VERSION.split(".").map(Number) as [number, number];
   assert.ok(major > 23 || (major === 23 && minor >= 6));
-  assert.equal(new Set(Object.values(NODE_SHA256)).size, 4);
+  assert.equal(new Set(Object.values(NODE_SHA256)).size, 5);
   for (const alvo of Object.keys(NODE_SHA256)) {
     assert.ok(isAlvo(alvo));
     const n = nodeArchive(alvo);
-    assert.equal(n.url, `https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-${alvo}.tar.gz`);
+    assert.equal(n.url, `https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-${alvo === "win32-x64" ? "win-x64.zip" : alvo + ".tar.gz"}`);
     assert.match(n.sha256, /^[0-9a-f]{64}$/);
   }
 });
@@ -47,7 +47,7 @@ test("pacote: download adulterado ou cortado é recusado", () => {
 });
 
 test("pacote: alvo desconhecido não passa", () => {
-  for (const a of [undefined, "", "win32-x64", "darwin", "toString", "__proto__"]) assert.equal(isAlvo(a), false, String(a));
+  for (const a of [undefined, "", "win32-arm64", "darwin", "toString", "__proto__"]) assert.equal(isAlvo(a), false, String(a));
 });
 
 test("pacote: do node-pty fica só o binário do alvo", () => {
