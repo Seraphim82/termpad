@@ -12,7 +12,8 @@ import { closeSync, cpSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openS
 import { isIP } from "node:net";
 import { homedir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { assertRealPath, preservePrevious } from "./package-preserve.ts";
+import { readInventory } from "./package-inventory.ts";
+import { assertRealPath, restorePrevious } from "./package-preserve.ts";
 import { plistEnv, plistPathForHome, SERVICE_LABEL } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses } from "./qr.ts";
@@ -150,8 +151,11 @@ export async function applyUpdate(projectDir: string, work: string, restart: () 
   let moved = false, switched = false;
   try {
     await stop();
-    // Only this personal setting must stay at its active path; never copy through a link.
-    if (existsSync(join(projectDir, signing))) {
+    // Legacy packages keep the complete tree; retain their signing setting at its active path.
+    // With an inventory, all personal files return only after the service answers.
+    let inventoried = false;
+    try { readInventory(projectDir); inventoried = true; } catch { /* full preservation fallback */ }
+    if (!inventoried && existsSync(join(projectDir, signing))) {
       assertRealPath(join(projectDir, signing), projectDir);
       assertRealPath(join(next, signing), next);
       mkdirSync(dirname(join(next, signing)), {recursive:true});
@@ -173,8 +177,7 @@ export async function applyUpdate(projectDir: string, work: string, restart: () 
     return false;
   }
   const extras = readdirSync(previous).filter((n) => n !== ".DS_Store" && !existsSync(join(projectDir, n)));
-  const kept = preservePrevious(projectDir, previous, extras.length > 0, log);
-  if (extras.length) log(`Arquivos: ${extras.slice(0, 3).join(", ")}. ${kept}`);
+  restorePrevious(projectDir, previous, extras.length > 0, log);
   rmSync(work, { recursive: true, force: true });
   return true;
 }

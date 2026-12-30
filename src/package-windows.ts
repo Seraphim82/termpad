@@ -2,7 +2,7 @@
  * Both versions and the journal survive interruption. The task retries recovery at sign-in/every five minutes.
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { assertRealPath, preservePrevious } from './package-preserve.ts';
+import { assertRealPath, restorePrevious } from './package-preserve.ts';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, win32 } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -99,7 +99,7 @@ export function discardLeftover(project: string, work: string, log: (line: strin
   const previous = join(work,'anterior');
   try {
     if (phase === 'committed' && existsSync(previous)) {
-      preservePrevious(project, previous, hasPersonalFiles(previous), log);
+      restorePrevious(project, previous, hasPersonalFiles(previous), log);
     }
     rmSync(work,{recursive:true,force:true,maxRetries:20,retryDelay:250});
   } catch { log(tr(`Não deu para concluir a limpeza de ${work}. Mantenha essa pasta para recuperação.`,`Could not finish cleanup of ${work}. Keep this folder for recovery.`)); }
