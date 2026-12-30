@@ -28,6 +28,7 @@
  * `prompt gemini` (fase C): a Notification `ToolPermission` dispara com a pergunta já na tela; o
  * hook só conta ao termpad e sai. O Gemini não deixa o hook aprovar: o cartão só tem Negar.
  */
+import { resolve, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type BuiltDiff, buildApprovalDiff, checkUncommitted, GIT_CHECK_BUDGET_MS } from "./approval-diff.ts";
 import { APPROVAL_WAIT_MS, describeToolInput, sanitizeApprovalText, sanitizeToolName } from "./approvals.ts";
@@ -309,6 +310,19 @@ async function main(): Promise<void> {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+export function isSameEntryPath(
+  selfPath: string,
+  argv1: string | undefined,
+  platform: NodeJS.Platform = process.platform,
+): boolean {
+  if (!argv1) return false;
+  if (argv1 === selfPath) return true;
+  if (platform === "win32") {
+    return win32.resolve(argv1).toLowerCase() === win32.resolve(selfPath).toLowerCase();
+  }
+  return resolve(argv1) === resolve(selfPath);
+}
+
+if (isSameEntryPath(fileURLToPath(import.meta.url), process.argv[1])) {
   main().finally(() => process.exit(0));
 }

@@ -3,8 +3,9 @@
  * `/usage`: não chama modelo nenhum (0 rodadas, custo 0) e não gasta cota. Sai em inglês, em texto, e daqui só
  * saem números e horas.
  */
+import type { spawn } from "node:child_process";
 import { tmpdir } from "node:os";
-import { cachedCommand, execUsageCommand, findAgentExecutable, type UsageSource, type UsageWindow } from "./usage.ts";
+import { cachedCommand, execUsageCommand, findAgentExecutable, isExecutableFileFor, type UsageSource, type UsageWindow } from "./usage.ts";
 
 /** Sem gravar conversa e sem carregar configurações, hooks nem MCP da pessoa: consultar não pode ter efeito nenhum. */
 export const CLAUDE_USAGE_ARGS: readonly string[] = [
@@ -82,15 +83,30 @@ export function createClaudeUsage(opts: {
   shellArgs?: string[];
   now?: () => number;
   timeoutMs?: number;
+  platform?: NodeJS.Platform;
+  isExecutable?: (path: string) => boolean;
+  spawnImpl?: typeof spawn;
 }): UsageSource {
+  const platform = opts.platform ?? process.platform;
   return cachedCommand({
     clock: opts.now ?? Date.now,
     cacheMs: CLAUDE_CACHE_MS,
     errorCacheMs: 60_000,
+    isExecutable: (p) => isExecutableFileFor(p, platform, opts.isExecutable),
     find: () => findAgentExecutable("claude", opts),
     // Fora de qualquer projeto: a consulta não lê o CLAUDE.md nem as regras da pasta do serviço.
     run: (executable) =>
-      execUsageCommand({ executable, args: CLAUDE_USAGE_ARGS, cwd: tmpdir(), env: opts.env, home: opts.home, timeoutMs: opts.timeoutMs ?? 15_000 }),
+      execUsageCommand({
+        executable,
+        args: CLAUDE_USAGE_ARGS,
+        cwd: tmpdir(),
+        env: opts.env,
+        home: opts.home,
+        timeoutMs: opts.timeoutMs ?? 15_000,
+        platform,
+        isExecutable: opts.isExecutable,
+        spawnImpl: opts.spawnImpl,
+      }),
     parse: (stdout, readAt) => {
       const windows = parseClaudeUsage(stdout, readAt);
       return windows.length > 0 ? { readAt, windows } : null;
