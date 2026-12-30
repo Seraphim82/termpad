@@ -68,15 +68,31 @@ export async function applyWindowsUpdate(project: string, work: string, service:
   }
 }
 
+/** Há algo que o pacote antigo não trouxe, em qualquer subpasta? Sem a lista dele, compara com a versão nova. Na dúvida, sim. */
+export function hasPersonalFiles(previous: string, project: string): boolean {
+  let shipped: Set<string> | null = null;
+  try {
+    const list: unknown = JSON.parse(readFileSync(join(previous,'arquivos.json'),'utf8'));
+    if (Array.isArray(list)) shipped = new Set(list.map(f => String(f).toLowerCase()));
+  } catch { /* pacote sem lista */ }
+  const walk = (dir: string): boolean => readdirSync(join(previous,dir),{withFileTypes:true}).some(e => {
+    const path = dir ? `${dir}/${e.name}` : e.name;
+    if (e.isDirectory()) return walk(path);
+    return shipped ? !shipped.has(path.toLowerCase()) : !existsSync(join(project,path));
+  });
+  return walk('');
+}
+
 /** Depois do fim, apaga a versão que sobrou. Arquivo que a pessoa guardou na pasta fica, ao lado da instalação.
- * Troca sem fim registrado não é tocada: as duas versões servem à recuperação. */
-export function discardLeftover(project: string, work: string, log: (line: string) => void): void {
-  let phase: string | undefined;
-  try { phase = (JSON.parse(readFileSync(join(work,'transaction.json'),'utf8')) as Transaction).phase; } catch { return; }
+ * Troca sem fim registrado não é tocada: as duas versões servem à recuperação.
+ * O instalador de uma linha, que não usa o registro, chama com `done` depois que a versão nova ligou. */
+export function discardLeftover(project: string, work: string, log: (line: string) => void, done?: 'committed'): void {
+  let phase: string | undefined = done;
+  if (!phase) try { phase = (JSON.parse(readFileSync(join(work,'transaction.json'),'utf8')) as Transaction).phase; } catch { return; }
   if (phase !== 'committed' && phase !== 'rolled-back') return;
   const previous = join(work,'anterior');
   try {
-    if (phase === 'committed' && existsSync(previous) && readdirSync(previous).some(n => !existsSync(join(project,n)))) {
+    if (phase === 'committed' && existsSync(previous) && hasPersonalFiles(previous, project)) {
       let kept = `${project}-anterior`;
       for (let i = 2; existsSync(kept); i++) kept = `${project}-anterior-${i}`;
       renameSync(previous, kept);

@@ -215,3 +215,11 @@ test('Windows: guias no pacote e termpad.cmd com fim de linha do Windows', () =>
   for (const f of ['INSTALL-WINDOWS.md','INSTALL-WINDOWS.en.md']) assert.ok(belongsInPackage(f), f);
   assert.match(readFileSync(new URL('../.gitattributes', import.meta.url),'utf8'), /^\*\.cmd text eol=crlf$/m);
 });
+
+test('Windows: arquivo da pessoa em subpasta também conta; arquivo que a versão nova deixou de trazer, não', async () => {
+  const good={stop:async()=>{},start:async()=>{}};
+  const both=(p:string,w:string)=>{ for (const d of [p,join(w,'termpad')]) { mkdirSync(join(d,'projeto')); writeFileSync(join(d,'projeto','modelo'),'x'); } writeFileSync(join(p,'velho'),'x'); writeFileSync(join(p,'arquivos.json'),JSON.stringify(['version','velho','arquivos.json','projeto/modelo'])); };
+  await world(async(p,w)=>{ both(p,w); await applyWindowsUpdate(p,w,good,()=>{}); discardLeftover(p,w,()=>{}); assert.equal(existsSync(w),false); assert.equal(existsSync(p+'-anterior'),false); });
+  await world(async(p,w)=>{ both(p,w); writeFileSync(join(p,'projeto','notas.txt'),'minhas'); await applyWindowsUpdate(p,w,good,()=>{}); discardLeftover(p,w,()=>{});
+    assert.equal(readFileSync(join(p+'-anterior','projeto','notas.txt'),'utf8'),'minhas'); });
+});

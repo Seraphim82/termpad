@@ -66,7 +66,8 @@ test("id: outro programa na mesma porta não passa pelo primeiro; sem linha de c
   const list = (line: unknown, pid = 4200) => listPortsWindows(async (f) => (f.endsWith("netstat.exe") ? NETSTAT.replaceAll("4200", String(pid)) : JSON.stringify([{ pid, name: "node.exe", line }]))).then((l) => l.find((p) => p.port === 5173)!);
   const a = await list("node C:\\um\\vite.js");
   assert.equal(a.owned, true);
-  assert.equal((await list("node C:\\um\\vite.js", 4999)).id, a.id, "reiniciado: continua o mesmo");
+  assert.equal((await list("node C:\\um\\vite.js")).id, a.id);
+  assert.notEqual((await list("node C:\\um\\vite.js", 4999)).id, a.id, "mesma linha em outro processo pode ser outro projeto");
   assert.notEqual((await list("node C:\\outro\\vite.js")).id, a.id);
   assert.equal((await list("")).owned, undefined);
   assert.doesNotMatch(JSON.stringify(a), /vite/, "a linha de comando não sai daqui");

@@ -34,6 +34,9 @@ export type Alvo = keyof typeof NODE_SHA256;
 /** Nome do arquivo que identifica uma instalação feita por pacote (sem Git). */
 export const PACKAGE_MARKER = "pacote.json";
 
+/** Lista do que o pacote do Windows trouxe: ao atualizar, o que não estiver nela é da pessoa e não se apaga. */
+export const PACKAGE_LIST = "arquivos.json";
+
 const FOLDERS = ["src/", "public/", "shell/", "projeto/"];
 const FILES = new Set(["package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md", "README.en.md", "INSTALL.en.md", "INSTALL-LINUX.en.md", "INSTALL-WINDOWS.md", "INSTALL-WINDOWS.en.md", "termpad", "termpad.cmd"]);
 
@@ -254,6 +257,7 @@ export async function buildPackage(projectDir: string, alvo: Alvo, outDir: strin
       if (warning && process.env.CI) throw new Error(warning);
       if (warning) console.log(`⚠️ ${warning}`);
     }
+    if (alvo === "win32-x64") writeFileSync(join(app, PACKAGE_LIST), JSON.stringify([...filesUnder(app), PACKAGE_LIST].map((f) => f.replaceAll("\\", "/")).sort()));
     mkdirSync(outDir, { recursive: true });
     const name = `termpad-${alvo}.${alvo === "win32-x64" ? "zip" : "tar.gz"}`;
     const out = join(outDir, name);

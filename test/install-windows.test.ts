@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { detectIdioma } from "../src/idioma.ts";
-import { windowsTailscaleHint } from "../src/setup.ts";
+import { windowsStartCommand, windowsTailscaleHint } from "../src/setup.ts";
 
 const file = fileURLToPath(new URL("../install-windows.ps1", import.meta.url));
 const text = readFileSync(file, "utf8");
@@ -52,4 +52,14 @@ test("PowerShell de verdade aceita o texto sem erro de escrita", { skip: process
   const script = "$e = $null; [void][Management.Automation.Language.Parser]::ParseInput([IO.File]::ReadAllText($env:TP_FILE), [ref]$null, [ref]$e); $e | ForEach-Object { $_.Message }";
   const r = spawnSync(ps, ["-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", env: { ...process.env, TP_FILE: file } });
   assert.deepEqual([r.stdout.trim(), r.status], ["", 0]);
+});
+
+test("troca pela metade: a versão anterior nunca é apagada", () => {
+  assert.match(code, /MoveFolder \$dir \$old; \$pending = \$true/);
+  assert.match(code, /finally \{\s*if \(\$pending\)[^\n]*\n\s*elseif \(\$work/);
+  assert.ok(code.indexOf("$pending = $false\n    if ($old)") > code.indexOf("The new version did not start"), "só depois de a nova ligar");
+});
+
+test("ligar à mão no Windows: comando do pacote, com o endereço escolhido e apóstrofo protegido", () => {
+  assert.equal(windowsStartCommand("C:\\Users\\D'Ávila\\TermPad", "100.64.0.1"), "$env:TERMPAD_HOST='100.64.0.1'; & 'C:\\Users\\D''Ávila\\TermPad\\termpad.cmd' start");
 });

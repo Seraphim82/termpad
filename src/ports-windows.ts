@@ -3,8 +3,9 @@
  *
  * O `netstat` diz porta e PID; o PowerShell confirma quais desses programas são da própria conta. Os dois rodam por caminho fixo e
  * com argumentos separados. O estado não é lido pelo nome, porque o Windows traduz ("LISTENING", "OUVINDO"): quem escuta é
- * quem não tem o outro lado (endereço remoto zerado, porta 0). A pasta do programa o Windows não informa: a linha de
- * comando entra no `id`, só como resumo, para outro programa na mesma porta não passar pelo primeiro.
+ * quem não tem o outro lado (endereço remoto zerado, porta 0). A pasta do programa o Windows não informa: o `id`
+ * leva o PID e um resumo da linha de comando. Programa reiniciado conta como outro, e a liberação dele fecha: sem a pasta, não
+ * dá para saber se é o mesmo projeto.
  */
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -66,7 +67,7 @@ export async function listPortsWindows(run: RunTool = runTool, root = process.en
   const listeners: RawListener[] = sockets.flatMap((s) => (names.has(s.pid) ? [{ ...s, command: names.get(s.pid)! }] : []));
   return groupListeners(listeners, new Map()).map((e) => {
     if (!e.pids.every((pid) => lines.has(pid))) return e; // sem a linha de comando, aparece na lista mas não dá para liberar
-    const key = createHash("sha256").update(JSON.stringify([...new Set(e.pids.map((pid) => lines.get(pid)))].sort())).digest("hex");
+    const key = createHash("sha256").update(JSON.stringify([...e.pids].sort((a, b) => a - b).map((pid) => [pid, lines.get(pid)]))).digest("hex");
     return { ...e, id: portId(e.port, e.command, key), owned: true };
   });
 }

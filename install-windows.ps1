@@ -41,6 +41,7 @@ function Install-TermPad {
   }
 
   $work = $null
+  $pending = $false # troca pela metade: a versão anterior está só em $work
   try {
     Write-Host ''
     Say '=== Instalador do termpad (Windows) ===' '=== termpad installer (Windows) ==='
@@ -104,13 +105,13 @@ function Install-TermPad {
         if ((Quiet $node @('--input-type=module', '-e', $stop) $new) -ne 0) { Fail 'Não consegui parar o termpad que está ligado. Nada foi trocado.' 'Could not stop the running termpad. Nothing was replaced.' }
       }
       $old = Join-Path $work 'anterior'
-      try { MoveFolder $dir $old } catch {
+      try { MoveFolder $dir $old; $pending = $true } catch {
         if ($running) { Quiet (Join-Path $dir 'runtime\node.exe') @('src\service.ts', 'install') $dir | Out-Null }
         Fail "Não consegui trocar $dir (algum programa está usando a pasta?). A versão anterior continua lá." "Could not replace $dir (is a program using the folder?). The previous version is still there."
       }
     }
     try { MoveFolder $new $dir } catch {
-      if ($old) { MoveFolder $old $dir; if ($running) { Quiet (Join-Path $dir 'runtime\node.exe') @('src\service.ts', 'install') $dir | Out-Null } }
+      if ($old) { MoveFolder $old $dir; $pending = $false; if ($running) { Quiet (Join-Path $dir 'runtime\node.exe') @('src\service.ts', 'install') $dir | Out-Null } }
       Fail "Não consegui criar $dir. Nada foi trocado." "Could not create $dir. Nothing was replaced."
     }
     $node = Join-Path $dir 'runtime\node.exe'
@@ -119,8 +120,10 @@ function Install-TermPad {
       try { & $node 'src\service.ts' 'install'; $code = $LASTEXITCODE } finally { Pop-Location }
       if ($code -ne 0) {
         if ($old) {
+          Quiet $node @('--input-type=module', '-e', $stop) $dir | Out-Null
           MoveFolder $dir (Join-Path $work 'falhou')
           MoveFolder $old $dir
+          $pending = $false
           Quiet $node @('src\service.ts', 'install') $dir | Out-Null
           Fail 'A versão nova não ligou, e a anterior voltou para o lugar.' 'The new version did not start, and the previous one was put back.'
         }
@@ -134,6 +137,14 @@ function Install-TermPad {
       try { & $node 'src\setup.ts' } finally { Pop-Location }
     }
 
+    $pending = $false
+    if ($old) {
+      $env:TP_DIR = $dir; $env:TP_WORK = $work
+      $clean = "const m = await import('./src/package-windows.ts'); m.discardLeftover(process.env.TP_DIR, process.env.TP_WORK, console.log, 'committed')"
+      Push-Location -LiteralPath $dir
+      try { & $node '--input-type=module' '-e' $clean; $work = $null } finally { Pop-Location; Remove-Item Env:TP_DIR, Env:TP_WORK }
+    }
+
     $command = "& `"$dir\termpad.cmd`""
     Write-Host ''
     Say "Mostrar um QR novo:     $command qr" "Show a new QR:      $command qr"
@@ -143,7 +154,8 @@ function Install-TermPad {
     Write-Host ''
     Write-Host ('❌ ' + $_.Exception.Message) -ForegroundColor Red
   } finally {
-    if ($work -and (Test-Path -LiteralPath $work)) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+    if ($pending) { Say "⚠️ A versão anterior está guardada em $work\anterior. Não apague: mova essa pasta de volta para $dir." "⚠️ The previous version is kept in $work\anterior. Do not delete it: move that folder back to $dir." }
+    elseif ($work -and (Test-Path -LiteralPath $work)) { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
     $env:TERMPAD_LANG = $langBefore
   }
 }

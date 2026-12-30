@@ -8,7 +8,7 @@ import { pairingFileFor } from "./pairing.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { loadOrCreateToken } from "./auth.ts";
@@ -223,6 +223,11 @@ export function windowsTailscaleHint(state: TailscaleState): string[] {
   ];
 }
 
+/** O pacote do Windows não traz npm: o comando completo, com o endereço escolhido, para colar no PowerShell. */
+export function windowsStartCommand(projectDir: string, host: string): string {
+  return `$env:TERMPAD_HOST='${host}'; & '${win32.join(projectDir, "termpad.cmd").replaceAll("'", "''")}' start`;
+}
+
 async function runWizard(): Promise<void> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const askYesNo = async (question: string, defaultYes = true): Promise<boolean> => {
@@ -384,7 +389,8 @@ async function runWizard(): Promise<void> {
       } else {
         const config = loadConfig({ ...process.env, TERMPAD_HOST: chosenHost });
         const token = config.token ?? loadOrCreateToken(config.tokenFile);
-        console.log(tr("\nPara iniciar manualmente quando quiser, rode: `npm start`.\n", "\nTo start it by hand whenever you want, run: `npm start`.\n"));
+        const start = isWindows ? windowsStartCommand(projectDir, chosenHost) : "npm start";
+        console.log(tr(`\nPara iniciar manualmente quando quiser, rode: \`${start}\`.\n`, `\nTo start it by hand whenever you want, run: \`${start}\`.\n`));
         await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName, pairingFile: pairingFileFor(config.tokenFile), openWindow: true });
       }
     } else {
