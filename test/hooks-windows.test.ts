@@ -396,6 +396,8 @@ test("claude-hook no Windows: isSameEntryPath (c: vs C:, / vs \\), caminho real 
   const hookEnv = {
     PATH: process.env.PATH ?? "",
     ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
+    // O bash do Mac lê o ~/.bashrc quando a entrada é um soquete (como no spawnSync): pasta vazia, para o da conta não interferir.
+    HOME: newDir("casa-vazia"),
     TERMPAD_NOTIFY_URL: "http://127.0.0.1:1/api/notify",
     TERMPAD_NOTIFY_KEY: "chave-efemera",
     TERMPAD_SESSION: "1b4e28ba-2fa1-4d3b-9c3a-0123456789ab",
