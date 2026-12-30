@@ -63,7 +63,7 @@ test("pergunta aberta: conhecida não recebe nada; desconhecida não recebe Ente
   assert.deepEqual(a.pty.written, []);
   const b = open();
   b.pty.echo = false;
-  assert.deepEqual(await sendMark(b.session, mark(), opts), { ok: true, started: false });
+  assert.deepEqual(await sendMark(b.session, mark(), opts), { ok: false, error: "not_shown" }, "não apareceu: não pode dizer que foi entregue");
   assert.equal(b.pty.written.includes("\r"), false);
 });
 
@@ -94,6 +94,27 @@ test("IA do npm (aparece como node) vale; um programa node qualquer, não", asyn
     assert.equal(r.ok, want, args);
     assert.equal(pty.written.length > 0, want);
   }
+});
+
+test("tecla durante a última conferência da IA: sem Enter", async () => {
+  const pty = new AgentPty();
+  pty.process = "node";
+  let checks = 0;
+  const session: Session = new Session(pty, { ttlMs: 60_000, scrollbackChars: 20_000, shellMarks: false, frontArgs: async () => {
+    if (++checks === 2) session.write("x");
+    return "node /usr/local/bin/codex";
+  } }, () => {});
+  assert.deepEqual(await sendMark(session, mark(), opts), { ok: true, started: false });
+  assert.equal(checks, 2);
+  assert.equal(pty.written.includes("\r"), false);
+  session.dispose();
+});
+
+test("aba fechada no meio do envio não vira sucesso", async () => {
+  const { pty, session } = open();
+  pty.echo = false;
+  pty.onPaste = () => { setTimeout(() => session.dispose(), 5); };
+  assert.deepEqual(await sendMark(session, mark(), opts), { ok: false, error: "no_session" });
 });
 
 test("Windows: em `claude; cmd` a IA pode já ter saído, então nada é enviado", async () => {

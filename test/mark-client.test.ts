@@ -45,7 +45,7 @@ test("o site em teste não recebe ponte nem dados do TermPad, e o canal é remov
 test("desfazer tira só o último traço, e outro site não joga fora uma marcação não enviada", () => {
   assert.match(preview, /canvas\.drawing\.strokes\.removeLast\(\)/);
   assert.doesNotMatch(preview, /undoManager/);
-  const change = preview.slice(preview.indexOf(".onChange(of: request.url)"), preview.indexOf(".onChange(of: bridge.previewShown)"));
+  const change = preview.slice(preview.indexOf(".onChange(of: request)"), preview.indexOf(".onChange(of: bridge.previewShown)"));
   assert.match(change, /if hasWork \{ message = [^\n]+\}\s*else \{ reset\(\) \}/);
 });
 
@@ -71,7 +71,19 @@ test("recusa guarda a marcação, e tentar de novo não sobe a mesma imagem outr
 });
 
 test("marcação não enviada segura o fechamento da página por outro sistema", () => {
-  assert.match(read("ios/Termpad/ContentView.swift"), /hasUnsaved: confirmed \? false : \(victim\.markPending \? true : latestRisk\)/);
+  const content = read("ios/Termpad/ContentView.swift");
+  const switchPage = content.slice(content.indexOf("private func switchPage("), content.indexOf("private func openLinked()"));
+  assert.match(switchPage, /if let victim, victim\.markPending, !confirmed \{\s*switchSource = source\s*ask\(\)\s*return/);
+  assert.ok(switchPage.indexOf("victim.markPending") < switchPage.indexOf("!victim.needsRevival"), "vale mesmo com a página do terminal encerrada");
   assert.match(preview, /\.onChange\(of: hasWork\) \{ _, pending in bridge\.markPending = pending \}/);
   assert.match(preview, /"page": \(model\.frozenURL/);
+});
+
+test("abrir um site por outra aba não troca o destino de uma marcação já feita", () => {
+  assert.match(preview, /let info = \["session": current\.session/);
+  assert.match(preview, /private var current: PreviewRequest \{ opened \?\? request \}/);
+});
+
+test("dois toques em Marcar tiram uma foto só", () => {
+  assert.match(preview, /guard !freezing, frozen == nil else \{ return \}\s*freezing = true/);
 });

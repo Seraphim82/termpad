@@ -395,14 +395,21 @@ struct ContentView: View {
 
     private func switchPage(to target: ServerProfile, confirmed: Bool, source: UUID?, epoch: UUID,
                             valid: () -> Bool, ask: () -> Void) async {
-        if let victim = pages.victim(target.id, sameSystem: vault.sameSystem(as: target.id)), !victim.needsRevival {
+        let victim = pages.victim(target.id, sameSystem: vault.sameSystem(as: target.id))
+        // A marcação é do app: continua viva mesmo se a página do terminal dela já morreu.
+        if let victim, victim.markPending, !confirmed {
+            switchSource = source
+            ask()
+            return
+        }
+        if let victim, !victim.needsRevival {
             let latestRisk = await victim.prepareSystemSwitch(confirmed: confirmed)
             guard !Task.isCancelled, contextIsCurrent(source: source, epoch: epoch),
                   valid() else {
                 victim.cancelPreparedSwitch(); return
             }
             let action = SystemSwitchRules.request(sameSystem: false, saved: true, online: true,
-                hasUnsaved: confirmed ? false : (victim.markPending ? true : latestRisk))
+                hasUnsaved: confirmed ? false : latestRisk)
             if action == .confirm {
                 victim.cancelPreparedSwitch()
                 switchSource = source

@@ -76,7 +76,7 @@ export function echoed(output: string, code: string): boolean {
     .includes(code);
 }
 
-export type MarkResult = { ok: true; started: boolean } | { ok: false; error: "no_session" | "no_image" | "no_agent" | "question_open" | "busy" };
+export type MarkResult = { ok: true; started: boolean } | { ok: false; error: "no_session" | "no_image" | "no_agent" | "question_open" | "busy" | "not_shown" };
 
 export interface MarkOptions {
   uploadDir: string;
@@ -111,12 +111,17 @@ export async function sendMark(session: Session | undefined, m: MarkRequest, o: 
     const mine = session.inputs;
     const until = Date.now() + (o.echoWaitMs ?? 4_000);
     while (!echoed(session.outputSince(from), code)) {
-      if (session.closed || Date.now() >= until) return { ok: true, started: false };
+      // Sem ver a linha, não dá para dizer que chegou: a marcação fica com a pessoa.
+      if (session.closed) return { ok: false, error: "no_session" };
+      if (Date.now() >= until) return { ok: false, error: "not_shown" };
       await pause(50);
     }
     await pause(o.settleMs ?? 200);
     // Texto que a pessoa já tinha escrito, tecla dela no meio ou pergunta nova: o Enter fica com ela.
-    if (draft || session.inputs !== mine || !(await session.agentInFront()) || session.closed || o.questionOpen()) return { ok: true, started: false };
+    // A consulta à IA demora; o resto é conferido depois dela, sem nenhuma espera até o Enter.
+    const agent = await session.agentInFront();
+    if (session.closed) return { ok: false, error: "no_session" };
+    if (!agent || draft || session.inputs !== mine || o.questionOpen()) return { ok: true, started: false };
     session.write("\r");
     return { ok: true, started: true };
   } finally {

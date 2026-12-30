@@ -7,6 +7,7 @@ const ERRORS = /** @type {Record<string, string>} */ ({
   no_session: "A aba de onde você abriu este site foi fechada. Volte ao terminal, escolha outra aba e abra o site de novo pelo 🔌.",
   no_agent: "Não há uma IA aberta nessa aba, então nada foi enviado. Volte ao terminal, abra a IA e envie de novo.",
   question_open: "A IA está esperando uma resposta sua. Responda no terminal e envie de novo.",
+  not_shown: "O pedido não apareceu na tela da IA, então não apertei Enter. Veja no terminal se ela está ocupada ou perguntando algo antes de enviar de novo.",
   busy: "Outro envio para essa aba ainda está em andamento. Espere um instante.",
   no_image: "A imagem não chegou ao computador. Tente de novo.",
   uploads_disabled: "O envio de arquivos está desligado neste computador.",
