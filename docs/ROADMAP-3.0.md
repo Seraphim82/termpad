@@ -169,8 +169,11 @@ O que fazer:
   Causa provada: a proteção do Codex no Windows dá às contas dela (`CodexSandboxUsers`) permissão na pasta onde ele roda; aberto na pasta da
   pessoa, isso inclui `~/.termpad`, onde fica a chave. A instalação tentava fechar a pasta com `Set-Acl`, que sem administrador falha. Agora usa
   outra forma, testada sem administrador. O motivo da falha também passou a aparecer na tela, e cada passo tem 20 s em vez de 6.
-- ⬜ **Fechar a pasta da chave também sem reinstalar:** o Codex pode reabrir `~/.termpad` cada vez que rodar na pasta da pessoa, e hoje o TermPad
-  só fecha ao instalar ou atualizar. Conferir ao ligar o servidor e de tempos em tempos.
+- ✅ **Fechar a pasta da chave também sem reinstalar:** o Codex pode reabrir `~/.termpad` cada vez que rodar na pasta da pessoa. O servidor confere ao
+  ligar, quando a permissão da chave muda e a cada 5 min, e fecha de novo (`src/windows-private-state.ts`). Provado no Windows com uma permissão
+  dada de propósito numa pasta de teste; falta ver com o Codex de verdade. Não impede que a pasta fique aberta por alguns segundos.
+- ✅ **HTTPS do Tailscale no Windows** (2026-12-30): ligado por `termpad setup`, sem administrador; certificado válido e aba aberta pelo endereço novo.
+  O primeiro acesso demorou mais de 24 s, até o certificado ficar pronto. Falta o TP Avisos no iPad.
 - ⏸ **Tocar no aviso do ntfy abre o ntfy, não o TermPad:** não será corrigido agora. Decisão do usuário em 2026-12-30: não vai usar o ntfy; o
   caminho é o "TP Avisos", que já abre o TermPad no computador certo e no Windows depende do HTTPS do Tailscale. Se voltar: campo `click` do ntfy
   com `termpad://abrir`.
@@ -183,14 +186,9 @@ O que fazer:
   comando começava com aspas, que ali é erro. Agora começa pelo `cmd.exe`, que vale no PowerShell e no `cmd`. O ajuste do `codex:setup` também
   não existia no Windows: as abas já abrem com ele quando os avisos do Codex estão ligados. Conferido no iPad com o Codex
   de verdade.
-- ⬜ **A primeira aba volta sem a pergunta** (relatado pelo usuário em 2026-12-30, nos três sistemas): depois de atualizar ou reiniciar
-  o servidor e dar ⌘R, a aba que está na tela não mostra "Como você quer trabalhar?".
-  - Como reproduzir: duas abas abertas, reiniciar o servidor, ⌘R, olhar a aba que aparece primeiro.
-  - Causa provável, lida no código e ainda não provada: o servidor novo abre outro shell para a aba; `askAgain` espera só
-    `START_AGAIN_MS` e `loadStart` consulta `idle` uma vez. Se o prompt ainda não chegou, a pergunta é descartada, sem nova tentativa
-    (`START_RETRY_MS` só vale para falha de rede). As outras abas perguntam ao serem mostradas, quando o shell já está parado.
-  - Correção: repetir por alguns segundos quando a aba reaberta ainda não está parada, sem cobrir uma IA ou um programa aberto, com
-    teste em `test/start-browser.ts`.
+- ✅ **A primeira aba voltava sem a pergunta** (relatado pelo usuário em 2026-12-30, nos três sistemas), depois de reiniciar o servidor e dar ⌘R.
+  Causa provada com servidor e zsh de verdade: sem nenhuma sessão viva, a página recriava a última aba por um caminho que nunca pedia a pergunta.
+  A causa suposta antes (terminal ainda abrindo) estava errada. Prova em `test/start-browser.ts`; falta conferir no iPad.
 
 ## Fora do plano (e por quê)
 
