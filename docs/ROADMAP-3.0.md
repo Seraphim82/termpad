@@ -115,6 +115,17 @@ Escopo: Windows 10/11 de 64 bits (x64). Shell da aba: PowerShell 7 (`pwsh`) se e
 - **Fase E — pacote do Windows:** alvo `win32-x64` em `src/pacote.ts` (Node oficial para Windows, binário do `node-pty`
   mantido, `termpad.cmd`), montado e testado na CI (`windows-latest`) e anexado à Release. Guia `INSTALL-WINDOWS.md` em
   português e inglês (`*.en.md`, coberto pelo `test/guias-idiomas.test.ts`) e o Windows no README.
+- **Andamento (30/12/2026, madrugada):**
+  - Provado no Windows 11 real: aba do PowerShell com nome, pasta e blocos 📦; IAs achadas sem religar; uso das três IAs; hooks de
+    Claude, Codex, agy e Gemini; serviço que liga em segundos, volta se cair e se o supervisor morrer; portas 🔌 com liberar,
+    fechar e queda forçada no Tailscale de verdade.
+  - Corrigido no caminho: segredo no cartão por `arquivo::$DATA`; liberar porta recusava sempre e, ao fechar, podia deixar o
+    `tailscale` solto com a porta aberta.
+  - **Sem administrador:** a sessão SSH das provas é elevada. Sem elevação só está provado registrar a tarefa que liga ao entrar;
+    o serviço completo e o instalador precisam ser refeitos assim (tarefa agendada com `RunLevel Limited`).
+  - Suíte inteira no Windows: 967 passaram e 89 falharam. As examinadas (QR, avisos, arquivos, Git, cartão, atualização) são de
+    permissão 0600, nome de arquivo que o Windows não aceita ou pasta de usuário do teste; as demais ainda não foram olhadas.
+  - Escritos, falta provar no Windows: `install-windows.ps1`, `setup` e guias. Em andamento: pacote e atualização. Falta: CI e iPad.
 - Depois da fase E: o app nativo do iPad ligado ao Windows, com o mesmo teste do item 5 da 2.5.
 - Não entra: Windows arm64 (sem máquina para testar; fica PENDENTE) e WSL (o objetivo é o Windows de verdade; quem usa
   WSL pode tentar o caminho do Linux, sem garantia).
