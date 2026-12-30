@@ -43,6 +43,9 @@ import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.
 import type { ApprovalDiff } from "./approval-diff.ts";
 import {
   AGENT_PROMPT_CANDIDATE_MS,
+  AGENT_PROMPT_SCREEN_MS,
+  AGENT_PROMPT_SLOW_MS,
+  agyAsksFor,
   ANSWER_KEYS,
   APPROVAL_WAIT_MS,
   type ApprovalLogInfo,
@@ -383,8 +386,21 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (!session || approvals.pendingFor(id).length > 0) return;
     const cand = agyCandidates.get(id);
     agyCandidates.delete(id);
-    if (cand && Date.now() - cand.at <= AGENT_PROMPT_CANDIDATE_MS) {
-      void openKeyApproval(session, { session: id, agent: "agy", tool: cand.tool, detail: cand.detail, ...(cand.diff ? { diff: cand.diff } : {}) });
+    const age = cand ? Date.now() - cand.at : Infinity;
+    if (cand && age <= AGENT_PROMPT_SLOW_MS) {
+      const open = () => void openKeyApproval(session, { session: id, agent: "agy", tool: cand.tool, detail: cand.detail, ...(cand.diff ? { diff: cand.diff } : {}) });
+      if (age <= AGENT_PROMPT_CANDIDATE_MS) return open();
+      // O agy demorou a perguntar: o cartão só abre se a tela pergunta por este mesmo comando.
+      const from = session.outputEnd;
+      const until = Date.now() + AGENT_PROMPT_SCREEN_MS;
+      const check = () => {
+        if (sessions.get(id) !== session || agyStatus.get(id) !== "permission") return; // já respondeu ou fechou
+        if (approvals.pendingFor(id).length > 0) return;
+        if (agyAsksFor(session.outputSince(from), cand.detail)) return open();
+        if (Date.now() >= until) return deliverNotice(session, "waiting", "agy");
+        setTimeout(check, 100).unref();
+      };
+      setTimeout(check, 50).unref();
       return;
     }
     // Sem a ferramenta do hook (hook não instalado, pergunta de "confiar nesta pasta" ou um OSC

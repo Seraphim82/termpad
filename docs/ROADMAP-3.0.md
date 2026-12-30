@@ -162,6 +162,9 @@ O que fazer:
 
 ## Defeitos achados no caminho (corrigir antes de publicar)
 
+- ✅ **Cartão do agy não abria no modo `auto`** (visto no iPad com o Windows; a regra é a mesma nos três sistemas): ele avalia o comando por
+  uns 6 s antes de perguntar, e o TermPad guardava o comando por 3 s. Agora guarda por até 60 s, e depois dos 3 s o cartão só abre se a pergunta
+  na tela for exatamente a do comando guardado; senão, só o aviso "esperando você". Falta conferir no iPad.
 - iPad com o Windows, 2026-12-30: aprovados a troca pela linha única, a pergunta na aba nova, os blocos 📦 e o cartão de aprovação do Claude.
 - ✅ **Cartão do Codex não aparecia no Windows** ("hook exited with code 1", visto no iPad): o Codex 0.180 roda os avisos no PowerShell, e o
   comando começava com aspas, que ali é erro. Agora começa pelo `cmd.exe`, que vale no PowerShell e no `cmd`. O ajuste do `codex:setup` também

@@ -196,6 +196,24 @@ export function parseApprovalRequest(body: unknown): ApprovalRequestBody | null 
  * Mais velha que isso, o cartão não abre (a ferramenta pode ser outra).
  */
 export const AGENT_PROMPT_CANDIDATE_MS = 3_000;
+/**
+ * No modo `auto`, o agy avalia o comando antes de perguntar (uns 6 s, visto em 2026-12-30). Até este
+ * prazo o cartão ainda abre, mas só se a pergunta na tela for exatamente a do comando guardado.
+ */
+export const AGENT_PROMPT_SLOW_MS = 60_000;
+/** Quanto esperar a pergunta ser desenhada depois do OSC 7501. */
+export const AGENT_PROMPT_SCREEN_MS = 1_500;
+
+/** A saída da aba mostra o agy perguntando por este comando, inteiro? Cores e quebras de linha não contam. */
+export function agyAsksFor(output: string, detail: string): boolean {
+  const wanted = detail.replace(/\s+/g, "");
+  if (!wanted) return false;
+  const plain = output
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "")
+    .replace(/\s+/g, "");
+  return plain.includes(`Requestingpermissionfor:${wanted}Runthiscommand?`);
+}
 
 /** Valida o corpo de `POST /api/agent-prompt` (só agy e Gemini). null = inválido (400). */
 export function parseAgentPromptRequest(body: unknown): ApprovalRequestBody | null {

@@ -284,6 +284,16 @@ export class Session {
     return this._lastActivityAt;
   }
 
+  /** Posição atual no fluxo de saída (dentro de `onAgyStatus`, o começo do trecho que trouxe o estado). */
+  get outputEnd(): number {
+    return this.scrollback.end;
+  }
+
+  /** Saída desta aba a partir de `from`, só para conferir a pergunta do agy: nunca é gravada nem enviada. */
+  outputSince(from: number): string {
+    return this.scrollback.since(from).data;
+  }
+
   info(): SessionInfo {
     return {
       id: this.id,
