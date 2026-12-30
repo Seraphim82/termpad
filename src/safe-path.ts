@@ -35,16 +35,42 @@ const BLOCKED_PREFIXES: ReadonlyArray<readonly string[]> = [
   ["library", "application support"],
 ];
 
+/** Só no Windows: pastas onde navegadores e o próprio sistema guardam senhas, cookies e o histórico do PowerShell. */
+const BLOCKED_PREFIXES_WINDOWS: ReadonlyArray<readonly string[]> = [["appdata"], ["application data"], ["local settings"], ["cookies"]];
+
+const RESERVED_WINDOWS = /^(con|prn|aux|nul|conin\$|conout\$|com[0-9\u00b9\u00b2\u00b3]|lpt[0-9\u00b9\u00b2\u00b3])$/i;
+
+/**
+ * Caminho que o Windows interpretaria de um jeito diferente do que está escrito: rede e dispositivo (`\\\\servidor`, `\\\\?\\`),
+ * `C:arquivo` (pasta atual da unidade), `arquivo:fluxo` (fluxo escondido do NTFS), nome reservado (`NUL.txt`) e nome
+ * terminado em ponto ou espaço (`.ssh.` abre `.ssh`). Tudo isso é recusado antes de tocar no disco.
+ */
+export function isUnsafeWindowsPath(raw: string): boolean {
+  const p = raw.replaceAll("/", "\\");
+  if (p.startsWith("\\")) return true; // rede, dispositivo ou raiz da unidade atual
+  const drive = /^[a-z]:/i.exec(p);
+  if (drive && p[2] !== "\\") return true;
+  const rest = drive ? p.slice(3) : p;
+  if (/[:*?"<>|]/.test(rest)) return true;
+  return rest.split("\\").some((seg) => {
+    if (seg === "" || seg === "." || seg === "..") return false;
+    return /[. ]$/.test(seg) || RESERVED_WINDOWS.test(seg.split(".")[0]!.trimEnd());
+  });
+}
+
 export function realpathNative(p: string): string {
   return typeof realpathSync.native === "function" ? realpathSync.native(p) : realpathSync(p);
 }
 
 /** Caminho relativo à raiz cai em pasta/arquivo sensível? (comparação case-insensitive) */
-export function isBlockedRelative(rel: string): boolean {
+export function isBlockedRelative(rel: string, platform: NodeJS.Platform = process.platform): boolean {
   if (rel === "") return false;
-  const segmentsLower = rel.split(sep).map((s) => s.toLowerCase());
+  const windows = platform === "win32";
+  // O Windows aceita as duas barras e ignora ponto e espaço no fim do nome.
+  const segmentsLower = (windows ? rel.split(/[\\/]/).map((s) => s.replace(/[. ]+$/, "")) : rel.split("/")).map((s) => s.toLowerCase());
   if (segmentsLower.some((seg) => BLOCKED_SEGMENTS.has(seg))) return true;
-  if (BLOCKED_PREFIXES.some((prefix) => prefix.every((part, i) => segmentsLower[i] === part))) return true;
+  const prefixes = windows ? [...BLOCKED_PREFIXES, ...BLOCKED_PREFIXES_WINDOWS] : BLOCKED_PREFIXES;
+  if (prefixes.some((prefix) => prefix.every((part, i) => segmentsLower[i] === part))) return true;
   const leafLower = segmentsLower[segmentsLower.length - 1] ?? "";
   return leafLower === ".env" || leafLower.startsWith(".env.");
 }
@@ -73,6 +99,8 @@ export function resolveInsideRoot(
   if (!trimmed || trimmed.length > MAX_PATH_CHARS || /[\x00-\x1f\x7f]/.test(trimmed)) {
     return { ok: false, status: 400, error: "invalid_path" };
   }
+  const windows = process.platform === "win32";
+  if (windows && isUnsafeWindowsPath(trimmed)) return { ok: false, status: 403, error: "forbidden_path" };
 
   let realRoot: string;
   try {
@@ -82,7 +110,7 @@ export function resolveInsideRoot(
   }
 
   let candidate: string;
-  if (trimmed === "~" || trimmed.startsWith("~/")) {
+  if (trimmed === "~" || trimmed.startsWith("~/") || (windows && trimmed.startsWith("~\\"))) {
     candidate = join(realRoot, trimmed.slice(2));
   } else if (isAbsolute(trimmed)) {
     candidate = trimmed;
