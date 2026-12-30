@@ -4161,7 +4161,7 @@ let paletteMode = null;
 let paletteBusy = false;
 let redeployBusy = false;
 const updateAllUI = createUpdateAllUI(apiFetch);
-setInterval(() => { if (token && loginForm.hidden) void updateAllUI.checkResult(); }, 5000);
+
 /** Linhas da pergunta/caixinhas na tela agora (Enter roda a selecionada). @type {Array<{ run: () => void }>} */
 let saveChoiceRows = [];
 

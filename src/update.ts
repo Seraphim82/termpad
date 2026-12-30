@@ -4,6 +4,8 @@
  * Instalação por pacote (sem git): package-update.ts.
  * Em caso de erro, explica o que fazer (sem stack trace) e lembra o `ios:deploy` se a versão mudou.
  */
+import { applyGitUpdate } from "./git-update.ts";
+import { execFileSync } from "node:child_process";
 import { prepareGitUpdate } from "./update-all.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -11,7 +13,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { plistPathForHome } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
-import { applyUpdate, finishUpdate, installedMarker, restartService, serviceEnv, updatePackage } from "./package-update.ts";
+import { finishUpdate, installedMarker, restartService, serviceEnv, updatePackage } from "./package-update.ts";
 import { localAddresses } from "./qr.ts";
 import { unitPathForHome } from "./systemd.ts";
 
@@ -109,11 +111,10 @@ async function runUpdate(): Promise<void> {
   const previousEnv = serviceEnv(projectDir);
 
   try {
-    const work = await prepareGitUpdate(projectDir, console.log);
+    const work = await prepareGitUpdate(projectDir, console.log, (next) => { execFileSync("npm", ["ci"], { cwd: next, stdio: "inherit" }); });
     if (!work) { console.log("✅ Você já está na versão mais nova."); return; }
-    const ok = await applyUpdate(projectDir, work,
-      hasServicePlist || hasSystemdUnit ? () => restartService(projectDir, { previousEnv, nodePath: process.execPath }) : async () => true,
-      console.log, () => null, true);
+    const ok = await applyGitUpdate(projectDir, work,
+      hasServicePlist || hasSystemdUnit ? () => restartService(projectDir, { previousEnv, nodePath: process.execPath }) : async () => true);
     if (!ok) { process.exitCode = 1; return; }
   } catch (err) {
     console.error((err as Error).message);

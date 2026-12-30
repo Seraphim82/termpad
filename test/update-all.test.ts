@@ -17,7 +17,7 @@ test('bloqueio compartilhado persiste no reinício, espera e entrega resultado u
   assert.deepEqual(a.acquire(), { started: true });
   const b = new Maintenance(dir, () => now);
   assert.equal(b.acquire().started, false);
-  b.finish('Tudo certo');
+  a.finish('Tudo certo');
   assert.equal(statSync(join(dir, 'maintenance.json')).mode & 0o777, 0o600);
   assert.equal(b.acquire().started, false);
   assert.equal(a.takeResult()?.message, 'Tudo certo');
@@ -71,6 +71,9 @@ test('git prepara ao lado, mantém original, não toca quando já é atual; bloq
   assert.equal(readFileSync(join(work!, 'termpad', 'novo'), 'utf8'), 'novo');
   rmSync(work!, { recursive: true, force: true });
   writeFileSync(join(r.local, 'pessoal'), 'preservar');
+  const extra = await prepareGitUpdate(r.local, quiet, () => {});
+  assert.ok(extra); rmSync(extra, { recursive: true, force: true });
+  writeFileSync(join(r.local, 'package.json'), 'alterado');
   await assert.rejects(prepareGitUpdate(r.local, quiet, () => {}), /alterações locais/);
   assert.equal(readFileSync(join(r.local, 'pessoal'), 'utf8'), 'preservar');
  } finally { r.clean(); }
@@ -91,7 +94,7 @@ test('falha de download/dependências e histórico divergente preservam cópia G
 });
 
 test('troca Git: falha/exception no serviço restaura código e dependências anteriores', async () => {
- const { applyUpdate } = await import('../src/package-update.ts');
+ const { applyGitUpdate: applyUpdate } = await import('../src/git-update.ts');
  for (const throws of [false, true]) {
   const r = repo();
   try {
@@ -104,7 +107,7 @@ test('troca Git: falha/exception no serviço restaura código e dependências an
     if (starts === 1) { if (throws) throw Error('falha'); return false; }
     assert.equal(git(r.local, 'rev-parse', 'HEAD'), head);
     return true;
-   }, quiet), false);
+   }), false);
    assert.equal(starts, 2);
    assert.equal(git(r.local, 'rev-parse', 'HEAD'), head);
   } finally { r.clean(); }
@@ -230,13 +233,13 @@ test('npm falso executa na candidata; alterações feitas durante a preparação
   assert.equal(readFileSync(join(work, 'termpad', 'npm-falso'), 'utf8'), 'candidato');
   assert.equal(existsSync(join(r.local, 'npm-falso')), false);
   rmSync(work, { recursive: true, force: true });
-  await assert.rejects(prepareGitUpdate(r.local, quiet, () => writeFileSync(join(r.local, 'pessoal'), 'texto novo')), /durante a atualização/);
+  await assert.rejects(prepareGitUpdate(r.local, quiet, () => { writeFileSync(join(r.local, 'pessoal'), 'texto novo'); writeFileSync(join(r.local, 'package.json'), 'alterado'); }), /durante a atualização/);
   assert.equal(readFileSync(join(r.local, 'pessoal'), 'utf8'), 'texto novo');
  } finally { process.env.PATH = oldPath; r.clean(); rmSync(bin, { recursive: true, force: true }); }
 });
 
-test('sucesso Git preserva a pasta anterior inteira, incluindo dados ignorados', async () => {
- const { applyUpdate } = await import('../src/package-update.ts');
+test('sucesso Git preserva dados ignorados no lugar', async () => {
+ const { applyGitUpdate: applyUpdate } = await import('../src/git-update.ts');
  const r = repo();
  try {
   writeFileSync(join(r.dir, '.gitignore'), 'pessoal\n'); git(r.dir, 'add', '.'); git(r.dir, 'commit', '-m', 'ignorar dado pessoal');
@@ -244,8 +247,8 @@ test('sucesso Git preserva a pasta anterior inteira, incluindo dados ignorados',
   writeFileSync(join(r.local, 'pessoal'), 'preservar');
   writeFileSync(join(r.dir, 'novo'), 'novo'); git(r.dir, 'add', '.'); git(r.dir, 'commit', '-m', 'nova versão');
   const work = await prepareGitUpdate(r.local, quiet, () => {});
-  assert.equal(await applyUpdate(r.local, work!, async () => true, quiet, () => null, true), true);
-  assert.equal(readFileSync(join(r.local + '-anterior', 'pessoal'), 'utf8'), 'preservar');
+  assert.equal(await applyUpdate(r.local, work!, async () => true), true);
+  assert.equal(readFileSync(join(r.local, 'pessoal'), 'utf8'), 'preservar');
   assert.equal(readFileSync(join(r.local, 'novo'), 'utf8'), 'novo');
  } finally { r.clean(); rmSync(r.local + '-anterior', { recursive: true, force: true }); }
 });

@@ -1,3 +1,4 @@
+import { onPress } from './keys.js';
 // @ts-check
 /** Fluxo de atualização isolado do terminal e da paleta. Todos os textos usam textContent. */
 export function updatePrompt(platform) {
@@ -19,40 +20,46 @@ export function createUpdateAllUI(api) {
   let checking = false;
   function dialog(text, confirm = false) {
     return new Promise((resolve) => {
-      const el = document.createElement('dialog');
+      const el = document.createElement('dialog'); el.className = 'update-all-dialog';
       const p = document.createElement('p'); p.textContent = text; el.append(p);
       const no = document.createElement('button'); no.textContent = confirm ? 'Cancelar' : 'Fechar';
-      no.addEventListener('click', () => el.close()); el.append(no);
+      onPress(no, () => el.close()); el.append(no);
       if (confirm) {
         const yes = document.createElement('button'); yes.textContent = 'Atualizar agora';
-        yes.addEventListener('click', () => { el.returnValue = 'yes'; el.close('yes'); }); el.append(yes);
+        onPress(yes, () => { el.returnValue = 'yes'; el.close('yes'); }); el.append(yes);
       }
       el.addEventListener('close', () => { const ok = el.returnValue === 'yes'; el.remove(); resolve(ok); }, { once: true });
       document.body.append(el); el.showModal();
     });
   }
-  return {
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void ui.checkResult(); });
+  setInterval(() => {
+    try { const at = Number(localStorage.getItem('termpad-update-pending')); if (at && Date.now() - at < 1200000) void ui.checkResult(); } catch {}
+  }, 5000);
+  const ui = {
     async request() {
       if (busy) return;
       busy = true;
       try {
         const platform = await api('/api/version').then((r) => r.headers.get('X-Termpad-Platform')).catch(() => null);
         if (!await dialog(updatePrompt(platform), true)) return;
+        try { localStorage.setItem('termpad-update-pending', String(Date.now())); } catch {}
         const res = await api('/api/update-all', { method: 'POST' });
         void dialog(updateStartMessage(res.status, await res.json().catch(() => null)));
       } catch { void dialog(updateStartMessage(0, null)); }
       finally { busy = false; }
     },
     async checkResult() {
-      if (checking) return;
+      if (checking || document.hidden) return;
       checking = true;
       try {
         const res = await api('/api/update-all/result', { method: 'POST' });
         if (!res.ok) return;
         const body = await res.json();
-        if (typeof body?.result?.message === 'string') void dialog(body.result.message);
+        if (typeof body?.result?.message === 'string') { try { localStorage.removeItem('termpad-update-pending'); } catch {} void dialog(body.result.message); }
       } catch { /* reconexão ainda em andamento: tentar na próxima consulta */ }
       finally { checking = false; }
     },
   };
+  return ui;
 }

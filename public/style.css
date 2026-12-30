@@ -1584,3 +1584,11 @@ body.neon-glow .xterm-rows span,
 #keys #systems [data-system="windows"].online { color: #39aaff; }
 .system-dot { display: none; position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px; border-radius: 50%; background: #42dd75; }
 #systems [aria-pressed="true"] .system-dot { display: block; }
+
+.update-all-dialog {
+  background: var(--bg, #161b22); color: var(--fg, #e6edf3);
+  border: 1px solid var(--border, #454c56); border-radius: 14px;
+  padding: 24px; max-width: min(460px, 85vw); box-shadow: 0 16px 48px #0008;
+}
+.update-all-dialog::backdrop { background: #0009; }
+.update-all-dialog button { margin: 12px 12px 0 0; padding: 10px 16px; border-radius: 8px; }

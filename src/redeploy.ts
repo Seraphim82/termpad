@@ -39,7 +39,7 @@ export interface RedeployRunner {
 }
 
 export interface RedeployOptions {
-  maintenance?: { acquire(): RedeployStartResult; finish(): void };
+  maintenance?: { acquire(): RedeployStartResult; claim?(pid?: number): void; finish(): void };
   command: string;
   args: string[];
   cwd: string;
@@ -161,6 +161,7 @@ export function createRedeployRunner(opts: RedeployOptions): RedeployRunner {
           opts.maintenance?.finish();
           return { started: false, reason: "spawn_failed" };
         }
+        opts.maintenance?.claim?.(child.pid);
         state = "running";
         startedAt = isoStart;
         finishedAt = null;

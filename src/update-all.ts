@@ -1,6 +1,6 @@
 /** Atualização pelo app: preparação isolada, troca reversível e trabalhador fora do serviço. */
 import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, closeSync, cpSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, closeSync, cpSync, existsSync, mkdtempSync, openSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
@@ -8,13 +8,15 @@ import { applyUpdate, detachedCommand, downloadUpdate, installedMarker, RELEASE_
 import { Maintenance } from './maintenance.ts';
 import type { RedeployStartResult } from './redeploy.ts';
 
+import { applyGitUpdate } from './git-update.ts';
 const logNothing = (_line: string) => {};
 /** Não modifica a cópia em uso, nem suas refs. O npm roda só na cópia candidata. */
 export async function prepareGitUpdate(project: string, log = logNothing, install = (next: string) => {
   execFileSync('npm', ['ci'], { cwd: next, stdio: 'ignore', timeout: 600_000 });
 }): Promise<string | null> {
-  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 }).trim();
-  if (git(project, 'status', '--porcelain', '--untracked-files=all')) throw new UpdateError('Há alterações locais nesta cópia. Guarde-as antes de atualizar. Nada foi alterado.');
+  if (existsSync(join(project, '.git', 'termpad-update.json'))) throw new UpdateError('Uma atualização foi interrompida. Leia .git/termpad-update.json: restaure o commit before com git reset --keep e devolva .git/termpad-node-modules para node_modules antes de tentar novamente.');
+  const git = (cwd: string, ...args: string[]) => execFileSync('git', args, { cwd, encoding: 'utf8', env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 120_000 }).trim();
+  if (git(project, 'status', '--porcelain', '--untracked-files=no')) throw new UpdateError('Há alterações locais nesta cópia. Guarde-as antes de atualizar. Nada foi alterado.');
   const work = mkdtempSync(join(dirname(project), '.termpad-instalando.'));
   const next = join(work, 'termpad');
   try {
@@ -38,9 +40,10 @@ export async function prepareGitUpdate(project: string, log = logNothing, instal
     log('Preparando dependências da versão nova…');
     try { install(next); } catch { throw new UpdateError('A instalação das dependências falhou. A versão anterior continua funcionando.'); }
     // Outra ferramenta pode ter editado a cópia enquanto o download acontecia.
-    if (git(project, 'rev-parse', 'HEAD') !== before || git(project, 'status', '--porcelain', '--untracked-files=all')) {
+    if (git(project, 'rev-parse', 'HEAD') !== before || git(project, 'status', '--porcelain', '--untracked-files=no')) {
       throw new UpdateError('A cópia recebeu alterações locais durante a atualização. Nada foi alterado.');
     }
+    writeFileSync(join(work, 'before'), before);
     return work;
   } catch (err) {
     rmSync(work, { recursive: true, force: true });
@@ -62,9 +65,8 @@ export async function performUpdateAll(project: string, deps: UpdateAllDeps = {}
   if (work) {
     const apply = deps.apply ?? ((dir: string) => {
       const previousEnv = serviceEnv(project);
-      return applyUpdate(project, dir, () => restartService(project, {
-        previousEnv, nodePath: packaged ? join(project, 'runtime', 'bin', 'node') : process.execPath,
-      }), log, () => null, !packaged);
+      const restart = () => restartService(project, { previousEnv, nodePath: packaged ? join(project, 'runtime', 'bin', 'node') : process.execPath });
+      return packaged ? applyUpdate(project, dir, restart, log) : applyGitUpdate(project, dir, restart);
     });
     const ok = await apply(work);
     if (!ok) return 'Não deu para atualizar. Voltou à versão anterior. Se ela não responder, confira o serviço no computador.';
@@ -100,7 +102,7 @@ export function createUpdateAllRunner(project: string, state: string, maintenanc
         cpSync(join(project, 'src'), join(worker, 'src'), { recursive: true });
         writeFileSync(join(worker, 'package.json'), '{"type":"module"}', { mode: 0o600 });
         symlinkSync(join(project, 'node_modules'), join(worker, 'node_modules'), 'dir');
-        writeFileSync(join(worker, 'job.json'), JSON.stringify({ project: resolve(project) }), { mode: 0o600 });
+        writeFileSync(join(worker, 'job.json'), JSON.stringify({ project: resolve(project), owner: maintenance.owner }), { mode: 0o600 });
         const logFile = join(state, 'update-all.log');
         const fd = openSync(logFile, 'w', 0o600);
         chmodSync(logFile, 0o600);
@@ -126,10 +128,12 @@ export function createUpdateAllRunner(project: string, state: string, maintenanc
 if (process.argv[2] === '--worker' && process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const state = process.argv[3]!;
   const maintenance = new Maintenance(state);
-  maintenance.claim();
+  process.env.GIT_TERMINAL_PROMPT = '0';
   const worker = dirname(dirname(fileURLToPath(import.meta.url)));
   try {
-    const { project } = JSON.parse(readFileSync(join(worker, 'job.json'), 'utf8')) as { project: string };
+    const { project, owner } = JSON.parse(readFileSync(join(worker, 'job.json'), 'utf8')) as { project: string; owner: string };
+    maintenance.owner = owner;
+    maintenance.claim();
     process.chdir(homedir());
     const message = await performUpdateAll(project);
     maintenance.finish(message);
