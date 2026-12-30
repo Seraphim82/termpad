@@ -6,12 +6,12 @@ import { existsSync, readFileSync } from "node:fs";
 const url = (p: string) => new URL(`../${p}`, import.meta.url);
 const read = (p: string) => readFileSync(url(p), "utf8");
 const count = (s: string, re: RegExp) => [...s.matchAll(re)].length;
-const blocks = (s: string) => [...s.matchAll(/^ *```bash\n([^]*?)^ *```/gm)].map((m) => m[1]);
+const blocks = (s: string) => [...s.matchAll(/^ *```(?:bash|powershell)\n([^]*?)^ *```/gm)].map((m) => m[1]);
 const firstCells = (s: string) => [...s.matchAll(/^\| (`[^|]+`) \|/gm)].map((m) => m[1]);
 /** Como o GitHub cria a âncora de um título. */
 const anchor = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, "").trim().replace(/\s/g, "-");
 
-for (const name of ["README", "INSTALL", "INSTALL-LINUX"]) {
+for (const name of ["README", "INSTALL", "INSTALL-LINUX", "INSTALL-WINDOWS"]) {
   const pt = read(`${name}.md`), en = read(`${name}.en.md`);
 
   test(`${name}: os dois idiomas têm os mesmos títulos, comandos e tabelas`, () => {

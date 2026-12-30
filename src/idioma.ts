@@ -35,9 +35,14 @@ export function idiomaFrom(locale: string | undefined): Idioma | null {
 }
 
 /** Ordem: escolha explícita, idioma da instalação, idioma do sistema, português. */
-export function detectIdioma(env: NodeJS.ProcessEnv, saved: string | undefined): Idioma {
+export function detectIdioma(
+  env: NodeJS.ProcessEnv,
+  saved: string | undefined,
+  // O Windows não usa LANG: vale o idioma da conta.
+  windowsLocale = process.platform === "win32" ? Intl.DateTimeFormat().resolvedOptions().locale : "",
+): Idioma {
   const pick = (v: string | undefined) => (v === "pt" || v === "en" ? v : null);
-  return pick(env.TERMPAD_LANG) ?? pick(saved?.trim()) ?? idiomaFrom(env.LC_ALL || env.LC_MESSAGES || env.LANG) ?? "pt";
+  return pick(env.TERMPAD_LANG) ?? pick(saved?.trim()) ?? idiomaFrom(env.LC_ALL || env.LC_MESSAGES || env.LANG || windowsLocale) ?? "pt";
 }
 
 const fileFor = (home: string) => join(home, ".termpad", "idioma");
