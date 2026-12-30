@@ -87,3 +87,9 @@ test("abrir um site por outra aba não troca o destino de uma marcação já fei
 test("dois toques em Marcar tiram uma foto só", () => {
   assert.match(preview, /guard !freezing, frozen == nil else \{ return \}\s*freezing = true/);
 });
+
+test("depois de enviar, voltar ao site pelo terminal mostra a página atualizada", () => {
+  assert.match(preview, /if result\.ok \{ stale = true \}/);
+  const shown = preview.slice(preview.indexOf(".onChange(of: bridge.previewShown)"), preview.indexOf(".confirmationDialog("));
+  assert.match(shown, /else if stale, !hasWork \{\s*stale = false[^}]+if same \{ model\.reload\(\) \}/);
+});

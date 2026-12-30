@@ -202,6 +202,8 @@ struct PreviewView: View {
     @State private var sent = false
     @State private var message: String?
     @State private var confirmClose = false
+    /// A IA recebeu um pedido: ao voltar do terminal, o site é recarregado para mostrar como ficou.
+    @State private var stale = false
     /// Site e aba da marcação atual. Diferente do pedido: há uma marcação não enviada segurando a troca.
     @State private var opened: PreviewRequest?
     @FocusState private var writing: Bool
@@ -231,7 +233,15 @@ struct PreviewView: View {
             else { reset() }
         }
         .onChange(of: hasWork) { _, pending in bridge.markPending = pending }
-        .onChange(of: bridge.previewShown) { _, shown in if !shown { writing = false } }
+        .onChange(of: bridge.previewShown) { _, shown in
+            if !shown { writing = false }
+            else if stale, !hasWork {
+                stale = false
+                let same = opened?.url == request.url
+                reset()
+                if same { model.reload() } // endereço novo já é aberto do zero por reset()
+            }
+        }
         .confirmationDialog("Fechar e perder a marcação?", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Fechar", role: .destructive) { bridge.closePreview() }
             Button("Continuar marcando", role: .cancel) {}
@@ -360,6 +370,7 @@ struct PreviewView: View {
             let result = await bridge.sendMark(jpeg, info: info)
             sending = false
             sent = result.ok
+            if result.ok { stale = true }
             message = result.message
         }
     }
