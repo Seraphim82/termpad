@@ -20,13 +20,13 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 
 ## O que fecha a 2.6 (decidido pelo usuário, 2026-12-29)
 - **Código pronto em 2026-12-29:** itens 5, 7 e os acertos do 8. Vistos no iPad na mesma noite. **Falta:** a troca real de versão
-  do "Atualizar tudo" no Mac, a medida da bateria com dois sistemas e a publicação (só com o ok dele).
+  do "Atualizar tudo" no Mac (fica para a primeira versão depois da 2.6), a revisão do Codex das últimas mudanças e a publicação (só com o ok dele).
 - **Fica para depois do Windows (3.0),** para nascer já com os três sistemas e não dar retrabalho: itens 2 (tela dividida entre sistemas), 3 (painel 🤖 único)
   e 4 (arquivo de um sistema para o outro), e o condutor leve (ideia B).
 
 ## Itens, em ordem
 
-### 1. Protótipo da troca instantânea — 🟨 aprovado no iPad, falta medir a bateria
+### 1. Protótipo da troca instantânea — ✅ aprovado no iPad, bateria medida em 2026-12-29
 - Mac e Linux abertos ao mesmo tempo, com uma barra para pular de um para o outro sem recarregar.
 - **A barra, como o usuário pediu (2026-12-27):** três botões, **MAC**, **LINUX** e **WINDOWS**, no espaço vazio do canto inferior direito, na
   linha das teclas. Sistema operando = colorido; fora do ar = apagado. Tocar troca o servidor. O topo da tela e o ⌘, (Configurar servidor…)
@@ -74,6 +74,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   Segunda leitura (28/12, 19:00): 22% em 1h30 na tela. De 18:11 a 19:00 foram 7% em 33 min, cerca de 12,7% por hora (de 11% a 14,5%, pelo
   arredondamento), ainda com testes no meio e só 2 min em segundo plano no dia. Fica entre o normal (9,6%) e o limite combinado (15%): sem conclusão,
   medir de novo em 1 a 2 h de uso normal.
+  **Medida final (fotos do usuário, 29/12, 23:54):** 15% em 2h20 na tela = 6,4%/h, com Mac e Linux no app e 2 min em segundo plano; 28/12 fechou em 24% em 1h37 = 14,8%/h.
+  O dia 29 fica abaixo da média com uma página (9,6%/h) e do limite combinado (15%), mesmo com testes. **Bateria aprovada.** O 28/12 foi o dia dos testes pesados.
 - **iPad em pé (foto do usuário, 2026-12-28):** a barra cortava a tecla `ctrl` e escondia as setas. As 18 teclas agora encolhem juntas
   (mínimo 36 px) e cabem numa linha.
   Conferido no iPad dele às 17:45: as 18 teclas e os três sistemas inteiros em pé. Às 17:50, com o Mail ao lado, os três sistemas aparecem inteiros e as teclas rolam.
