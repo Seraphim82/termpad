@@ -20,6 +20,9 @@ Regras:
 - Revisado pelo Antigravity; corrigidos: pergunta em texto livre, `claude; cmd` no Windows, marcação perdida ao abrir um terceiro sistema, endereço que
   mudava depois da foto e imagem repetida a cada tentativa.
 
+- Revisado também pelo Codex; corrigidos: destino que mudava ao abrir outro site, tecla no instante do Enter, envio não confirmado que aparecia como feito,
+  marcação perdida com a página do terminal encerrada e toque duplo em Marcar. Prova no simulador repetida depois disso.
+
 **Teste no iPad**
 1. No Mac de teste, abrir uma IA na pasta de um site e deixar o site rodando.
 2. 🔌 → Abrir: o site aparece dentro do app, inteiro e rolando.
