@@ -15,7 +15,7 @@
  * (~/termpad-drives) e a própria pasta do projeto (o comando para isso é mostrado no fim).
  */
 import { WindowsService, windowsConfigPath } from "./service-windows.ts";
-import { setUserPath } from "./windows-path.ts";
+import { pathWeAdded, removeFromPath } from "./windows-path.ts";
 import { tr } from "./idioma.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
@@ -160,6 +160,7 @@ async function main(yes: boolean): Promise<void> {
   const windowsTask = isWindows && existsSync(windowsConfigPath(home)) ? { info: true } : null;
   const httpsOwnership = isMac || isLinux || isWindows ? tailscaleOwnership(port) : "none";
 
+  const inPath = isWindows ? pathWeAdded(home) : null; // antes de apagar ~/.termpad
   const plan = buildUninstallPlan({
     isMac,
     hasServicePlist: existsSync(plistPath),
@@ -231,7 +232,7 @@ async function main(yes: boolean): Promise<void> {
 
   if (process.platform === "win32") {
     try {
-      if (setUserPath(projectDir, false)) console.log(tr("✅ Comando termpad removido.", "✅ termpad command removed."));
+      if (inPath && removeFromPath(inPath, home)) console.log(tr("✅ Comando termpad removido.", "✅ termpad command removed."));
     } catch { console.log(tr("⚠️ Não deu para tirar a pasta do termpad do PATH da sua conta.", "⚠️ Could not remove the termpad folder from your account's PATH.")); }
   }
   if (process.platform !== "win32" && unlinkCommand(home, projectDir)) console.log(tr("✅ Comando termpad removido.", "✅ termpad command removed."));

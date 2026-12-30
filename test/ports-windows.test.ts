@@ -63,12 +63,14 @@ test("Windows de verdade: acha a porta deste processo", { skip: process.platform
 });
 
 test("id: outro programa na mesma porta não passa pelo primeiro; sem linha de comando, não dá para liberar", async () => {
-  const list = (line: unknown, pid = 4200) => listPortsWindows(async (f) => (f.endsWith("netstat.exe") ? NETSTAT.replaceAll("4200", String(pid)) : JSON.stringify([{ pid, name: "node.exe", line }]))).then((l) => l.find((p) => p.port === 5173)!);
+  const list = (line: unknown, pid = 4200, start: unknown = "133") => listPortsWindows(async (f) => (f.endsWith("netstat.exe") ? NETSTAT.replaceAll("4200", String(pid)) : JSON.stringify([{ pid, name: "node.exe", line, start }]))).then((l) => l.find((p) => p.port === 5173)!);
   const a = await list("node C:\\um\\vite.js");
   assert.equal(a.owned, true);
   assert.equal((await list("node C:\\um\\vite.js")).id, a.id);
   assert.notEqual((await list("node C:\\um\\vite.js", 4999)).id, a.id, "mesma linha em outro processo pode ser outro projeto");
   assert.notEqual((await list("node C:\\outro\\vite.js")).id, a.id);
+  assert.notEqual((await list("node C:\\um\\vite.js", 4200, "134")).id, a.id, "PID reaproveitado pelo Windows");
   assert.equal((await list("")).owned, undefined);
+  assert.equal((await list("node x", 4200, null)).owned, undefined);
   assert.doesNotMatch(JSON.stringify(a), /vite/, "a linha de comando não sai daqui");
 });

@@ -205,7 +205,8 @@ test('Windows: CI monta, testa o cmd e bloqueia rascunho transitivamente; gates 
 
 test('Windows: sobra apagada só depois do fim; arquivo da pessoa fica ao lado; troca pendente não é tocada', async () => {
   const good={stop:async()=>{},start:async()=>{}};
-  await world(async(p,w)=>{ await applyWindowsUpdate(p,w,good,()=>{}); discardLeftover(p,w,()=>{}); assert.equal(existsSync(w),false); assert.equal(existsSync(p+'-anterior'),false); });
+  await world(async(p,w)=>{ writeFileSync(join(p,'arquivos.json'),'["version","arquivos.json"]'); await applyWindowsUpdate(p,w,good,()=>{}); discardLeftover(p,w,()=>{}); assert.equal(existsSync(w),false); assert.equal(existsSync(p+'-anterior'),false); });
+  await world(async(p,w)=>{ await applyWindowsUpdate(p,w,good,()=>{}); discardLeftover(p,w,()=>{}); assert.equal(readFileSync(join(p+'-anterior','version'),'utf8'),'old','sem a lista do pacote antigo, guarda'); });
   await world(async(p,w)=>{ writeFileSync(join(p,'notas'),'minhas'); await applyWindowsUpdate(p,w,good,()=>{}); discardLeftover(p,w,()=>{});
     assert.equal(readFileSync(join(p+'-anterior','notas'),'utf8'),'minhas'); assert.equal(existsSync(w),false); });
   await world(async(p,w)=>{ writeFileSync(join(w,'transaction.json'),JSON.stringify({project:p,phase:'switching'})); discardLeftover(p,w,()=>{}); assert.ok(existsSync(join(w,'termpad','version'))); });

@@ -4,7 +4,7 @@
  * O `netstat` diz porta e PID; o PowerShell confirma quais desses programas são da própria conta. Os dois rodam por caminho fixo e
  * com argumentos separados. O estado não é lido pelo nome, porque o Windows traduz ("LISTENING", "OUVINDO"): quem escuta é
  * quem não tem o outro lado (endereço remoto zerado, porta 0). A pasta do programa o Windows não informa: o `id`
- * leva o PID e um resumo da linha de comando. Programa reiniciado conta como outro, e a liberação dele fecha: sem a pasta, não
+ * leva um resumo do PID, da hora em que o programa abriu e da linha de comando. Programa reiniciado conta como outro, e a liberação dele fecha: sem a pasta, não
  * dá para saber se é o mesmo projeto.
  */
 import { execFile } from "node:child_process";
@@ -45,7 +45,7 @@ export const OWN_PROCESSES = [
   "$me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; $list = @();",
   "foreach ($id in ([Console]::In.ReadToEnd() -split ',')) { try {",
   "$p = Get-CimInstance Win32_Process -Filter ('ProcessId=' + [int]$id);",
-  "if ($p -and (Invoke-CimMethod -InputObject $p -MethodName GetOwnerSid).Sid -eq $me) { $list += @{ pid = [int]$p.ProcessId; name = [string]$p.Name; line = [string]$p.CommandLine } } } catch { } }",
+  "if ($p -and (Invoke-CimMethod -InputObject $p -MethodName GetOwnerSid).Sid -eq $me) { $list += @{ pid = [int]$p.ProcessId; name = [string]$p.Name; line = [string]$p.CommandLine; start = [string]$p.CreationDate.ToFileTimeUtc() } } } catch { } }",
   "ConvertTo-Json -Compress -InputObject @($list)",
 ].join(" ");
 
@@ -59,10 +59,10 @@ export async function listPortsWindows(run: RunTool = runTool, root = process.en
   if (!Array.isArray(own)) throw new Error("não deu para listar as portas");
   const names = new Map<number, string>();
   const lines = new Map<number, string>();
-  for (const p of own as Array<{ pid?: unknown; name?: unknown; line?: unknown }>) {
+  for (const p of own as Array<{ pid?: unknown; name?: unknown; line?: unknown; start?: unknown }>) {
     if (typeof p?.pid !== "number" || typeof p.name !== "string") continue;
     names.set(p.pid, cleanCommand(p.name.replace(/\.exe$/i, "")));
-    if (typeof p.line === "string" && p.line) lines.set(p.pid, p.line);
+    if (typeof p.line === "string" && p.line && typeof p.start === "string" && p.start) lines.set(p.pid, `${p.start} ${p.line}`);
   }
   const listeners: RawListener[] = sockets.flatMap((s) => (names.has(s.pid) ? [{ ...s, command: names.get(s.pid)! }] : []));
   return groupListeners(listeners, new Map()).map((e) => {

@@ -1,12 +1,13 @@
 /** Instalador de uma linha do Windows: o que dá para conferir pelo texto; a instalação de verdade é provada no Windows. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { detectIdioma } from "../src/idioma.ts";
-import { setUserPath, USER_PATH } from "../src/windows-path.ts";
+import { addToPath, pathWeAdded, removeFromPath, setUserPath, USER_PATH } from "../src/windows-path.ts";
 import { windowsStartCommand, windowsTailscaleHint } from "../src/setup.ts";
 
 const file = fileURLToPath(new URL("../install-windows.ps1", import.meta.url));
@@ -69,9 +70,22 @@ test("PATH: só o da conta, sem expandir as outras entradas; pasta com ; não en
   const calls: any[] = [];
   const ps = { json: (script: string, data: unknown) => { calls.push([script, data]); return true as any; } };
   assert.equal(setUserPath("C:\\x\\TermPad", true, ps), true);
-  assert.equal(setUserPath("C:\\a;b", true, ps), false);
+  assert.throws(() => setUserPath("C:\\a;b", true, ps));
   assert.deepEqual(calls, [[USER_PATH, { dir: "C:\\x\\TermPad", add: true }]]);
   assert.match(USER_PATH, /CurrentUser/);
   assert.match(USER_PATH, /DoNotExpandEnvironmentNames/);
   assert.doesNotMatch(USER_PATH, /LocalMachine|'Machine'/);
+});
+
+test("PATH: entrada que já era da pessoa não é anotada nem tirada", () => {
+  const home = mkdtempSync(join(tmpdir(), "termpad-path-"));
+  try {
+    addToPath("C:\\meu", home, { json: () => false as any });
+    assert.equal(pathWeAdded(home), null);
+    addToPath("C:\\nosso", home, { json: () => true as any });
+    addToPath("C:\\nosso", home, { json: () => false as any }); // reinstalar por cima
+    assert.equal(pathWeAdded(home), "C:\\nosso");
+    assert.equal(removeFromPath("C:\\nosso", home, { json: () => true as any }), true);
+    assert.equal(pathWeAdded(home), null);
+  } finally { rmSync(home, { recursive: true, force: true }); }
 });

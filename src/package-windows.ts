@@ -68,17 +68,18 @@ export async function applyWindowsUpdate(project: string, work: string, service:
   }
 }
 
-/** Há algo que o pacote antigo não trouxe, em qualquer subpasta? Sem a lista dele, compara com a versão nova. Na dúvida, sim. */
-export function hasPersonalFiles(previous: string, project: string): boolean {
-  let shipped: Set<string> | null = null;
+/** Há algo que o pacote antigo não trouxe, em qualquer subpasta? Sem a lista dele não dá para saber: sim. */
+export function hasPersonalFiles(previous: string): boolean {
+  let shipped: Set<string>;
   try {
     const list: unknown = JSON.parse(readFileSync(join(previous,'arquivos.json'),'utf8'));
-    if (Array.isArray(list)) shipped = new Set(list.map(f => String(f).toLowerCase()));
-  } catch { /* pacote sem lista */ }
+    if (!Array.isArray(list)) return true;
+    shipped = new Set(list.map(f => String(f).toLowerCase()));
+  } catch { return true; }
   const walk = (dir: string): boolean => readdirSync(join(previous,dir),{withFileTypes:true}).some(e => {
     const path = dir ? `${dir}/${e.name}` : e.name;
     if (e.isDirectory()) return walk(path);
-    return shipped ? !shipped.has(path.toLowerCase()) : !existsSync(join(project,path));
+    return !shipped.has(path.toLowerCase());
   });
   return walk('');
 }
@@ -92,7 +93,7 @@ export function discardLeftover(project: string, work: string, log: (line: strin
   if (phase !== 'committed' && phase !== 'rolled-back') return;
   const previous = join(work,'anterior');
   try {
-    if (phase === 'committed' && existsSync(previous) && hasPersonalFiles(previous, project)) {
+    if (phase === 'committed' && existsSync(previous) && hasPersonalFiles(previous)) {
       let kept = `${project}-anterior`;
       for (let i = 2; existsSync(kept); i++) kept = `${project}-anterior-${i}`;
       renameSync(previous, kept);

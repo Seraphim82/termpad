@@ -148,7 +148,7 @@ function Install-TermPad {
 
     # O comando termpad em qualquer janela nova; e nesta, sem precisar reabrir.
     $env:TP_DIR = $dir
-    $path = "const m = await import('./src/windows-path.ts'); m.setUserPath(process.env.TP_DIR, true)"
+    $path = "const m = await import('./src/windows-path.ts'); m.addToPath(process.env.TP_DIR)"
     $command = 'termpad'
     if ((Quiet $node @('--input-type=module', '-e', $path) $dir) -ne 0) { $command = "& `"$dir\termpad.cmd`"" }
     elseif (($env:Path -split ';') -notcontains $dir) { $env:Path = $env:Path.TrimEnd(';') + ';' + $dir }
