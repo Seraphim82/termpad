@@ -121,11 +121,13 @@ Escopo: Windows 10/11 de 64 bits (x64). Shell da aba: PowerShell 7 (`pwsh`) se e
     fechar e queda forçada no Tailscale de verdade.
   - Corrigido no caminho: segredo no cartão por `arquivo::$DATA`; liberar porta recusava sempre e, ao fechar, podia deixar o
     `tailscale` solto com a porta aberta.
-  - **Sem administrador:** a sessão SSH das provas é elevada. Sem elevação só está provado registrar a tarefa que liga ao entrar;
-    o serviço completo e o instalador precisam ser refeitos assim (tarefa agendada com `RunLevel Limited`).
-  - Suíte inteira no Windows: 967 passaram e 89 falharam. As examinadas (QR, avisos, arquivos, Git, cartão, atualização) são de
-    permissão 0600, nome de arquivo que o Windows não aceita ou pasta de usuário do teste; as demais ainda não foram olhadas.
-  - Escritos, falta provar no Windows: `install-windows.ps1`, `setup` e guias. Em andamento: pacote e atualização. Falta: CI e iPad.
+  - **Sem administrador (conta limitada, sem elevação), provado:** instalar pela linha única até o QR (19 s); pacote adulterado recusado;
+    atualização quebrada volta à anterior; atualização boa; "Atualizar tudo" pela rota do app; arquivo da pessoa preservado; reinstalar
+    por cima; comando `termpad` em janela nova; desinstalação completa com o PATH igual ao de antes.
+  - Duas revisões do Codex, tudo corrigido. Suíte inteira no Windows: 967 passaram e 89 falharam; as examinadas (QR, avisos, arquivos,
+    Git, cartão, atualização) são diferenças do sistema ou do teste. As demais ainda não foram olhadas.
+  - **Falta:** iPad (pergunta, blocos 📦, cartões, avisos, trocar de sistema); HTTPS pelo Tailscale no Windows; reinício de verdade do
+    Windows; queda de energia no meio da troca; Windows 10; a CI, que só roda depois do push; e o `install.sh` do Mac com pacote pronto.
 - Depois da fase E: o app nativo do iPad ligado ao Windows, com o mesmo teste do item 5 da 2.5.
 - Não entra: Windows arm64 (sem máquina para testar; fica PENDENTE) e WSL (o objetivo é o Windows de verdade; quem usa
   WSL pode tentar o caminho do Linux, sem garantia).

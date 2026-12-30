@@ -196,7 +196,7 @@ if (process.argv[2] === '--worker' && process.argv[1] === fileURLToPath(import.m
     const ok = !work || await applyWindowsUpdate(job.project,work,config ? service : null,console.log);
     terminal=true;
     if (work) discardLeftover(job.project,work,console.log);
-    maintenance?.finish(ok ? 'Servidor atualizado. O app do iPad é reinstalado pelo Mac.' : 'A atualização falhou. A versão anterior voltou.',!ok);
+    maintenance?.finish(ok ? 'Servidor atualizado. O app do iPad é reinstalado pelo Mac.' : 'A versão nova não ligou, então o TermPad ficou na versão anterior. Pode continuar usando e tentar de novo mais tarde.',!ok);
     if(!ok) process.exitCode=1;
   } catch {
     console.log(tr('Não foi possível concluir a atualização. Se a troca começou, o termpad tenta recuperar em até cinco minutos ou quando você entrar na conta.','Could not finish the update. If the switch had started, termpad tries to recover within five minutes or when you sign in.'));
