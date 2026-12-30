@@ -3,6 +3,7 @@
  * Cliente do termpad: múltiplas abas/sessões com xterm.js + WebSocket,
  * cuidando das manias do iPad (teclado virtual, Magic Keyboard, Safari em segundo plano).
  */
+import { pageHasUnsaved } from "./systems.js?v=__VERSION__";
 import {
   FUNCTION_KEYS,
   DEAD_KEY_HOLD_MS,
@@ -17,13 +18,20 @@ import {
   approvalCard,
   approvalOutcome,
   isUserKeystroke,
+  offlineInputDecision,
   base64UrlToBytes,
   claudeNotice,
+  barLayout,
+  localNotice,
+  onBarPress,
+  noticeTitle,
   createInputFilter,
   bindProgramCopy,
   createTerminalClipboard,
   hasNativeBridge,
   isTerminalReply,
+  iconCoversNotice,
+  noticeChannels,
   ntfyCoversNotice,
   nativeNoticeStep,
   onPress,
@@ -46,10 +54,12 @@ import {
   feedsIdleGuess,
   IDLE_WARMUP_MS,
 } from "./keys.js?v=__VERSION__";
+import { createUpdateAllUI } from "./update-all.js?v=__VERSION__";
 import { REDEPLOY_GIVE_UP_MS, REDEPLOY_POLL_MS, REDEPLOY_PROMPT, redeployDone, redeployStartMessage } from "./redeploy.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, THEMES, clampFontSize, nextTheme, resolveTheme, themeSwatch } from "./themes.js?v=__VERSION__";
+import { projectCommand, projectError, startCard, startKey, startRoom } from "./start.js?v=__VERSION__";
 import { addSnippet, mergeMissingSnippets, parseSnippets, removeSnippet, RESUME_SNIPPETS } from "./snippets.js?v=__VERSION__";
-import { describeConnection, lostSessionNotice, outputSeq, reconnectMessage, resumeStart } from "./connection.js?v=__VERSION__";
+import { describeConnection, lostSessionNotice, newPageVersion, outputSeq, reconnectMessage, resumeStart } from "./connection.js?v=__VERSION__";
 import {
   analyzePaste,
   composerText,
@@ -92,6 +102,8 @@ import {
   statusLabel,
   unreviewedPaths,
 } from "./git.js?v=__VERSION__";
+import { bindUsage } from "./usage.js?v=__VERSION__";
+import { MAX_LINK_ROWS, doubtIfCut, isLocalLogin, linksOnRow, rowText } from "./links.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 import { awayDetail, awayRows, leaveMark, MIN_AWAY_MS, parseMark as parseAwayMark } from "./away.js?v=__VERSION__";
 import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
@@ -127,8 +139,8 @@ import {
 /** @type {any} */ const g = globalThis;
 /** App nativo do termpad (WKWebView com a ponte termpadNotify). O PWA NÃO é nativo. */
 const isNativeApp = hasNativeBridge(g);
-/** Título das notificações do app: o símbolo diz de qual computador veio (o servidor preenche). */
-const APP_TITLE = "__HOST_MARK__ termpad".trim();
+/** Sistema do computador conectado, para o título das notificações do app (o servidor preenche). */
+const HOST_SYSTEM = "__HOST_MARK__";
 /**
  * Cmd+1..9 trocam de aba no app nativo e no PWA da Tela de Início (que também se identifica sem
  * "Safari/"); no Safari comum o Cmd+número é do próprio navegador.
@@ -154,6 +166,7 @@ const STORE = {
   welcomeInstall: "termpad.welcome.install",
   welcomeNotify: "termpad.welcome.notify",
   ntfyHere: "termpad.ntfy.here", // canal do ntfy que ESTE iPad confirmou que assina
+  iconHere: "termpad.avisos.here", // ícone "TP Avisos" que a pessoa confirmou neste iPad (id curto)
   nativeNotice: "termpad.native.notice", // localStorage: uma escolha por origem (também no WKWebView)
 };
 /** Código de uso único que este Safari deixou no #p= para o ícone da Tela de Início levar. */
@@ -255,8 +268,9 @@ if (hashToken || hashPairCode) {
 // página, então adotamos o token aqui e recarregamos para todas as abas usarem o novo.
 window.addEventListener("hashchange", () => {
   const fresh = hashTokenChange(location.hash, token);
-  if (!fresh) return;
-  store.set(STORE.token, fresh);
+  // Mesmo token: é o ⌘R de um app instalado antes da correção, que só troca a âncora e fica esperando a página recarregar.
+  if (!fresh && !(isNativeApp && tokenFromHash(location.hash))) return;
+  if (fresh) store.set(STORE.token, fresh);
   try { history.replaceState(null, "", location.pathname + location.search); } catch {}
   location.reload();
 });
@@ -348,6 +362,12 @@ function applyFontSize(nextSize, announce = false) {
 }
 
 /**
+ * `wait` = a aba ainda não conectou; `load` = perguntando ao computador; `ask` = cartão na tela.
+ * @typedef {{ phase: "wait" | "load" | "ask", items: import("./start.js").StartItem[], selected: number, el: HTMLElement | null,
+ *   again?: boolean, folder?: string, input?: HTMLInputElement | null, making?: boolean, watch?: { dispose(): void } }} StartState
+ *   `again` = aba que já existia: só pergunta com o shell parado; `input` = pedindo o nome do projeto.
+ */
+/**
  * @typedef {object} Tab
  * @property {string} localId
  * @property {string | null} sessionId
@@ -371,17 +391,47 @@ function applyFontSize(nextSize, announce = false) {
  * @property {boolean} [historyNext] o próximo "o" é histórico reenviado (`h`)
  * @property {number} [replaying] pedaços de histórico que o xterm ainda está lendo
  * @property {boolean} [pushNext] o próximo aviso desta aba também sai por push (`np`)
+ * @property {unknown} [pushIcons] ícones "TP Avisos" ligados que vieram nesse `np`
  * @property {boolean} [claudeHooks] já recebeu aviso de verdade do Claude (desliga o "palpite" de fim de tarefa)
  * @property {ReturnType<typeof createBlockTracker<any>>} blocks blocos de comando da aba (item 7)
  * @property {string | null} blocksKey chave dos marcadores desta sessão (vem no { t: "s" })
  * @property {boolean} blocksSeen já chegou algum marcador válido (os blocos estão ligados no zsh)
  * @property {string | null} startCwd pasta pedida para a aba nova (workspace); some no 1º { t: "s" }
  * @property {string | null} pendingName nome do workspace a dar à aba quando o Mac disser o id dela
+ * @property {StartState | null} start cartão "Como você quer trabalhar?" (só aba nova; null = resolvido)
+ * @property {boolean} [askOnShow] perguntar assim que a aba for mostrada (app aberto agora, ou página carregada escondida)
+ * @property {boolean} [agentFresh] há uma IA aberta sem nenhum pedido: a tela de abertura não é tarefa terminada
+ * @property {boolean} [askOnOpen] perguntar assim que a aba conectar (app aberto agora)
  * @property {number} idleWarmUntil até quando a saída não conta para o palpite de "tarefa concluída"
  */
 
 /** @type {Tab[]} */
 const tabs = [];
+let systemSwitchFrozen = false;
+let systemTransfers = 0;
+let systemMutations = 0;
+const composingFields = new Set();
+document.addEventListener('compositionstart', event => composingFields.add(event.target), true);
+document.addEventListener('compositionend', event => composingFields.delete(event.target), true);
+
+function hasUnsavedPageState() {
+  return pageHasUnsaved({
+    fileDirty: filesDirty(),
+    composerText: composerState ? composerTextEl.value : '',
+    commitText: gitMessageEl.value,
+    transfers: systemTransfers,
+    busy: systemMutations > 0,
+    draft: (!renameForm.hidden && renameInput.value !== renamingTab?.name) ||
+      Boolean(snippetLabelInput.value || snippetCmdInput.value) ||
+      tabs.some(tab => Boolean(tab.start?.input?.value)) || // nome de "Novo projeto" pela metade
+      (!paletteEl.hidden && paletteMode?.kind === 'save' && Boolean(paletteInput.value)) ||
+      (!downloadModal.hidden && Boolean(downloadPathInput.value)),
+    composing: composingFields.size > 0,
+    inputAtRisk: tabs.some(tab => tab.inputFilter.hasPending() || (tab.ws?.bufferedAmount ?? 0) > 0),
+  });
+}
+
+
 /** @type {Tab | null} */
 let activeTab = null;
 /** Pares de abas divididas (item 8b): cada par fica junto, cada aba sempre do mesmo lado. @type {import("./pairs.js").Pair<Tab>[]} */
@@ -416,6 +466,100 @@ function setStatus(text, visible = true) {
   statusEl.textContent = text;
   statusEl.hidden = !visible;
 }
+
+// === Versão nova no servidor (roteiro 2.6) ===
+const PAGE_VERSION = "__VERSION__";
+const updateBar = /** @type {HTMLElement} */ (document.getElementById("update-bar"));
+const updateText = /** @type {HTMLElement} */ (document.getElementById("update-text"));
+/** Versão oferecida agora, e a que a pessoa dispensou no ×. @type {string | null} */
+let offeredVersion = null;
+/** @type {string | null} */
+let dismissedVersion = null;
+/** Do que a pessoa já foi avisada: cada motivo avisa uma vez só. @type {Set<"draft" | "tabs">} */
+const reloadWarned = new Set();
+const updateReload = /** @type {HTMLButtonElement} */ (document.getElementById("update-reload"));
+const UNSAVED_WARNING = "Há algo não enviado ou não salvo nesta tela. Toque de novo para recarregar assim mesmo.";
+/** Espera em andamento; trocada ou nula = a anterior foi cancelada. @type {{ typed: boolean } | null} */
+let reloadWait = null;
+
+/** @param {unknown} msg mensagem { t: "pv" } do servidor */
+function offerReload(msg) {
+  const version = newPageVersion(msg, PAGE_VERSION, dismissedVersion);
+  // Outra aba reconectando: a linha já está certa, a não ser que esperasse por ela.
+  if (version !== null && version === offeredVersion && !(reloadWarned.has("tabs") && tabsAway().length === 0)) return;
+  offeredVersion = version;
+  showUpdateBar(version !== null);
+}
+
+/** Abas que ainda não voltaram ao servidor. */
+function tabsAway() {
+  return tabs.filter((tab) => !tab.exited && !tab.closing && tab.ws?.readyState !== WebSocket.OPEN);
+}
+
+/** @param {boolean} visible */
+function showUpdateBar(visible) {
+  reloadWarned.clear();
+  if (!visible) stopReloadWait(); // dispensou no × ou a versão voltou: nada recarrega depois
+  updateText.textContent = visible ? "Há uma versão nova do TermPad." : "";
+  if (updateBar.hidden === !visible) return;
+  updateBar.hidden = !visible;
+  relayout();
+}
+
+/** O servidor pode estar no meio de um reinício: recarregar antes de ele responder deixaria a tela quebrada. */
+async function reloadWhenReady() {
+  const wait = reloadWait = { typed: false };
+  updateReload.disabled = true;
+  updateReload.textContent = "Carregando…";
+  const onInput = () => { wait.typed = true; };
+  document.addEventListener("input", onInput, true);
+  let ok = false;
+  try {
+    for (let i = 0; i < 30 && !ok; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, 500));
+      if (reloadWait !== wait) return;
+      ok = await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
+      if (reloadWait !== wait) return;
+    }
+  } finally {
+    document.removeEventListener("input", onInput, true);
+  }
+  // O que foi escrito durante a espera ainda não teve aviso.
+  if (ok && !(hasUnsavedPageState() && (wait.typed || !reloadWarned.has("draft")))) { location.reload(); return; }
+  stopReloadWait();
+  if (ok) reloadWarned.add("draft");
+  updateText.textContent = ok ? UNSAVED_WARNING : "O TermPad ainda não respondeu. Espere um pouco e toque de novo.";
+}
+
+/** Cancela a espera (se houver) e devolve o botão. */
+function stopReloadWait() {
+  reloadWait = null;
+  updateReload.disabled = false;
+  updateReload.textContent = "Recarregar";
+}
+
+updateReload.addEventListener("click", () => {
+  // Servidor reiniciado: a aba que ainda não voltou não existe lá, e a página recarregada não a acharia.
+  const away = tabsAway();
+  if (away.length > 0 && !reloadWarned.has("tabs")) {
+    for (const tab of away) connectTab(tab);
+    reloadWarned.add("tabs");
+    updateText.textContent = "Ainda reconectando uma aba. Espere alguns segundos: tocar já recarrega sem ela.";
+    return;
+  }
+  if (hasUnsavedPageState() && !reloadWarned.has("draft")) {
+    reloadWarned.add("draft");
+    updateText.textContent = UNSAVED_WARNING;
+    return;
+  }
+  void reloadWhenReady();
+});
+document.getElementById("update-close")?.addEventListener("click", () => {
+  dismissedVersion = offeredVersion;
+  offeredVersion = null;
+  showUpdateBar(false);
+  activeTab?.term.focus();
+});
 
 /** Atualiza a barra de status com base na aba ativa. */
 function syncStatus() {
@@ -456,7 +600,22 @@ function send(tab, msg) {
 
 /** Envia teclas ao Mac, aplicando o Ctrl da barra se estiver armado. @param {Tab} tab @param {string} data */
 function sendInput(tab, data) {
-  if (!data) return;
+  if (!data || systemSwitchFrozen) return;
+  if (tab.start && startInput(tab, data)) return;
+  if (tab.ws?.readyState !== WebSocket.OPEN) {
+    const recovery = offlineInputDecision(data, composerState !== null, composerState?.tab === tab);
+    if (recovery.kind === 'discard') return;
+    if (recovery.kind === 'blocked') {
+      const note = "Sem conexão: já há uma colagem de outra aba aberta. O rascunho foi mantido.";
+      composerNote.textContent = note;
+      setStatus(note, true);
+      return;
+    }
+    if (recovery.kind === 'append') composerTextEl.value += recovery.text;
+    else openComposer(tab, recovery.text);
+    composerNote.textContent = "Sem conexão: texto guardado aqui, sem envio automático. Copie ou envie depois de reconectar.";
+    return;
+  }
   // Respondeu direto no terminal: o aviso perde o sentido. Mouse, foco e respostas automáticas
   // do terminal às consultas do app não são resposta sua.
   if (noticeTab === tab && isUserKeystroke(data)) hideNotice();
@@ -471,7 +630,10 @@ function sendInput(tab, data) {
 async function apiFetch(path, init = {}) {
   const headers = new Headers(init.headers);
   if (token) headers.set("Authorization", `Bearer ${token}`);
-  return fetch(path, { ...init, headers });
+  const mutation = !['GET', 'HEAD'].includes((init.method ?? 'GET').toUpperCase());
+  if (mutation) systemMutations++;
+  try { return await fetch(path, { ...init, headers }); }
+  finally { if (mutation) systemMutations--; }
 }
 
 /** Mostra a tela de token (no lugar de prompt(), que trava a página). @param {boolean} rejected */
@@ -519,7 +681,7 @@ function hideNotice() {
 
 /**
  * Mostra o aviso da IA (Claude ou Codex) no topo e, se o app não estiver olhando para essa
- * aba, notificação local. `quiet`: o ntfy deste iPad já mostra este aviso, então sem notificação local.
+ * aba, notificação local. `quiet`: o ntfy ou o TP Avisos deste iPad já mostra este aviso, então sem notificação local.
  * @param {Tab} tab @param {boolean} quiet @param {string} kind @param {unknown} [agent]
  */
 function showClaudeNotice(tab, quiet, kind, agent) {
@@ -544,7 +706,7 @@ function showClaudeNotice(tab, quiet, kind, agent) {
   if (n.autoHideMs > 0) noticeTimer = window.setTimeout(hideNotice, n.autoHideMs);
   if (!quiet && (tab !== activeTab || document.hidden)) {
     try {
-      g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title: `${APP_TITLE} · ${tab.name}`, body: n.text });
+      g.webkit?.messageHandlers?.termpadNotify?.postMessage(localNotice(HOST_SYSTEM, kind, tab.name, who));
     } catch {}
   }
   if (tab !== activeTab && !tab.unread) {
@@ -716,11 +878,10 @@ function showApproval(tab, msg) {
   }
   if (noticeTab === tab && noticeEl.classList.contains("permission")) hideNotice();
   renderApproval();
-  if (!ntfyShows(tab.pushNext) && (tab !== activeTab || document.hidden)) {
+  if (!pushShows(tab) && (tab !== activeTab || document.hidden)) {
     // Notificação local só com o texto fixo: o comando fica dentro do app.
-    const n = claudeNotice("permission", tab.name, card.agent);
     try {
-      if (n) g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title: `${APP_TITLE} · ${tab.name}`, body: n.text });
+      g.webkit?.messageHandlers?.termpadNotify?.postMessage(localNotice(HOST_SYSTEM, "permission", tab.name, card.agent));
     } catch {}
   }
   if (tab !== activeTab && !tab.unread) {
@@ -781,7 +942,7 @@ onPress(approvalOpenBtn, () => {
 /** Envia notificação local nativa (iPadOS) quando uma aba termina uma tarefa longa. @param {Tab} tab */
 function notifyTaskFinished(tab) {
   if (tab === activeTab && !document.hidden) return;
-  const title = `${APP_TITLE} · ${tab.name}`;
+  const title = `${noticeTitle(HOST_SYSTEM, "termpad")} · ${tab.name}`;
   const body = "Tarefa concluída — aguardando você.";
   try {
     g.webkit?.messageHandlers?.termpadNotify?.postMessage({ title, body });
@@ -828,6 +989,7 @@ function connectTab(tab) {
   tab.historyNext = false; // a conexão anterior pode ter caído entre o `h` e o histórico
 
   sock.onopen = () => {
+    void updateAllUI.checkResult();
     if (tab.ws !== sock) return;
     opened = true;
     tab.attempt = 0;
@@ -859,6 +1021,12 @@ function connectTab(tab) {
         tab.unread = true;
         renderTabs();
       }
+    } else if (msg.t === "f") {
+      tab.agentFresh = msg.on === true;
+    } else if (msg.t === "q") {
+      askAgain(tab); // saiu de uma IA
+    } else if (msg.t === "pv") {
+      offerReload(msg);
     } else if (msg.t === "h") {
       tab.historyNext = true;
     } else if (msg.t === "s") {
@@ -872,6 +1040,7 @@ function connectTab(tab) {
       // Blocos: chave desta sessão; tela apagada = blocos do zero (o histórico que vem os recria).
       tab.blocksKey = blocksKey(msg.bk);
       if (start.reset) resetBlocks(tab);
+      tab.agentFresh = false; // se ainda valer, o servidor diz logo em seguida
       // Histórico reenviado e prompt inicial não são "tarefa concluída" (várias abas reconectando juntas).
       tab.idleWarmUntil = Date.now() + IDLE_WARMUP_MS;
       tab.idleNotifier.reset();
@@ -880,6 +1049,11 @@ function connectTab(tab) {
         const refused = refusedCwdNotice(msg, tab.startCwd);
         if (refused) tab.term.write(refused);
         tab.startCwd = null;
+      }
+      if (tab.start?.phase === "wait") void loadStart(tab);
+      if (tab.askOnOpen) {
+        tab.askOnOpen = false;
+        askOnce(tab);
       }
       if (tab.pendingName) {
         const wanted = tab.pendingName;
@@ -899,12 +1073,14 @@ function connectTab(tab) {
     } else if (msg.t === "ag") {
       updateAgents(msg.s);
       void checkAway(); // conexão de volta: tenta o resumo que a rede ainda não deixou buscar
+      usage.refresh();
     } else if (msg.t === "n") {
-      const quiet = ntfyShows(tab.pushNext);
+      const quiet = pushShows(tab);
       tab.pushNext = false;
       showClaudeNotice(tab, quiet, msg.kind, msg.agent);
     } else if (msg.t === "np") {
       tab.pushNext = true; // o próximo aviso desta aba também sai por push
+      tab.pushIcons = msg.i;
     } else if (msg.t === "a") {
       showApproval(tab, msg);
       tab.pushNext = false;
@@ -912,6 +1088,7 @@ function connectTab(tab) {
       finishApproval(tab, msg.id, msg.r);
     } else if (msg.t === "x") {
       tab.exited = true;
+      endStart(tab);
       tab.sessionId = null;
       tab.outSeq = null;
       if (tab === activeTab) store.del(STORE.activeSession);
@@ -1083,17 +1260,37 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     // O xterm trata o iPad como Mac: com o Claude/Codex "pegando" o mouse, a seleção só é forçada
     // com Option+arrastar, e isso vinha desligado (não havia jeito de selecionar).
     macOptionClickForcesSelection: true,
+    // Link que o programa marcou (OSC 8): o endereço já vem inteiro. Abre direto só se for o texto à vista.
+    linkHandler: {
+      activate: (/** @type {MouseEvent} */ ev, /** @type {string} */ uri, /** @type {any} */ range) => {
+        const shown = term.buffer.active.getLine(range.start.y - 1)?.translateToString(false, range.start.x - 1, range.end.x);
+        activateLink(term, ev, uri, { panel: shown !== uri, doubtful: false });
+      },
+    },
   });
   const fit = new g.FitAddon.FitAddon();
   term.loadAddon(fit);
   const search = g.SearchAddon?.SearchAddon ? new g.SearchAddon.SearchAddon() : null;
   if (search) term.loadAddon(search);
+  // Link quebrado em várias linhas: vem antes do addon, que fica com os que cabem numa linha.
+  term.registerLinkProvider({
+    provideLinks(/** @type {number} */ y, /** @type {(links: any[] | undefined) => void} */ callback) {
+      const links = wrappedLinks(term, y - 1);
+      callback(
+        links.length === 0
+          ? undefined
+          : links.map(({ link, from, to, panel }) => ({
+              // Só o pedaço desta linha: a faixa inteira pegaria a moldura e o recuo das outras.
+              range: { start: { x: from + 1, y }, end: { x: to, y } },
+              text: link.uri,
+              activate: (/** @type {MouseEvent} */ ev) => activateLink(term, ev, link.uri, { panel, doubtful: link.doubtful }),
+            })),
+      );
+    },
+  });
   if (g.WebLinksAddon?.WebLinksAddon) {
     term.loadAddon(
-      new g.WebLinksAddon.WebLinksAddon((/** @type {MouseEvent} */ _ev, /** @type {string} */ uri) => {
-        const safe = resolveClickableUrl(uri, location.hostname);
-        if (safe) window.open(safe, "_blank", "noopener,noreferrer");
-      }),
+      new g.WebLinksAddon.WebLinksAddon((/** @type {MouseEvent} */ ev, /** @type {string} */ uri) => activateLink(term, ev, uri)),
     );
   }
   // `arquivo:linha` na saída abre no editor (o servidor só abre dentro da raiz permitida).
@@ -1138,7 +1335,7 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     idleNotifier: createIdleNotifier({
       // Com os hooks do Claude instalados o aviso real chega pelo servidor; o palpite fica quieto.
       onNotify: () => {
-        if (!tab.claudeHooks) notifyTaskFinished(tab);
+        if (!tab.claudeHooks && !tab.agentFresh) notifyTaskFinished(tab);
       },
     }),
     holdTimer: undefined,
@@ -1146,6 +1343,8 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     blocksKey: null,
     blocksSeen: false,
     startCwd: sessionId ? null : extra.cwd ?? null,
+    // Só aba nova de verdade pergunta: nem sessão que volta, nem aba de workspace (essa traz `cwd`).
+    start: sessionId || "cwd" in extra ? null : { phase: "wait", items: [], selected: 0, el: null },
     pendingName: extra.rename ?? null,
     idleWarmUntil: 0,
   };
@@ -1318,6 +1517,313 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
   return tab;
 }
 
+// === "Como você quer trabalhar?" (roteiro 2.6, item 9) ===
+// A pergunta fica logo abaixo do prompt, com a letra do terminal. O foco continua nele: as teclas chegam por
+// sendInput e valem para ela enquanto estiver na tela (teclado físico, da tela e a barra). Nada disso vai para o
+// shell: só o comando da escolha.
+
+/** Cores de cada linha quando o tema não define a sua. */
+const START_COLORS = { codex: ["cyan", "#4fd6e8"], claude: ["yellow", "#f0a35e"], agy: ["blue", "#7aa2ff"], opencode: ["magenta", "#d58cff"], project: ["green", "#3ddc84"] };
+/** Tempo para o histórico ser desenhado e o prompt assentar antes de perguntar de novo. */
+const START_AGAIN_MS = 600;
+/** Esperas entre as tentativas de buscar a pergunta quando a rede falha. */
+const START_RETRY_MS = [500, 1500, 4000];
+
+/** Pergunta de novo numa aba que já existia: só se ela estiver parada no terminal. @param {Tab} tab @param {boolean} [opened] o app abriu agora */
+function askAgain(tab, opened = false) {
+  setTimeout(() => {
+    if (tab.start || tab.closing || tab.exited || !tab.sessionId) return;
+    if (tab !== activeTab) {
+      tab.askOnShow ||= opened; // trocou de aba antes de a pergunta sair: fica para quando ela voltar à tela
+      return;
+    }
+    tab.askOnShow = document.hidden; // tela escondida (o app carrega o outro computador antes): pergunta quando ela aparecer
+    if (tab.askOnShow) return;
+    tab.start = { phase: "wait", again: true, items: [], selected: 0, el: null };
+    void loadStart(tab);
+  }, START_AGAIN_MS);
+}
+
+/**
+ * O app acabou de abrir: a aba pergunta agora, se estiver na tela, ou na primeira vez em que for mostrada.
+ * @param {Tab} tab
+ */
+function askOnce(tab) {
+  tab.askOnShow = tab !== activeTab || document.hidden;
+  if (tab.askOnShow) return;
+  if (tab.ws?.readyState === WebSocket.OPEN && tab.sessionId) askAgain(tab, true);
+  else tab.askOnOpen = true;
+}
+
+/** Quando o app saiu da tela (0 = está nela). */
+let hiddenAt = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) {
+    hiddenAt ||= Date.now();
+    return;
+  }
+  // Voltou depois de um tempo fora: para a pessoa, é abrir o app de novo.
+  const back = hiddenAt > 0 && Date.now() - hiddenAt >= MIN_AWAY_MS;
+  hiddenAt = 0;
+  if (back) for (const t of tabs) t.askOnShow = true;
+  if (activeTab?.askOnShow) askOnce(activeTab);
+});
+
+/** @param {Tab} tab */
+async function loadStart(tab) {
+  const start = tab.start;
+  if (!start) return;
+  start.phase = "load";
+  let card = null;
+  // Rede ruim: tenta de novo por alguns segundos, em vez de sumir com a pergunta. Digitar cancela.
+  for (const wait of [...START_RETRY_MS, 0]) {
+    try {
+      const res = await apiFetch(`/api/start?session=${encodeURIComponent(tab.sessionId ?? "")}`);
+      // Servidor antigo (404) ou sem a função (503): a aba segue como sempre foi.
+      if (res.ok) card = startCard(await res.json());
+      break;
+    } catch {}
+    await new Promise((r) => setTimeout(r, wait));
+    if (tab.start !== start) return;
+  }
+  if (tab.start !== start) return; // já digitou ou fechou a aba enquanto isso
+  const busy = start.again && (!card?.idle || tab.blocks.busy || tab.term.buffer.active.type === "alternate");
+  if (!card || card.items.length === 0 || busy || tab.exited || tab.closing) return endStart(tab);
+  start.phase = "ask";
+  start.items = card.items;
+  start.folder = card.folder;
+  showStart(tab, start);
+}
+
+/** @param {Tab} tab @param {StartState} start */
+function showStart(tab, start) {
+  const el = document.createElement("div");
+  el.className = "start";
+  el.setAttribute("role", "dialog");
+  el.setAttribute("aria-label", "Como você quer trabalhar?");
+  const { fontFamily, fontSize, theme } = tab.term.options;
+  el.style.fontFamily = fontFamily;
+  el.style.fontSize = `${fontSize}px`;
+  el.style.color = theme?.foreground ?? "";
+  // As colunas alinham pelo nome mais comprido, como num programa de terminal.
+  el.style.setProperty("--start-name", `${Math.max(...start.items.map((i) => i.name.length)) + 2}ch`);
+  // O toque na pergunta não rola nem seleciona o terminal que está atrás.
+  for (const type of ["touchstart", "touchmove", "touchend"]) el.addEventListener(type, (ev) => ev.stopPropagation(), { passive: true });
+  start.el = el;
+  tab.pane.append(el);
+  // O terminal se redesenha quando o prompt chega, a janela muda ou a letra cresce: a pergunta acompanha.
+  start.watch = tab.term.onRender(() => placeStart(tab));
+  listStart(tab, start);
+}
+
+/** @param {HTMLElement} el @param {string} cls @param {string} text */
+function startLine(el, cls, text) {
+  const p = document.createElement("p");
+  p.className = cls;
+  p.textContent = text;
+  el.append(p);
+  return p;
+}
+
+/** Lista de opções, uma linha colorida para cada. @param {Tab} tab @param {StartState} start */
+function listStart(tab, start) {
+  const el = start.el;
+  if (!el) return;
+  start.input = null;
+  el.replaceChildren();
+  const title = startLine(el, "start-title", "Como você quer trabalhar?");
+  if (start.folder) {
+    const folder = document.createElement("span");
+    folder.className = "start-folder";
+    folder.textContent = `  ${start.folder}`;
+    title.append(folder);
+  }
+  const theme = tab.term.options.theme;
+  start.items.forEach((item, i) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "start-item";
+    const [key, fallback] = START_COLORS[/** @type {keyof typeof START_COLORS} */ (item.id)] ?? ["foreground", "#e6e6e6"];
+    btn.style.setProperty("--c", theme?.[key] ?? fallback);
+    btn.style.setProperty("--i", String(i + 1));
+    for (const [cls, text] of [["start-mark", ""], ["start-num", `${i + 1}.`], ["start-name", item.name], ["start-detail", item.detail && `· ${item.detail}`]]) {
+      const span = document.createElement("span");
+      span.className = cls;
+      span.textContent = text;
+      btn.append(span);
+    }
+    onPress(btn, () => chooseStart(tab, i));
+    el.append(btn);
+  });
+  markStart(start);
+  placeStart(tab);
+}
+
+/** Encosta a pergunta na linha de baixo do cursor; sem espaço, o terminal sobe o que faltar. @param {Tab} tab */
+function placeStart(tab) {
+  const start = tab.start;
+  const el = start?.el;
+  const screen = /** @type {HTMLElement | null} */ (tab.pane.querySelector(".xterm-screen"));
+  if (!start || !el || !screen || !tab.pane.offsetParent) return;
+  const { term } = tab;
+  const buf = term.buffer.active;
+  const cell = screen.clientHeight / term.rows;
+  if (!(cell > 0)) return;
+  const box = tab.pane.getBoundingClientRect();
+  const at = screen.getBoundingClientRect();
+  el.style.left = `${at.left - box.left - tab.pane.clientLeft}px`;
+  el.style.width = `${at.width}px`;
+  const room = startRoom({ rows: term.rows, cursorY: buf.cursorY, needed: Math.ceil(el.scrollHeight / cell) });
+  if (room.scroll > 0 && !start.making) {
+    // Só nesta tela, nunca no shell: desce até o fim, abre as linhas e volta o cursor à coluna e ao texto de antes.
+    start.making = true;
+    const down = room.free > 0 ? `\x1b[${room.free}B` : "";
+    term.write(`${down}${"\n".repeat(room.scroll)}\x1b[${room.free + room.scroll}A`, () => {
+      start.making = false;
+      placeStart(tab);
+    });
+  }
+  const row = buf.baseY + buf.cursorY - buf.viewportY + 1;
+  el.style.top = `${at.top - box.top - tab.pane.clientTop + row * cell}px`;
+  el.style.maxHeight = `${room.lines * cell}px`;
+  el.style.visibility = row + room.lines <= term.rows ? "" : "hidden"; // rolou para ler o histórico
+}
+
+/** @param {StartState} start */
+function markStart(start) {
+  start.el?.querySelectorAll(".start-item").forEach((b, i) => {
+    const on = i === start.selected;
+    b.classList.toggle("on", on);
+    /** @type {HTMLElement} */ (b.firstElementChild).textContent = on ? ">" : "";
+    if (!on) return b.removeAttribute("aria-current");
+    b.setAttribute("aria-current", "true");
+    b.scrollIntoView({ block: "nearest" });
+  });
+}
+
+/** Tira a pergunta (ou desiste dela) sem mandar nada ao terminal. @param {Tab} tab */
+function endStart(tab) {
+  const start = tab.start;
+  tab.start = null;
+  start?.watch?.dispose();
+  start?.el?.remove();
+}
+
+/** Digita um comando no shell da aba. false = sem conexão, nada foi enviado. @param {Tab} tab @param {string} command */
+function runStart(tab, command) {
+  if (tab.ws?.readyState !== WebSocket.OPEN) return false;
+  endStart(tab);
+  send(tab, { t: "i", d: `${command}\r` });
+  if (tab === activeTab) tab.term.focus();
+  return true;
+}
+
+/** @param {Tab} tab @param {number} index */
+function chooseStart(tab, index) {
+  const start = tab.start;
+  const item = start?.items[index];
+  if (!start || !item) return;
+  if (item.id === "project") return nameStart(tab, start);
+  if (item.command === null) {
+    endStart(tab);
+    if (tab === activeTab) tab.term.focus();
+  } else if (!runStart(tab, item.command)) flashStatus("Sem conexão: escolha de novo quando a aba reconectar.");
+}
+
+/** "Novo projeto": pede o nome, cria a pasta e abre a entrevista nela. @param {Tab} tab @param {StartState} start */
+function nameStart(tab, start) {
+  const el = start.el;
+  if (!el) return;
+  el.replaceChildren();
+  startLine(el, "start-title", "Novo projeto");
+  const label = document.createElement("label");
+  label.className = "start-ask";
+  const text = document.createElement("span");
+  text.textContent = "Nome: ";
+  const input = document.createElement("input");
+  input.type = "text";
+  input.maxLength = 60;
+  input.autocomplete = "off";
+  input.spellcheck = false;
+  input.setAttribute("autocapitalize", "off");
+  input.enterKeyHint = "go";
+  label.append(text, input);
+  el.append(label);
+  const note = startLine(el, "start-note", "Enter cria a pasta em ~/Projetos e começa a entrevista. Esc volta.");
+  note.setAttribute("role", "status");
+  let busy = false;
+  const create = async () => {
+    if (busy || tab.start !== start) return;
+    if (!input.value.trim()) return;
+    if (tab.ws?.readyState !== WebSocket.OPEN) {
+      note.textContent = projectError(0, null); // antes de criar a pasta: sem a aba ela ficaria sobrando
+      return;
+    }
+    busy = true;
+    note.textContent = "Criando…";
+    let status = 0;
+    let data = null;
+    try {
+      const res = await apiFetch("/api/projects", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ name: input.value }) });
+      status = res.status;
+      data = await res.json().catch(() => null);
+    } catch {}
+    busy = false;
+    if (tab.start !== start) return;
+    const command = status === 200 ? projectCommand(data?.path, shellQuotePath) : null;
+    if (command && runStart(tab, command)) return;
+    note.textContent = command ? `A pasta ${data.folder} foi criada, mas a aba desconectou. Abra a pasta e a IA quando voltar.` : projectError(status, data?.error);
+  };
+  input.addEventListener("keydown", (ev) => {
+    if (ev.isComposing) return;
+    if (ev.key === "Enter") {
+      ev.preventDefault();
+      void create();
+    } else if (ev.key === "Escape") {
+      ev.preventDefault();
+      listStart(tab, start);
+      tab.term.focus();
+    }
+  });
+  start.input = input;
+  placeStart(tab);
+  input.focus();
+}
+
+/** Tecla com a pergunta pendente. true = ficou com ela. @param {Tab} tab @param {string} data */
+function startInput(tab, data) {
+  const start = tab.start;
+  // Resposta automática do terminal, mouse e foco não são escolha sua: seguem para o shell.
+  if (!start || !isUserKeystroke(data)) return false;
+  if (start.phase !== "ask" || ctrlArmed) {
+    endStart(tab); // digitou antes de a pergunta aparecer: ela não entra por cima do que já foi escrito
+    return false;
+  }
+  if (start.input) {
+    // Pedindo o nome, com o foco no terminal: a tecla vai para o nome, nunca para o shell.
+    if (data === "\x1b") listStart(tab, start);
+    else {
+      if (!/[\x00-\x1f\x7f]/.test(data)) start.input.value = (start.input.value + data).slice(0, 60);
+      start.input.focus();
+    }
+    return true;
+  }
+  tab.term.scrollToBottom();
+  const act = startKey(data, start.selected, start.items.length);
+  if (act.kind === "pass") {
+    endStart(tab);
+    return false;
+  }
+  if (act.kind === "choose") chooseStart(tab, act.index);
+  else if (act.kind === "shell") endStart(tab);
+  else if (act.kind === "move") {
+    start.selected = act.to;
+    markStart(start);
+  }
+  return true;
+}
+// === fim do cartão da aba nova ===
+
 /** @param {Tab} tab */
 function activateTab(tab) {
   if (activeTab === tab) {
@@ -1341,6 +1847,7 @@ function activateTab(tab) {
     tab.attempt = 0;
     connectTab(tab);
   }
+  if (tab.askOnShow && !document.hidden) askOnce(tab);
 }
 
 /** @param {Tab} tab */
@@ -1703,6 +2210,7 @@ function sendPasteBytes(tab, data) {
     return false;
   }
   if (!data) return true;
+  endStart(tab);
   if (noticeTab === tab) hideNotice();
   clearTimeout(tab.holdTimer);
   const pending = tab.inputFilter.flush();
@@ -3473,8 +3981,8 @@ async function copyBlockText(text, what) {
   }
 }
 
-/** Campo invisível, só leitura (não abre o teclado), selecionado e copiado na hora. @param {string} text */
-function copyWithTextarea(text) {
+/** Campo invisível, só leitura (não abre o teclado), selecionado e copiado na hora. @param {string} text @param {HTMLElement} [host] painel aberto */
+function copyWithTextarea(text, host = blocksEl) {
   const ta = document.createElement("textarea");
   ta.value = text;
   ta.setAttribute("readonly", "");
@@ -3484,7 +3992,7 @@ function copyWithTextarea(text) {
   ta.style.left = "0";
   ta.style.opacity = "0";
   ta.style.fontSize = "16px"; // menor que isso o Safari dá zoom ao focar
-  blocksEl.append(ta);
+  host.append(ta);
   let ok = false;
   try {
     ta.focus({ preventScroll: true });
@@ -3495,7 +4003,7 @@ function copyWithTextarea(text) {
     ok = false;
   } finally {
     ta.remove();
-    blocksEl.focus({ preventScroll: true }); // Esc continua fechando o painel
+    host.focus({ preventScroll: true }); // Esc continua fechando o painel
   }
   return ok;
 }
@@ -3521,6 +4029,164 @@ blocksEl.addEventListener("keydown", (ev) => {
   }
 });
 // === fim dos blocos de comando ===
+
+// === Link inteiro (roteiro 2.6, item 6) ===
+// O link fica só na tela: não vai para o servidor, para o registro nem para o armazenamento.
+// Nada é copiado nem aberto sem o toque no botão.
+const linkPanelEl = /** @type {HTMLElement} */ (document.getElementById("link-panel"));
+const linkUrlEl = /** @type {HTMLElement} */ (linkPanelEl.querySelector(".link-url"));
+const linkNoteEl = /** @type {HTMLElement} */ (linkPanelEl.querySelector(".link-note"));
+const linkStatusEl = /** @type {HTMLElement} */ (linkPanelEl.querySelector(".link-status"));
+let linkPanelUri = "";
+
+/**
+ * Links desta linha que o addon não resolve sozinho: os de várias linhas, os de login local e os de
+ * linha quebrada pelo terminal. @param {any} term @param {number} y linha do buffer, a partir de 0
+ */
+function wrappedLinks(term, y) {
+  const buffer = term.buffer.active;
+  const line = buffer.getLine(y);
+  if (!line) return [];
+  const rows = [{ text: rowText(line), wrapped: line.isWrapped }];
+  let row = 0;
+  for (const step of [-1, 1]) {
+    for (let i = 1; i <= MAX_LINK_ROWS; i++) {
+      const other = buffer.getLine(y + step * i);
+      const text = other ? rowText(other) : "";
+      if (!other || !text) break; // linha vazia: nenhum link passa por ela
+      const item = { text, wrapped: other.isWrapped };
+      if (step < 0) {
+        rows.unshift(item);
+        row++;
+      } else rows.push(item);
+    }
+  }
+  const more = rows.length - row > MAX_LINK_ROWS && Boolean(buffer.getLine(y + MAX_LINK_ROWS + 1)?.translateToString(true).trim());
+  const joined = Boolean(rows[row]?.wrapped || rows[row + 1]?.wrapped);
+  return linksOnRow(rows, row, term.cols)
+    .map((l) => ({ ...l, link: doubtIfCut(l.link, rows.length - 1, more) }))
+    .map((l) => ({ ...l, panel: l.link.doubtful || l.link.start.row !== l.link.end.row }))
+    .filter((l) => l.panel || joined || isLocalLogin(l.link.uri));
+}
+
+/**
+ * Toque num link do terminal: abre direto, ou mostra o painel.
+ * @param {any} term @param {MouseEvent} ev @param {string} uri
+ * @param {{ panel: boolean, doubtful: boolean }} [how]
+ */
+function activateLink(term, ev, uri, how = { panel: false, doubtful: false }) {
+  if (ev.button !== 0 || term.hasSelection()) return; // botão direito, ou arrasto para selecionar
+  if (how.panel || isLocalLogin(uri)) openLinkPanel(uri, how.doubtful);
+  else openLink(uri);
+}
+
+/** @param {string} uri */
+function openLink(uri) {
+  const safe = resolveClickableUrl(uri, location.hostname);
+  if (safe) window.open(safe, "_blank", "noopener,noreferrer");
+}
+
+/** @param {string} uri @param {boolean} doubtful */
+function openLinkPanel(uri, doubtful) {
+  if (!resolveClickableUrl(uri)) return; // só http e https
+  linkPanelUri = uri;
+  linkUrlEl.textContent = uri;
+  const notes = [];
+  if (isLocalLogin(uri)) notes.push("Termine este login no navegador do computador.");
+  if (doubtful) notes.push("Confira se o link está completo: não dá para ter certeza de onde ele termina.");
+  linkNoteEl.textContent = notes.join("\n");
+  linkNoteEl.hidden = notes.length === 0;
+  linkStatusEl.textContent = "";
+  hideTouchCopy();
+  linkPanelEl.hidden = false;
+  linkUrlEl.scrollTop = 0;
+  activeTab?.term.blur();
+  linkPanelEl.focus();
+}
+
+function closeLinkPanel() {
+  if (linkPanelEl.hidden) return;
+  linkPanelEl.hidden = true;
+  linkPanelUri = "";
+  linkUrlEl.textContent = "";
+  if (activeTab) wakeLinks(activeTab.pane);
+  activeTab?.term.focus();
+}
+
+/**
+ * O xterm só procura link quando o ponteiro muda de célula, e o painel por cima fez ele esquecer o atual: tocar
+ * de novo no mesmo ponto não faria nada. Dois movimentos resolvem; sem `bubbles`, não chegam ao programa da aba.
+ * @param {HTMLElement} pane
+ */
+function wakeLinks(pane) {
+  const screen = pane.querySelector(".xterm-screen");
+  if (!screen) return;
+  const r = screen.getBoundingClientRect();
+  for (const [clientX, clientY] of [[r.left + 1, r.top + 1], [r.right - 1, r.bottom - 1]]) {
+    screen.dispatchEvent(new MouseEvent("mousemove", { clientX, clientY, bubbles: false }));
+  }
+}
+
+/** Sem nenhum await antes do campo temporário: em http o Safari exige o gesto. */
+async function copyLink() {
+  const uri = linkPanelUri;
+  if (!uri) return;
+  let ok = sendCopyToApp(uri);
+  if (!ok && copyMethod({ secure: window.isSecureContext, hasClipboardApi: Boolean(navigator.clipboard?.writeText) }) === "fallback") {
+    ok = copyWithTextarea(uri, linkPanelEl);
+  } else if (!ok) {
+    ok = await navigator.clipboard.writeText(uri).then(() => true, () => false);
+  }
+  if (linkPanelUri === uri) linkStatusEl.textContent = ok ? "Link copiado." : "O iPad não deixou copiar. Segure o dedo no link para selecionar.";
+}
+
+const LINK_ACTIONS = {
+  copy: () => void copyLink(),
+  open: () => {
+    openLink(linkPanelUri);
+    closeLinkPanel();
+  },
+  close: closeLinkPanel,
+};
+for (const btn of /** @type {NodeListOf<HTMLButtonElement>} */ (linkPanelEl.querySelectorAll("[data-link]"))) {
+  let pressed = false;
+  btn.addEventListener("pointerdown", () => { pressed = true; });
+  btn.addEventListener("click", (ev) => {
+    // O toque que abriu o painel ainda pode soltar um click em cima do botão: só vale o que começou nele.
+    const own = pressed || ev.detail === 0; // detail 0 = teclado
+    pressed = false;
+    if (own) LINK_ACTIONS[/** @type {keyof typeof LINK_ACTIONS} */ (btn.dataset.link)]();
+  });
+}
+
+// Na captura: tocar num botão no Safari não dá foco a ele, e o Esc precisa fechar assim mesmo.
+document.addEventListener("keydown", (ev) => {
+  if (linkPanelEl.hidden) return;
+  const target = /** @type {Element} */ (ev.target);
+  const dialog = target.closest?.('[role="dialog"], [role="alertdialog"]');
+  if (dialog && dialog !== linkPanelEl) return; // a aprovação aparece por cima e cuida das próprias teclas
+  ev.stopPropagation(); // nada vai para o terminal nem para os atalhos de abas
+  if (ev.key === "Escape") {
+    ev.preventDefault();
+    closeLinkPanel();
+  } else if (ev.key === "Tab") {
+    ev.preventDefault();
+    const stops = /** @type {HTMLElement[]} */ ([...linkPanelEl.querySelectorAll("[data-link]")]);
+    const at = stops.indexOf(/** @type {HTMLElement} */ (document.activeElement));
+    const to = at < 0 ? (ev.shiftKey ? stops.length - 1 : 0) : (at + (ev.shiftKey ? -1 : 1) + stops.length) % stops.length;
+    stops[to]?.focus();
+  } else if (!linkPanelEl.contains(target) && !ev.metaKey) {
+    ev.preventDefault(); // o foco escapou: a letra não pode virar texto no terminal
+    linkPanelEl.focus();
+  }
+}, true);
+// Colar com o painel aberto também não chega ao terminal.
+document.addEventListener("paste", (ev) => {
+  if (linkPanelEl.hidden || (ev.target instanceof Element && ev.target.closest("#approval"))) return;
+  ev.preventDefault();
+  ev.stopImmediatePropagation();
+}, true);
+// === fim do link inteiro ===
 
 // === Paleta de comandos e workspaces (item 8) ===
 // Nada roda sozinho: cada item só age com Enter ou toque. Restaurar workspace só abre abas novas
@@ -3551,6 +4217,8 @@ let paletteSel = -1;
 let paletteMode = null;
 let paletteBusy = false;
 let redeployBusy = false;
+const updateAllUI = createUpdateAllUI(apiFetch);
+
 /** Linhas da pergunta/caixinhas na tela agora (Enter roda a selecionada). @type {Array<{ run: () => void }>} */
 let saveChoiceRows = [];
 
@@ -3744,6 +4412,11 @@ function syncPaletteSelection() {
 async function runPaletteItem(id) {
   if (id === "action:ws-save") {
     setPaletteMode({ kind: "save", units: saveUnits(tabs.map((t) => t.name), pairsToIndices(pairs, tabs, 9)), pick: null });
+    return;
+  }
+  if (id === "action:update-all") {
+    closePalette();
+    void updateAllUI.request();
     return;
   }
   if (id === "action:redeploy") {
@@ -4166,6 +4839,7 @@ function connectWith(access) {
 /** Envia um arquivo do iPad (escolhido no 📎 ou imagem colada) para o Mac. @param {File} file @param {Tab | null} [tab] */
 async function uploadFileToMac(file, tab = activeTab) {
   if (!token || !tab) return;
+  systemTransfers++;
   setStatus(`enviando ${file.name}…`, true);
   try {
     const res = await apiFetch("/api/upload", {
@@ -4197,6 +4871,7 @@ async function uploadFileToMac(file, tab = activeTab) {
     setStatus("erro de rede ao enviar arquivo", true);
     setTimeout(syncStatus, 3000);
   } finally {
+    systemTransfers--;
     if (tab === activeTab) tab.term.focus(); // trocou de aba durante o envio: não puxa de volta
   }
 }
@@ -4205,6 +4880,7 @@ async function uploadFileToMac(file, tab = activeTab) {
 async function downloadFileFromMac(rawPath) {
   const clean = rawPath.trim();
   if (!token || !clean) return;
+  systemTransfers++;
   setStatus(`baixando ${clean}…`, true);
   try {
     const res = await apiFetch(`/api/download?path=${encodeURIComponent(clean)}`);
@@ -4246,6 +4922,7 @@ async function downloadFileFromMac(rawPath) {
     setStatus("erro de rede ao baixar arquivo", true);
     setTimeout(syncStatus, 3000);
   } finally {
+    systemTransfers--;
     activeTab?.term.focus();
   }
 }
@@ -4293,12 +4970,36 @@ uploadInput.addEventListener("change", () => {
   if (file) void uploadFileToMac(file);
 });
 
-// Barra de teclas: pointerdown + preventDefault mantém o teclado aberto.
-for (const btn of document.querySelectorAll("#keys button")) {
-  btn.addEventListener("pointerdown", (ev) => {
+// Barra de teclas: preventDefault (em onBarPress) mantém o teclado aberto; arrastar rola sem apertar.
+const keyBar = /** @type {HTMLElement} */ (document.getElementById("keys"));
+const keyScroll = /** @type {HTMLElement} */ (document.getElementById("key-scroll"));
+const systemsBar = /** @type {HTMLElement} */ (document.getElementById("systems"));
+let barShape = "";
+
+/** Refaz a barra com as medidas atuais da janela. Devolve true quando algo mudou. */
+function layoutBar() {
+  const css = getComputedStyle(keyBar);
+  const bar = barLayout({
+    width: keyBar.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight),
+    height: window.visualViewport?.height ?? window.innerHeight,
+    keys: keyScroll.children.length,
+    systems: systemsBar.hidden ? 0 : systemsBar.children.length,
+  });
+  const shape = JSON.stringify(bar);
+  if (shape === barShape) return false;
+  barShape = shape;
+  keyBar.style.setProperty("--key-w", `${bar.keyWidth}px`);
+  keyBar.style.setProperty("--key-cols", String(bar.columns));
+  keyBar.style.setProperty("--key-rows", String(bar.rows));
+  keyBar.classList.toggle("small-keys", bar.keyWidth < 40);
+  keyBar.classList.toggle("systems-stacked", bar.stacked);
+  return true;
+}
+new ResizeObserver(() => { if (layoutBar()) relayout(); }).observe(keyBar);
+for (const btn of document.querySelectorAll("#keys button[data-key]")) {
+  onBarPress(btn, () => {
     const key = /** @type {HTMLElement} */ (btn).dataset.key ?? "";
     if (key === "snippets") {
-      ev.preventDefault();
       const willOpen = snippetsPanel.hidden;
       snippetsPanel.hidden = !willOpen;
       snippetsBtn.classList.toggle("on", willOpen);
@@ -4307,48 +5008,39 @@ for (const btn of document.querySelectorAll("#keys button")) {
       return;
     }
     if (key === "upload") {
-      ev.preventDefault();
       uploadInput.click();
       return;
     }
     if (key === "files") {
-      ev.preventDefault();
       openFiles();
       return;
     }
     if (key === "git") {
-      ev.preventDefault();
       openGit();
       return;
     }
     if (key === "ports") {
-      ev.preventDefault();
       openPorts();
       return;
     }
     if (key === "blocks") {
-      ev.preventDefault();
       openBlocks();
       return;
     }
     if (key === "reply") {
-      ev.preventDefault();
       openReply();
       return;
     }
     if (key === "agents") {
-      ev.preventDefault();
       openAgents();
       return;
     }
     if (key === "download") {
-      ev.preventDefault();
       downloadModal.hidden = false;
       downloadPathInput.focus();
       downloadPathInput.select();
       return;
     }
-    ev.preventDefault();
     const tab = activeTab;
     if (!tab) return;
     debugLog("botão", key);
@@ -4359,7 +5051,7 @@ for (const btn of document.querySelectorAll("#keys button")) {
       send(tab, { t: "i", d: KEYS[/** @type {keyof typeof KEYS} */ (key)] });
     }
     tab.term.focus();
-  });
+  }, () => keyScroll.scrollHeight > keyScroll.clientHeight + 1);
 }
 
 // Atalhos globais de teclado físico (quando o foco não estiver em um input de formulário).
@@ -4385,6 +5077,7 @@ function followViewport() {
   const vv = window.visualViewport;
   document.body.style.height = `${vv?.height ?? window.innerHeight}px`;
   document.body.style.transform = `translateY(${vv?.offsetTop ?? 0}px)`;
+  layoutBar();
   if (window.scrollY !== 0) window.scrollTo(0, 0);
 }
 
@@ -4457,6 +5150,13 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
+const usage = bindUsage({
+  button: /** @type {HTMLElement} */ (document.getElementById("usage-btn")),
+  island: /** @type {HTMLElement} */ (document.getElementById("usage-island")),
+  load: () => (token ? apiFetch("/api/usage") : Promise.reject(new Error("sem token"))),
+  onPress,
+});
+
 statusEl.addEventListener("click", () => {
   if (!activeTab) return;
   activeTab.attempt = 0;
@@ -4505,6 +5205,7 @@ async function initSessions() {
           createTab(s.id, s.name, s.id === savedActive);
         }
         if (!activeTab && tabs[0]) activateTab(tabs[0]);
+        for (const t of tabs) t.askOnOpen = true;
         // Os pares voltam como estavam (só os das sessões que ainda existem no Mac).
         pairs = restorePairs(savedPairs, (id) => tabs.find((t) => t.sessionId === id));
         syncSplitPanes();
@@ -4525,6 +5226,10 @@ async function initSessions() {
 
 // Ponte para o App Nativo iPadOS (SwiftUI + WKWebView) acionar atalhos Cmd+T/W/1..9/K.
 g.termpadBridge = Object.freeze({
+  updateAll: () => { if (token && loginForm.hidden) void updateAllUI.request(); },
+  hasUnsavedPageState,
+  prepareSystemSwitch: (discard = false) => { const dirty = hasUnsavedPageState(); if (discard || !dirty) systemSwitchFrozen = true; return dirty; },
+  cancelSystemSwitch: () => { systemSwitchFrozen = false; },
   newTab: () => runTabShortcut({ action: "new" }),
   closeTab: () => runTabShortcut({ action: "close" }),
   prevTab: () => runTabShortcut({ action: "prev" }),
@@ -4573,7 +5278,7 @@ const mode = pushMode({
   hasServiceWorker: "serviceWorker" in navigator,
   hasPushManager: "PushManager" in window,
 });
-/** @type {{ vapidPublicKey: string, webPushDevices: number, ntfy: { enabled: boolean, topic: string | null, server: string }, hooksInstalled: boolean, codexHooksInstalled?: boolean | null } | null} */
+/** @type {{ vapidPublicKey: string, webPushDevices: number, ntfy: { enabled: boolean, topic: string | null, server: string }, icons?: Array<{ id: string, on: boolean }>, pausedIcons?: string[], oldIcons?: number, hooksInstalled: boolean, codexHooksInstalled?: boolean | null } | null} */
 let pushConfig = null;
 let pushOn = false;
 let pushBusy = false;
@@ -4593,12 +5298,36 @@ function ntfyShows(pushed) {
   return mode === "ntfy" && ntfyCoversNotice(pushed, pushConfig, store.get(STORE.ntfyHere));
 }
 
+/** O ntfy ou o TP Avisos deste iPad já mostra o próximo aviso desta aba? @param {Tab} tab */
+function pushShows(tab) {
+  return ntfyShows(tab.pushNext) || (isNativeApp && iconCoversNotice(tab.pushNext, tab.pushIcons, store.get(STORE.iconHere)));
+}
+
+/** Canais deste computador, do ponto de vista deste iPad. */
+function channelsNow() {
+  return noticeChannels(pushConfig, { icon: store.get(STORE.iconHere), topic: store.get(STORE.ntfyHere) });
+}
+
+/** O ícone deste iPad foi desligado pelo 🔔 e pode ser religado por ele? */
+function iconPaused() {
+  return Boolean(pushConfig?.pausedIcons?.includes(store.get(STORE.iconHere) ?? ""));
+}
+
+/** Aparelhos avisados pelo ícone antigo, que abre o terminal. Servidor antigo não diz: 0. */
+function oldIconsNow() {
+  return Number(pushConfig?.oldIcons) || 0;
+}
+
 function renderNotifyBtn() {
+  if (isNativeApp && pushConfig) {
+    const c = channelsNow();
+    pushOn = c.icon !== "off" || c.ntfy !== "off" || oldIconsNow() > 0;
+  }
   notifyBtn.textContent = pushOn ? "🔔" : "🔕";
   notifyBtn.classList.toggle("on", pushOn);
   const what = pushOn ? "ligados" : "desligados";
   notifyBtn.setAttribute("aria-label", `Avisos das IAs no iPad: ${what}`);
-  notifyBtn.title = `Avisos das IAs com o iPad bloqueado: ${what} (toque para ${!pushOn ? "ligar" : mode === "ntfy" ? "ver o canal ou desligar" : "desligar"})`;
+  notifyBtn.title = `Avisos das IAs com o iPad bloqueado: ${what} (toque para ${!pushOn ? "ligar" : mode === "ntfy" ? "ver, testar ou desligar" : "desligar"})`;
 }
 
 /**
@@ -4816,7 +5545,7 @@ function showNtfyPanel(r, on) {
           flashStatus("teste enviado: deve chegar no ntfy em alguns segundos", 5000);
         },
       },
-      ...(isNativeApp ? [{ label: "Voltar à escolha", run: showNativeNoticeChoice }] : []),
+      ...(isNativeApp ? [{ label: "Voltar", run: openChannels }] : []),
     ],
   );
 }
@@ -4837,11 +5566,11 @@ notifyBtn.addEventListener("click", async () => {
   if (pushBusy) return;
   if (isNativeApp) {
     if (nativeNoticeBlocked()) return;
-    showNativeNoticeChoice();
+    await openChannels();
     return;
   }
   if (mode === "install") {
-    showInstallGuide(false);
+    showAvisosFromSafari();
     return;
   }
   await togglePush();
@@ -5057,15 +5786,6 @@ let welcomeShown = false;
 function maybeWelcome() {
   if (isNativeApp) { scheduleNativeNotice(); return; }
   if (welcomeShown || !pushPanel.hidden) return;
-  // Leva ao guia mesmo quando este Safari já viu as boas-vindas antes.
-  if (!standalone && loginForm.hidden && token && new URL(location.href).searchParams.get("install") === "1") {
-    const url = new URL(location.href);
-    url.searchParams.delete("install");
-    history.replaceState(null, "", url.pathname + url.search + url.hash);
-    welcomeShown = true;
-    showInstallGuide(false);
-    return;
-  }
   const step = welcomeStep({
     connected: Boolean(token) && loginForm.hidden,
     isNativeApp,
@@ -5078,7 +5798,7 @@ function maybeWelcome() {
   });
   if (!step) return;
   welcomeShown = true;
-  if (step === "install") showInstallGuide(true);
+  if (step === "install") showInstallGuide();
   else showNotifyWelcome();
 }
 
@@ -5097,11 +5817,11 @@ const INSTALL_STEPS =
   "3. Escolha “Adicionar à Tela de Início” e toque em Adicionar.\n" +
   "4. Abra o termpad pelo ícone novo em até 3 minutos: ele já entra conectado.";
 
-/** Passo a passo da Tela de Início. `first`: boas-vindas da primeira vez. @param {boolean} first */
-function showInstallGuide(first) {
+/** Boas-vindas da primeira vez no Safari, com o passo a passo da Tela de Início. */
+function showInstallGuide() {
   clearInterval(handoffTimer);
   showPushPanel(
-    (first ? "Bem-vindo ao termpad! 👋\n\n" : "") +
+    "Bem-vindo ao termpad! 👋\n\n" +
       "Coloque o termpad na Tela de Início: ele abre como app, em tela cheia, e avisa quando o Claude terminar ou pedir aprovação, mesmo com o iPad bloqueado. Sem baixar nenhum app.\n\n" +
       INSTALL_STEPS,
     null,
@@ -5254,13 +5974,13 @@ function showNativeNoticeChoice() {
   store.set(STORE.nativeNotice, "1");
   showPushPanel(
     "Como receber avisos com o iPad bloqueado?\n\n" +
-      "Ícone na Tela de Início (recomendado): avisos com o nome do TermPad, sem outro app. Você continua usando este app; o ícone só recebe os avisos.\n\n" +
+      "TP Avisos (recomendado): um ícone na Tela de Início, um só para todos os seus computadores, sem instalar outro app. Você continua trabalhando neste app; o ícone só recebe os avisos.\n\n" +
       "App ntfy: gratuito; precisa instalar o app e assinar um canal.\n\n" +
-      "Com o ícone e o ntfy ligados, você recebe dois avisos. Sem um deles, este app não garante avisos com o iPad bloqueado.\n\n" +
+      "Com o TP Avisos e o ntfy ligados, você recebe dois avisos. Sem um deles, este app não garante avisos com o iPad bloqueado.\n\n" +
       "Pode voltar à escolha pelo 🔔.",
     null,
     [
-      { label: "Criar ícone na Tela de Início", primary: true, run: openNativeInstallGuide },
+      { label: "Usar TP Avisos", primary: true, run: () => openChannels(true) },
       { label: "Usar app ntfy", run: async () => {
         nativeNoticeActive = false;
         if (pushBusy) return;
@@ -5284,62 +6004,193 @@ function showNativeNoticeChoice() {
   nativeNoticeActive = true;
 }
 
-async function openNativeInstallGuide() {
+// ---- Painel do 🔔 no app: o que está ligado neste computador, com testar e desligar ----
+
+/** Lê o estado de novo (o TP Avisos pode ter mudado por fora) e mostra. `setup`: veio de "Usar TP Avisos". */
+async function openChannels(setup = false) {
+  if (pushBusy) return;
   nativeNoticeActive = false;
-  if (location.protocol !== "https:") {
-    showPushPanel(
-      "O ícone precisa de um endereço HTTPS para receber avisos. Conecte a este servidor por HTTPS e volte ao 🔔, ou use o ntfy.",
-      null,
-      [{ label: "Voltar à escolha", run: showNativeNoticeChoice }],
-    );
+  pushBusy = true;
+  try {
+    while (pushConfigLoading) await new Promise((r) => setTimeout(r, 50)); // leitura já em andamento (prazo de 5 s)
+    await refreshPush();
+  } finally { pushBusy = false; }
+  if (!pushConfigReady || !pushConfig) {
+    showPushPanel("Não consegui ler os avisos deste computador. Confira se ele está ligado e no Tailscale.", null, [
+      { label: "Fechar", run: hidePushPanel },
+      { label: "Tentar de novo", primary: true, run: () => openChannels(setup) },
+    ]);
     return;
   }
+  if (setup && channelsNow().icon === "off") showAvisosSetup();
+  else showChannels();
+}
+
+/** @param {string} [note] resultado da última ação */
+function showChannels(note = "") {
+  const c = channelsNow();
+  const says = { here: "ligado neste iPad", on: "ligado, falta confirmar se é neste iPad", off: "desligado" };
+  const back = () => showChannels();
+  const paused = iconPaused();
+  const old = oldIconsNow();
+  showPushPanel(
+    `${note ? `${note}\n\n` : ""}Avisos do ${HOST_SYSTEM} com o iPad bloqueado\n\n` +
+      `${paused || c.icon === "off" ? "○" : "●"} TP Avisos: ${paused ? "desligado neste iPad" : says[c.icon]}\n${c.ntfy === "off" ? "○" : "●"} ntfy: ${says[c.ntfy]}` +
+      (old ? `\n● Ícone antigo (termpad): ligado em ${old} aparelho${old > 1 ? "s" : ""}` : "") +
+      (!paused && c.icon !== "off" && c.ntfy !== "off"
+        ? "\n\nCom os dois ligados, cada aviso chega duas vezes. Sugestão: desligue o ntfy, se nenhum outro aparelho seu usa esse canal."
+        : "") +
+      (c.icon === "off" && !paused && g.webkit?.messageHandlers?.termpadSettings
+        ? "\n\nJá tem o ícone TP Avisos? Abra-o e ligue este computador. Se não tem, toque em Configurar TP Avisos e depois em “Configurar avisos no Safari”."
+        : "") +
+      (old
+        ? "\n\nO ícone antigo avisa por conta própria. Se ele está ou esteve neste iPad, desligue para não receber o mesmo aviso repetido. Se você usa o termpad por ele em outro aparelho, deixe ligado."
+        : ""),
+    null,
+    [
+      ...(c.icon === "here"
+        ? [
+            { label: "Testar TP Avisos", run: () => testIcon([store.get(STORE.iconHere) ?? ""]) },
+            { label: "Desligar TP Avisos", run: turnOffIcon },
+          ]
+        : paused
+          ? [{ label: "Ligar TP Avisos", primary: true, run: turnOnIcon }]
+        : c.icon === "on"
+          ? [{ label: "Confirmar TP Avisos", primary: true, run: () => testIcon(c.toConfirm) }]
+          : [{ label: "Configurar TP Avisos", primary: true, run: showAvisosSetup }]),
+      ...(c.ntfy === "off"
+        ? [{ label: "Usar app ntfy", run: () => channelAction(turnOnNtfy) }]
+        : [
+            { label: "Ver ou testar ntfy", run: () => { if (pushConfig) showNtfyPanel(pushConfig.ntfy, false); } },
+            { label: "Desligar ntfy", run: () => channelAction(async () => { await turnOffNtfy(); back(); }) },
+          ]),
+      ...(old
+        ? [{ label: "Desligar ícone antigo", run: () => channelAction(async () => {
+            await pushApi("old/off", "POST");
+            if (pushConfig) pushConfig.oldIcons = 0;
+            renderNotifyBtn();
+            showChannels("Ícone antigo desligado neste computador.");
+          }) }]
+        : []),
+      { label: "Fechar", run: hidePushPanel },
+    ],
+  );
+}
+
+/** Uma ação por vez; se falhar, volta ao painel dizendo. @param {() => Promise<void>} work */
+async function channelAction(work) {
   if (pushBusy) return;
   pushBusy = true;
   try {
-    const res = await apiFetch("/api/pair/new", { method: "POST", signal: AbortSignal.timeout(5000) });
-    if (!res.ok) throw new Error("sem código");
-    const data = await res.json();
-    if (typeof data?.code !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(data.code)) throw new Error("código inválido");
-    const link = new URL(location.pathname, location.origin);
-    link.search = "?install=1";
-    link.hash = `p=${data.code}`;
-    const expiresAt = Date.now() + (Number(data.expiresInSec) || 180) * 1000;
-    const stillValid = () => {
-      if (Date.now() < expiresAt) return true;
-      showPushPanel("O link expirou. Prepare outro para abrir o Safari conectado.", null, [
-        { label: "Preparar de novo", run: openNativeInstallGuide },
-        { label: "Voltar à escolha", run: showNativeNoticeChoice },
-      ]);
-      return false;
-    };
-    showPushPanel(
-      "Abra no Safari e toque em Preparar ícone. Siga os passos, abra o ícone novo e ative os avisos. Depois continue usando este app.\n\nSe seu navegador padrão não for Safari, copie o link e cole na barra do Safari. O link vale 3 minutos e só uma vez.\n\nSe desistir, volte à escolha aqui ou pelo 🔔.",
-      null,
-      [
-        { label: "Abrir Safari conectado", primary: true, gesture: true, run: () => {
-          // O WKUIDelegate existente abre _blank fora do app, mesmo sendo o mesmo servidor.
-          // Executa direto no toque, sem await: evita bloqueio de janela no iPad.
-          if (stillValid()) window.open(link.href, "_blank", "noopener,noreferrer");
-        } },
-        { label: "Copiar link para o Safari", gesture: true, run: async () => {
-          if (!stillValid()) return;
-          try {
-            await navigator.clipboard.writeText(link.href);
-            flashStatus("link temporário copiado: cole na barra do Safari");
-          } catch { flashStatus("não consegui copiar; tente Abrir Safari conectado"); }
-        } },
-        { label: "Preparar de novo", run: openNativeInstallGuide },
-        { label: "Voltar à escolha", run: showNativeNoticeChoice },
-        { label: "Concluir", run: hidePushPanel },
-      ],
-    );
+    await work();
   } catch {
-    showPushPanel("Não consegui abrir o Safari conectado. Confira a conexão com o servidor e tente de novo.", null, [
-      { label: "Voltar à escolha", run: showNativeNoticeChoice },
-      { label: "Tentar de novo", run: openNativeInstallGuide },
-    ]);
+    showChannels("Não consegui mudar os avisos agora. Tente de novo.");
   } finally { pushBusy = false; }
+}
+
+/**
+ * Manda um aviso só para um ícone e pergunta se chegou aqui: é assim que o app sabe qual ícone é deste iPad.
+ * Com mais de um ícone ligado (iPhone, outro iPad), o "não" passa para o próximo.
+ * @param {string[]} ids
+ */
+function testIcon(ids) {
+  return channelAction(async () => {
+    const [id, ...rest] = ids;
+    if (!id) return showChannels();
+    try {
+      await pushApi("icon/test", "POST", { id });
+    } catch (e) {
+      const status = /HTTP (\d+)/.exec(String(e))?.[1];
+      if (status === "429") return showChannels("Espere alguns segundos antes de testar de novo.");
+      if (status !== "404" && status !== "409") throw e;
+      await refreshPush(); // o ícone foi apagado ou desligado por fora
+      return showChannels("Esse ícone não recebe mais avisos.");
+    }
+    showPushPanel("Enviei um aviso de teste pelo TP Avisos.\n\nChegou neste iPad?", null, [
+      { label: "Sim, chegou aqui", primary: true, run: async () => {
+        store.set(STORE.iconHere, id);
+        renderNotifyBtn();
+        await askInstallHooks();
+        showChannels("Pronto: este app não repete mais os avisos que o TP Avisos mostra.");
+      } },
+      { label: "Não chegou", run: () => {
+        if (store.get(STORE.iconHere) === id) store.del(STORE.iconHere); // na dúvida, o app volta a avisar
+        renderNotifyBtn();
+        if (rest.length) return testIcon(rest);
+        showChannels("Olhe a Central de Notificações, o modo Foco e Ajustes › Notificações › TP Avisos. Enquanto não confirmar, este app continua avisando.");
+      } },
+    ]);
+  });
+}
+
+function turnOffIcon() {
+  return channelAction(async () => {
+    const r = await pushApi("icon/off", "POST", { id: store.get(STORE.iconHere) });
+    if (pushConfig) Object.assign(pushConfig, { icons: r.icons, pausedIcons: r.pausedIcons });
+    renderNotifyBtn();
+    showChannels("TP Avisos desligado neste computador.");
+  });
+}
+
+/** Religa o que `turnOffIcon` desligou, sem abrir o TP Avisos. O servidor já manda um aviso de teste. */
+function turnOnIcon() {
+  return channelAction(async () => {
+    try {
+      await pushApi("icon/on", "POST", { id: store.get(STORE.iconHere) });
+    } catch (e) {
+      const status = /HTTP (\d+)/.exec(String(e))?.[1];
+      if (status === "429") return showChannels("Espere alguns segundos antes de ligar de novo.");
+      if (status !== "404" && status !== "409") throw e;
+      await refreshPush();
+      return showChannels("Não dá mais para ligar por aqui: o ícone foi apagado ou mudou. Abra o TP Avisos e ligue este computador.");
+    }
+    await refreshPush();
+    renderNotifyBtn();
+    showChannels("TP Avisos ligado. Mandei um aviso de teste.");
+  });
+}
+
+function showAvisosSetup() {
+  const settings = g.webkit?.messageHandlers?.termpadSettings; // app anterior: só a explicação abaixo
+  if (settings && location.protocol === "https:") {
+    hidePushPanel();
+    settings.postMessage(true);
+    return;
+  }
+  showPushPanel(
+    "TP Avisos é um ícone branco na Tela de Início, um só para todos os seus computadores.\n\n" +
+      "Se você já tem o ícone: abra o TP Avisos e ligue este computador.\n\n" +
+      "Se ainda não tem:\n1. Aqui no app, abra Configurar servidor (⌘,).\n2. Toque em “Configurar avisos no Safari” e siga os passos.\n\n" +
+      "Depois volte ao 🔔 para confirmar o ícone neste iPad." +
+      (location.protocol === "https:" ? "" : "\n\nEste servidor está salvo sem HTTPS: assim ele não entra no TP Avisos. Conecte por HTTPS ou use o ntfy."),
+    null,
+    [
+      { label: "Voltar", run: () => showChannels() },
+      { label: "Entendi", primary: true, run: hidePushPanel },
+    ],
+  );
+}
+
+/** No Safari: leva à tela do TP Avisos com um código próprio, de uso único, que não abre o terminal. */
+function showAvisosFromSafari() {
+  showPushPanel(
+    "Os avisos com o iPad bloqueado chegam pelo TP Avisos, um ícone na Tela de Início só para isso.\n\nToque em Continuar e siga os passos. O link vale 3 minutos.",
+    null,
+    [
+      { label: "Agora não", run: hidePushPanel },
+      { label: "Continuar", primary: true, run: async () => {
+        try {
+          const res = await apiFetch("/api/avisos/code", { method: "POST", signal: AbortSignal.timeout(5000) });
+          const code = res.ok ? (await res.json())?.code : null;
+          if (typeof code !== "string" || !/^[A-Za-z0-9_-]{22}$/.test(code)) throw new Error("sem código");
+          location.assign(`/avisos/#p=${code}`);
+        } catch {
+          hidePushPanel();
+          flashStatus("não consegui preparar o TP Avisos; confira a conexão e tente de novo");
+        }
+      } },
+    ],
+  );
 }
 
 if (isNativeApp) {

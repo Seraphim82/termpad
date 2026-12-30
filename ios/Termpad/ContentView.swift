@@ -1,8 +1,26 @@
 import SwiftUI
 
 struct ContentView: View {
-    @ObservedObject var bridge: TerminalBridge
+    @ObservedObject var pages: LivePages
+    /// Ponte da página que está na tela.
+    private var bridge: TerminalBridge { pages.front }
     @Binding var showSettings: Bool
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var onlineSystems: Set<UUID> = []
+    @State private var displayedID: UUID?
+    @State private var systemMessage: String?
+    @State private var pendingSystem: SwitchSystem?
+    @State private var switchSource: UUID?
+    @State private var activityEpoch = UUID()
+    @State private var systemsForeground = false
+    @State private var checkingSystem: SwitchSystem?
+    @State private var touchProbeTask: Task<Void, Never>?
+    /// Computador pedido por um aviso (termpad://), até a tela estar pronta para trocar.
+    @State private var linkTarget: (id: UUID, at: Date)?
+    /// Troca pedida por um aviso que espera a confirmação de fechar uma página.
+    @State private var pendingLink: ServerProfile?
+    @StateObject private var systemProber = SystemProber()
+
 
     @State private var vault: ServerVault = KeychainStore.loadVault()
     @State private var outdatedMessage: String?
@@ -25,9 +43,24 @@ struct ContentView: View {
         ZStack {
             Color.black.ignoresSafeArea()
 
-            if let active = vault.activeProfile, let url = active.launchURL {
-                TerminalWebView(url: url, bridge: bridge)
-                    .ignoresSafeArea()
+            if let active = vault.activeProfile, active.launchURL != nil {
+                ForEach(pages.ids, id: \.self) { id in
+                    if let page = pages.bridge(id), let url = vault.profiles.first(where: { $0.id == id })?.launchURL {
+                        TerminalWebView(url: url, bridge: page, isFront: id == pages.live.shown)
+                            .ignoresSafeArea()
+                            .allowsHitTesting(id == pages.live.shown)
+                    }
+                }
+
+                if let system = checkingSystem {
+                    HStack {
+                        ProgressView().tint(.white)
+                        Text("Verificando \(system.rawValue == "mac" ? "Mac" : system.rawValue == "linux" ? "Linux" : "Windows")…")
+                    }
+                    .padding(16)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 12))
+                    .accessibilityAddTraits(.updatesFrequently)
+                }
 
                 if bridge.isLoading {
                     VStack(spacing: 12) {
@@ -103,11 +136,55 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            bridge.onOpenSettings = { showSettings = true }
-            bridge.onRedeploy = { Task { await requestRedeploy() } }
-            bridge.onPageToken = { token in Task { await adoptPageToken(token) } }
+            pages.onCreate = connect
+            // Ainda sem página: o menu Ajuda continua respondendo.
+            if pages.live.shown == nil { pages.front.onRedeploy = { Task { await requestRedeploy() } } }
+            syncPages()
             checkAppExpiry()
         }
+        .onOpenURL { url in
+            guard !showSettings, let target = AvisosSetup.profile(for: url, in: vault.profiles) else { return }
+            linkTarget = (target.id, Date())
+            openLinked()
+        }
+        // Escolha na lista, QR novo ou servidor apagado: as páginas acompanham o cofre.
+        .onChange(of: vault) { syncPages() }
+        .task(id: scenePhase == .active && !showSettings) {
+            guard scenePhase == .active, !showSettings else {
+                systemsForeground = false
+                cancelSystemRequests(); return
+            }
+            systemsForeground = true
+            publishSystems()
+            openLinked()
+            await pollSystems()
+        }
+        .alert("Trocar de sistema?", isPresented: Binding(
+            get: { pendingSystem != nil || pendingLink != nil }, set: { if !$0 { pendingSystem = nil; pendingLink = nil } }
+        )) {
+            Button("Trocar e fechar", role: .destructive) {
+                if let target = pendingLink {
+                    pendingLink = nil
+                    guard scenePhase == .active, displayedID == switchSource else { return }
+                    touchProbeTask = Task { await finishLink(target, confirmed: true) }
+                    return
+                }
+                guard scenePhase == .active, displayedID == switchSource,
+                      let system = pendingSystem, switchSource == vault.activeProfile?.id,
+                      let target = vault.target(for: system), onlineSystems.contains(target.id) else {
+                    pendingSystem = nil; return
+                }
+                pendingSystem = nil
+                touchProbeTask = Task { await finishSystemSwitch(system, confirmed: true) }
+            }
+            Button("Cancelar", role: .cancel) { pendingSystem = nil; pendingLink = nil }
+        } message: {
+            Text("Só cabem dois sistemas abertos: a página do que está escondido vai fechar. Texto ainda não enviado, edições e colagens abertas podem se perder. Termine ou copie antes de trocar. Caracteres em composição ou aguardando envio também podem ser descartados. Os programas e o texto já enviado continuam no servidor de origem.")
+        }
+        .alert("Sistemas", isPresented: Binding(
+            get: { systemMessage != nil }, set: { if !$0 { systemMessage = nil } }
+        )) { Button("OK", role: .cancel) { systemMessage = nil } }
+        message: { Text(systemMessage ?? "") }
         .task(id: vault.activeProfile.map { "\($0.baseURL)|\($0.token)" }) {
             await checkServerVersion()
         }
@@ -191,6 +268,203 @@ struct ContentView: View {
                 onClose: { showSettings = false }
             )
             .preferredColorScheme(.dark)
+        }
+    }
+
+    /// Liga os avisos de uma página nova ao app.
+    private func connect(_ id: UUID, _ bridge: TerminalBridge) {
+        bridge.onOpenSettings = { showSettings = true }
+        bridge.onRedeploy = { Task { await requestRedeploy() } }
+        bridge.onPageToken = { token in Task { await adoptPageToken(token) } }
+        bridge.onSwitchSystem = { system in requestSystem(SystemSwitchRequest(system: system, hasUnsaved: true)) }
+        bridge.onSystemRequest = { request in requestSystem(request) }
+        bridge.onDisplayed = { url in
+            if url != nil { onlineSystems = SystemSwitchRules.onlineAfter(onlineSystems, loaded: id, result: nil) }
+            // Página de trás carregando ou caindo não mexe no que está na tela.
+            guard pages.live.shown == id else { publishSystems(); return }
+            cancelSystemRequests()
+            syncDisplayed()
+        }
+    }
+
+    /// Põe na tela a página do servidor ativo. Se ela já está viva, só aparece: não recarrega.
+    private func syncPages() {
+        pages.keep(Set(vault.profiles.map(\.id)))
+        if let active = vault.activeProfile, pages.live.shown != active.id {
+            cancelSystemRequests()
+            pages.show(active.id, sameSystem: vault.sameSystem(as: active.id))
+        }
+        syncDisplayed()
+    }
+
+    private func syncDisplayed() {
+        let shown = bridge.displayedURL
+        displayedID = vault.activeProfile.flatMap { shown != nil && $0.launchURL == shown && $0.id == pages.live.shown ? $0.id : nil }
+        if let id = displayedID, vault.confirmUse(id) { persistVault() }
+        publishSystems()
+        preloadOther()
+        openLinked()
+    }
+
+    /// Com a página da tela pronta, abre por trás a do outro sistema que já respondeu.
+    private func preloadOther() {
+        guard systemsForeground, let shown = displayedID,
+              let other = vault.preloadCandidate(online: onlineSystems, shown: shown) else { return }
+        pages.preload(other.id, sameSystem: vault.sameSystem(as: other.id))
+    }
+
+    private func publishSystems() {
+        bridge.switchStates = vault.switchStates(online: onlineSystems, displayedID: displayedID)
+        bridge.publishSystems()
+    }
+
+    private func cancelSystemRequests() {
+        activityEpoch = UUID()
+        touchProbeTask?.cancel()
+        systemProber.cancel()
+        checkingSystem = nil
+        pendingSystem = nil
+        pendingLink = nil
+    }
+
+    private func contextIsCurrent(source: UUID?, epoch: UUID) -> Bool {
+        SystemSwitchRules.isCurrent(source: source, currentSource: vault.activeProfile?.id,
+            epoch: epoch, currentEpoch: activityEpoch,
+            foreground: systemsForeground && !showSettings && displayedID == source)
+    }
+
+    private func requestSystem(_ request: SystemSwitchRequest) {
+        guard systemsForeground, !showSettings, !bridge.switching,
+              displayedID == vault.activeProfile?.id else { return }
+        let target = vault.target(for: request.system)
+        let shownSystem = vault.activeProfile.flatMap { SwitchSystem.from(platform: $0.platform) }
+        let action = SystemSwitchRules.request(sameSystem: shownSystem == request.system,
+            saved: target != nil, online: target.map { onlineSystems.contains($0.id) } ?? false,
+            hasUnsaved: false, checking: checkingSystem != nil || pendingSystem != nil)
+        switch action {
+        case .ignore: return
+        case .missing: systemMessage = "Ainda não há servidor desse sistema salvo."
+        case .probe:
+            guard let target else { return }
+            checkingSystem = request.system
+            let source = displayedID, epoch = activityEpoch
+            touchProbeTask = Task {
+                let reply = await systemProber.check(target, priority: true)
+                guard !Task.isCancelled, !reply.cancelled,
+                      contextIsCurrent(source: source, epoch: epoch),
+                      vault.target(for: request.system) == target else { return }
+                checkingSystem = nil
+                applySystemReply(reply, profile: target)
+                let next = SystemSwitchRules.afterProbe(reply.status, current: true, hasUnsaved: false)
+                resolveSystemAction(next, request: request)
+            }
+        default: resolveSystemAction(action, request: request)
+        }
+    }
+
+    private func resolveSystemAction(_ action: SystemSwitchAction, request: SystemSwitchRequest) {
+        switch action {
+        case .switchNow:
+            touchProbeTask = Task { await finishSystemSwitch(request.system, confirmed: false) }
+        case .confirm:
+            switchSource = displayedID
+            pendingSystem = request.system
+        case .offline: systemMessage = "Esse servidor não está respondendo."
+        case .refused: systemMessage = "Esse servidor recusou o acesso; leia o QR de novo."
+        default: break
+        }
+    }
+
+    /// Página viva aparece na hora. Só quando outra precisa fechar para dar lugar é que ela é congelada e conferida.
+    private func finishSystemSwitch(_ system: SwitchSystem, confirmed: Bool) async {
+        let source = displayedID, epoch = activityEpoch
+        guard let target = vault.target(for: system), onlineSystems.contains(target.id),
+              contextIsCurrent(source: source, epoch: epoch), !bridge.switching else { return }
+        await switchPage(to: target, confirmed: confirmed, source: source, epoch: epoch,
+                         valid: { vault.target(for: system) == target }, ask: { pendingSystem = system })
+    }
+
+    private func switchPage(to target: ServerProfile, confirmed: Bool, source: UUID?, epoch: UUID,
+                            valid: () -> Bool, ask: () -> Void) async {
+        if let victim = pages.victim(target.id, sameSystem: vault.sameSystem(as: target.id)), !victim.needsRevival {
+            let latestRisk = await victim.prepareSystemSwitch(confirmed: confirmed)
+            guard !Task.isCancelled, contextIsCurrent(source: source, epoch: epoch),
+                  valid() else {
+                victim.cancelPreparedSwitch(); return
+            }
+            let action = SystemSwitchRules.request(sameSystem: false, saved: true, online: true,
+                hasUnsaved: confirmed ? false : latestRisk)
+            if action == .confirm {
+                victim.cancelPreparedSwitch()
+                switchSource = source
+                ask()
+                return
+            }
+        }
+        vault.select(target.id)
+        persistVault()
+        syncPages()
+    }
+
+    /// Aviso tocado no TP Avisos: mostra o computador dele, com as mesmas regras do toque nos botões dos sistemas.
+    private func openLinked() {
+        guard let link = linkTarget, systemsForeground, !showSettings else { return }
+        // Pedido velho não troca a tela do nada.
+        guard Date().timeIntervalSince(link.at) < 15, let target = vault.profiles.first(where: { $0.id == link.id }),
+              vault.activeProfile?.id != target.id else { linkTarget = nil; return }
+        if displayedID == nil {
+            // App acabando de abrir: nada na tela para perder. Com outra página por fechar, espera a da frente ficar pronta.
+            guard pages.victim(target.id, sameSystem: vault.sameSystem(as: target.id)) == nil else { return }
+            linkTarget = nil
+            vault.select(target.id)
+            persistVault()
+            syncPages()
+            return
+        }
+        guard !bridge.switching, displayedID == vault.activeProfile?.id else { return }
+        linkTarget = nil
+        cancelSystemRequests()
+        touchProbeTask = Task { await finishLink(target, confirmed: false) }
+    }
+
+    private func finishLink(_ target: ServerProfile, confirmed: Bool) async {
+        let source = displayedID, epoch = activityEpoch
+        if !onlineSystems.contains(target.id) {
+            let reply = await systemProber.check(target, priority: true)
+            guard !Task.isCancelled, !reply.cancelled, contextIsCurrent(source: source, epoch: epoch) else { return }
+            applySystemReply(reply, profile: target)
+            if reply.status == .offline { systemMessage = "Esse servidor não está respondendo."; return }
+            if reply.status == .refused { systemMessage = "Esse servidor recusou o acesso; leia o QR de novo."; return }
+        }
+        guard contextIsCurrent(source: source, epoch: epoch), !bridge.switching,
+              let current = vault.profiles.first(where: { $0.id == target.id }) else { return }
+        await switchPage(to: current, confirmed: confirmed, source: source, epoch: epoch,
+                         valid: { vault.profiles.contains(current) }, ask: { pendingLink = current })
+    }
+
+    private func applySystemReply(_ reply: SystemProbeReply, profile: ServerProfile) {
+        guard !reply.cancelled, vault.profiles.contains(profile) else { return }
+        onlineSystems = SystemSwitchRules.onlineAfter(onlineSystems, loaded: nil, result: (profile.id, reply.status))
+        if reply.status == .online {
+            if vault.setPlatform(reply.platform, for: profile.id) { persistVault() }
+            if profile.id == displayedID, vault.confirmUse(profile.id) { persistVault() }
+        }
+        publishSystems()
+        preloadOther()
+    }
+
+    /// Uma consulta por vez, compartilhada com o toque. Conserva o estado até nova resposta.
+    private func pollSystems() async {
+        while !Task.isCancelled {
+            for profile in vault.systemProbeOrder() {
+                guard !Task.isCancelled, systemsForeground, !showSettings else { return }
+                if checkingSystem != nil { break }
+                let epoch = activityEpoch
+                let reply = await systemProber.check(profile)
+                guard !Task.isCancelled, systemsForeground, !showSettings else { return }
+                if epoch == activityEpoch { applySystemReply(reply, profile: profile) }
+            }
+            do { try await Task.sleep(for: .seconds(30)) } catch { return }
         }
     }
 
@@ -371,6 +645,8 @@ private struct ServerManagerView: View {
     @State private var pendingDelete: ServerProfile?
     @State private var confirmClear = false
     @State private var reachability: [UUID: ConnectionConfig.Reachability] = [:]
+    @State private var avisosLines: [String] = []
+    @State private var avisosBusy = false
 
     var body: some View {
         NavigationStack {
@@ -475,6 +751,32 @@ private struct ServerManagerView: View {
                         }
                         .frame(maxWidth: .infinity)
                     }
+                }
+
+                if !vault.profiles.isEmpty {
+                    Section {
+                        Button {
+                            Task { await prepareAvisos { UIApplication.shared.open($0) } }
+                        } label: {
+                            Label(avisosBusy ? "Conectando…" : "Configurar avisos no Safari", systemImage: "bell.badge")
+                        }
+                        Button {
+                            Task {
+                                await prepareAvisos {
+                                    UIPasteboard.general.setItems([["public.utf8-plain-text": $0.absoluteString]], options: [.expirationDate: Date().addingTimeInterval(180)])
+                                    avisosLines.append("Link copiado. Vale 3 minutos.")
+                                }
+                            }
+                        } label: {
+                            Label("Copiar link dos avisos", systemImage: "doc.on.doc")
+                        }
+                        ForEach(avisosLines, id: \.self) { Text($0).font(.caption).foregroundStyle(.secondary) }
+                    } header: {
+                        Text("Avisos com o iPad bloqueado")
+                    } footer: {
+                        Text("Cria um ícone só, o TP Avisos, para todos os servidores salvos. Se o navegador padrão não for o Safari, copie o link e cole no Safari. Para um servidor novo, copie o link e cole em Adicionar computador, dentro do TP Avisos.")
+                    }
+                    .disabled(avisosBusy)
                 }
 
                 Section {
@@ -604,6 +906,42 @@ private struct ServerManagerView: View {
         }
     }
 
+    /// Pede um código de avisos a cada servidor, todos ao mesmo tempo (o token só vai ao servidor dele), e entrega um link só.
+    private func prepareAvisos(_ use: (URL) -> Void) async {
+        guard !avisosBusy else { return }
+        avisosBusy = true
+        defer { avisosBusy = false }
+        avisosLines = []
+        let profiles = AvisosSetup.ordered(vault.profiles, activeID: vault.activeProfile?.id)
+        var replies: [UUID: (status: Int?, code: String?)] = [:]
+        await withTaskGroup(of: (UUID, Int?, String?).self) { group in
+            for profile in profiles {
+                guard let url = AvisosSetup.codeURL(baseURL: profile.baseURL) else { continue }
+                group.addTask {
+                    var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+                    request.httpMethod = "POST"
+                    request.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
+                    let reply = try? await URLSession.shared.data(for: request, delegate: SystemProbeDelegate())
+                    let status = (reply?.1 as? HTTPURLResponse)?.statusCode
+                    return (profile.id, status, status == 201 ? reply.flatMap { AvisosSetup.code(from: $0.0) } : nil)
+                }
+            }
+            for await (id, status, code) in group { replies[id] = (status, code) }
+        }
+        var invites: [AvisosSetup.Invite] = []
+        for profile in profiles {
+            let reply = replies[profile.id]
+            if let code = reply?.code { invites.append(.init(baseURL: profile.baseURL, code: code)) }
+            let problem = AvisosSetup.problem(baseURL: profile.baseURL, httpStatus: reply?.status, hasCode: reply?.code != nil)
+            avisosLines.append("\(profile.name): \(problem ?? "pronto")")
+        }
+        guard let link = AvisosSetup.link(invites) else {
+            avisosLines.append("Nenhum servidor pôde ser conectado agora.")
+            return
+        }
+        use(link)
+    }
+
     private func addServer() {
         switch AddServerInput.classify(name: nameText, rawLink: linkText, manualToken: tokenText) {
         case .token(let profile):
@@ -652,5 +990,58 @@ private struct ServerManagerView: View {
         linkText = ""
         tokenText = ""
         onClose()
+    }
+}
+
+/// Não entrega Authorization a destinos de redirecionamento.
+private final class SystemProbeDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) { completionHandler(nil) }
+}
+
+private struct SystemProbeReply {
+    let status: SystemProbeStatus
+    let platform: String?
+    var cancelled = false
+}
+
+/// Todos os pedidos da barra passam por esta fila. Um toque pode cancelar uma consulta
+/// de outro perfil, mas espera ela terminar antes de abrir a próxima conexão.
+@MainActor
+private final class SystemProber: ObservableObject {
+    private var running: (id: UUID, profile: ServerProfile, task: Task<SystemProbeReply, Never>)?
+
+    func cancel() { running?.task.cancel() }
+
+    func check(_ profile: ServerProfile, priority: Bool = false) async -> SystemProbeReply {
+        while let pending = running {
+            if priority && pending.profile != profile { pending.task.cancel() }
+            let reply = await pending.task.value
+            if running?.id == pending.id { running = nil }
+            if Task.isCancelled { return SystemProbeReply(status: .offline, platform: nil, cancelled: true) }
+            if pending.profile == profile && !reply.cancelled { return reply }
+        }
+        guard !Task.isCancelled else { return SystemProbeReply(status: .offline, platform: nil, cancelled: true) }
+        let id = UUID()
+        let task = Task { () -> SystemProbeReply in
+            let config = URLSessionConfiguration.ephemeral
+            config.timeoutIntervalForRequest = 6
+            config.timeoutIntervalForResource = 6
+            let session = URLSession(configuration: config, delegate: SystemProbeDelegate(), delegateQueue: nil)
+            defer { session.invalidateAndCancel() }
+            guard let url = ConnectionConfig.versionURL(baseURL: profile.baseURL) else {
+                return SystemProbeReply(status: .offline, platform: nil)
+            }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+            request.setValue("Bearer \(profile.token)", forHTTPHeaderField: "Authorization")
+            let response = (try? await session.data(for: request))?.1 as? HTTPURLResponse
+            return SystemProbeReply(status: .from(httpStatus: response?.statusCode),
+                platform: response?.value(forHTTPHeaderField: "X-Termpad-Platform"), cancelled: Task.isCancelled)
+        }
+        running = (id, profile, task)
+        let reply = await task.value
+        if running?.id == id { running = nil }
+        return reply
     }
 }

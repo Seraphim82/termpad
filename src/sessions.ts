@@ -10,7 +10,8 @@
  * (gerando saída) com o iPad dormindo, a sessão nunca é encerrada.
  */
 import { randomBytes, randomUUID } from "node:crypto";
-import type { ApprovalOutcome, ApprovalView } from "./approvals.ts";
+import { type ApprovalOutcome, type ApprovalView, isUserKeystroke } from "./approvals.ts";
+import { ForegroundWatch, frontArgs, isAgentProgram, launchedWithRequest, shellIdle } from "./foreground.ts";
 import type { NotifyAgent, NotifyKind } from "./notify.ts";
 import { type AgyStatus, createOscStatusReader } from "./osc-status.ts";
 
@@ -26,6 +27,8 @@ export interface PtyLike {
   kill(): void;
   /** Pid do shell (node-pty informa; usado para achar a pasta atual da aba ao abrir `arquivo:linha`). */
   readonly pid?: number;
+  /** Nome do programa em primeiro plano na aba (node-pty informa). */
+  readonly process?: string;
 }
 
 /**
@@ -54,6 +57,10 @@ export interface Viewer {
   /** Pedido de aprovação desta sessão esperando a decisão do iPad. */
   /** O próximo `output` é histórico reenviado, não saída de agora. */
   history?(): void;
+  /** A pessoa saiu de uma IA e a aba voltou para o terminal. */
+  agentLeft?(): void;
+  /** true = há uma IA aberta e ninguém pediu nada a ela ainda; false = já pediram, ou ela fechou. */
+  agentFresh?(on: boolean): void;
   approval?(req: ApprovalView): void;
   /** O pedido terminou (decidido, expirou, cancelado): o app esconde os botões. */
   approvalDone?(id: string, outcome: ApprovalOutcome): void;
@@ -81,6 +88,10 @@ export interface SessionOptions {
   scrollbackChars: number;
   /** Prefixo do nome automático da aba ("bash" → "bash 1"); ausente = "zsh". */
   shellName?: string;
+  /** O shell está em primeiro plano? Padrão: pergunta ao sistema (os testes trocam). */
+  shellIdle?: (pid: number | undefined) => Promise<boolean>;
+  /** Linha de comando do programa em primeiro plano (os testes trocam). */
+  frontArgs?: (pid: number | undefined) => Promise<string>;
 }
 
 export interface SessionInfo {
@@ -179,6 +190,11 @@ export class Session {
   /** Estado do agy achado na saída (OSC 7501); quem ouve é o painel dos agentes. */
   onAgyStatus?: (status: AgyStatus) => void;
   private readonly oscStatus = createOscStatusReader();
+  private readonly foreground: ForegroundWatch;
+  private agentIsFresh = false;
+  /** O último Enter foi dado com a IA já em primeiro plano: é um pedido, mesmo antes de a abertura dela ser percebida. */
+  private askedAgent = false;
+  private _typed = false;
 
   constructor(
     pty: PtyLike,
@@ -195,8 +211,22 @@ export class Session {
     this.onDispose = onDispose;
     this._name = sanitizeSessionName(name) ?? "zsh";
     this.scrollback = new Scrollback(opts.scrollbackChars);
+    this.foreground = new ForegroundWatch({
+      program: () => pty.process,
+      idle: () => (opts.shellIdle ?? shellIdle)(pty.pid),
+      onEnter: () => {
+        void (opts.frontArgs ?? frontArgs)(pty.pid).then((args) => {
+          if (!this.exited && !this.askedAgent && isAgentProgram(this.program()) && !launchedWithRequest(args)) this.setAgentFresh(true);
+        });
+      },
+      onLeft: () => {
+        this.setAgentFresh(false);
+        for (const v of this.viewers) v.agentLeft?.();
+      },
+    });
     pty.onData((data) => {
       this._lastActivityAt = Date.now();
+      this.foreground.output();
       if (this.onAgyStatus) for (const st of this.oscStatus.feed(data)) this.onAgyStatus(st);
       this.scrollback.push(data);
       const n = this.scrollback.end;
@@ -228,6 +258,13 @@ export class Session {
     return this.pty.pid;
   }
 
+  /** O shell está parado, esperando um comando, sem nada escrito na linha? Na dúvida, não. */
+  async isIdle(): Promise<boolean> {
+    if (this.exited || this._typed) return false;
+    const idle = await (this.opts.shellIdle ?? shellIdle)(this.pty.pid);
+    return idle && !this.exited && !this._typed;
+  }
+
   get lastActivityAt(): number {
     return this._lastActivityAt;
   }
@@ -252,11 +289,26 @@ export class Session {
     this.viewers.add(viewer);
     const { plan, data } = this.scrollback.since(from);
     viewer.resumed?.(plan);
+    if (this.agentIsFresh) viewer.agentFresh?.(true);
     if (data) {
       viewer.history?.();
       viewer.output(data, this.scrollback.end);
     }
     return plan;
+  }
+
+  private program(): string | undefined {
+    try {
+      return this.pty.process;
+    } catch {
+      return undefined; // o terminal fechou agora
+    }
+  }
+
+  private setAgentFresh(on: boolean): void {
+    if (this.agentIsFresh === on) return;
+    this.agentIsFresh = on;
+    for (const v of this.viewers) v.agentFresh?.(on);
   }
 
   detach(viewer: Viewer): void {
@@ -267,6 +319,14 @@ export class Session {
   write(data: string): void {
     if (!this.exited) {
       this._lastActivityAt = Date.now();
+      // Enter, Ctrl+C, Ctrl+D e Ctrl+U deixam a linha vazia; qualquer outra tecla pode ter escrito nela.
+      if (isUserKeystroke(data)) {
+        this._typed = !/[\r\n\x03\x04\x15]$/.test(data);
+        if (/[\r\n]/.test(data)) {
+          this.askedAgent = isAgentProgram(this.program());
+          this.setAgentFresh(false);
+        }
+      }
       this.pty.write(data);
     }
   }
@@ -318,6 +378,7 @@ export class Session {
   /** Encerra o shell e libera a sessão. Seguro chamar mais de uma vez. */
   dispose(): void {
     this.clearIdleTimer();
+    this.foreground.stop();
     if (!this.exited) {
       this.exited = true;
       this.pty.kill();

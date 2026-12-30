@@ -15,7 +15,7 @@ NODE_BIN="${NODE_BIN:-$(command -v node || echo /opt/homebrew/bin/node)}"
   const { join } = require("node:path");
   const root = process.argv[1];
   const suites = readdirSync(join(root, "test")).filter((f) => f.endsWith(".test.ts")).length;
-  const out = execFileSync(process.execPath, ["--test", ...readdirSync(join(root, "test")).filter((f) => f.endsWith(".test.ts")).map((f) => join(root, "test", f))], { encoding: "utf8", env: { ...process.env, TERMPAD_BUILDING_PDFS: "1" } });
+  const out = execFileSync(process.execPath, ["--test", ...readdirSync(join(root, "test")).filter((f) => f.endsWith(".test.ts")).map((f) => join(root, "test", f))], { cwd: root, encoding: "utf8", env: { ...process.env, TERMPAD_BUILDING_PDFS: "1" } });
   const m = out.match(/tests\s+(\d+)/);
   if (!m) { console.error("Não foi possível detectar contagem de testes"); process.exit(1); }
   const count = m[1];

@@ -1,4 +1,6 @@
 import Foundation
+import CoreFoundation
+import CryptoKit
 
 /// Decisão pura de navegação para `WKNavigationDelegate.decidePolicyFor`.
 enum NavigationDecision: Equatable {
@@ -359,6 +361,13 @@ struct ConnectionConfig: Codable, Equatable {
         return dict["on"] as? Bool
     }
 
+    /// A página pede para abrir "Configurar servidor" (`termpadSettings`, sempre `true`). Mesmas exigências das outras.
+    static func isSettingsRequest(_ body: Any, isMainFrame: Bool, originScheme: String, originHost: String,
+                                  originPort: Int, baseURL: String) -> Bool {
+        isMainFrame && isSameOrigin(scheme: originScheme, host: originHost, port: originPort, baseURL: baseURL)
+            && body as? Bool == true
+    }
+
     enum TokenStatus: Equatable { case valid, rejected, unknown }
 
     /// Só 401 significa token revogado (ex.: `npm run token:rotate`). 429, 5xx e 404
@@ -640,6 +649,8 @@ enum AddServerInput: Equatable {
 struct ServerVault: Codable, Equatable {
     var profiles: [ServerProfile] = []
     var activeID: UUID? = nil
+    /// Só grava depois de a navegação terminar; opcional para ler cofres antigos.
+    var lastUsedBySystem: [String: UUID]? = nil
 
     /// Os outros servidores salvos (saída oferecida quando o ativo não responde).
     var otherProfiles: [ServerProfile] {
@@ -724,5 +735,278 @@ struct ServerVault: Codable, Equatable {
         if activeID == id {
             activeID = profiles.first?.id
         }
+    }
+}
+
+/// Ícone "TP Avisos": um link só leva um código de uso único de cada computador salvo. O token nunca sai do app;
+/// o ícone troca cada código, direto com o computador dele, por uma chave que só serve para os avisos.
+enum AvisosSetup {
+    /// Computador num aviso do TP Avisos: começo do SHA-256 do endereço, igual ao `scopeOf` de `public/avisos.js`.
+    static func fingerprint(_ baseURL: String) -> String? {
+        origin(baseURL).map { SHA256.hash(data: Data($0.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined() }
+    }
+
+    /// `termpad://abrir?c=<computador>`: qual servidor salvo mostrar. Qualquer app pode mandar este endereço, então ele
+    /// só escolhe entre o que já está salvo; com algo a mais (token, caminho, outro campo), só abre o app (nil).
+    static func profile(for url: URL, in profiles: [ServerProfile]) -> ServerProfile? {
+        guard let c = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              c.scheme?.lowercased() == "termpad", c.host?.lowercased() == "abrir",
+              c.user == nil, c.password == nil, c.port == nil, c.fragment == nil, c.path.isEmpty || c.path == "/",
+              let items = c.queryItems, items.count == 1, items[0].name == "c", let wanted = items[0].value,
+              wanted.range(of: "^[0-9a-f]{16}$", options: .regularExpression) != nil else { return nil }
+        return profiles.first { fingerprint($0.baseURL) == wanted }
+    }
+
+    struct Invite: Equatable {
+        let baseURL: String
+        let code: String
+    }
+
+    /// Origem (sem caminho) de um computador que o ícone alcança: HTTPS do Tailscale. A página do ícone não abre HTTP.
+    static func origin(_ baseURL: String) -> String? {
+        guard let c = URLComponents(string: baseURL), c.scheme?.lowercased() == "https",
+              let host = c.host?.lowercased(), host.hasSuffix(".ts.net"), c.path.isEmpty || c.path == "/" else { return nil }
+        guard let port = c.port, port != 443 else { return "https://\(host)" }
+        return "https://\(host):\(port)"
+    }
+
+    static func codeURL(baseURL: String) -> URL? {
+        origin(baseURL).flatMap { URL(string: "\($0)/api/avisos/code") }
+    }
+
+    static func code(from data: Data) -> String? {
+        guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let code = object["code"] as? String,
+              code.range(of: "^[A-Za-z0-9_-]{22}$", options: .regularExpression) != nil else { return nil }
+        return code
+    }
+
+    /// O primeiro vira o endereço do ícone: um Mac, se houver; depois o ativo; depois a ordem da lista.
+    static func ordered(_ profiles: [ServerProfile], activeID: UUID?) -> [ServerProfile] {
+        func rank(_ p: ServerProfile) -> Int { p.platform == "darwin" ? 0 : p.id == activeID ? 1 : 2 }
+        return profiles.enumerated().sorted { (rank($0.element), $0.offset) < (rank($1.element), $1.offset) }.map(\.element)
+    }
+
+    /// `#p=` é o código do computador do próprio link; `m=` leva os outros ([[origem, código], …] em base64url).
+    static func link(_ invites: [Invite]) -> URL? {
+        let valid = invites.compactMap { i in origin(i.baseURL).map { [$0, i.code] } }
+        guard let first = valid.first else { return nil }
+        var text = "\(first[0])/avisos/#p=\(first[1])"
+        if valid.count > 1 {
+            guard let json = try? JSONSerialization.data(withJSONObject: Array(valid.dropFirst()), options: .withoutEscapingSlashes) else { return nil }
+            text += "&m=" + json.base64EncodedString()
+                .replacingOccurrences(of: "+", with: "-").replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+        }
+        return URL(string: text)
+    }
+
+    /// Por que um computador ficou de fora. nil = entrou no link.
+    static func problem(baseURL: String, httpStatus: Int?, hasCode: Bool) -> String? {
+        if origin(baseURL) == nil { return "sem HTTPS do Tailscale: não recebe avisos no ícone" }
+        if hasCode { return nil }
+        switch httpStatus {
+        case nil: return "fora do ar"
+        case 401: return "acesso recusado: escaneie o QR de novo"
+        case 404, 503: return "precisa atualizar o termpad"
+        default: return "não respondeu como esperado"
+        }
+    }
+}
+
+/// Classificação estrita dos botões; não altera o comportamento legado de HostSystem.
+enum SwitchSystem: String, CaseIterable {
+    case mac, linux, windows
+
+    static func from(platform: String?) -> SwitchSystem? {
+        switch platform {
+        case "darwin": return .mac
+        case "linux": return .linux
+        case "win32": return .windows
+        default: return nil
+        }
+    }
+
+    static func fromPageMessage(_ body: Any, isMainFrame: Bool, scheme: String, host: String,
+                                port: Int, baseURL: String) -> SwitchSystem? {
+        guard isMainFrame, ConnectionConfig.isSameOrigin(scheme: scheme, host: host, port: port, baseURL: baseURL),
+              let word = body as? String else { return nil }
+        return SwitchSystem(rawValue: word)
+    }
+}
+
+struct SwitchState: Codable, Equatable {
+    let saved: Bool
+    let online: Bool
+    let inUse: Bool
+}
+
+extension ServerVault {
+    func target(for system: SwitchSystem) -> ServerProfile? {
+        let candidates = profiles.filter { SwitchSystem.from(platform: $0.platform) == system }
+        if let id = lastUsedBySystem?[system.rawValue], let last = candidates.first(where: { $0.id == id }) { return last }
+        return candidates.first
+    }
+
+    @discardableResult
+    mutating func confirmUse(_ id: UUID) -> Bool {
+        guard let profile = profiles.first(where: { $0.id == id }),
+              let system = SwitchSystem.from(platform: profile.platform),
+              lastUsedBySystem?[system.rawValue] != id else { return false }
+        if lastUsedBySystem == nil { lastUsedBySystem = [:] }
+        lastUsedBySystem?[system.rawValue] = id
+        return true
+    }
+
+    func switchStates(online: Set<UUID>, displayedID: UUID?) -> [String: SwitchState] {
+        var result: [String: SwitchState] = [:]
+        for system in SwitchSystem.allCases {
+            let target = target(for: system)
+            let displayed = profiles.first { $0.id == displayedID }
+            result[system.rawValue] = SwitchState(saved: target != nil,
+                online: target.map { online.contains($0.id) } ?? false,
+                inUse: displayed.map { SwitchSystem.from(platform: $0.platform) == system } ?? false)
+        }
+        return result
+    }
+}
+
+/// Protocolo 7B separado do canal legado: formato fechado, sem conteúdo da página.
+struct SystemSwitchRequest {
+    let system: SwitchSystem
+    let hasUnsaved: Bool
+
+    static func fromPageMessage(_ body: Any, isMainFrame: Bool, scheme: String, host: String,
+                                port: Int, baseURL: String) -> SystemSwitchRequest? {
+        guard isMainFrame, ConnectionConfig.isSameOrigin(scheme: scheme, host: host, port: port, baseURL: baseURL),
+              let object = body as? [String: Any], Set(object.keys) == ["system", "hasUnsaved"],
+              let word = object["system"] as? String, let system = SwitchSystem(rawValue: word),
+              let value = object["hasUnsaved"], CFGetTypeID(value as CFTypeRef) == CFBooleanGetTypeID(),
+              let dirty = value as? Bool else { return nil }
+        return SystemSwitchRequest(system: system, hasUnsaved: dirty)
+    }
+}
+
+enum SystemProbeStatus: Equatable {
+    case online, offline, refused
+    static func from(httpStatus: Int?) -> Self {
+        switch httpStatus {
+        case 200: return .online
+        case 401, 403: return .refused
+        default: return .offline
+        }
+    }
+}
+
+enum SystemSwitchAction: Equatable { case ignore, missing, probe, switchNow, confirm, offline, refused }
+
+enum SystemSwitchRules {
+    static func request(sameSystem: Bool, saved: Bool, online: Bool, hasUnsaved: Bool?, checking: Bool = false) -> SystemSwitchAction {
+        if checking || sameSystem { return .ignore }
+        if !saved { return .missing }
+        if !online { return .probe }
+        return hasUnsaved == false ? .switchNow : .confirm
+    }
+
+    static func afterProbe(_ status: SystemProbeStatus, current: Bool, hasUnsaved: Bool?) -> SystemSwitchAction {
+        guard current else { return .ignore }
+        switch status {
+        case .online: return hasUnsaved == false ? .switchNow : .confirm
+        case .offline: return .offline
+        case .refused: return .refused
+        }
+    }
+
+    static func isCurrent(source: UUID?, currentSource: UUID?, epoch: UUID, currentEpoch: UUID, foreground: Bool) -> Bool {
+        foreground && source != nil && source == currentSource && epoch == currentEpoch
+    }
+
+    static func onlineAfter(_ known: Set<UUID>, loaded: UUID?, result: (UUID, SystemProbeStatus)?) -> Set<UUID> {
+        var next = known
+        if let loaded { next.insert(loaded) }
+        if let (id, status) = result {
+            if status == .online { next.insert(id) } else { next.remove(id) }
+        }
+        return next
+    }
+}
+
+extension ServerVault {
+    func systemProbeOrder() -> [ServerProfile] {
+        let targets = SwitchSystem.allCases.compactMap { target(for: $0) }
+        let ids = Set(targets.map(\.id))
+        return targets + profiles.filter { !ids.contains($0.id) }
+    }
+}
+
+/// Quais servidores ficam com a página viva (2.6): o que está na tela e, no máximo, mais um por trás.
+/// Só decide; quem cria e desmonta as páginas é o app.
+struct LivePageSet: Equatable {
+    static let limit = 2
+    /// Do mais recente para o mais antigo.
+    private(set) var ids: [UUID] = []
+    private(set) var shown: UUID?
+
+    /// Página que sai para `id` aparecer. Uma por sistema: o outro servidor do mesmo sistema sai primeiro.
+    func victim(showing id: UUID, sameSystem: (UUID) -> Bool = { _ in false }) -> UUID? {
+        guard !ids.contains(id) else { return nil }
+        if let twin = ids.first(where: sameSystem) { return twin }
+        return ids.count < Self.limit ? nil : ids.last
+    }
+
+    /// Mostra `id`; devolve a página que deve ser desmontada, se houver.
+    @discardableResult
+    mutating func show(_ id: UUID, sameSystem: (UUID) -> Bool = { _ in false }) -> UUID? {
+        let out = victim(showing: id, sameSystem: sameSystem)
+        ids.removeAll { $0 == id || $0 == out }
+        ids.insert(id, at: 0)
+        shown = id
+        return out
+    }
+
+    /// Abre `id` por trás. Nunca tira ninguém: só entra se houver lugar e já existir uma página na tela.
+    @discardableResult
+    mutating func preload(_ id: UUID, sameSystem: (UUID) -> Bool = { _ in false }) -> Bool {
+        guard shown != nil, !ids.contains(id), ids.count < Self.limit, !ids.contains(where: sameSystem) else { return false }
+        ids.append(id)
+        return true
+    }
+
+    /// Servidor apagado: a página dele fecha. Devolve as que saíram.
+    @discardableResult
+    mutating func keep(_ existing: Set<UUID>) -> [UUID] {
+        let gone = ids.filter { !existing.contains($0) }
+        ids.removeAll { !existing.contains($0) }
+        if let shown, !existing.contains(shown) { self.shown = nil }
+        return gone
+    }
+}
+
+/// Página encerrada pelo iPadOS (memória): a da tela volta na hora, a escondida só quando for mostrada.
+/// Se cair de novo logo em seguida, mostra o erro em vez de recarregar sem parar.
+enum PageRevival: Equatable {
+    case now, whenShown, giveUp
+
+    static func after(isFront: Bool, sinceLast: TimeInterval?) -> PageRevival {
+        if !isFront { return .whenShown }
+        if let sinceLast, sinceLast < 10 { return .giveUp }
+        return .now
+    }
+}
+
+extension ServerVault {
+    func sameSystem(as id: UUID) -> (UUID) -> Bool {
+        func system(_ id: UUID) -> SwitchSystem? {
+            profiles.first { $0.id == id }.flatMap { SwitchSystem.from(platform: $0.platform) }
+        }
+        let wanted = system(id)
+        return { other in other != id && wanted != nil && system(other) == wanted }
+    }
+
+    /// Servidor a abrir por trás: o de outro sistema que já respondeu. Sem sistema conhecido, nenhum.
+    func preloadCandidate(online: Set<UUID>, shown: UUID) -> ServerProfile? {
+        guard let platform = profiles.first(where: { $0.id == shown })?.platform,
+              let current = SwitchSystem.from(platform: platform) else { return nil }
+        return SwitchSystem.allCases.filter { $0 != current }.compactMap { target(for: $0) }
+            .first { online.contains($0.id) }
     }
 }

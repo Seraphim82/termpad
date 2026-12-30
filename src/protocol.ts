@@ -31,9 +31,17 @@
  *                                            agent: claude | codex | agy | gemini, ausente = claude)
  *   { t: "h" }                               o próximo "o" é histórico reenviado: o app não responde às
  *                                            perguntas antigas que estão nele (cor, tipo do terminal)
+ *   { t: "q" }                               a pessoa saiu de uma IA e o shell voltou: o app pode perguntar
+ *                                            "Como você quer trabalhar?" (app antigo ignora)
+ *   { t: "f", on: true }                      há uma IA aberta e nenhum pedido foi feito a ela: a tela de
+ *                                            abertura não é tarefa terminada (app antigo ignora)
+ *   { t: "pv", v: "my99155k" }               versão da página que este servidor entrega agora: página aberta com
+ *                                            outra oferece "Recarregar", nunca sozinha (app antigo ignora)
  *   { t: "np" }                              vem logo antes de um "n" ou "a": esse aviso também sai
  *                                            por push. O iPad que assina o canal do ntfy não repete
- *                                            na notificação local (app antigo ignora)
+ *                                            na notificação local (app antigo ignora).
+ *                                            `i` = ícones "TP Avisos" ligados agora (id curto): o app que
+ *                                            confirmou um deles também não repete
  *   { t: "a", id, agent, tool, detail, ms }  pedido de aprovação desta aba esperando o iPad
  *                                            (ms = quanto falta; detail = comando/arquivo;
  *                                            noAllow: true = sem "Permitir", só Negar: Gemini)
@@ -64,8 +72,11 @@ export type ServerMessage =
   | { t: "o"; d: string; n?: number }
   | { t: "x"; code: number }
   | { t: "n"; kind: NotifyKind; agent?: NotifyAgent }
-  | { t: "np" }
+  | { t: "np"; i?: string[] }
   | { t: "h" }
+  | { t: "q" }
+  | { t: "f"; on: boolean }
+  | { t: "pv"; v: string }
   | { t: "a"; id: string; agent: NotifyAgent; tool: string; detail: string; ms: number; noAllow?: true; diff?: ApprovalDiff }
   | { t: "ad"; id: string; r: ApprovalOutcome | "invalid" }
   | { t: "ag"; s: AgentsRow[] };

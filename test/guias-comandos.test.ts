@@ -57,3 +57,22 @@ test("notas da 2.5.0 existem em PT e EN, ligam uma na outra e têm os mesmos tí
     }
   }
 });
+
+test("notas da 2.6.0 existem em PT e EN, com os mesmos títulos e itens", () => {
+  const pt = read("docs/NOTAS-2.6.0.md");
+  const en = read("docs/NOTAS-2.6.0.en.md");
+  assert.ok(pt.includes("(./NOTAS-2.6.0.en.md)") && en.includes("(./NOTAS-2.6.0.md)"));
+  for (const mark of [/^#+ /gm, /^- \*\*/gm, /^\d\. /gm]) assert.equal([...pt.matchAll(mark)].length, [...en.matchAll(mark)].length);
+});
+
+test("versão igual no pacote, no app do iPad e nos guias em PDF, com notas próprias", () => {
+  const { version } = JSON.parse(read("package.json")) as { version: string };
+  const lock = JSON.parse(read("package-lock.json"));
+  assert.deepEqual([lock.version, lock.packages[""].version], [version, version]);
+  assert.match(read("ios/Termpad/Info.plist"), new RegExp(`<key>CFBundleShortVersionString</key>\\s*<string>${version.replaceAll(".", "\\.")}</string>`));
+  assert.ok(read(`docs/NOTAS-${version}.md`) && read(`docs/NOTAS-${version}.en.md`));
+  for (const name of ["guia-completo", "guia-completo.en", "manual-tecnico", "manual-tecnico.en"]) {
+    const found = new Set([...read(`docs/src/${name}.html`).matchAll(/v(\d+\.\d+\.\d+)/g)].map((m) => m[1]));
+    assert.deepEqual([...found], [version], name);
+  }
+});

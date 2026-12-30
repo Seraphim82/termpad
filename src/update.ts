@@ -1,6 +1,6 @@
 /**
  * Atualização segura em 1 comando (`npm run update`):
- * faz `git pull --ff-only`, `npm ci` e reinicia o serviço (launchd no macOS, systemd no Linux) se estiver instalado.
+ * baixa e roda o `npm ci` numa cópia ao lado, troca no lugar e volta à versão anterior se o serviço não responder.
  * Instalação por pacote (sem git): package-update.ts.
  * Em caso de erro, explica o que fazer (sem stack trace) e lembra o `ios:deploy` se a versão mudou.
  */
@@ -10,10 +10,12 @@ import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { plistPathForHome } from "./launchd.ts";
+import { applyGitUpdate } from "./git-update.ts";
 import { findTailscaleIp } from "./net.ts";
 import { finishUpdate, installedMarker, restartService, serviceEnv, updatePackage } from "./package-update.ts";
 import { localAddresses } from "./qr.ts";
 import { unitPathForHome } from "./systemd.ts";
+import { npmEnv, prepareGitUpdate } from "./update-all.ts";
 
 export type UpdateStepKey = "pull" | "ci" | "service";
 
@@ -105,21 +107,26 @@ async function runUpdate(): Promise<void> {
   const isMac = process.platform === "darwin";
   const hasServicePlist = isMac && existsSync(plistPathForHome(homedir()));
   const hasSystemdUnit = process.platform === "linux" && existsSync(unitPathForHome(homedir()));
-  const steps = buildUpdatePlan({ isMac, hasServicePlist, hasSystemdUnit, projectDir });
   const before = readVersion(projectDir);
   const previousEnv = serviceEnv(projectDir);
 
-  for (const step of steps) {
-    console.log(`\n→ ${step.label}…`);
-    let reason: string | null = null;
-    try {
-      if (step.key === "service") {
-        if (!(await restartService(projectDir, { previousEnv, nodePath: step.command, onFailure: (r) => { reason = r; } }))) throw new Error("service");
-      } else execFileSync(step.command, step.args, { cwd: projectDir, stdio: "inherit" });
-    } catch {
-      console.error(`\n❌ ${updateFailureHint(step.key)}${reason ? `\n${reason}` : ""}`);
-      process.exit(1);
+  let reason: string | null = null;
+  try {
+    console.log("\n→ Baixando atualizações…");
+    const work = await prepareGitUpdate(projectDir, console.log, (next) => { execFileSync("npm", ["ci"], { cwd: next, env: npmEnv(), stdio: "inherit" }); });
+    if (!work) { console.log("✅ Você já está na versão mais nova."); return; }
+    const ok = await applyGitUpdate(projectDir, work,
+      hasServicePlist || hasSystemdUnit ? () => restartService(projectDir, { previousEnv, nodePath: process.execPath, onFailure: (r) => { reason = r ?? reason; } }) : async () => true);
+    if (!ok) {
+      console.error(`\n❌ Não deu para atualizar. A versão anterior voltou.${reason ? `\n${reason}` : ""}\nSe um arquivo novo seu tem o mesmo nome de um da versão nova, mude o nome dele e tente de novo. Se o termpad não responder: npm run service:install`);
+      process.exitCode = 1;
+      return;
     }
+  } catch (err) {
+    console.error(`\n❌ ${(err as Error).message}`);
+    if (process.platform === "linux" && /dependências/.test((err as Error).message)) console.error("No Linux o node-pty é compilado aqui: precisa de python3, make e g++ (Ubuntu/Debian: sudo apt install build-essential).");
+    process.exitCode = 1;
+    return;
   }
   console.log("\n✅ termpad atualizado com sucesso!");
   if (!hasServicePlist && !hasSystemdUnit) {

@@ -12,12 +12,19 @@ import { hardenLogPermissions, rotateLogIfOversized } from "./launchd.ts";
 import { homedir } from "node:os";
 import { systemMark } from "./notify.ts";
 import { createPushChannels } from "./push-channels.ts";
+import { createAvisos } from "./avisos.ts";
 import { codexHooksFile } from "./notify-setup.ts";
 import { PortShares } from "./port-share.ts";
 import { createSpawner, notifyUrlFor } from "./pty.ts";
 import { printConnectionInfo } from "./qr.ts";
+import { Maintenance } from "./maintenance.ts";
+import { createUpdateAllRunner } from "./update-all.ts";
 import { createRedeployRunner } from "./redeploy.ts";
 import { createServer } from "./server.ts";
+import { createProject } from "./new-project.ts";
+import { createStartOptions } from "./start-options.ts";
+import { createClaudeUsage } from "./usage-claude.ts";
+import { createUsageReader } from "./usage.ts";
 
 export { localAddresses } from "./qr.ts";
 
@@ -30,10 +37,13 @@ if (process.env.TERMPAD_DAEMON === "1") {
 }
 const token = config.token ?? loadOrCreateToken(config.tokenFile);
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const maintenance = new Maintenance(dirname(config.tokenFile));
+const updateAll = createUpdateAllRunner(projectDir, dirname(config.tokenFile), maintenance);
 // Botão "Reinstalar agora" do app: roda `node src/ios-deploy.ts` (só faz sentido no Mac com Xcode).
 const redeploy =
   process.platform === "darwin"
     ? createRedeployRunner({
+        maintenance,
         command: process.execPath,
         args: [join(projectDir, "src", "ios-deploy.ts")],
         cwd: projectDir,
@@ -53,8 +63,10 @@ const channels = createPushChannels({
   mark: systemMark(),
   onError: (msg) => console.error(`[termpad] aviso: ${msg}`),
 });
+const avisos = createAvisos({ stateDir: dirname(config.tokenFile), name: systemMark(), channels });
 const server = createServer({
   redeploy,
+  updateAll,
   token,
   notifyKey,
   pairingFile: pairingFileFor(config.tokenFile),
@@ -62,8 +74,15 @@ const server = createServer({
   // Uma linha por pedido de aprovação (agente, ferramenta, resultado; nunca o comando nem chave): vai para o server.log.
   log: (line) => console.log(`${new Date().toISOString()} ${line}`),
   channels,
+  avisos,
   spawn: createSpawner(config, { url: notifyUrlFor(config.host, config.port), key: notifyKey }),
   shellName: shellTabName(config.shell),
+  startOptions: createStartOptions({ shell: config.shell, shellArgs: config.shellArgs, home: homedir() }),
+  usage: createUsageReader({
+    shell: config.shell, shellArgs: config.shellArgs, home: homedir(), env: process.env,
+    claude: createClaudeUsage({ shell: config.shell, shellArgs: config.shellArgs, home: homedir(), env: process.env }),
+  }),
+  newProject: (name) => createProject({ base: config.filesDir ?? homedir(), kit: join(projectDir, "projeto") }, name),
   sessionTtlMs: config.sessionTtlMs,
   scrollbackChars: config.scrollbackChars,
   uploadDir: config.uploadDir,

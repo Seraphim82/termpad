@@ -17,3 +17,13 @@ window.addEventListener(
   },
   true,
 );
+
+/**
+ * App do iPad: ele manda o estado dos sistemas assim que a página abre, às vezes antes de systems.js
+ * (módulo) rodar. Este script roda antes e guarda o último estado; systems.js o aplica ao assumir.
+ */
+const appPage = /** @type {any} */ (window);
+const appChannels = appPage.webkit?.messageHandlers;
+if (appChannels?.termpadSystemRequest || appChannels?.termpadSystem) {
+  appPage.termpadSystems = { update: (/** @type {unknown} */ states) => { appPage.termpadSystems.early = states; } };
+}

@@ -39,6 +39,8 @@ export interface RedeployRunner {
 }
 
 export interface RedeployOptions {
+  /** Bloqueio em disco dividido com o "Atualizar tudo". */
+  maintenance?: { acquire(): RedeployStartResult; claim?(pid?: number): void; finish(message?: string, failed?: boolean): void };
   command: string;
   args: string[];
   cwd: string;
@@ -125,9 +127,18 @@ export function createRedeployRunner(opts: RedeployOptions): RedeployRunner {
         return { started: false, reason: "cooldown", retryAfterSec };
       }
 
+      const shared = opts.maintenance?.acquire();
+      if (shared && !shared.started) return shared;
+
       const isoStart = new Date(now).toISOString();
       const cleanRequester = requester.replace(/[\r\n]/g, " ").trim() || "desconhecido";
-      const fd = openSync(opts.logPath, "w", 0o600);
+      let fd: number;
+      try {
+        fd = openSync(opts.logPath, "w", 0o600);
+      } catch {
+        opts.maintenance?.finish(undefined, true);
+        return { started: false, reason: "spawn_failed" };
+      }
       try {
         chmodSync(opts.logPath, 0o600);
         writeSync(fd, `[${isoStart}] redeploy solicitado por ${cleanRequester}\n`);
@@ -148,8 +159,11 @@ export function createRedeployRunner(opts: RedeployOptions): RedeployRunner {
           exitCode = 1;
           requestedBy = cleanRequester;
           lastFinishedMs = endMs;
+          opts.maintenance?.finish(undefined, true);
           return { started: false, reason: "spawn_failed" };
         }
+        // Sem o pid o bloqueio ainda vale, só vence mais cedo: não é motivo para perder o controle de quem já está rodando.
+        try { opts.maintenance?.claim?.(child.pid); } catch {}
         state = "running";
         startedAt = isoStart;
         finishedAt = null;
@@ -165,6 +179,7 @@ export function createRedeployRunner(opts: RedeployOptions): RedeployRunner {
           finishedAt = new Date(endMs).toISOString();
           exitCode = code;
           state = code === 0 ? "succeeded" : "failed";
+          opts.maintenance?.finish(undefined, code !== 0);
         };
         child.once("exit", (code) => finish(typeof code === "number" ? code : 1));
         child.once("error", () => finish(1));

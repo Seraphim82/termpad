@@ -31,6 +31,7 @@ body {
   display: flex;
   align-items: stretch;
   height: 38px;
+  padding-left: var(--window-controls, 0px); /* o app informa: espaço dos controles de janela do iPadOS */
   background: var(--chrome-bg);
   border-bottom: 1px solid var(--chrome-border);
   font: 13px -apple-system, system-ui, sans-serif;
@@ -179,11 +180,128 @@ body {
 @keyframes conn-pulse { 50% { opacity: 0.35; } }
 @media (max-width: 600px) { #conn-text { display: none; } }
 
+/* Uso das IAs: pílula com um anel por IA; a ilha cresce a partir dela. */
+#tab-tools #usage-btn { display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; }
+#tab-tools #usage-btn[hidden] { display: none; }
+.usage-ring {
+  --c: #f0a35e;
+  flex: 0 0 auto;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+.usage-ring.codex { --c: #4fd6e8; }
+.usage-ring.agy { --c: #7aa2ff; }
+.usage-ring.full { --c: #ff5f57; }
+.usage-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--c) calc(var(--p) * 1%), #3a3a3a 0);
+  -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 70%);
+  mask: radial-gradient(closest-side, transparent 66%, #000 70%);
+}
+.usage-ring.none::before { background: none; border: 1px dashed #777; -webkit-mask: none; mask: none; box-sizing: border-box; }
+#usage-island {
+  position: fixed;
+  z-index: 34; /* abaixo dos pedidos de aprovação */
+  box-sizing: border-box;
+  display: grid;
+  gap: 8px;
+  padding: 8px;
+  overflow-y: auto;
+  border-radius: 26px;
+  background: #050505;
+  box-shadow: inset 0 0 0 1px #2c2c2c;
+  color: #e6e6e6;
+  font: 13px -apple-system, system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  visibility: hidden;
+  clip-path: inset(0 var(--from-right, 0) calc(100% - var(--from-height, 38px)) var(--from-left, 0) round 19px);
+  transition: clip-path 0.28s cubic-bezier(0.3, 0, 0.2, 1), visibility 0s 0.28s;
+}
+#usage-island.open {
+  visibility: visible;
+  clip-path: inset(0 0 0 0 round 26px);
+  transition: clip-path 0.42s cubic-bezier(0.2, 1.25, 0.35, 1), visibility 0s;
+}
+/* Um cartão de vidro por IA: borda clara em cima, que some para baixo, e um toque da cor de cada uma. */
+#usage-island .usage-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 14px;
+  border-radius: 18px;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--glass, #fff) 9%, transparent), rgba(255, 255, 255, 0.025) 55%);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.07), inset 0 -6px 14px rgba(255, 255, 255, 0.015);
+}
+#usage-island .usage-row::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(160deg, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.07) 40%, rgba(255, 255, 255, 0.05) 65%, rgba(255, 255, 255, 0.2));
+  -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  pointer-events: none;
+}
+.usage-row.claude { --glass: #f0a35e; }
+.usage-row.codex { --glass: #4fd6e8; }
+.usage-row.agy { --glass: #7aa2ff; }
+#usage-island .usage-ring { width: 48px; height: 48px; }
+#usage-island .usage-ring::before {
+  -webkit-mask: radial-gradient(closest-side, transparent 80%, #000 83%);
+  mask: radial-gradient(closest-side, transparent 80%, #000 83%);
+}
+#usage-island .usage-ring.none::before { -webkit-mask: none; mask: none; }
+.usage-pct { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.usage-body { display: grid; gap: 3px; min-width: 0; }
+.usage-name { font-weight: 600; }
+.usage-read { margin-left: 8px; color: #8a8a8a; font-size: 11px; font-weight: 400; }
+.usage-window { color: #c4c4c4; font-size: 12px; font-variant-numeric: tabular-nums; }
+.usage-label { margin-right: 8px; color: #fff; }
+.usage-group { margin-top: 4px; color: #9db4ff; font-size: 12px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { #usage-island, #usage-island.open { transition: none; } }
+
 #tab-add {
   min-width: 40px;
   font-size: 20px !important;
   color: #ddd !important;
 }
+
+/* Servidor atualizado com a página aberta: linha entre as abas e o terminal, sem cobrir nada. */
+#update-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 12px;
+  background: var(--chrome-bg);
+  border-bottom: 1px solid var(--chrome-border);
+  color: #ccc;
+  font: 13px -apple-system, system-ui, sans-serif;
+}
+#update-bar[hidden] { display: none; }
+#update-text { flex: 1; min-width: 0; }
+#update-bar button {
+  flex: 0 0 auto;
+  height: 34px;
+  min-width: 34px;
+  padding: 0 12px;
+  border-radius: 8px;
+  border: 1px solid #333;
+  background: #1f1f1f;
+  color: #ddd;
+  font: inherit;
+}
+#update-reload { background: #2f6fed !important; border-color: #2f6fed !important; color: #fff !important; }
+#update-reload:disabled { opacity: 0.45; }
 
 #term {
   position: relative;
@@ -724,6 +842,9 @@ body.approval-open :is(#composer, #files, #git, #ports, #blocks, #agents, #reply
   -webkit-user-select: all;
 }
 #push-panel code[hidden] { display: none; }
+/* Até cinco ações: quebram a linha em vez de apertar o texto. */
+#push-panel .rename-actions { flex-wrap: wrap; }
+#push-panel .rename-actions button { flex: 1 1 auto; height: auto; min-height: 42px; padding: 8px 14px; }
 #tab-tools #notify-btn.on { background: #16291e; }
 
 /* Leitor de QR Code do ícone da Tela de Início */
@@ -1174,6 +1295,64 @@ button.git-no { color: #7a8fa8; text-decoration: underline dotted; }
 .block-mark.block-running { background: #58a6ff; }
 .block-mark.block-unknown { background: #777; }
 
+/* === Link inteiro (roteiro 2.6, item 6) === */
+.link-panel {
+  position: fixed;
+  /* Sem transform: o ::before abaixo precisa cobrir a tela toda, não só o painel. */
+  inset: 0;
+  margin: auto;
+  width: min(560px, calc(100% - 24px));
+  height: fit-content;
+  max-height: calc(100% - 24px);
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px;
+  border-radius: 14px;
+  border: 1px solid #333;
+  background: #161616;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.6);
+  color: #ddd;
+  font: 15px -apple-system, system-ui, sans-serif;
+  outline: none;
+  z-index: 27;
+}
+.link-panel[hidden] { display: none; }
+/* Segura os toques fora do painel: nada chega ao terminal enquanto ele está aberto. */
+.link-panel::before { content: ""; position: fixed; inset: 0; z-index: -1; }
+body.approval-open .link-panel { top: var(--approval-bottom, 0px); max-height: calc(100% - var(--approval-bottom, 0px) - 24px); }
+.link-panel h2 { margin: 0; font-size: 17px; color: #fff; }
+.link-url {
+  flex: 0 1 auto;
+  min-height: 40px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px;
+  border-radius: 8px;
+  background: #0b0b0b;
+  color: #fff;
+  font: 14px/1.4 ui-monospace, Menlo, monospace;
+  overflow-wrap: anywhere;
+  -webkit-user-select: text;
+  user-select: text;
+}
+.link-note, .link-status { margin: 0; font-size: 14px; }
+.link-note { color: #f3d27a; white-space: pre-line; }
+.link-note[hidden], .link-status:empty { display: none; }
+.link-actions { flex: none; display: flex; flex-wrap: wrap; gap: 8px; }
+.link-actions button {
+  flex: 1 1 auto;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 10px;
+  border: 1px solid #333;
+  background: #222;
+  color: #eee;
+  font: inherit;
+}
+.link-actions [data-link="copy"] { background: #2f6fed; border-color: #2f6fed; color: #fff; }
+
 /* Paleta de comandos (item 8) */
 #palette {
   position: fixed;
@@ -1354,6 +1533,48 @@ body.neon-glow .xterm-rows span,
 #reply-note { margin: 0; min-height: 1.4em; color: #f3d27a; font-size: 14px; }
 #reply-keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 8px; }
 #reply #reply-enter { margin-top: 8px; border-color: #4169e1; }
+/* "Como você quer trabalhar?": linhas do próprio terminal, abaixo do prompt (letra, cores e posição vêm do app.js). */
+.start { position: absolute; z-index: 12; box-sizing: border-box; overflow: auto; background: var(--term-bg); line-height: 1.3; padding-top: 0.5em; }
+.start p { margin: 0; overflow-wrap: anywhere; }
+.start-note, .start-folder { opacity: 0.65; font-weight: 400; white-space: pre-wrap; }
+.start-title { margin-bottom: 0.3em !important; font-weight: 700; }
+.start-item {
+  display: flex;
+  width: 100%;
+  padding: 4px 0;
+  border: 0;
+  background: none;
+  color: var(--c);
+  font: inherit;
+  text-align: left;
+  /* Cada linha se escreve da esquerda para a direita, uma depois da outra. Máscara, e não clip-path: a parte
+     ainda não escrita precisa aceitar o toque. */
+  -webkit-mask: linear-gradient(#000, #000) no-repeat 0 0 / 100% 100%;
+  mask: linear-gradient(#000, #000) no-repeat 0 0 / 100% 100%;
+  animation: start-write 0.32s steps(24) both;
+  animation-delay: calc(var(--i) * 55ms);
+}
+.start-item span { flex: none; white-space: pre; }
+.start-item .start-mark { width: 2ch; }
+.start-item .start-num { width: 3ch; opacity: 0.7; }
+.start-item .start-name { width: var(--start-name); }
+.start-item .start-detail { flex: 1; min-width: 0; white-space: normal; overflow-wrap: anywhere; opacity: 0.6; }
+/* Na linha escolhida passa um brilho, uma vez só: animação sem fim gastaria a bateria do iPad. */
+.start-item.on { font-weight: 700; background: linear-gradient(90deg, color-mix(in srgb, var(--c) 20%, transparent), transparent 70%); }
+.start-item.on .start-name {
+  background: linear-gradient(100deg, var(--c) 42%, #fff 50%, var(--c) 58%) 100% 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: start-shine 0.9s ease-out both;
+}
+.start-item.on .start-detail { opacity: 0.85; font-weight: 400; }
+.start-ask { display: flex; padding: 4px 0; }
+.start-ask span { white-space: pre; }
+.start-ask input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: #3ddc84; font: inherit; }
+@keyframes start-write { from { -webkit-mask-size: 0% 100%; mask-size: 0% 100%; } to { -webkit-mask-size: 100% 100%; mask-size: 100% 100%; } }
+@keyframes start-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@media (prefers-reduced-motion: reduce) { .start-item, .start-item.on .start-name { animation: none; } }
 #agents {
   position: fixed;
   inset: 0;
@@ -1429,3 +1650,55 @@ body.neon-glow .xterm-rows span,
   text-align: center;
 }
 #agents-badge[hidden] { display: none; }
+
+/* A área das teclas se arruma em linhas, sem cobrir o terminal ou os sistemas.
+   O botão de teclado do iPadOS ocupa uns 84px no canto direito (medido no iPad em 2026-12-28): a reserva passa disso. */
+#keys { overflow: hidden; }
+#key-scroll {
+  display: grid; grid-template-columns: repeat(var(--key-cols, 18), var(--key-w, 48px)); align-content: start; gap: 4px; min-width: 0; flex: 1 1 0;
+  max-height: calc(var(--key-rows, 1) * 40px - 4px); overflow: hidden auto; scroll-snap-type: y mandatory; scrollbar-width: none;
+}
+#systems[hidden] { display: none; }
+#systems { display: flex; flex: 0 0 auto; gap: 6px; align-items: center; align-self: flex-end; }
+#keys.has-systems { padding-right: calc(92px + env(safe-area-inset-right)); }
+/* Com a tela deitada sobra espaço: os três ficam onde o usuário marcou, mais afastados do canto. */
+@media (min-width: 1200px) { #keys.has-systems { padding-right: calc(140px + env(safe-area-inset-right)); } }
+/* Linhas e largura das teclas vêm de barLayout (keys.js), pelas medidas da janela: nada de tamanhos fixos aqui. */
+#key-scroll button { min-width: 0; padding: 0; scroll-snap-align: start; }
+#keys.small-keys #key-scroll button { font-size: 13px; }
+#keys.systems-stacked #systems { flex-direction: column; }
+#keys #systems button { position: relative; min-width: 44px; width: 44px; height: 36px; color: #666; }
+#systems svg { width: 25px; height: 25px; vertical-align: middle; pointer-events: none; }
+#keys #systems [data-system="mac"].online { color: #fff; }
+#keys #systems [data-system="linux"].online { color: #f5cf46; }
+#keys #systems [data-system="linux"].online .linux-belly { fill: #fff; }
+#keys #systems [data-system="windows"].online { color: #39aaff; }
+.system-dot { display: none; position: absolute; right: 3px; bottom: 3px; width: 7px; height: 7px; border-radius: 50%; background: #42dd75; }
+#systems [aria-pressed="true"] .system-dot { display: block; }
+
+/* "Atualizar tudo": mesmo cartão escuro dos outros painéis, com alvo de toque de 44 px. */
+.update-all-dialog {
+  box-sizing: border-box;
+  max-width: min(460px, 90vw);
+  padding: 22px;
+  border: 1px solid #333;
+  border-radius: 16px;
+  background: #161616;
+  color: #ddd;
+  font: 16px/1.45 -apple-system, system-ui, sans-serif;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6);
+}
+.update-all-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
+.update-all-dialog p { margin: 0 0 18px; }
+.update-all-dialog button {
+  min-height: 44px;
+  margin: 0 10px 0 0;
+  padding: 0 18px;
+  border: 1px solid #333;
+  border-radius: 10px;
+  background: #2a2a2a;
+  color: #fff;
+  font: inherit;
+}
+.update-all-dialog button:disabled { opacity: 0.45; }
+.update-all-dialog button:last-child:not(:only-of-type) { background: #1f5f3a; border-color: #2f8f57; }

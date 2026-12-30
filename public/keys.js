@@ -287,7 +287,8 @@ export function resolveClickableUrl(raw, macHostname = "") {
     macHostname &&
     macHostname !== "localhost" &&
     macHostname !== "127.0.0.1" &&
-    (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "0.0.0.0")
+    macHostname !== "[::1]" &&
+    (u.hostname === "localhost" || u.hostname === "127.0.0.1" || u.hostname === "[::1]" || u.hostname === "0.0.0.0")
   ) {
     u.hostname = macHostname;
   }
@@ -394,6 +395,67 @@ export function onPress(el, action) {
     pointerHandled = false;
     if (!alreadyHandled) action();
   });
+}
+
+/** Quanto o dedo pode andar e ainda ser um toque, em pixels. */
+const TAP_SLOP = 10;
+
+/**
+ * Tecla da barra. Age no `pointerdown`, menos com o dedo numa barra que rola: ali só vale ao soltar, e
+ * arrastar rola sem apertar nada (`pointercancel` = o navegador assumiu a rolagem).
+ * O `preventDefault` no `pointerdown` mantém o foco e o teclado aberto nos dois casos.
+ * @param {EventTarget} el @param {() => void} action @param {() => boolean} canScroll
+ */
+export function onBarPress(el, action, canScroll) {
+  /** @type {{ id: number, x: number, y: number } | null} */
+  let touch = null;
+  el.addEventListener("pointerdown", (raw) => {
+    const ev = /** @type {PointerEvent} */ (raw);
+    ev.preventDefault();
+    touch = null;
+    if (ev.pointerType === "touch" && canScroll()) touch = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+    else action();
+  });
+  el.addEventListener("pointermove", (raw) => {
+    const ev = /** @type {PointerEvent} */ (raw);
+    if (touch && ev.pointerId === touch.id && Math.hypot(ev.clientX - touch.x, ev.clientY - touch.y) > TAP_SLOP) touch = null;
+  });
+  el.addEventListener("pointercancel", () => { touch = null; });
+  el.addEventListener("pointerup", (raw) => {
+    const ev = /** @type {PointerEvent} */ (raw);
+    const start = touch;
+    touch = null;
+    if (start && ev.pointerId === start.id && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) <= TAP_SLOP) action();
+  });
+}
+
+const BAR = Object.freeze({ gap: 4, row: 36, min: 36, max: 48, system: 44, systemGap: 6, share: 0.4 });
+
+/**
+ * Arruma a barra pelas medidas que a janela informa, sem tamanhos fixos: o menor número de linhas em que
+ * todas as teclas cabem inteiras. Os sistemas ficam ao lado, deitados ou, se isso poupar linhas, em pé.
+ * A barra nunca passa de 40% da altura; se precisar de mais, `rows` é o que aparece e o resto rola.
+ * @param {{ width: number, height: number, keys: number, systems: number }} size largura útil (sem as margens)
+ * @returns {{ keyWidth: number, columns: number, rows: number, stacked: boolean, scrolls: boolean }}
+ */
+export function barLayout({ width, height, keys, systems }) {
+  const { gap, row, min, max, system, systemGap, share } = BAR;
+  const limit = Math.max(1, Math.floor((height * share + gap) / (row + gap)));
+  /** @param {boolean} stacked */
+  const plan = (stacked) => {
+    const side = systems < 1 ? 0 : (stacked ? system : systems * system + (systems - 1) * systemGap) + systemGap;
+    const area = Math.max(min, width - side);
+    const most = Math.max(1, Math.floor((area + gap) / (min + gap)));
+    const needed = Math.ceil(keys / Math.min(most, keys));
+    const columns = Math.ceil(keys / needed);
+    const keyWidth = Math.min(max, Math.floor(((area - (columns - 1) * gap) / columns) * 100) / 100);
+    return { keyWidth, columns, rows: Math.min(needed, limit), stacked, scrolls: needed > limit, needed };
+  };
+  const flat = plan(false);
+  const tall = plan(true);
+  const best = systems > 1 && limit >= systems && Math.max(tall.needed, systems) < flat.needed ? tall : flat;
+  const { needed: _, ...layout } = best;
+  return layout;
 }
 
 /**
@@ -594,6 +656,24 @@ export function claudeNotice(kind, tabName, agent) {
   return null;
 }
 
+/** "Linux · Codex"; sistema desconhecido fica só com o nome. @param {string} system @param {string} who */
+export function noticeTitle(system, who) {
+  return system ? `${system} · ${who}` : who;
+}
+
+/**
+ * Notificação local do app: mesmo formato do push (onde e quem no título), mais o nome da aba.
+ * @param {string} system @param {string} kind @param {string} tabName @param {unknown} [agent]
+ * @returns {{ title: string, body: string } | null}
+ */
+export function localNotice(system, kind, tabName, agent) {
+  const n = claudeNotice(kind, tabName, agent);
+  if (!n) return null;
+  const who = agentName(agent);
+  const said = n.text.slice(who.length + 1);
+  return { title: noticeTitle(system, who), body: said.charAt(0).toUpperCase() + said.slice(1) };
+}
+
 /**
  * Como o 🔔 liga os avisos com o iPad bloqueado neste aparelho:
  *  - "webpush": termpad aberto pelo ícone da Tela de Início (PWA) com HTTPS — sem app extra;
@@ -622,6 +702,36 @@ export function pushMode(env) {
 export function ntfyCoversNotice(pushed, config, confirmedTopic) {
   const topic = config?.ntfy?.enabled ? config.ntfy.topic : null;
   return pushed === true && Boolean(topic) && topic === confirmedTopic;
+}
+
+/**
+ * O ícone "TP Avisos" deste iPad já vai mostrar este aviso? Só quando o aviso sai por push E o ícone que a
+ * pessoa confirmou ("Chegou neste iPad") está entre os ligados que o servidor mandou junto. Na dúvida, false.
+ * @param {unknown} pushed veio um `{ t: "np" }` logo antes do aviso
+ * @param {unknown} icons `i` desse `np` @param {string | null} here ícone confirmado neste iPad
+ */
+export function iconCoversNotice(pushed, icons, here) {
+  return pushed === true && Boolean(here) && Array.isArray(icons) && icons.includes(here);
+}
+
+/**
+ * Estado de cada canal para o painel do 🔔. "here" = ligado e confirmado neste iPad; "on" = ligado, sem saber
+ * se é neste iPad; "off" = desligado. `toConfirm`: ícones ligados que podem ser deste iPad.
+ * @param {{ icons?: unknown, ntfy?: { enabled?: boolean, topic?: string | null } } | null} config
+ * @param {{ icon: string | null, topic: string | null }} here o que este iPad confirmou
+ * @returns {{ icon: "here" | "on" | "off", ntfy: "here" | "on" | "off", toConfirm: string[] }}
+ */
+export function noticeChannels(config, here) {
+  const list = Array.isArray(config?.icons) ? config.icons : [];
+  /** @type {string[]} */
+  const on = list.flatMap((/** @type {any} */ i) => (i?.on === true && typeof i.id === "string" ? [i.id] : []));
+  const mine = Boolean(here.icon) && on.includes(/** @type {string} */ (here.icon));
+  const topic = config?.ntfy?.enabled ? config.ntfy.topic : null;
+  return {
+    icon: mine ? "here" : on.length ? "on" : "off",
+    ntfy: !topic ? "off" : topic === here.topic ? "here" : "on",
+    toConfirm: mine ? [] : on,
+  };
 }
 
 /**
@@ -918,4 +1028,23 @@ export function bindProgramCopy(term, opts) {
     else if (copy) opts.onTooBig?.();
     return true;
   });
+}
+
+/**
+ * Sem conexão, só texto legível pode virar rascunho. Não é fila de reenvio.
+ * Marcadores de bracketed paste identificam a colagem, mas não fazem parte do texto.
+ * @param {string} data
+ * @param {boolean} composerOpen
+ * @param {boolean} sameTab
+ * @returns {{kind: 'discard'} | {kind: 'blocked'} | {kind: 'open' | 'append', text: string}}
+ */
+export function offlineInputDecision(data, composerOpen, sameTab) {
+  const bracketed = data.startsWith('\x1b[200~') && data.endsWith('\x1b[201~');
+  const text = bracketed ? data.slice(6, -6) : data;
+  // ESC, C1 e controles não textuais incluem foco, mouse, respostas e atalhos.
+  if (!text || /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f]/u.test(text) || (!bracketed && /^[\t\r\n]+$/u.test(text))) {
+    return { kind: 'discard' };
+  }
+  if (composerOpen && !sameTab) return { kind: 'blocked' };
+  return { kind: composerOpen ? 'append' : 'open', text };
 }

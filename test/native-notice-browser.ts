@@ -158,9 +158,9 @@ try {
   await until("document.querySelector('#push-panel').hidden === false");
   assert.equal(mutations, 0, "não liga/desliga avisos nem manda push durante a prova");
   assert.deepEqual(input, [], "painel não envia texto nem perde rascunho no terminal");
-  // Sem ponte nativa, o link abre o guia mesmo para um Safari que já o viu antes.
-  await evaluate("localStorage.setItem('termpad.welcome.install', '1')");
-  await send("Page.navigate", { url: base + "/?install=1&safari-test=1#p=" + "b".repeat(22) });
+  // Sem ponte nativa: primeira visita pelo Safari do iPad, com o código do QR no endereço.
+  await send("Emulation.setUserAgentOverride", { userAgent: "Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1" });
+  await send("Page.navigate", { url: base + "/?safari-test=1#p=" + "b".repeat(22) });
   await until("document.querySelector('#push-panel')?.hidden === false");
   assert.match(await evaluate("document.querySelector('#push-panel-text').textContent"), /Preparar ícone/);
   assert.equal(redemptions, 1, "link recebido troca código pelo acesso antes de oferecer instalar");

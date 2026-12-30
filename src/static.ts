@@ -23,6 +23,8 @@ export interface StaticFile {
   type: string;
   /** Se true, "__VERSION__" no arquivo é trocado pela versão atual (quebra o cache do iPad). */
   template?: boolean;
+  /** Outros endereços com que a página pode falar (no lugar dos WebSockets do terminal). */
+  connect?: string;
 }
 
 export const ROUTES: Readonly<Record<string, StaticFile>> = {
@@ -51,8 +53,15 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/awake.js": { path: join(publicDir, "awake.js"), type: "text/javascript; charset=utf-8" },
   // Responder na aba a agentes sem integração (lógica pura; a tela fica em app.js).
   "/symbols.js": { path: join(publicDir, "symbols.js"), type: "text/javascript; charset=utf-8" },
+  // Relógio de uso das IAs (pílula ao lado do "online" que se expande).
+  "/usage.js": { path: join(publicDir, "usage.js"), type: "text/javascript; charset=utf-8" },
+  "/update-all.js": { path: join(publicDir, "update-all.js"), type: "text/javascript; charset=utf-8" },
   "/redeploy.js": { path: join(publicDir, "redeploy.js"), type: "text/javascript; charset=utf-8" },
   "/reply.js": { path: join(publicDir, "reply.js"), type: "text/javascript; charset=utf-8", template: true },
+  // Cartão "Como você quer trabalhar?" (lógica pura; a tela fica em app.js).
+  "/start.js": { path: join(publicDir, "start.js"), type: "text/javascript; charset=utf-8" },
+  // Link inteiro, mesmo quebrado em várias linhas (lógica pura; a tela fica em app.js).
+  "/links.js": { path: join(publicDir, "links.js"), type: "text/javascript; charset=utf-8" },
   // Paleta de comandos e workspaces (lógica pura; a tela fica em app.js).
   "/palette.js": { path: join(publicDir, "palette.js"), type: "text/javascript; charset=utf-8" },
   "/workspaces.js": { path: join(publicDir, "workspaces.js"), type: "text/javascript; charset=utf-8" },
@@ -60,6 +69,7 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/touch-scroll.js": { path: join(publicDir, "touch-scroll.js"), type: "text/javascript; charset=utf-8" },
   "/themes.js": { path: join(publicDir, "themes.js"), type: "text/javascript; charset=utf-8" },
   "/app.js": { path: join(publicDir, "app.js"), type: "text/javascript; charset=utf-8", template: true },
+  "/systems.js": { path: join(publicDir, "systems.js"), type: "text/javascript; charset=utf-8" },
   "/style.css": { path: join(publicDir, "style.css"), type: "text/css; charset=utf-8" },
   "/icon.svg": { path: join(publicDir, "icon.svg"), type: "image/svg+xml" },
   "/apple-touch-icon.png": { path: join(publicDir, "apple-touch-icon.png"), type: "image/png" },
@@ -67,6 +77,14 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
     path: join(publicDir, "manifest.webmanifest"),
     type: "application/manifest+json",
   },
+  // Ícone "TP Avisos": tela só de avisos, sem terminal. Os service workers dela valem só para /avisos/s/<sistema>/.
+  "/avisos/": { path: join(publicDir, "avisos.html"), type: "text/html; charset=utf-8", template: true, connect: "https://*.ts.net:*" },
+  "/avisos.js": { path: join(publicDir, "avisos.js"), type: "text/javascript; charset=utf-8", template: true },
+  "/avisos/avisos.css": { path: join(publicDir, "avisos.css"), type: "text/css; charset=utf-8" },
+  "/avisos-sw.js": { path: join(publicDir, "avisos-sw.js"), type: "text/javascript; charset=utf-8" },
+  "/avisos/manifest.webmanifest": { path: join(publicDir, "avisos.webmanifest"), type: "application/manifest+json" },
+  "/avisos/icon-180.png": { path: join(publicDir, "avisos-icon-180.png"), type: "image/png" },
+  "/avisos/icon-512.png": { path: join(publicDir, "avisos-icon-512.png"), type: "image/png" },
   "/vendor/xterm.js": { path: join(xtermDir, "lib", "xterm.js"), type: "text/javascript" },
   "/vendor/xterm.css": { path: join(xtermDir, "css", "xterm.css"), type: "text/css" },
   "/vendor/addon-fit.js": { path: join(fitDir, "lib", "addon-fit.js"), type: "text/javascript" },
@@ -94,7 +112,7 @@ export function assetVersion(): string {
   return Math.floor(newest).toString(36);
 }
 
-/** Põe o símbolo do sistema (🍎, 🐧) na página, para o título da notificação do app. */
+/** Põe o nome do sistema (Mac, Linux, Windows) na página, para o título da notificação do app. */
 export function applyHostMark(content: string, mark: string): string {
   return content.replaceAll("__HOST_MARK__", mark);
 }

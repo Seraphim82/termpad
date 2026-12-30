@@ -40,11 +40,19 @@ export interface PushChannels {
   config(): PushConfig;
   subscribe(sub: unknown): { ok: true; devices: number } | { ok: false };
   unsubscribe(endpoint: unknown): boolean;
+  /** Endereços na lista de envio (só para uso interno do servidor: nunca vão para a página). */
+  endpoints(): string[];
+  /** Inscrição completa deste endereço (uso interno, como `endpoints`). null = não está na lista. */
+  subscription(endpoint: string): unknown;
+  /** Este endereço ainda está na lista de envio? */
+  isSubscribed(endpoint: string): boolean;
   /** Liga os hooks no Claude Code e, se existir, no Codex. `codex`: o Codex precisa aprovar. */
   installHooks(): { changed: boolean; codex: boolean };
   enableNtfy(): { topic: string; server: string };
   disableNtfy(): boolean;
   test(): Promise<{ webPush: number; ntfy: PushResult }>;
+  /** Aviso de teste para um aparelho só. true = o serviço de push aceitou. */
+  testDevice(endpoint: string): Promise<boolean>;
 }
 
 export function createPushChannels(opts: {
@@ -54,7 +62,7 @@ export function createPushChannels(opts: {
   /** ~/.codex/hooks.json (ausente = não liga o Codex). Só mexe se a pasta do Codex existir. */
   codexHooksFile?: string;
   env?: Record<string, string | undefined>;
-  /** Símbolo do sistema no título dos avisos (`systemMark`). */
+  /** Nome do sistema no título dos avisos (`systemMark`). */
   mark?: string;
   fetchImpl?: typeof fetch;
   onError?: (message: string) => void;
@@ -69,8 +77,8 @@ export function createPushChannels(opts: {
   // Só mexe no Codex se ele estiver neste Mac (a pasta ~/.codex existe).
   const codexPresent = () => Boolean(opts.codexHooksFile) && existsSync(dirname(opts.codexHooksFile!));
 
-  const webPush = (kind: NotifyKind | "test", agent?: NotifyAgent) =>
-    sendWebPush({ kind, agent, mark, keysFile, subscriptionsFile, fetchImpl: opts.fetchImpl, onError: opts.onError });
+  const webPush = (kind: NotifyKind | "test", agent?: NotifyAgent, only?: string) =>
+    sendWebPush({ kind, agent, mark, keysFile, subscriptionsFile, only, fetchImpl: opts.fetchImpl, onError: opts.onError });
 
   return {
     async push(kind, agent = "claude") {
@@ -98,6 +106,10 @@ export function createPushChannels(opts: {
     unsubscribe(endpoint) {
       return typeof endpoint === "string" && removeSubscription(subscriptionsFile, endpoint);
     },
+    endpoints: () => loadSubscriptions(subscriptionsFile).map((s) => s.endpoint),
+    subscription: (endpoint) => loadSubscriptions(subscriptionsFile).find((s) => s.endpoint === endpoint) ?? null,
+    isSubscribed: (endpoint) => loadSubscriptions(subscriptionsFile).some((s) => s.endpoint === endpoint),
+    testDevice: async (endpoint) => (await webPush("test", undefined, endpoint)).sent > 0,
     installHooks() {
       const claude = installTermpadHooks(opts.settingsFile, commandFor).changed;
       const codex = codexPresent() && installTermpadHooks(opts.codexHooksFile!, commandFor, CODEX_HOOK_EVENTS).changed;

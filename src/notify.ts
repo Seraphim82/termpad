@@ -43,10 +43,10 @@ type FixedText = { title: string; message: string; priority: number; tags: strin
 function textsFor(agent: NotifyAgent): Readonly<Record<NotifyKind, FixedText>> {
   const who = AGENT_LABEL[agent];
   return {
-    stop: { title: "termpad", message: `${who} terminou uma tarefa.`, priority: 3, tags: ["white_check_mark"] },
-    error: { title: "termpad", message: `${who} parou com um erro.`, priority: 4, tags: ["x"] },
-    permission: { title: "termpad", message: `${who} precisa da sua aprovação.`, priority: 4, tags: ["warning"] },
-    waiting: { title: "termpad", message: `${who} está esperando você.`, priority: 3, tags: ["hourglass"] },
+    stop: { title: who, message: "Terminou a tarefa.", priority: 3, tags: ["white_check_mark"] },
+    error: { title: who, message: "Parou com um erro.", priority: 4, tags: ["x"] },
+    permission: { title: who, message: "Precisa da sua aprovação.", priority: 4, tags: ["warning"] },
+    waiting: { title: who, message: "Está esperando você.", priority: 3, tags: ["hourglass"] },
   };
 }
 
@@ -66,16 +66,16 @@ export function notifyText(kind: NotifyKind, agent: NotifyAgent = "claude"): Fix
 }
 
 /**
- * Símbolo do sistema no título dos avisos, para saber de qual computador vieram. Só o sistema: o nome da
- * máquina não sai dela.
+ * Nome do sistema no título dos avisos, para saber de qual computador vieram. Só o sistema: o nome da
+ * máquina não sai dela. (Era emoji até a 2.5; no tamanho da notificação a janela do Windows não se reconhecia.)
  */
 export function systemMark(platform: NodeJS.Platform = process.platform): string {
-  return platform === "darwin" ? "🍎" : platform === "linux" ? "🐧" : platform === "win32" ? "🪟" : "";
+  return platform === "darwin" ? "Mac" : platform === "linux" ? "Linux" : platform === "win32" ? "Windows" : "";
 }
 
-/** "termpad" ou "🐧 termpad". */
+/** "Codex" ou "Linux · Codex": o iPad mostra o título em negrito, então ele leva onde e quem. */
 export function markedTitle(title: string, mark = ""): string {
-  return mark ? `${mark} ${title}` : title;
+  return mark ? `${mark} · ${title}` : title;
 }
 
 const SESSION_ID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

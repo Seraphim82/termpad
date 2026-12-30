@@ -18,7 +18,7 @@ function client(shared = new Map<string, string>()) {
   const panels = [{ hidden: true }, { hidden: true }, { hidden: true }];
   const state = {
     shown: 0, text: "", actions: [] as { label: string; run: () => Promise<void> | void }[],
-    focused: 0, opened: [] as string[], copied: [] as string[], api: [] as string[], ntfy: 0, enabled: 0,
+    focused: 0, api: [] as string[], ntfy: 0, enabled: 0,
   };
   const context = createContext({
     nativeNoticeStep, isNativeApp: true, token: "fixture", WebSocket: { OPEN: 1 },
@@ -27,13 +27,11 @@ function client(shared = new Map<string, string>()) {
     document: { querySelectorAll: () => panels, visibilityState: "visible" },
     navigator: {
       locks: { request: async (_: string, __: unknown, cb: (lock: object) => void) => cb({}) },
-      clipboard: { writeText: async (text: string) => { state.copied.push(text); } },
     },
     window: {
       setTimeout: (cb: () => void) => { timer = cb; return 1; },
-      open: (url: string, target: string) => { assert.equal(target, "_blank"); state.opened.push(url); },
     },
-    clearTimeout: () => { timer = undefined; }, AbortSignal, URL,
+    clearTimeout: () => { timer = undefined; }, AbortSignal,
     activeTab: { term: { focus: () => { state.focused++; } } },
     STORE: { nativeNotice: "seen", ntfyHere: "here" },
     store: { get: (key: string) => shared.get(key) ?? null, set: (key: string, value: string) => shared.set(key, value) },
@@ -46,17 +44,12 @@ function client(shared = new Map<string, string>()) {
       return { ntfy: { enabled: false, topic: null, server: "https://ntfy.sh" } };
     },
     renderNotifyBtn: () => {}, flashStatus: () => {}, notifyBtn: {}, mode: "ntfy",
-    location: { protocol: "https:", origin: "https://server.example", pathname: "/", search: "?old=1", hash: "#t=fixture" },
     showNtfyPanel: () => { state.ntfy++; }, turnOnNtfy: async () => { state.enabled++; },
-    apiFetch: async (path: string) => {
-      state.api.push(path);
-      return { ok: true, json: async () => ({ code: "a".repeat(22) }) };
-    },
   });
   runInContext(`
     let pushConfig = null, pushConfigReady = false, pushConfigLoading = false, pushOn = false, pushBusy = false;
     let nativeNoticeTimer, nativeNoticeActive = false, nativeNoticePending = false, nativeNoticeSeen = false;
-    ${["nativeNoticeBlocked", "scheduleNativeNotice", "maybeNativeNotice", "showNativeNoticeChoice", "openNativeInstallGuide", "hidePushPanel", "refreshPush"].map(source).join("\n")}
+    ${["nativeNoticeBlocked", "scheduleNativeNotice", "maybeNativeNotice", "showNativeNoticeChoice", "hidePushPanel", "refreshPush"].map(source).join("\n")}
   `, context);
   return {
     context, state, panels, shared,
@@ -140,39 +133,6 @@ test("cliente nativo: escolha não liga/desliga nem testa push; ntfy ligado reap
   const off = client(); off.ready(); off.run("showNativeNoticeChoice()");
   await off.state.actions.find((a) => a.label === "Usar app ntfy")!.run();
   assert.equal(off.state.enabled, 1, "só liga depois do toque");
-});
-
-test("cliente nativo: navegador recebe só código efêmero, direto no toque; desistência volta à escolha", async () => {
-  const c = client(); c.ready();
-  await c.run("openNativeInstallGuide()");
-  assert.deepEqual(c.state.api, ["/api/pair/new"]);
-  assert.deepEqual(c.state.opened, [], "preparar não abre janela antes do toque");
-  await c.state.actions.find((a) => a.label === "Abrir Safari conectado")!.run();
-  assert.deepEqual(c.state.opened, ["https://server.example/?install=1#p=" + "a".repeat(22)]);
-  await c.state.actions.find((a) => a.label === "Copiar link para o Safari")!.run();
-  assert.deepEqual(c.state.copied, c.state.opened, "só o link de uso único, sem token");
-  assert.equal([...c.shared.values()].includes("a".repeat(22)), false);
-  await c.state.actions.find((a) => a.label === "Voltar à escolha")!.run();
-  assert.match(c.state.text, /Como receber avisos/);
-});
-
-test("cliente nativo: HTTP e código inválido não tentam abrir Safari", async () => {
-  const http = client(); http.run("location.protocol = 'http:'"); await http.run("openNativeInstallGuide()");
-  assert.deepEqual(http.state.api, []); assert.deepEqual(http.state.opened, []);
-  assert.match(http.state.text, /HTTPS/);
-  const c = client();
-  c.context.apiFetch = async () => ({ ok: true, json: async () => ({ code: "invalid" }) });
-  await c.run("openNativeInstallGuide()");
-  assert.deepEqual(c.state.opened, []); assert.match(c.state.text, /Não consegui/);
-});
-
-test("cliente nativo: link vencido não abre nem é copiado; pode gerar outro", async () => {
-  const c = client();
-  c.context.apiFetch = async () => ({ ok: true, json: async () => ({ code: "a".repeat(22), expiresInSec: -1 }) });
-  await c.run("openNativeInstallGuide()");
-  await c.state.actions.find((a) => a.label === "Abrir Safari conectado")!.run();
-  assert.deepEqual(c.state.opened, []); assert.match(c.state.text, /expirou/);
-  assert.ok(c.state.actions.some((a) => a.label === "Preparar de novo"));
 });
 
 test("persistência nativa: WKWebView usa armazenamento padrão, sem limpeza do localStorage", () => {

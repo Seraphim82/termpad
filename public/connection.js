@@ -79,6 +79,18 @@ export function outputSeq(msg) {
 }
 
 /**
+ * O servidor foi atualizado com esta página aberta? Devolve a versão dele, ou null: mesma versão, mensagem
+ * inválida, ou versão que a pessoa já dispensou no ×.
+ * @param {unknown} msg mensagem { t: "pv", v } @param {string} page versão desta página @param {string | null} dismissed
+ * @returns {string | null}
+ */
+export function newPageVersion(msg, page, dismissed) {
+  const v = msg && typeof msg === "object" ? /** @type {{ v?: unknown }} */ (msg).v : null;
+  if (typeof v !== "string" || !/^[a-z0-9]{1,16}$/.test(v)) return null;
+  return v === page || v === dismissed ? null : v;
+}
+
+/**
  * O que fazer com a tela ao (re)conectar, conforme o `{ t: "s" }` do Mac.
  * - r: "resume" para a mesma sessão pedida: o app já tem tudo até `from`; NÃO apaga a tela,
  *   só continua (sem piscar, sem duplicar).

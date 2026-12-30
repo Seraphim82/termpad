@@ -22,6 +22,8 @@ import { GitService, type GitError } from "./git.ts";
 import type { PortShares } from "./port-share.ts";
 import { processCwd } from "./proc-cwd.ts";
 import { resolveSessionCwd } from "./session-cwd.ts";
+import type { NewProject } from "./new-project.ts";
+import type { StartOption } from "./start-options.ts";
 import {
   loadWorkspaces,
   parseSaveRequest,
@@ -33,8 +35,10 @@ import {
   type Workspace,
 } from "./workspaces.ts";
 import { TERMPAD_VERSION } from "./version.ts";
+import type { UpdateAllRunner } from "./update-all.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
+import { type Avisos, type AvisosResult, HERE, isAvisosOrigin } from "./avisos.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
 import type { ApprovalDiff } from "./approval-diff.ts";
 import {
@@ -52,6 +56,7 @@ import {
 import { createNotifyThrottle, type HookKind, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush, systemMark } from "./notify.ts";
 import { AgentBoard, type AgentEvent } from "./agent-state.ts";
 import type { AgentsRow } from "./protocol.ts";
+import { emptyUsageReport, type UsageReport } from "./usage.ts";
 
 export interface ServerOptions {
   token: string;
@@ -64,6 +69,7 @@ export interface ServerOptions {
   platform?: NodeJS.Platform;
   /** Reinstalação do app iOS pelo botão do iPad (só no macOS; ausente = 503). */
   redeploy?: RedeployRunner;
+  updateAll?: UpdateAllRunner;
   /** Pasta onde uploads do iPad são salvos (opcional; padrão ~/termpad-uploads). */
   uploadDir?: string;
   /** Pasta raiz permitida para downloads Mac → iPad (opcional; padrão desabilitado se omitido). */
@@ -80,6 +86,17 @@ export interface ServerOptions {
   workspacesFile?: string;
   /** Acha a pasta atual do shell da aba (para `arquivo:linha` relativo). Padrão: lsof/proc. */
   processCwd?: (pid: number | undefined) => Promise<string | null>;
+  /** IAs deste computador, para o cartão da aba nova. Ausente = GET /api/start dá 503 (sem cartão). */
+  startOptions?: () => Promise<StartOption[]>;
+  /** Uso de cota das IAs (item 5 da 2.6). Ausente = todas "sem informação". */
+  usage?: () => Promise<UsageReport>;
+  /** Cria a pasta do "Novo projeto". Ausente = a opção não aparece e POST /api/projects dá 503. */
+  newProject?: (name: unknown) => NewProject;
+  /** O shell da aba está parado no prompt? Padrão: pergunta ao sistema (os testes trocam). */
+  shellIdle?: (pid: number | undefined) => Promise<boolean>;
+  frontArgs?: (pid: number | undefined) => Promise<string>;
+  /** Versão dos arquivos da página (testes); padrão: `assetVersion`. */
+  pageVersion?: () => string;
   /** Limite máximo em bytes por download (padrão 50 MB). */
   maxDownloadBytes?: number;
   /** Limite máximo em bytes por upload (padrão 20 MB). */
@@ -109,6 +126,8 @@ export interface ServerOptions {
   push?: (kind: NotifyKind, agent: NotifyAgent) => Promise<PushResult>;
   /** Controle dos avisos pelo botão 🔔 (Web Push, ntfy, hooks). Ausente = rotas /api/push/* dão 503. */
   channels?: PushChannels;
+  /** Tela do ícone "TP Avisos". Ausente = rotas /api/avisos/* dão 503. */
+  avisos?: Avisos;
   /** Código de pareamento de uso único (~/.termpad/pairing.json). Ausente = /api/pair dá 503. */
   pairingFile?: string;
 }
@@ -315,6 +334,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
     ttlMs: opts.sessionTtlMs,
     scrollbackChars: opts.scrollbackChars,
     shellName: opts.shellName,
+    shellIdle: opts.shellIdle,
+    frontArgs: opts.frontArgs,
   });
 
   // Painel dos agentes (item 9): estado de cada aba, para TODOS os aparelhos conectados.
@@ -412,6 +433,15 @@ export function createServer(opts: ServerOptions): TermpadServer {
     } else push = "throttled";
   }
 
+  /** `np`: o próximo aviso também sai por push. Leva os ícones ligados agora, lidos na hora. */
+  function pushedMark(): string {
+    let i: string[] = [];
+    try {
+      i = opts.avisos?.icons().flatMap((x) => (x.on ? [x.id] : [])) ?? [];
+    } catch {} // sem a lista o app pode repetir o aviso, nunca perder
+    return encode(i.length ? { t: "np", i } : { t: "np" });
+  }
+
   /** Todas as abas do Mac com o estado da IA (só tipo do estado e qual IA; nada do que ela escreveu). */
   function agentRows(): AgentsRow[] {
     return sessions.list().map((info) => {
@@ -425,12 +455,17 @@ export function createServer(opts: ServerOptions): TermpadServer {
 
   /** `extraSecret`: segredo adicional aceito só pela rota que o passar (ex.: chave de avisos). */
   function checkHttpAuth(req: IncomingMessage, res: ServerResponse, extraSecret?: string): boolean {
+    return passAuth(req, res, () => isAuthorized(req, opts.token, extraSecret));
+  }
+
+  /** Porta única das rotas com segredo: limite de tentativas por IP e 401 iguais para todas. */
+  function passAuth(req: IncomingMessage, res: ServerResponse, authorized: () => boolean): boolean {
     const ip = clientIp(req);
     if (authLimiter.isBlocked(ip)) {
       res.writeHead(429, SECURITY_HEADERS).end();
       return false;
     }
-    if (!isAuthorized(req, opts.token, extraSecret)) {
+    if (!authorized()) {
       authLimiter.recordFailure(ip);
       res.writeHead(401, SECURITY_HEADERS).end();
       return false;
@@ -454,6 +489,26 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (req.method === "POST" && pathname === "/auth") {
       if (!checkHttpAuth(req, res)) return;
       res.writeHead(204, SECURITY_HEADERS).end();
+      return;
+    }
+
+    if (pathname === "/api/update-all" && req.method === "POST") {
+      if (!checkHttpAuth(req, res)) return;
+      req.resume();
+      if (!opts.updateAll) { sendJson(res, 503, { error: "update_unavailable" }); return; }
+      void opts.updateAll.start().then((r) => {
+        if (r.started) sendJson(res, 202, { status: "started" });
+        else if (r.reason === "cooldown") sendJson(res, 429, { retryAfterSec: r.retryAfterSec });
+        else sendJson(res, r.reason === "spawn_failed" ? 500 : 409, { error: r.reason });
+      }).catch(() => sendJson(res, 500, { error: "update_failed" }));
+      return;
+    }
+    // Consumir exige POST: ler/revalidar uma página não deve apagar um resultado.
+    if (pathname === "/api/update-all/result" && req.method === "POST") {
+      if (!checkHttpAuth(req, res)) return;
+      req.resume();
+      if (!opts.updateAll) { sendJson(res, 503, { error: "update_unavailable" }); return; }
+      sendJson(res, 200, { result: opts.updateAll.takeResult() });
       return;
     }
 
@@ -676,6 +731,86 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
 
+    // Ícone "TP Avisos". Criar o código exige o token; o resto usa a chave limitada do ícone, que não abre
+    // nenhuma outra rota (e o token não serve aqui: cada ícone cuida só dos próprios avisos).
+    if (pathname.startsWith("/api/avisos/")) {
+      const avisos = opts.avisos;
+      if (!avisos) {
+        req.resume();
+        sendJson(res, 503, { error: "avisos_unavailable" });
+        return;
+      }
+      const route = `${req.method} ${pathname}`;
+      const ip = clientIp(req);
+      // O ícone aberto por outro computador pode usar estas rotas; gerar código (token), nunca.
+      if (pathname !== "/api/avisos/code" && isAvisosOrigin(req.headers.origin)) {
+        res.setHeader("Access-Control-Allow-Origin", req.headers.origin);
+        res.setHeader("Vary", "Origin");
+        if (req.method === "OPTIONS") {
+          res.setHeader("Access-Control-Allow-Headers", "Authorization, Content-Type");
+          res.setHeader("Access-Control-Allow-Methods", "GET, POST");
+          res.setHeader("Access-Control-Max-Age", "600");
+          res.writeHead(204, SECURITY_HEADERS).end();
+          return;
+        }
+      }
+      const field = (body: unknown, name: string): unknown =>
+        typeof body === "object" && body !== null ? (body as Record<string, unknown>)[name] : undefined;
+      const withBody = (fn: (body: unknown) => void | Promise<void>) =>
+        void readJsonBody(req)
+          .then(fn)
+          .catch(() => {
+            if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+          });
+      if (route === "POST /api/avisos/code") {
+        if (!checkHttpAuth(req, res)) return;
+        req.resume();
+        sendJson(res, 201, { code: avisos.newCode().code, expiresInSec: PAIRING_TTL_MS / 1000 });
+        return;
+      }
+      if (route === "POST /api/avisos/pair") {
+        if (authLimiter.isBlocked(ip)) {
+          req.resume();
+          res.writeHead(429, SECURITY_HEADERS).end();
+          return;
+        }
+        withBody((body) => {
+          const key = avisos.redeem(field(body, "code"));
+          if (key) return sendJson(res, 200, { key });
+          authLimiter.recordFailure(ip);
+          sendJson(res, 401, { error: "pairing_invalid" });
+        });
+        return;
+      }
+      const icon = avisos.icon(/^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? "");
+      if (!passAuth(req, res, () => icon !== null) || !icon) return;
+      const reply = (r: AvisosResult) => {
+        if (r.ok) sendJson(res, 200, { systems: avisos.systems(icon) });
+        else sendJson(res, r.error === "unknown_system" ? 404 : r.error === "off" ? 409 : r.error === "failed" ? 502 : 400, { error: r.error });
+      };
+      switch (route) {
+        case "GET /api/avisos/systems":
+          reply({ ok: true });
+          return;
+        case "POST /api/avisos/on":
+          withBody((body) => reply(avisos.turnOn(icon, field(body, "system"), field(body, "subscription"))));
+          return;
+        case "POST /api/avisos/off":
+          withBody((body) => reply(avisos.turnOff(icon, field(body, "system"))));
+          return;
+        case "POST /api/avisos/test":
+          withBody(async (body) => {
+            if (!notifyThrottle.allow(`avisos-test|${icon}`, 3_000)) return sendJson(res, 429, { error: "too_many_notifications" });
+            reply(await avisos.test(icon, field(body, "system")));
+          });
+          return;
+        default:
+          req.resume();
+          sendJson(res, 404, { error: "not_found" });
+          return;
+      }
+    }
+
     // Botão 🔔: configuração dos avisos. Só o token principal (a chave de avisos não serve aqui).
     if (pathname.startsWith("/api/push/")) {
       if (!checkHttpAuth(req, res)) return;
@@ -685,7 +820,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
         return;
       }
       const route = `${req.method} ${pathname}`;
-      const withBody = (fn: (body: unknown) => void) =>
+      const withBody = (fn: (body: unknown) => void | Promise<void>) =>
         void readJsonBody(req)
           .then(fn)
           .catch(() => {
@@ -694,7 +829,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       try {
         switch (route) {
           case "GET /api/push/config":
-            sendJson(res, 200, ch.config());
+            sendJson(res, 200, { ...ch.config(), icons: opts.avisos?.icons() ?? [], pausedIcons: opts.avisos?.pausedIcons() ?? [], oldIcons: opts.avisos?.oldIcons() ?? 0 });
             return;
           case "POST /api/push/subscribe":
             withBody((body) => {
@@ -720,6 +855,28 @@ export function createServer(opts: ServerOptions): TermpadServer {
           case "DELETE /api/push/ntfy":
             req.resume();
             sendJson(res, 200, { disabled: ch.disableNtfy() });
+            return;
+          // Ícone "TP Avisos" visto pelo 🔔: testar um só (para saber se é deste iPad), desligar e religar.
+          case "POST /api/push/icon/test":
+          case "POST /api/push/icon/on":
+          case "POST /api/push/icon/off":
+            withBody(async (body) => {
+              const id = typeof body === "object" && body !== null ? (body as { id?: unknown }).id : null;
+              const icon = opts.avisos?.iconById(id);
+              if (!opts.avisos || !icon) return sendJson(res, 404, { error: "unknown_icon" });
+              if (!route.endsWith("/off") && !notifyThrottle.allow(`avisos-test|${icon}`, 3_000)) return sendJson(res, 429, { error: "too_many_notifications" });
+              if (route.endsWith("/off")) {
+                opts.avisos.pause(icon);
+                return sendJson(res, 200, { icons: opts.avisos.icons(), pausedIcons: opts.avisos.pausedIcons() });
+              }
+              const r = route.endsWith("/on") ? await opts.avisos.resume(icon) : await opts.avisos.test(icon, HERE);
+              if (r.ok) sendJson(res, 200, { icons: opts.avisos.icons() });
+              else sendJson(res, r.error === "off" ? 409 : 502, { error: r.error });
+            });
+            return;
+          case "POST /api/push/old/off":
+            req.resume();
+            sendJson(res, 200, { removed: opts.avisos?.turnOffOld() ?? 0 });
             return;
           case "POST /api/push/test":
             req.resume();
@@ -865,6 +1022,55 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
 
+    // Relógio de uso de cada IA (item 5 da 2.6): só números, rótulos curtos e horários.
+    if (pathname === "/api/usage" && req.method === "GET") {
+      if (!checkHttpAuth(req, res)) return;
+      req.resume();
+      void (opts.usage ? opts.usage() : Promise.resolve(emptyUsageReport()))
+        .then((report) => sendJson(res, 200, report))
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
+      return;
+    }
+
+    // Cartão "Como você quer trabalhar?" da aba nova: IAs instaladas, modelo, esforço e a pasta da aba.
+    // Nenhum comando sai daqui: a página tem a lista fechada.
+    if (pathname === "/api/start" && req.method === "GET") {
+      if (!checkHttpAuth(req, res)) return;
+      if (!opts.startOptions) return sendJson(res, 503, { error: "start_disabled" });
+      const session = new URL(req.url ?? "/", "http://x").searchParams.get("session");
+      const idle = (session ? sessions.get(session)?.isIdle() : undefined) ?? Promise.resolve(false);
+      void Promise.all([opts.startOptions(), sessionCwd(session), idle])
+        .then(([list, cwd, isIdle]) =>
+          sendJson(res, 200, {
+            agents: list,
+            folder: workspaceDir(cwd),
+            idle: isIdle,
+            // Por enquanto só o Claude Code conduz a entrevista e a montagem.
+            project: Boolean(opts.newProject) && list.some((a) => a.id === "claude"),
+          }),
+        )
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
+      return;
+    }
+
+    // "Novo projeto": cria a pasta com as instruções. Quem abre a IA é a página, no terminal da pessoa.
+    if (pathname === "/api/projects" && req.method === "POST") {
+      if (!checkHttpAuth(req, res)) return;
+      const create = opts.newProject;
+      if (!create) return sendJson(res, 503, { error: "projects_disabled" });
+      void readJsonBody(req).then((body) => {
+        if (res.destroyed) return;
+        const r = create((body as { name?: unknown } | null)?.name);
+        if (r.ok) sendJson(res, 200, { path: r.path, folder: r.folder });
+        else sendJson(res, r.error === "invalid_name" ? 400 : r.error === "exists" ? 409 : 500, { error: r.error });
+      });
+      return;
+    }
+
     // Cartão "Enquanto você saiu" (item 14): estado atual + o que terminou ou venceu, com há quanto
     // tempo. Só lê a memória do Mac: nenhum texto da IA, comando ou caminho.
     if (pathname === "/api/agents/history" && req.method === "GET") {
@@ -931,10 +1137,15 @@ export function createServer(opts: ServerOptions): TermpadServer {
       res.writeHead(404, SECURITY_HEADERS).end("not found");
       return;
     }
-    res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": file.type });
+    const csp = SECURITY_HEADERS["Content-Security-Policy"];
+    res.writeHead(200, {
+      ...SECURITY_HEADERS,
+      ...(file.connect ? { "Content-Security-Policy": csp.replace("connect-src 'self' ws: wss:", `connect-src 'self' ${file.connect}`) } : {}),
+      "Content-Type": file.type,
+    });
     if (file.template || (process.platform === "linux" && hasHostTexts(file))) {
       const text = applyHostName(readFileSync(file.path, "utf8"));
-      res.end(file.template ? applyHostMark(applyVersion(text, assetVersion()), systemMark(opts.platform)) : text);
+      res.end(file.template ? applyHostMark(applyVersion(text, (opts.pageVersion ?? assetVersion)()), systemMark(opts.platform)) : text);
       return;
     }
     createReadStream(file.path)
@@ -1362,12 +1573,14 @@ export function createServer(opts: ServerOptions): TermpadServer {
       },
       // Claude sem `agent` (como sempre foi); Codex leva o nome para o iPad usar as teclas certas.
       history: () => send(encode({ t: "h" })),
+      agentLeft: () => send(encode({ t: "q" })),
+      agentFresh: (on) => send(encode({ t: "f", on })),
       notify: (kind, agent, pushed) => {
-        if (pushed) send(encode({ t: "np" }));
+        if (pushed) send(pushedMark());
         send(encode(agent === "claude" ? { t: "n", kind } : { t: "n", kind, agent }));
       },
       approval: (a) => {
-        if (a.pushed) send(encode({ t: "np" }));
+        if (a.pushed) send(pushedMark());
         send(encode({ t: "a", id: a.id, agent: a.agent, tool: a.tool, detail: a.detail, ms: a.ms, ...(a.noAllow ? { noAllow: true as const } : {}), ...(a.diff ? { diff: a.diff } : {}) }));
       },
       approvalDone: (id, r) => send(encode({ t: "ad", id, r })),
@@ -1381,6 +1594,10 @@ export function createServer(opts: ServerOptions): TermpadServer {
     for (const a of approvals.pendingFor(session.id)) viewer.approval!(a);
     // Painel dos agentes: o aparelho recebe o estado de todas as abas logo ao conectar.
     send(encode({ t: "ag", s: agentRows() }));
+    // Página aberta desde antes de uma atualização: ela compara e oferece recarregar.
+    try {
+      send(encode({ t: "pv", v: (opts.pageVersion ?? assetVersion)() }));
+    } catch {} // arquivo sendo trocado agora: a próxima conexão avisa
 
     let alive = true;
     ws.on("pong", () => (alive = true));

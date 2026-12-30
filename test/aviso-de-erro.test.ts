@@ -7,8 +7,8 @@ import { classifyHookEvent } from "../src/claude-hook.ts";
 import { claudeNotice } from "../public/keys.js";
 
 test("texto do push e da faixa dizem que deu erro", () => {
-  assert.equal(notifyText("error", "agy").message, "agy parou com um erro.");
-  assert.equal(notifyText("stop", "agy").message, "agy terminou uma tarefa.", "o término não muda");
+  assert.equal(notifyText("error", "agy").message, "Parou com um erro.");
+  assert.equal(notifyText("stop", "agy").message, "Terminou a tarefa.", "o término não muda");
   assert.deepEqual(claudeNotice("error", "zsh 1", "agy"), { text: "agy parou com um erro · zsh 1", approval: false, autoHideMs: 0 });
 });
 

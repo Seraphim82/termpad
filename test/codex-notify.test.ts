@@ -64,13 +64,13 @@ test("parseNotifyRequest: agent codex aceito; desconhecido ou de outro tipo = 40
 });
 
 test("textos fixos dizem o nome certo (Codex ou Claude) e nada além", () => {
-  assert.equal(notifyText("permission", "codex").message, "Codex precisa da sua aprovação.");
-  assert.equal(notifyText("stop", "codex").message, "Codex terminou uma tarefa.");
-  assert.equal(notifyText("waiting", "codex").message, "Codex está esperando você.");
+  assert.equal(notifyText("permission", "codex").message, "Precisa da sua aprovação.");
+  assert.equal(notifyText("stop", "codex").message, "Terminou a tarefa.");
+  assert.equal(notifyText("waiting", "codex").message, "Está esperando você.");
   for (const kind of ["stop", "permission", "waiting"] as NotifyKind[]) {
     assert.deepEqual(notifyText(kind), NOTIFY_TEXT[kind], "sem agent = Claude (como sempre foi)");
     assert.equal(notifyText(kind, "codex").priority, NOTIFY_TEXT[kind].priority, "mesma prioridade");
-    assert.equal(notifyText(kind, "codex").title, "termpad");
+    assert.equal(notifyText(kind, "codex").title, "Codex");
   }
   assert.match(NOTIFY_TEST_TEXT.message, /Claude ou o Codex/);
 });
@@ -78,7 +78,7 @@ test("textos fixos dizem o nome certo (Codex ou Claude) e nada além", () => {
 test("ntfy do Codex leva o texto do Codex (sem nome de aba nem conteúdo)", () => {
   const { body } = buildNtfyPublish("https://ntfy.sh", "termpad-abcd-efgh-jkmn-pqrs", "permission", "codex");
   const j = JSON.parse(body);
-  assert.equal(j.message, "Codex precisa da sua aprovação.");
+  assert.equal(j.message, "Precisa da sua aprovação.");
   assert.deepEqual(Object.keys(j).sort(), ["message", "priority", "tags", "title", "topic"]);
 });
 
@@ -112,9 +112,9 @@ test("Web Push do Codex: texto do Codex e etiqueta própria (não substitui o av
     };
     const open = (agent?: NotifyAgent, kind: NotifyKind | "test" = "permission") =>
       decryptAsDevice(buildPushRequest(sub, kind, keys, agent).body, ua, auth);
-    assert.deepEqual(open("codex"), { title: "termpad", body: "Codex precisa da sua aprovação.", tag: "termpad-codex-permission" });
-    assert.deepEqual(open(), { title: "termpad", body: "Claude precisa da sua aprovação.", tag: "termpad-permission" }, "Claude igual ao de antes");
-    assert.equal(open("codex", "stop").body, "Codex terminou uma tarefa.");
+    assert.deepEqual(open("codex"), { title: "Codex", body: "Precisa da sua aprovação.", tag: "termpad-codex-permission" });
+    assert.deepEqual(open(), { title: "Claude", body: "Precisa da sua aprovação.", tag: "termpad-permission" }, "Claude mantém a etiqueta de antes");
+    assert.equal(open("codex", "stop").body, "Terminou a tarefa.");
     assert.equal(open("codex", "test").tag, "termpad-test");
     assert.match(WEBPUSH_TEST_TEXT, /Claude ou o Codex/);
   } finally {
