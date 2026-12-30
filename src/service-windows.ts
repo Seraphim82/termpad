@@ -82,9 +82,8 @@ if ($t) { Stop-ScheduledTask -TaskName $payload.name; Unregister-ScheduledTask -
 ` : '')+'\n$true | ConvertTo-Json',{name:c.taskName,ids});
     if (remove) for (const f of ['config.json','runtime.json','launch.vbs','bootstrap.json','server.json','stop']) rmSync(join(this.dir,f),{force:true});
   }
-  deadline = Infinity;
   async waitStarted(): Promise<void> {
-    const deadline=Math.min(this.deadline,Date.now()+12000);
+    const deadline=Date.now()+12000;
     while (Date.now()<deadline) {
       const s=await this.status(); if(s.running) return;
       if(s.state==='failed') break;
@@ -99,7 +98,6 @@ if ($t) { Stop-ScheduledTask -TaskName $payload.name; Unregister-ScheduledTask -
   }
   async restart():Promise<void> { await this.stop(false); await this.start(); }
   async install(serviceEnv:Record<string,string>):Promise<void> {
-    this.deadline=Date.now()+18000;
     const previous=this.config();
     const c:WindowsServiceConfig={version:1,taskName:'',sid:'',secret:randomBytes(32).toString('hex'),
       pipe:'\\\\.\\pipe\\TermPad-'+createHash('sha256').update(this.home.toLowerCase()).digest('hex').slice(0,24),
@@ -116,14 +114,16 @@ if ($t) { Stop-ScheduledTask -TaskName $payload.name; Unregister-ScheduledTask -
     const backup=this.ps.json<{xml:string|null;name:string}>(TASK_VALIDATE,{...data});
     if(previous) await this.stop(false);
     try { this.ps.json(ACL_SCRIPT+TASK_REGISTER,data); }
-    catch {
+    catch (error) {
+      // Mensagem fixa do PowerShell.json: nunca leva o texto do Windows.
+      const why=error instanceof Error ? `\n   ${error.message}` : '';
       if(previous) {
         writeFileSync(this.configPath,JSON.stringify(previous),{mode:0o600});
         rmSync(join(this.dir,'stop'),{force:true});
         try { this.ps.json(TASK_RESTORE,backup); }
         catch { throw new Error(tr('Instalação falhou; configuração anterior restaurada, mas não consegui religar. Veja os logs.', 'Install failed; previous configuration restored, but restart failed. Check logs.')); }
       }
-      throw new Error(tr('Instalação: falha ao registrar tarefa; configuração anterior preservada.', 'Install: registration failed; previous configuration preserved.'));
+      throw new Error(tr('Instalação: falha ao registrar tarefa; configuração anterior preservada.', 'Install: registration failed; previous configuration preserved.')+why);
     }
     for (const file of ['launch.vbs','bootstrap.json','server.json','stop']) rmSync(join(this.dir,file),{force:true});
     await this.waitStarted();

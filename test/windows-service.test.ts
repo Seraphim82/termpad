@@ -63,6 +63,22 @@ test('PowerShell bootstrap carries private data on stdin only; localized errors 
  });assert.equal(ps.json('$true | ConvertTo-Json',{secret:'fixture-secret'}),true);
  assert.throws(()=>new PowerShell('C:\\Windows',()=>({status:1,stdout:'SUCESSO',stderr:''})).json('',{}));
 });
+test('passo do Windows: prazo folgado e motivo da falha sem caminhos nem dados',()=>{
+ let timeout=0;
+ const fail=(r:object)=>()=>new PowerShell('C:\\Windows',(_f,_a,o)=>{timeout=o.timeout;return {status:1,stdout:'',stderr:'',...r};}).json('$true',{});
+ assert.throws(fail({status:null,error:Object.assign(new Error('x'),{code:'ETIMEDOUT'})}),/passou de 20 s|took over 20 s/);
+ assert.ok(timeout>=20000);
+ assert.throws(fail({stderr:'TPERR:HRESULT 0x80070005,Register-ScheduledTask:42\r\n'}),/HRESULT 0x80070005,Register-ScheduledTask, (linha|line) 42/);
+ assert.throws(fail({stderr:'TPERR:C:\\Users\\pessoa\\segredo:3'}),(e:Error)=>!/pessoa|segredo/.test(e.message)&&/1\)/.test(e.message));
+ assert.throws(fail({stderr:'C:\\Users\\pessoa'}),(e:Error)=>!/pessoa/.test(e.message));
+});
+test('PowerShell de verdade: o motivo chega ao texto do erro',{skip:process.platform!=='win32'},()=>{
+ const ps=new PowerShell();
+ assert.throws(()=>ps.json("throw 'Task collision'",{}),/Task collision, /);
+ assert.throws(()=>ps.json("Get-Item -LiteralPath 'C:\\nao-existe-pessoa'",{}),(e:Error)=>/PathNotFound|ItemNotFound/.test(e.message)&&!/pessoa/.test(e.message));
+ assert.throws(()=>ps.json('Start-Sleep 5',{},1000),/passou de 1 s|took over 1 s/);
+ assert.equal(ps.json("try { throw 'x' } catch { } ; $true | ConvertTo-Json",{}),true);
+});
 test('Mac/Linux dispatch and uninstall remain unchanged',()=>{
  assert.equal(servicePlatform('darwin'),'mac');assert.equal(servicePlatform('linux'),'linux');
  const base={isMac:false,hasServicePlist:false,tailscaleServeUrl:null,hooksInstalled:false,stateDirExists:true};
