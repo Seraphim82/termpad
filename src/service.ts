@@ -31,6 +31,8 @@ import { detectActiveTailscaleHttpsUrl } from "./tailscale-serve.ts";
 import { localAddresses, printConnectionInfo } from "./qr.ts";
 import { installLinux, statusLinux, uninstallLinux } from "./service-linux.ts";
 
+import { installWindows, statusWindows, uninstallWindows } from "./service-windows.ts";
+
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const entryPath = join(projectDir, "src", "main.ts");
 const home = homedir();
@@ -160,7 +162,14 @@ function status(): void {
 
 const cmd = process.argv[2];
 const linux = process.platform === "linux";
-if (cmd === "install") await (linux ? installLinux() : install());
+if (process.platform === "win32" && ["install", "uninstall", "status"].includes(cmd ?? "")) {
+  try {
+    if (cmd === "install") await installWindows();
+    else if (cmd === "uninstall") await uninstallWindows();
+    else await statusWindows();
+  } catch (err) { console.error((err as Error).message); process.exitCode = 1; }
+}
+else if (cmd === "install") await (linux ? installLinux() : install());
 else if (cmd === "uninstall") linux ? uninstallLinux() : uninstall();
 else if (cmd === "status") linux ? statusLinux() : status();
 else {
