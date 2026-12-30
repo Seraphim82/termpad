@@ -339,35 +339,46 @@ export function createServer(opts: ServerOptions): TermpadServer {
   let activeUploads = 0;
   const markStore = opts.uploadDir ? new MarkStore(opts.uploadDir) : null;
   // Telas marcadas (3.1): o que cada conversa de IA de cada aba já conhece, por tela e envio. `sent` espera a conversa se identificar.
-  const markTold = new Map<string, { runs: Map<string, Set<string>>; sent: Set<string> }>();
+  const markTold = new Map<string, { runs: Map<string, { known: Set<string>; offered: string[] }>; sent: Set<string> }>();
   const toldIn = (session: string) => {
     for (const id of markTold.keys()) if (!sessions.has(id)) markTold.delete(id);
-    const t = markTold.get(session) ?? { runs: new Map<string, Set<string>>(), sent: new Set<string>() };
+    const t = markTold.get(session) ?? { runs: new Map<string, { known: Set<string>; offered: string[] }>(), sent: new Set<string>() };
     markTold.set(session, t);
     return t;
   };
-  const markReminder = (session: string, run: string): { text: string; delivered: () => void } | null => {
+  const markReminder = (session: string, run: string): string | null => {
     if (!markStore) return null;
     try {
       const t = toldIn(session);
-      const known = t.runs.get(run) ?? new Set<string>();
-      for (const code of t.sent) known.add(code);
+      const open = markStore.codes(); // o que já saiu da lista não precisa ser lembrado
+      const known = new Set([...(t.runs.get(run)?.known ?? []), ...t.sent].filter((c) => open.has(c)));
       t.sent.clear();
-      t.runs.delete(run); // volta para o fim: a mais antiga é a que sai
-      t.runs.set(run, known);
-      if (t.runs.size > 10) t.runs.delete(t.runs.keys().next().value!);
       const r = markStore.reminder(known);
-      return r && { text: r.text, delivered: () => { for (const code of r.codes) known.add(code); } };
+      t.runs.delete(run); // volta para o fim: a mais antiga é a que sai
+      t.runs.set(run, { known, offered: r?.codes ?? [] });
+      if (t.runs.size > 10) t.runs.delete(t.runs.keys().next().value!);
+      return r?.text ?? null;
     } catch {
       return null; // lembrete é ajuda: nunca atrapalha o pedido da pessoa
     }
   };
+  /** O hook entregou o lembrete à IA. Sem esta confirmação, a próxima mensagem lembra de novo. */
+  const confirmMarks = (session: string, run: string) => {
+    const r = markTold.get(session)?.runs.get(run);
+    for (const code of r?.offered.splice(0) ?? []) r!.known.add(code);
+  };
   const expireMarks = () => {
     try { markStore?.expire(); } catch { /* sem acesso à pasta agora: tenta na próxima */ }
   };
-  expireMarks();
   const markTimer = setInterval(expireMarks, 6 * 60 * 60 * 1000);
   markTimer.unref();
+  const applyMarks = () => {
+    try { markStore?.applyRequests(); } catch { /* sem acesso à pasta agora: tenta na próxima */ }
+  };
+  applyMarks(); // antes de apagar por prazo: a pessoa pode ter decidido com o servidor desligado
+  expireMarks();
+  const decisionTimer = setInterval(applyMarks, 500);
+  decisionTimer.unref();
   const notifyThrottle = createNotifyThrottle();
   const approvals = new ApprovalStore();
   const approvalWaitMs = opts.approvalWaitMs ?? APPROVAL_WAIT_MS;
@@ -617,13 +628,16 @@ export function createServer(opts: ServerOptions): TermpadServer {
           const session = parsed.session ? sessions.get(parsed.session) : undefined;
           // "start" (você mandou um pedido à IA): só muda o painel dos agentes. Nunca aviso nem push.
           if (parsed.kind === "start") {
+            if (parsed.told) {
+              if (session && parsed.run && isSameMachine(req)) confirmMarks(session.id, parsed.run);
+              sendJson(res, 202, { delivered: 0, push: false });
+              return;
+            }
             // O agy já conta o próprio estado pelo terminal; dele, aqui só vem a consulta das telas marcadas.
             if (session && parsed.agent !== "agy") agents.apply(session.id, hookEvent("start", parsed.agent));
             // O lembrete traz anotações e caminhos: só para o hook deste computador, não para quem tem a chave de avisos na rede.
             const context = session && parsed.run && isSameMachine(req) ? markReminder(session.id, parsed.run) : null;
-            // Só conta como lembrada se a resposta saiu: o hook desiste em 1 s, e aí a próxima mensagem lembra.
-            if (context) res.once("finish", context.delivered);
-            sendJson(res, 202, { delivered: 0, push: false, ...(context ? { context: context.text } : {}) });
+            sendJson(res, 202, { delivered: 0, push: false, ...(context ? { context } : {}) });
             return;
           }
           // Terminou ou está esperando você: nenhuma pergunta daquela aba continua aberta.
@@ -1171,7 +1185,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       if (pathname === "/api/marks/image" || req.method !== "POST") return sendJson(res, 405, { error: "method_not_allowed" });
       const delivery = (id: string) => ({
         store,
-        onSent: (codes: string[]) => { const { sent } = toldIn(id); for (const code of codes) sent.add(code); },
+        onSent: (codes: string[]) => { const t = toldIn(id); const open = store.codes(); t.sent = new Set([...t.sent, ...codes].filter((c) => open.has(c))); },
         questionOpen: () => {
           const s = agents.get(id);
           // "waiting" depois de terminar é só a IA parada, pronta para um pedido novo.
@@ -1771,6 +1785,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       await new Promise<void>((resolve) => {
         clearTimeout(agentsTimer);
         clearInterval(markTimer);
+        clearInterval(decisionTimer);
         approvals.cancelAll();
         for (const client of wss.clients) client.terminate();
         sessions.disposeAll();

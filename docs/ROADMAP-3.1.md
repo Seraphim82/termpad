@@ -54,7 +54,7 @@ Se a energia cair, a IA reinicia sem saber o que faltava. Por isso:
   - ela conclui ou descarta com `src/marks-cli.ts`, depois da resposta da pessoa; o código da tela inclui o envio, então decisão antiga não vale para pedido novo;
   - 5 dias sem envio: o servidor apaga; `historico.md` guarda as últimas 200 linhas;
   - a limpeza roda ao ligar e a cada 6 horas, então a tela pode sair até 6 horas depois do prazo;
-  - revisão do Codex (30/12): trava entre o servidor e o comando da IA; caminho com `$`, crase ou aspas; lembrete só para o próprio computador; anotação tratada como informação, não como ordem; lembrete perdido não conta como dado; continuar recomeça os 5 dias; histórico gravado antes de apagar;
+  - revisão do Codex (30/12): só o servidor muda as telas, e o comando da IA deixa um pedido em arquivo (`decisao-*.json`) e espera a resposta (com o servidor desligado, vale quando ele ligar); caminho com `$`, crase ou aspas; lembrete só para o próprio computador; anotação tratada como informação, não como ordem; o hook confirma que entregou o lembrete, senão ele se repete; continuar recomeça os 5 dias; sem gravar o histórico, nada é apagado;
   - provado com o Claude e o Antigravity reais no Mac; Codex real: falta.
 - Limite no Windows: o Node não garante, no instante da queda, o nome de um arquivo recém-gravado; o conteúdo é garantido.
 - Limite: site aberto pelo 🔌; PDF e imagem não entram.

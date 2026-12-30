@@ -5,7 +5,7 @@
  * por 5 dias sai sozinha. De tudo o que sai fica uma linha em `historico.md`.
  */
 import { createHash, randomBytes } from "node:crypto";
-import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { MarkMode, MarkRequest } from "./mark.ts";
@@ -107,14 +107,26 @@ export const markCode = (m: Mark) => `${m.id}-${m.sends}`;
 
 export type MarkAction = "continuar" | "concluir" | "descartar";
 
-/** O comando que a IA roda quando a pessoa decide. Aspas simples: nem `$` nem crase do caminho viram comando (sh e PowerShell). */
+/** Uma decisão pedida pelo comando da IA, e o que o servidor responde. */
+export type MarkDecision = { action: MarkAction; id: string; version: number };
+export type MarkAnswer = { ok: true } | { doc: string } | { error: string };
+export function parseMarkDecision(value: unknown): MarkDecision | null {
+  const { action, id, version } = (typeof value === "object" && value !== null ? value : {}) as Record<string, unknown>;
+  if (action !== "continuar" && action !== "concluir" && action !== "descartar") return null;
+  return typeof id === "string" && ID.test(id) && Number.isInteger(version) ? { action, id, version: version as number } : null;
+}
+
+/**
+ * O comando que a IA roda quando a pessoa decide. No Mac e no Linux, aspas simples: `$` e crase do caminho não viram comando.
+ * No Windows, aspas duplas valem no PowerShell, no cmd e no Git Bash; só um caminho com `$` ou crase pede as simples do PowerShell.
+ */
 export function markCommand(uploadDir: string, action: MarkAction, code: string, platform: NodeJS.Platform = process.platform): string {
   const win = platform === "win32";
-  const quote = (p: string) => `'${p.replaceAll("'", win ? "''" : "'\\''")}'`;
+  const quote = (p: string) => (!win ? `'${p.replaceAll("'", "'\\''")}'` : /[$`]/.test(p) ? `'${p.replaceAll("'", "''")}'` : `"${p}"`);
   const parts = [process.execPath, fileURLToPath(new URL("./marks-cli.ts", import.meta.url)), resolve(uploadDir)].map(quote);
   return `${win ? "& " : ""}${parts.join(" ")} ${action} ${code}`;
 }
-const SHELL_NOTE = process.platform === "win32" ? " (no PowerShell; no Git Bash, sem o `&` do começo)" : "";
+const SHELL_NOTE = process.platform === "win32" ? " (no PowerShell; no cmd e no Git Bash, sem o `&` do começo)" : "";
 
 export function markDocument(m: Mark, imagePath: string, uploadDir?: string): string {
   return [
@@ -183,7 +195,7 @@ export class MarkStore {
     this.root = join(this.uploadDir, "marcacoes");
     // A energia pode ter caído entre a última aprovação e a limpeza.
     try {
-      this.exclusive(() => { for (const key of this.keys()) if (this.read(key).length > 0) this.finish(key); });
+      for (const key of this.keys()) if (this.read(key).length > 0) this.finish(key);
     } catch { /* sem pasta ainda, ou sem acesso: a limpeza fica para depois */ }
   }
 
@@ -194,34 +206,6 @@ export class MarkStore {
 
   /** Telas com envio em andamento: aprovar agora apagaria o que a IA vai ler. */
   private readonly sending = new Map<string, number>();
-
-  private locked = 0;
-
-  /** Um de cada vez, também entre processos: a IA conclui por fora do servidor. A ficha é sempre relida aqui dentro. */
-  private exclusive<T>(work: () => T): T {
-    if (this.locked > 0 || !isRealDir(this.root)) return work();
-    const lock = join(this.root, ".trava");
-    for (let left = 80; ; left--) {
-      try {
-        writeFileSync(lock, String(process.pid), { flag: "wx", mode: 0o600 });
-        break;
-      } catch (e) {
-        const code = (e as NodeJS.ErrnoException).code;
-        if (code !== "EEXIST" && code !== "EPERM" && code !== "EBUSY") throw e;
-        // Quem travou pode ter caído: nada aqui dentro leva 10 s.
-        try { if (Date.now() - statSync(lock).mtimeMs > 10_000) rmSync(lock, { force: true }); } catch { /* acabou de sair */ }
-        if (left === 0) throw new Error("As marcações estão em uso por outro processo");
-        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 25);
-      }
-    }
-    this.locked++;
-    try {
-      return work();
-    } finally {
-      this.locked--;
-      rmSync(lock, { force: true });
-    }
-  }
 
   hold(ids: string[]): () => void {
     for (const id of ids) this.sending.set(id, (this.sending.get(id) ?? 0) + 1);
@@ -258,11 +242,6 @@ export class MarkStore {
 
   /** Guarda (ou atualiza, na segunda tentativa) antes de qualquer coisa ir para a IA. null = a imagem não existe. */
   save(m: MarkRequest, uploaded: string, cwd: string): { mark: Mark; doc: string } | null {
-    if (isFile(uploaded)) mkdirSync(this.root, { recursive: true, mode: 0o700 });
-    return this.exclusive(() => this.saveNow(m, uploaded, cwd));
-  }
-
-  private saveNow(m: MarkRequest, uploaded: string, cwd: string): { mark: Mark; doc: string } | null {
     const id = m.id ?? randomBytes(4).toString("hex");
     const old = this.find(id);
     const key = old?.project.key ?? this.keyFor(cwd);
@@ -287,27 +266,23 @@ export class MarkStore {
 
   /** Mandar de novo uma que já está guardada. */
   resend(id: string): { mark: Mark; doc: string } | null {
-    return this.exclusive(() => {
-      const f = this.find(id);
-      if (!f || f.mark.approved || !isFile(join(f.dir, f.mark.image))) return null;
-      f.mark.last = Date.now();
-      return { mark: f.mark, doc: this.nextDoc(f.mark, f.dir) };
-    });
+    const f = this.find(id);
+    if (!f || f.mark.approved || !isFile(join(f.dir, f.mark.image))) return null;
+    f.mark.last = Date.now();
+    return { mark: f.mark, doc: this.nextDoc(f.mark, f.dir) };
   }
 
   /** Lista de um projeto, para a IA continuar de onde parou. */
   index(key: string): string | null {
-    return this.exclusive(() => {
-      const project = this.list().find((p) => p.key === key);
-      if (!project) return null;
-      const dir = join(this.root, key);
-      for (const m of project.marks) {
-        if (!isFile(join(dir, docName(m)))) writeWhole(join(dir, docName(m)), markDocument(m, join(dir, m.image), this.uploadDir));
-        if (!m.approved) this.writeMeta(dir, { ...m, last: Date.now() }); // retomada: os 5 dias recomeçam
-      }
-      this.writeIndex(key);
-      return join(dir, MARK_INDEX);
-    });
+    const project = this.list().find((p) => p.key === key);
+    if (!project) return null;
+    const dir = join(this.root, key);
+    for (const m of project.marks) {
+      if (!isFile(join(dir, docName(m)))) writeWhole(join(dir, docName(m)), markDocument(m, join(dir, m.image), this.uploadDir));
+      if (!m.approved) this.writeMeta(dir, { ...m, last: Date.now() }); // retomada: os 5 dias recomeçam
+    }
+    this.writeIndex(key);
+    return join(dir, MARK_INDEX);
   }
 
   /** `version` é a que a pessoa viu na lista: se outro aparelho mandou algo novo, ela confere antes. */
@@ -320,46 +295,71 @@ export class MarkStore {
 
   /** A pessoa quer continuar esta: os 5 dias recomeçam. Devolve o pedido. */
   resume(id: string, version: number): { doc: string } | MarkRefusal {
-    return this.exclusive(() => {
-      const f = this.decide(id, version);
-      if (typeof f === "string") return f;
-      this.writeMeta(f.dir, { ...f.mark, last: Date.now() });
-      return { doc: join(f.dir, docName(f.mark)) };
-    });
+    const f = this.decide(id, version);
+    if (typeof f === "string") return f;
+    this.writeMeta(f.dir, { ...f.mark, last: Date.now() });
+    return { doc: join(f.dir, docName(f.mark)) };
   }
 
   approve(id: string, version: number): "ok" | MarkRefusal {
-    return this.exclusive(() => {
-      const f = this.decide(id, version);
-      if (typeof f === "string") return f;
-      this.remember(f.mark, f.project.name, "concluída");
-      this.writeMeta(f.dir, { ...f.mark, approved: true });
-      this.finish(f.project.key);
-      return "ok";
-    });
+    const f = this.decide(id, version);
+    if (typeof f === "string") return f;
+    this.remember(f.mark, f.project.name, "concluída");
+    this.writeMeta(f.dir, { ...f.mark, approved: true });
+    this.finish(f.project.key);
+    return "ok";
   }
 
   discard(id: string, version: number): "ok" | MarkRefusal {
-    return this.exclusive(() => {
-      const f = this.decide(id, version);
-      if (typeof f === "string") return f;
-      this.drop(f.dir, f.project, f.mark, "descartada");
-      return "ok";
-    });
+    const f = this.decide(id, version);
+    if (typeof f === "string") return f;
+    this.drop(f.dir, f.project, f.mark, "descartada");
+    return "ok";
+  }
+
+  /**
+   * Decisões que a IA deixou com o `marks-cli.ts`. Só o servidor mexe nas telas: o comando deixa um pedido em arquivo e espera a resposta.
+   * Com o servidor desligado, o pedido fica e vale quando ele ligar.
+   */
+  applyRequests(now = Date.now()): number {
+    if (!isRealDir(this.root)) return 0;
+    let done = 0;
+    for (const name of readdirSync(this.root)) {
+      const m = /^(decisao|resposta)-([0-9a-f]{16})\.json$/.exec(name);
+      const file = join(this.root, name);
+      if (!m || !isFile(file)) continue;
+      if (m[1] === "resposta") {
+        if (now - lstatSync(file).mtimeMs > 60_000) rmSync(file, { force: true }); // quem perguntou já desistiu
+        continue;
+      }
+      let answer: MarkAnswer = { error: "invalid" };
+      try {
+        const r = lstatSync(file).size <= 1_000 ? parseMarkDecision(JSON.parse(readFileSync(file, "utf8"))) : null;
+        if (r) {
+          const result = r.action === "continuar" ? this.resume(r.id, r.version) : this[r.action === "concluir" ? "approve" : "discard"](r.id, r.version);
+          if (result === "busy") continue; // envio em andamento: tenta na próxima volta
+          answer = typeof result === "object" ? { doc: result.doc } : result === "ok" ? { ok: true } : { error: result };
+        }
+      } catch {
+        answer = { error: "failed" };
+      }
+      writeWhole(join(this.root, `resposta-${m[2]}.json`), JSON.stringify(answer));
+      rmSync(file, { force: true });
+      done++;
+    }
+    return done;
   }
 
   /** Telas de que ninguém falou por 5 dias. A IA avisa antes; se a pessoa também esqueceu, saem sozinhas. */
   expire(now = Date.now()): number {
-    return this.exclusive(() => this.expireNow(now));
-  }
-
-  private expireNow(now: number): number {
     let gone = 0;
     for (const project of this.list()) {
       for (const m of project.marks) {
         if (m.approved || this.sending.has(m.id) || now - (m.last ?? m.at) <= EXPIRE_MS) continue;
-        this.drop(join(this.root, project.key), project, m, `apagada depois de ${MARK_EXPIRE_DAYS} dias parada`);
-        gone++;
+        try {
+          this.drop(join(this.root, project.key), project, m, `apagada depois de ${MARK_EXPIRE_DAYS} dias parada`);
+          gone++;
+        } catch { /* sem registro não apaga: tenta na próxima vez */ }
       }
     }
     return gone;
@@ -371,15 +371,21 @@ export class MarkStore {
     this.finish(project.key);
   }
 
-  /** Antes de apagar: uma queda no meio deixa linha repetida, nunca faltando; a da mesma tela é trocada na segunda vez. Uma linha por tela que saiu: a pergunta "o que eu decidi?" continua tendo resposta. Falhar aqui não desfaz a decisão. */
+  /**
+   * Uma linha por tela que sai: a pergunta "o que eu decidi?" continua tendo resposta. Vem antes de apagar, e sem ela nada é apagado.
+   * Uma queda no meio repete a linha na segunda vez, então a da mesma tela é trocada.
+   */
   private remember(m: Mark, project: string, what: string): void {
     const file = join(this.root, MARK_HISTORY);
-    try {
-      const old = isFile(file) ? readFileSync(file, "utf8").split("\n").filter((l) => l.startsWith("- ")) : [];
-      const code = `tela ${markCode(m)}`;
-      const line = `- ${[when(Date.now()), what, kind(m), oneLine(m.note) || "sem texto", `projeto ${oneLine(project)}`, ...(m.page ? [`página ${m.page}`] : []), `enviada em ${when(m.at)}`, code].join(" · ")}`;
-      writeWhole(file, [`# Telas marcadas que já saíram da lista (as últimas ${MAX_HISTORY})`, "", ...[...old.filter((l) => !l.endsWith(` · ${code}`)), line].slice(-MAX_HISTORY), ""].join("\n"));
-    } catch { /* disco cheio: a decisão vale assim mesmo */ }
+    const old = isFile(file) ? readFileSync(file, "utf8").split("\n").filter((l) => l.startsWith("- ")) : [];
+    const code = `tela ${markCode(m)}`;
+    const line = `- ${[when(Date.now()), what, kind(m), oneLine(m.note) || "sem texto", `projeto ${oneLine(project)}`, ...(m.page ? [`página ${m.page}`] : []), `enviada em ${when(m.at)}`, code].join(" · ")}`;
+    writeWhole(file, [`# Telas marcadas que já saíram da lista (as últimas ${MAX_HISTORY})`, "", ...[...old.filter((l) => !l.endsWith(` · ${code}`)), line].slice(-MAX_HISTORY), ""].join("\n"));
+  }
+
+  /** Códigos das telas ainda abertas. */
+  codes(): Set<string> {
+    return new Set(this.list().flatMap((p) => p.marks.filter((m) => !m.approved).map(markCode)));
   }
 
   /** O que ficou parado, para a IA avisar a pessoa. `known`: os códigos (tela e envio) que ela já conhece. null = nada a dizer. */

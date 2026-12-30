@@ -1,8 +1,8 @@
 /** Telas marcadas (3.1): a IA lembra a pessoa, conclui quando ela decide, e o que foi esquecido sai em 5 dias. */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -30,7 +30,18 @@ function setup() {
   const history = () => (existsSync(join(store.root, MARK_HISTORY)) ? readFileSync(join(store.root, MARK_HISTORY), "utf8").split("\n").filter((l) => l.startsWith("- ")) : []);
   return { dir, store, add, history };
 }
-const cli = (...args: string[]) => spawnSync(process.execPath, [src("marks-cli.ts"), ...args], { encoding: "utf8" });
+/** O comando da IA, com o servidor no papel dele: aplicar os pedidos. */
+async function run(store: MarkStore | null, cmd: string, args: string[], env: Record<string, string> = {}) {
+  const child = spawn(cmd, args, { cwd: base, env: { ...process.env, ...env }, stdio: ["ignore", "pipe", "pipe"] });
+  let [stdout, stderr] = ["", ""];
+  child.stdout.on("data", (d) => (stdout += d));
+  child.stderr.on("data", (d) => (stderr += d));
+  const timer = setInterval(() => store?.applyRequests(), 50);
+  const status = await new Promise<number | null>((r) => child.on("close", r));
+  clearInterval(timer);
+  return { status, stdout, stderr };
+}
+const cli = (store: MarkStore | null, ...args: string[]) => run(store, process.execPath, [src("marks-cli.ts"), ...args]);
 
 test("o lembrete diz o que ficou parado, até quando, e manda perguntar antes de mexer", () => {
   const { store, add } = setup();
@@ -56,19 +67,19 @@ test("muitas telas: o lembrete cabe no limite das IAs e aponta o resto", () => {
   assert.ok(r.text.length < 5_000, `${r.text.length} caracteres`);
 });
 
-test("a IA conclui e descarta pelo comando do pedido; envio novo no meio pede para ler de novo", () => {
+test("a IA conclui e descarta pelo comando do pedido; envio novo no meio pede para ler de novo", async () => {
   const { dir, store, add, history } = setup();
   const { doc } = add("aaaaaaaa");
   assert.ok(readFileSync(doc, "utf8").includes(markCommand(dir, "concluir", "aaaaaaaa-1")));
   add("aaaaaaaa", "texto novo");
   add("bbbbbbbb");
-  const old = cli(dir, "concluir", "aaaaaaaa-1");
+  const old = await cli(store, dir, "concluir", "aaaaaaaa-1");
   assert.deepEqual([old.status, /mandada de novo/.test(old.stderr)], [1, true]);
-  assert.equal(cli(dir, "concluir", "aaaaaaaa-2").status, 0);
-  assert.equal(cli(dir, "descartar", "bbbbbbbb-1").status, 0);
+  assert.equal((await cli(store, dir, "concluir", "aaaaaaaa-2")).status, 0);
+  assert.equal((await cli(store, dir, "descartar", "bbbbbbbb-1")).status, 0);
   assert.deepEqual(store.list(), []);
-  assert.equal(cli(dir, "concluir", "aaaaaaaa-2").status, 1, "não conclui duas vezes");
-  for (const bad of [[dir, "concluir", "../x-1"], [dir, "apagar", "aaaaaaaa-2"], []]) assert.equal(cli(...bad).status, 2);
+  assert.equal((await cli(store, dir, "concluir", "aaaaaaaa-2")).status, 1, "não conclui duas vezes");
+  for (const bad of [[dir, "concluir", "../x-1"], [dir, "apagar", "aaaaaaaa-2"], []]) assert.equal((await cli(store, ...bad)).status, 2);
   assert.equal(history().length, 2);
   assert.match(history()[0]!, /concluída · Pedido de revisão · texto novo · projeto loja/);
   assert.match(history()[1]!, /descartada/);
@@ -101,7 +112,7 @@ test("ficha gravada antes desta versão, sem a data do último envio, conta desd
   assert.equal(store.list()[0]!.marks[0]!.last, old.at);
 });
 
-test("histórico que não grava não desfaz a decisão, e guarda só as últimas 200", () => {
+test("histórico guarda só as últimas 200, e sem registro nada é apagado", () => {
   const { store, add, history } = setup();
   add("aaaaaaaa");
   writeFileSync(join(store.root, MARK_HISTORY), `${Array.from({ length: 205 }, (_, i) => `- linha ${i}`).join("\n")}\n`);
@@ -111,8 +122,12 @@ test("histórico que não grava não desfaz a decisão, e guarda só as últimas
   add("bbbbbbbb");
   rmSync(join(store.root, MARK_HISTORY));
   mkdirSync(join(store.root, MARK_HISTORY)); // uma pasta no lugar do arquivo: gravar falha
+  assert.throws(() => store.approve("bbbbbbbb", 1));
+  assert.throws(() => store.discard("bbbbbbbb", 1));
+  assert.equal(store.expire(Date.now() + 6 * DAY), 0);
+  assert.equal(store.list().length, 1);
+  rmSync(join(store.root, MARK_HISTORY), { recursive: true });
   assert.equal(store.approve("bbbbbbbb", 1), "ok");
-  assert.deepEqual(store.list(), []);
 });
 
 test("conversa: só um código vai ao termpad, e cada IA recebe o lembrete no seu formato", () => {
@@ -159,6 +174,8 @@ test("hook de verdade: lembra uma vez por conversa, não repete o que a aba acab
     };
     assert.equal(await hook(["start"], { session_id: "c1", prompt: "oi" }), "", "nada parado");
     add("aaaaaaaa");
+    const lost = await fetch(`${url}/api/notify`, { method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, body: JSON.stringify({ kind: "start", session, run: conversationCode({ session_id: "c1" }) }) });
+    assert.match(((await lost.json()) as { context: string }).context, /aaaaaaaa-1/, "resposta que o hook não confirmou não conta");
     assert.match(JSON.parse(await hook(["start"], { session_id: "c1", prompt: "oi" })).hookSpecificOutput.additionalContext, /aaaaaaaa-1/);
     assert.equal(await hook(["start"], { session_id: "c1", prompt: "de novo" }), "", "uma vez por conversa");
     assert.match(await hook(["start", "codex"], { session_id: "c2", prompt: "oi" }), /aaaaaaaa-1/, "conversa nova");
@@ -172,7 +189,8 @@ test("hook de verdade: lembra uma vez por conversa, não repete o que a aba acab
     assert.match(await hook(["start"], { session_id: "c5" }), /aaaaaaaa-2/, "conversa seguinte volta a lembrar");
     assert.equal(await hook(["start"], { session_id: "c4" }), "", "voltar à conversa anterior não repete");
     assert.match(await hook(["start"], { session_id: "c1" }), /aaaaaaaa-2/, "a primeira só conhecia o envio antigo");
-    assert.equal(store.approve("aaaaaaaa", 2), "ok");
+    assert.match((await cli(null, dir, "concluir", "aaaaaaaa-2")).stdout, /Tela concluída/, "o servidor aplica sozinho");
+    assert.deepEqual(store.list(), []);
     assert.equal(await hook(["start"], { session_id: "c6" }), "");
   } finally {
     ws.close();
@@ -180,20 +198,20 @@ test("hook de verdade: lembra uma vez por conversa, não repete o que a aba acab
   }
 });
 
-test("o comando sobrevive a caminho com espaço, aspas, cifrão e acento", { skip: process.platform === "win32" }, () => {
+test("o comando sobrevive a caminho com espaço, aspas, cifrão e acento", { skip: process.platform === "win32" }, async () => {
   const dir = mkdtempSync(join(base, "d'água $(touch x) `id` "));
   const store = new MarkStore(dir);
   writeFileSync(join(dir, "foto.jpg"), "imagem");
   store.save({ session: "s", id: "aaaaaaaa", image: "foto.jpg", note: "", page: "", screen: "", mode: "fix" }, join(dir, "foto.jpg"), "/p");
-  const r = spawnSync("/bin/sh", ["-c", markCommand(dir, "concluir", "aaaaaaaa-1")], { encoding: "utf8", cwd: base });
+  const r = await run(store, "/bin/sh", ["-c", markCommand(dir, "concluir", "aaaaaaaa-1")]);
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(store.list(), []);
   assert.equal(existsSync(join(base, "x")), false);
-  assert.ok(markCommand("C:\\d'água", "concluir", "aaaaaaaa-1", "win32").startsWith("& '"));
-  assert.ok(markCommand("/d'água", "concluir", "a", "win32").includes("d''água' concluir"));
+  assert.match(markCommand("/d'água", "concluir", "a", "win32"), /^& ".*" ".*" ".*d'água" concluir a$/, "aspas duplas valem nos três terminais do Windows");
+  assert.match(markCommand("/d'$x", "concluir", "a", "win32"), /'[^"]*d''\$x' concluir a$/);
 });
 
-test("continuar recomeça os 5 dias e mostra o pedido", () => {
+test("continuar recomeça os 5 dias e mostra o pedido", async () => {
   const { dir, store, add } = setup();
   add("aaaaaaaa");
   add("bbbbbbbb");
@@ -205,36 +223,43 @@ test("continuar recomeça os 5 dias e mostra o pedido", () => {
     }
   };
   age();
-  const r = cli(dir, "continuar", "aaaaaaaa-1");
+  const r = await cli(store, dir, "continuar", "aaaaaaaa-1");
   assert.deepEqual([r.status, /marcacao-aaaaaaaa-1\.md/.test(r.stdout)], [0, true]);
   store.index(store.list()[0]!.key);
   assert.equal(store.expire(), 0, "Continuar todas também recomeça");
   age();
-  cli(dir, "continuar", "aaaaaaaa-1");
+  await cli(store, dir, "continuar", "aaaaaaaa-1");
   assert.equal(store.expire(), 1);
   assert.deepEqual(store.list()[0]!.marks.map((m) => m.id), ["aaaaaaaa"]);
 });
 
-test("a IA e o servidor ao mesmo tempo: um espera o outro, e trava esquecida não prende ninguém", async () => {
+test("servidor desligado: a decisão fica guardada e vale quando ele liga, mesmo com o prazo vencido", async () => {
   const { dir, store, add, history } = setup();
-  const lock = join(store.root, ".trava");
   add("aaaaaaaa");
-  writeFileSync(lock, "outro");
-  const child = spawn(process.execPath, [src("marks-cli.ts"), dir, "concluir", "aaaaaaaa-1"], { stdio: "ignore" });
-  const done = new Promise((r) => child.on("close", r));
-  await new Promise((r) => setTimeout(r, 700));
-  assert.equal(store.list().length, 1, "espera a vez");
-  // Enquanto a IA espera, chega um envio novo: a decisão dela era sobre o antigo.
-  const file = join(store.root, store.list()[0]!.key, "marcacao-aaaaaaaa.json");
-  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), sends: 2 }));
-  rmSync(lock);
-  assert.equal(await done, 1);
-  assert.equal(store.list().length, 1, "o envio novo continua guardado");
-  writeFileSync(lock, "caiu");
-  const old = new Date(Date.now() - 60_000);
-  utimesSync(lock, old, old);
-  assert.equal(store.approve("aaaaaaaa", 2), "ok");
-  assert.deepEqual([existsSync(lock), history().length], [false, 1]);
+  const r = await run(null, process.execPath, [src("marks-cli.ts"), dir, "concluir", "aaaaaaaa-1"], { TERMPAD_MARKS_WAIT_MS: "200" });
+  assert.deepEqual([r.status, /assim que estiver ligado/.test(r.stdout)], [0, true]);
+  assert.equal(store.list().length, 1, "o comando não mexe nas telas");
+  assert.equal(new MarkStore(dir).applyRequests(), 1);
+  assert.deepEqual(store.list(), []);
+  assert.match(history()[0]!, /concluída/);
+  assert.equal(store.applyRequests(Date.now() + 2 * 60_000), 0);
+  assert.deepEqual(readdirSync(store.root), [MARK_HISTORY], "a resposta que ninguém leu também sai");
+});
+
+test("decisão espera o envio que está em andamento, e arquivo estranho não muda nada", () => {
+  const { store, add } = setup();
+  add("aaaaaaaa");
+  const ask = (key: string, body: string) => writeFileSync(join(store.root, `decisao-${key.repeat(16)}.json`), body);
+  ask("a", JSON.stringify({ action: "descartar", id: "aaaaaaaa", version: 1 }));
+  const release = store.hold(["aaaaaaaa"]);
+  assert.equal(store.applyRequests(), 0);
+  release();
+  add("aaaaaaaa", "texto novo");
+  ask("b", "{");
+  ask("c", JSON.stringify({ action: "descartar", id: "../../x", version: 1 }));
+  assert.equal(store.applyRequests(), 3);
+  assert.equal(store.list()[0]!.marks[0]!.sends, 2, "a decisão era sobre o envio antigo");
+  assert.match(readFileSync(join(store.root, `resposta-${"a".repeat(16)}.json`), "utf8"), /mark_changed/);
 });
 
 test("queda entre o histórico e a aprovação: a tela continua, e concluir de novo não repete a linha", () => {

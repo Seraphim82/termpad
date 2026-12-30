@@ -212,12 +212,12 @@ export function reminderOutput(context: unknown, agent: NotifyAgent): string {
 }
 
 /** Conta que a pessoa mandou um pedido e traz o lembrete das telas marcadas, se houver. */
-async function start(payload: unknown, agent: NotifyAgent, timeoutMs: number): Promise<string> {
+async function start(payload: unknown, agent: NotifyAgent, timeoutMs: number, told = false): Promise<string> {
   const req = buildHookRequest(process.env, "start", agent);
   if (!req) return "";
   const run = conversationCode(payload);
   try {
-    const body = run ? JSON.stringify({ ...(JSON.parse(req.body) as object), run }) : req.body;
+    const body = run ? JSON.stringify({ ...(JSON.parse(req.body) as object), run, ...(told ? { told } : {}) }) : req.body;
     const res = await fetch(req.url, { method: "POST", headers: req.headers, body, signal: AbortSignal.timeout(timeoutMs) });
     return reminderOutput(((await res.json()) as { context?: unknown }).context, agent);
   } catch {
@@ -320,6 +320,7 @@ async function main(): Promise<void> {
     const out = await start(payload, agent, agent === "agy" ? 800 : 1_000);
     // agy: roda antes de cada chamada ao modelo; `{}` = nada a acrescentar.
     if (out || agent === "agy") await new Promise<void>((resolve) => process.stdout.write(`${out || "{}"}\n`, () => resolve()));
+    if (out) await start(payload, agent, 500, true); // entregue: não repete nesta conversa
     return;
   }
   if (event === "approve") {
