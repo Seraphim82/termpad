@@ -183,8 +183,16 @@ export async function uninstallWindows(): Promise<void> {
   await new WindowsService().stop(true);
   console.log(tr('Serviço do TermPad parado e removido.', 'TermPad service stopped and removed.'));
 }
-export async function statusWindows(): Promise<void> {
-  const st = await new WindowsService().status();
-  console.log(st.running ? tr(`Serviço do TermPad rodando (PID ${st.pid}).`, `TermPad service running (PID ${st.pid}).`) : tr(`Serviço do TermPad não está rodando (${st.state}).`, `TermPad service is not running (${st.state}).`));
+export async function statusWindows(service: Pick<WindowsService, 'status'> = new WindowsService()): Promise<void> {
+  const st = await service.status();
+  const state = ({
+    'not-installed': tr('não instalado', 'not installed'),
+    stopped: tr('parado', 'stopped'),
+    starting: tr('iniciando', 'starting'),
+    backoff: tr('aguardando nova tentativa', 'waiting to retry'),
+    failed: tr('parado após muitas quedas', 'stopped after repeated crashes'),
+    stopping: tr('encerrando', 'stopping'),
+  } as Record<string, string>)[st.state] ?? tr('estado desconhecido', 'unknown state');
+  console.log(st.running ? tr(`Serviço do TermPad rodando (PID ${st.pid}).`, `TermPad service running (PID ${st.pid}).`) : tr(`Serviço do TermPad não está rodando (${state}).`, `TermPad service is not running (${state}).`));
   if (!st.running) process.exitCode = 1;
 }

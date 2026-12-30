@@ -274,3 +274,26 @@ test('scheduler retries an unexpected supervisor crash, while a deliberate crash
   assert.match(supervisor, /if \(delay === null\) \{[\s\S]*?process.exitCode = 0/);
   assert.match(supervisor, /if \(!matchesIdentity\(bootstrap, self\)\)/);
 });
+
+import { statusWindows } from '../src/service-windows.ts';
+import { idioma, setIdioma } from '../src/idioma.ts';
+
+test('status describes Windows states in Portuguese and English with no raw state identifiers', async () => {
+  const previous = idioma();
+  const exitCode = process.exitCode;
+  const original = console.log;
+  const messages: string[] = [];
+  console.log = (message: string) => { messages.push(message); };
+  try {
+    for (const language of ['pt', 'en'] as const) {
+      setIdioma(language);
+      await statusWindows({ status: async () => ({ installed: false, running: false, state: 'not-installed' }) });
+      assert.equal(process.exitCode, 1);
+    }
+    assert.match(messages[0]!, /não instalado/);
+    assert.match(messages[1]!, /not installed/);
+    assert.ok(messages.every(message => !message.includes('not-installed')));
+  } finally {
+    console.log = original; process.exitCode = exitCode; setIdioma(previous);
+  }
+});
