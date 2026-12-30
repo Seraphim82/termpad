@@ -1,7 +1,7 @@
 /**
  * Portas TCP abertas pelos processos do usuário (TermPad 2.0, item 6). Só leitura.
  * macOS: `lsof` por caminho fixo, com argumentos separados (sem `sh -c`) e só do próprio usuário.
- * Linux: src/ports-linux.ts (lê o /proc) e listOwnPorts() escolhe.
+ * Linux: src/ports-linux.ts (lê o /proc); Windows: src/ports-windows.ts. listOwnPorts() escolhe.
  */
 import { createHash } from "node:crypto";
 import { execFile } from "node:child_process";
