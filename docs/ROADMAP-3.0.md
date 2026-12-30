@@ -42,7 +42,23 @@ o item como feito aqui.
 
 ## Itens, em ordem
 
-### 1. Host Windows — ⬜
+### 1. Host Windows — 🟨 em andamento (`feat/versao-3.0`)
+
+**Decidido pelo usuário em 30/12/2026:** o TermPad liga quando a pessoa entra na conta do Windows (sem administrador); a 3.0 é só o
+Windows, e tela dividida, painel 🤖 único e arquivos entre sistemas ficam para a 3.1; a instalação é por uma linha no PowerShell, sem
+instalador de janelas.
+
+**Prova curta aprovada no iPad (30/12):** PowerShell com cores, botão do Windows azul, Claude, Codex e agy respondendo, troca de sistema e volta.
+
+**Medido no Windows 11 de verdade:**
+- O ConPTY que vem no `node-pty` (`useConptyDll`) preservou cor, link, mouse e OSC 52/133/7501; o do Windows foi mais lento e pareceu alterar alguns.
+- Tarefa agendada "ao entrar" pode ser criada sem administrador. A política de scripts é `Restricted`: nada nosso depende de `.ps1`.
+- O instalador do Codex falha dentro de uma aba comum; funciona com `powershell -NoProfile -Command "irm https://chatgpt.com/codex/install.ps1 | iex"`.
+
+**Fase A, feito:** aba "PowerShell 1"; programa instalado depois aparece nas abas novas; pastas com segredo, caminhos de rede e nomes reservados
+recusados; o PowerShell informa se está parado, o que roda e em que pasta (OSC 133 com a chave da sessão). **Falta:** permissão do arquivo da
+chave, Git e editor no Windows, revisão do Codex e teste no iPad.
+
 O termpad rodando num PC com Windows, com o iPad entrando pelo Tailscale, como no Mac e no Linux.
 Lido no código em 2026-12-27:
 - O `node-pty` 1.1.0 já funciona no Windows (usa o ConPTY do próprio Windows, Windows 10 1809 ou mais novo) e traz binário
