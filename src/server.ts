@@ -322,6 +322,12 @@ function readJsonBody(req: IncomingMessage, maxBytes = MAX_API_BODY_BYTES): Prom
   });
 }
 
+/** Pedido feito neste computador, sem passar por proxy (o HTTPS do Tailscale acrescenta X-Forwarded-For). */
+export function isSameMachine(req: Pick<IncomingMessage, "headers" | "socket">): boolean {
+  const { remoteAddress, localAddress } = req.socket;
+  return remoteAddress !== undefined && remoteAddress === localAddress && req.headers["x-forwarded-for"] === undefined;
+}
+
 export function createServer(opts: ServerOptions): TermpadServer {
   const maxSessions = opts.maxSessions ?? DEFAULT_MAX_SESSIONS;
   const maxUploadBytes = opts.maxUploadBytes ?? MAX_UPLOAD_BYTES;
@@ -332,21 +338,26 @@ export function createServer(opts: ServerOptions): TermpadServer {
     resolveClientKey(req.socket.remoteAddress, req.headers, trustLoopbackProxy);
   let activeUploads = 0;
   const markStore = opts.uploadDir ? new MarkStore(opts.uploadDir) : null;
-  // Telas marcadas: o que a conversa de IA de cada aba já conhece (3.1). `sent` espera a conversa se identificar.
-  const markTold = new Map<string, { run: string; ids: Set<string> }>();
-  const markSent = new Map<string, Set<string>>();
-  const markReminder = (session: string, run: string): string | null => {
+  // Telas marcadas (3.1): o que cada conversa de IA de cada aba já conhece, por tela e envio. `sent` espera a conversa se identificar.
+  const markTold = new Map<string, { runs: Map<string, Set<string>>; sent: Set<string> }>();
+  const toldIn = (session: string) => {
+    for (const id of markTold.keys()) if (!sessions.has(id)) markTold.delete(id);
+    const t = markTold.get(session) ?? { runs: new Map<string, Set<string>>(), sent: new Set<string>() };
+    markTold.set(session, t);
+    return t;
+  };
+  const markReminder = (session: string, run: string): { text: string; delivered: () => void } | null => {
     if (!markStore) return null;
     try {
-      const before = markTold.get(session);
-      const told = before?.run === run ? before : { run, ids: new Set<string>() };
-      for (const id of markSent.get(session) ?? []) told.ids.add(id);
-      markSent.delete(session);
-      for (const id of markTold.keys()) if (!sessions.has(id)) markTold.delete(id);
-      markTold.set(session, told);
-      const r = markStore.reminder(told.ids);
-      for (const id of r?.ids ?? []) told.ids.add(id);
-      return r?.text ?? null;
+      const t = toldIn(session);
+      const known = t.runs.get(run) ?? new Set<string>();
+      for (const code of t.sent) known.add(code);
+      t.sent.clear();
+      t.runs.delete(run); // volta para o fim: a mais antiga é a que sai
+      t.runs.set(run, known);
+      if (t.runs.size > 10) t.runs.delete(t.runs.keys().next().value!);
+      const r = markStore.reminder(known);
+      return r && { text: r.text, delivered: () => { for (const code of r.codes) known.add(code); } };
     } catch {
       return null; // lembrete é ajuda: nunca atrapalha o pedido da pessoa
     }
@@ -608,8 +619,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
           if (parsed.kind === "start") {
             // O agy já conta o próprio estado pelo terminal; dele, aqui só vem a consulta das telas marcadas.
             if (session && parsed.agent !== "agy") agents.apply(session.id, hookEvent("start", parsed.agent));
-            const context = session && parsed.run ? markReminder(session.id, parsed.run) : null;
-            sendJson(res, 202, { delivered: 0, push: false, ...(context ? { context } : {}) });
+            // O lembrete traz anotações e caminhos: só para o hook deste computador, não para quem tem a chave de avisos na rede.
+            const context = session && parsed.run && isSameMachine(req) ? markReminder(session.id, parsed.run) : null;
+            // Só conta como lembrada se a resposta saiu: o hook desiste em 1 s, e aí a próxima mensagem lembra.
+            if (context) res.once("finish", context.delivered);
+            sendJson(res, 202, { delivered: 0, push: false, ...(context ? { context: context.text } : {}) });
             return;
           }
           // Terminou ou está esperando você: nenhuma pergunta daquela aba continua aberta.
@@ -1157,7 +1171,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       if (pathname === "/api/marks/image" || req.method !== "POST") return sendJson(res, 405, { error: "method_not_allowed" });
       const delivery = (id: string) => ({
         store,
-        onSent: (ids: string[]) => void markSent.set(id, new Set([...(markSent.get(id) ?? []), ...ids])),
+        onSent: (codes: string[]) => { const { sent } = toldIn(id); for (const code of codes) sent.add(code); },
         questionOpen: () => {
           const s = agents.get(id);
           // "waiting" depois de terminar é só a IA parada, pronta para um pedido novo.

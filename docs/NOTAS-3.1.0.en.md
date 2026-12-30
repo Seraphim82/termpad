@@ -13,7 +13,7 @@
 - Your drawing stays saved on the iPad until you send it, even if the app closes.
 - Each screen you send is kept on the computer until you decide. In 🔌, **Telas marcadas** (marked screens) has **Mandar de novo** (send again), **Continuar todas** (continue all), **Concluir** (finish) and **Descartar** (discard).
 - If something was left unfinished, the AI itself reminds you on your next message and asks: continue, finish or discard? It only acts after your answer. This needs alerts turned on; if you already used Antigravity, run `termpad notify:setup` again.
-- A screen left for 5 days goes away by itself. One line for each is kept in `historico.md`, without the picture.
+- A screen left for 5 days goes away by itself. One line for each is kept in `historico.md` (the last 200), without the picture.
 - The site never receives TermPad's key or data. Its address goes to the AI without user, password or parameters.
 
 Both the iPad app and the server need the update. In a browser, **Abrir** still opens another tab.

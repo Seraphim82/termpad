@@ -13,7 +13,7 @@
 - O desenho fica salvo no iPad até você enviar, mesmo se o app fechar.
 - Cada tela enviada fica guardada no computador até você decidir. No 🔌, **Telas marcadas** tem **Mandar de novo**, **Continuar todas**, **Concluir** e **Descartar**.
 - Se algo ficou parado, a própria IA lembra na sua próxima mensagem e pergunta: continuar, concluir ou descartar? Ela só mexe depois da sua resposta. Precisa dos avisos ligados; quem já usava o Antigravity deve rodar `termpad notify:setup` de novo.
-- Tela parada por 5 dias sai sozinha. De cada uma que sai fica uma linha em `historico.md`, sem a imagem.
+- Tela parada por 5 dias sai sozinha. De cada uma que sai fica uma linha em `historico.md` (as últimas 200), sem a imagem.
 - O site aberto não recebe a chave nem os dados do TermPad. O endereço vai para a IA sem usuário, senha e parâmetros.
 
 É preciso atualizar o app do iPad e o servidor. No navegador, **Abrir** continua abrindo outra aba.
