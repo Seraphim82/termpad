@@ -23,8 +23,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Seraphim82/termpad/releases/download/v1.5.2/termpad-en.mp4"><img src="docs/video/capa-en.jpg" alt="TermPad intro video" width="640"></a><br>
-  <a href="https://github.com/Seraphim82/termpad/releases/download/v1.5.2/termpad-en.mp4">▶️ Intro video (1 min, with sound)</a>
+  <a href="https://github.com/Seraphim82/termpad/releases/download/v3.0.0/termpad-3.0-en.mp4"><img src="docs/video/capa-en.jpg" alt="TermPad 3.0 intro video: free and open source, for Mac, Linux and Windows" width="640"></a><br>
+  <a href="https://github.com/Seraphim82/termpad/releases/download/v3.0.0/termpad-3.0-en.mp4">▶️ Intro video (1 min 6 s, with sound)</a>
 </p>
 
 <p align="center">

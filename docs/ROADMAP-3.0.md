@@ -218,6 +218,9 @@ O que fazer:
 - ⬜ **O mesmo no `install-linux.sh` e no `postinstall` do `.pkg`:** já era assim antes da 3.0. Reinstalar por cima apaga arquivos
   que a pessoa tenha guardado em `~/termpad`. Usar o mesmo caminho do Mac.
 
+- ✅ **Vídeo da 3.0** (português e inglês), aprovado pelo usuário em 2026-12-30 e anexado à Release 3.0.0. Texto em
+  `docs/VIDEO-NARRACAO-3.0.md`. Na página do projeto e na Release, o inglês vem primeiro e o português depois (pedido dele).
+
 ## Fora do plano (e por quê)
 
 | Ideia | Motivo |
