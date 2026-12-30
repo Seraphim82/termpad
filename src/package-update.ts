@@ -122,11 +122,12 @@ export async function applyUpdate(projectDir: string, work: string, restart: () 
     renameSync(previous, projectDir);
     throw err;
   }
-  if (!(await restart())) {
+  const safelyRestart = async () => { try { return await restart(); } catch { return false; } };
+  if (!(await safelyRestart())) {
     log(tr("A versão nova não ligou. Voltando para a anterior…", "The new version did not start. Going back to the previous one…"));
     renameSync(projectDir, next);
     renameSync(previous, projectDir);
-    const back = await restart();
+    const back = await safelyRestart();
     rmSync(work, { recursive: true, force: true });
     const reason = failureReason();
     log((back ? tr("❌ Não deu para atualizar. A versão anterior voltou e está funcionando.", "❌ The update did not work. The previous version is back and running.") : tr("❌ Não deu para atualizar. A versão anterior voltou, mas não ligou: rode ~/termpad/termpad service:install", "❌ The update did not work. The previous version is back but did not start: run ~/termpad/termpad service:install")) + (reason ? ` ${reason}` : ""));

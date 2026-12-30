@@ -35,6 +35,7 @@ import {
   type Workspace,
 } from "./workspaces.ts";
 import { TERMPAD_VERSION } from "./version.ts";
+import type { UpdateAllRunner } from "./update-all.ts";
 import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
 import { type Avisos, type AvisosResult, HERE, isAvisosOrigin } from "./avisos.ts";
@@ -68,6 +69,7 @@ export interface ServerOptions {
   platform?: NodeJS.Platform;
   /** Reinstalação do app iOS pelo botão do iPad (só no macOS; ausente = 503). */
   redeploy?: RedeployRunner;
+  updateAll?: UpdateAllRunner;
   /** Pasta onde uploads do iPad são salvos (opcional; padrão ~/termpad-uploads). */
   uploadDir?: string;
   /** Pasta raiz permitida para downloads Mac → iPad (opcional; padrão desabilitado se omitido). */
@@ -485,6 +487,26 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (req.method === "POST" && pathname === "/auth") {
       if (!checkHttpAuth(req, res)) return;
       res.writeHead(204, SECURITY_HEADERS).end();
+      return;
+    }
+
+    if (pathname === "/api/update-all" && req.method === "POST") {
+      if (!checkHttpAuth(req, res)) return;
+      req.resume();
+      if (!opts.updateAll) { sendJson(res, 503, { error: "update_unavailable" }); return; }
+      void opts.updateAll.start().then((r) => {
+        if (r.started) sendJson(res, 202, { status: "started" });
+        else if (r.reason === "cooldown") sendJson(res, 429, { retryAfterSec: r.retryAfterSec });
+        else sendJson(res, r.reason === "spawn_failed" ? 500 : 409, { error: r.reason });
+      }).catch(() => sendJson(res, 500, { error: "update_failed" }));
+      return;
+    }
+    // Consumir exige POST: ler/revalidar uma página não deve apagar um resultado.
+    if (pathname === "/api/update-all/result" && req.method === "POST") {
+      if (!checkHttpAuth(req, res)) return;
+      req.resume();
+      if (!opts.updateAll) { sendJson(res, 503, { error: "update_unavailable" }); return; }
+      sendJson(res, 200, { result: opts.updateAll.takeResult() });
       return;
     }
 

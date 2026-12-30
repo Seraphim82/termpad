@@ -99,6 +99,7 @@ final class TerminalBridge: ObservableObject {
     func find() { eval("window.termpadBridge?.find()") }
     func toggleSplit() { eval("window.termpadBridge?.toggleSplit()") }
     func palette() { eval("window.termpadBridge?.palette()") }
+    func updateAll() { eval("window.termpadBridge?.updateAll?.()") }
     func focus() { eval("window.termpadBridge?.focus()") }
     func openSettings() { onOpenSettings?() }
 
