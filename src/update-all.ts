@@ -79,7 +79,7 @@ export async function performUpdateAll(project: string, deps: UpdateAllDeps = {}
     });
     const ok = await apply(work);
     if (!ok) deps.onFailed?.();
-    if (!ok) return 'A versão nova não ligou, então o TermPad voltou sozinho para a anterior. Está tudo funcionando: pode continuar e tentar de novo mais tarde.';
+    if (!ok) return 'A versão nova não ligou, então o TermPad ficou na versão anterior. Pode continuar usando e tentar de novo mais tarde.';
   }
   const server = work ? 'Servidor atualizado' : 'O servidor já está na versão mais nova';
   if ((deps.platform ?? process.platform) !== 'darwin') {
@@ -108,6 +108,7 @@ export function createUpdateAllRunner(project: string, state: string, maintenanc
     async start() {
       const lock = maintenance.acquire();
       if (!lock.started) return lock;
+      maintenance.takeResult(); // resultado de um pedido anterior que ninguém leu: não responde a este
       let worker: string | undefined;
       try {
         // Os módulos do trabalhador ficam fora da pasta que será trocada/removida.

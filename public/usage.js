@@ -4,7 +4,7 @@
  * com o mouse em cima ou um toque, cresce e mostra quanto já usou, quanto falta e quando renova. Só recebe números.
  *
  * @typedef {{ label: string, usedPercent: number, resetsAt: number | null }} UsageWindow
- * @typedef {{ agent: keyof typeof USAGE_AGENTS, readAt: number | null, windows: UsageWindow[] }} UsageRow
+ * @typedef {{ agent: keyof typeof USAGE_AGENTS, readAt: number | null, windows: UsageWindow[], keptUntil?: number }} UsageRow
  */
 
 export const USAGE_AGENTS = Object.freeze({ claude: "Claude", codex: "Codex", agy: "Antigravity" });
@@ -35,10 +35,10 @@ export function parseUsage(raw, now) {
   });
 }
 
-/** Tira as janelas que já renovaram: o valor delas é velho, mesmo sem leitura nova. @param {UsageRow[]} rows @param {number} now @returns {UsageRow[]} */
+/** Tira as janelas que já renovaram e a leitura guardada que passou do prazo: o valor é velho, mesmo sem leitura nova. @param {UsageRow[]} rows @param {number} now @returns {UsageRow[]} */
 export function dropRenewed(rows, now) {
   return rows.map((r) => {
-    const windows = r.windows.filter((w) => w.resetsAt === null || w.resetsAt > now);
+    const windows = r.keptUntil !== undefined && now >= r.keptUntil ? [] : r.windows.filter((w) => w.resetsAt === null || w.resetsAt > now);
     return { ...r, windows, readAt: windows.length ? r.readAt : null };
   });
 }
@@ -50,7 +50,7 @@ export const USAGE_KEEP_MS = 30 * 60_000;
 export function keepLast(before, fresh, now) {
   return fresh.map((r) => {
     const old = r.windows.length ? undefined : before.find((b) => b.agent === r.agent);
-    return old && old.readAt !== null && now - old.readAt < USAGE_KEEP_MS ? old : r;
+    return old && old.readAt !== null && now - old.readAt < USAGE_KEEP_MS ? { ...old, keptUntil: old.readAt + USAGE_KEEP_MS } : r;
   });
 }
 
@@ -141,7 +141,7 @@ export function bindUsage({ button, island, load, onPress }) {
     const now = Date.now();
     rows = dropRenewed(rows, now);
     clearTimeout(renewal);
-    const next = Math.min(...rows.flatMap((r) => r.windows.map((w) => w.resetsAt ?? Infinity)));
+    const next = Math.min(...rows.flatMap((r) => (r.windows.length ? [r.keptUntil ?? Infinity, ...r.windows.map((w) => w.resetsAt ?? Infinity)] : [])));
     if (next < now + 86_400_000) renewal = window.setTimeout(() => { draw(); void refresh(); }, next - now + 1_000);
     button.replaceChildren(...rows.map((r) => ring(r)));
     button.setAttribute("aria-label", usageSummary(rows));

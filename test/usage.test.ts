@@ -677,3 +677,30 @@ printf '%s' '{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"
     assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), calls);
   }
 });
+
+test("agy: opção tirada do .bashrc deixa de valer em até 1 hora, ou já na primeira falha", async () => {
+  const home = newDir();
+  const log = join(home, "chamadas");
+  writeFileSync(join(home, ".bashrc"), "export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\n");
+  const agy = join(home, "agy");
+  writeFileSync(agy, `#!/bin/sh
+if [ -z "$AGY_CLI_FORCE_FILE_TOKEN_STORAGE" ]; then echo sem >> "${log}"; exit 1; fi
+echo com >> "${log}"; [ -e "${home}/quebrado" ] && exit 1
+printf '%s' '{"command":{"data":{"groups":[{"name":"Gemini Models","buckets":[{"name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":0.88}]}]}}}'
+`);
+  chmodSync(agy, 0o755);
+  let now = 1_000_000;
+  const read = createUsageReader({ home, env: { PATH: "/usr/bin:/bin" }, shell: "/bin/bash", shellArgs: [], agyExecutable: agy, agyCacheMs: 0, now: () => now });
+  const state = async () => (await read()).agents.find((a) => a.agent === "agy")!.state;
+  assert.equal(await state(), "ok");
+  writeFileSync(join(home, ".bashrc"), "");
+  now += 60 * 60_000;
+  assert.equal(await state(), "none");
+  writeFileSync(join(home, ".bashrc"), "export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1\n");
+  assert.equal(await state(), "ok");
+  writeFileSync(join(home, "quebrado"), "");
+  assert.equal(await state(), "none");
+  rmSync(join(home, "quebrado"));
+  assert.equal(await state(), "ok");
+  assert.deepEqual(readFileSync(log, "utf8").trim().split("\n"), ["sem", "com", "sem", "sem", "com", "com", "sem", "com"]);
+});

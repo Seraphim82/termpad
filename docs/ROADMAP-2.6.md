@@ -146,6 +146,9 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   servidor já na versão publicada; o serviço não reiniciou. 
   **Troca real provada no Linux de teste (2026-12-29, pacote montado para o teste, systemd de verdade):** pacote bom: 4,0 s do pedido ao fim, uns 0,3 s fora do ar;
   pacote quebrado de propósito: voltou sozinho em 6,3 s (uns 2,7 s fora do ar), arquivos iguais aos de antes. Token e avisos intactos nos dois. **Não provado:** a troca no Mac com o launchd.
+  **Revisão final do Codex (30/12, `dcdc3b3..6a59ccf`):** 8 defeitos, todos corrigidos com teste: texto escrito durante "Carregando…" se perdia; o ×
+  não cancelava a recarga; recarregar nos 5 s de leitura apagava o resultado; resposta atrasada abria dois cards; consulta de 1 s sem prazo; leitura de
+  uso guardada além de 30 min; opção de login do agy lembrada para sempre; aviso de falha que garantia "está tudo funcionando".
   **Ideias do usuário no teste (2026-12-29):** botão apagado em "Carregando…" até o servidor responder, card de espera pelo tempo de leitura (3 palavras por segundo, no mínimo 5 s), e textos sem susto na volta e na espera.
   Sem versão nova no Linux, a espera entre pedidos cai de 60 para 10 s.
 

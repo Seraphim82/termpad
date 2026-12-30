@@ -166,6 +166,29 @@ try {
   await run("window.__down = false");
   await until("window.__x === undefined && document.querySelectorAll('.tab').length > 0");
   step("servidor fora do ar: o botão fica apagado em Carregando… e recarrega quando ele volta");
+
+  const down = () => run("(() => { const real = fetch; window.__x = 1; window.__down = true; window.fetch = (u, i) => (u === '/' && window.__down ? Promise.reject(new TypeError('fora do ar')) : real(u, i)); })()");
+  const button = () => run("(() => { const b = document.querySelector('#update-reload'); return [b.disabled, b.textContent]; })()");
+  // Texto digitado durante a espera: avisa antes de recarregar.
+  version = "hhh8";
+  await until(online); await pause(300);
+  await reconnect(); await until("!document.querySelector('#update-bar').hidden");
+  await down();
+  await tap("document.querySelector('#update-reload')"); await pause(300);
+  await run("(() => { const e = document.querySelector('#git-message'); e.value = 'escrito na espera'; e.dispatchEvent(new Event('input', { bubbles: true })); window.__down = false; })()");
+  await until("/não salvo/.test(document.querySelector('#update-text').textContent)");
+  assert.deepEqual([await run("window.__x"), await button()], [1, [false, "Recarregar"]]);
+  await run("document.querySelector('#git-message').value = ''");
+  step("texto escrito durante a espera não se perde: pede o segundo toque");
+
+  // × durante a espera: cancela de verdade.
+  await run("window.__down = true");
+  await tap("document.querySelector('#update-reload')"); await pause(300);
+  assert.deepEqual(await button(), [true, "Carregando…"]);
+  await tap("document.querySelector('#update-close')");
+  await run("window.__down = false"); await pause(1_500);
+  assert.deepEqual([await run("window.__x"), await bar(), await button()], [1, false, [false, "Recarregar"]]);
+  step("× durante a espera cancela a recarga");
   assert.deepEqual(errors, []);
   console.log("Tudo certo. Fotos em artifacts/version/");
 } finally {

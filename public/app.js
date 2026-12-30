@@ -477,6 +477,10 @@ let offeredVersion = null;
 let dismissedVersion = null;
 /** Do que a pessoa já foi avisada: cada motivo avisa uma vez só. @type {Set<"draft" | "tabs">} */
 const reloadWarned = new Set();
+const updateReload = /** @type {HTMLButtonElement} */ (document.getElementById("update-reload"));
+const UNSAVED_WARNING = "Há algo não enviado ou não salvo nesta tela. Toque de novo para recarregar assim mesmo.";
+/** Espera em andamento; trocada ou nula = a anterior foi cancelada. @type {{ typed: boolean } | null} */
+let reloadWait = null;
 
 /** @param {unknown} msg mensagem { t: "pv" } do servidor */
 function offerReload(msg) {
@@ -495,6 +499,7 @@ function tabsAway() {
 /** @param {boolean} visible */
 function showUpdateBar(visible) {
   reloadWarned.clear();
+  if (!visible) stopReloadWait(); // dispensou no × ou a versão voltou: nada recarrega depois
   updateText.textContent = visible ? "Há uma versão nova do TermPad." : "";
   if (updateBar.hidden === !visible) return;
   updateBar.hidden = !visible;
@@ -503,20 +508,37 @@ function showUpdateBar(visible) {
 
 /** O servidor pode estar no meio de um reinício: recarregar antes de ele responder deixaria a tela quebrada. */
 async function reloadWhenReady() {
-  const button = /** @type {HTMLButtonElement} */ (document.getElementById("update-reload"));
-  button.disabled = true;
-  button.textContent = "Carregando…";
-  for (let i = 0; i < 30; i++) {
-    const ok = await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
-    if (ok) { location.reload(); return; }
-    await new Promise((r) => setTimeout(r, 500));
+  const wait = reloadWait = { typed: false };
+  updateReload.disabled = true;
+  updateReload.textContent = "Carregando…";
+  const onInput = () => { wait.typed = true; };
+  document.addEventListener("input", onInput, true);
+  let ok = false;
+  try {
+    for (let i = 0; i < 30 && !ok; i++) {
+      if (i > 0) await new Promise((r) => setTimeout(r, 500));
+      if (reloadWait !== wait) return;
+      ok = await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
+      if (reloadWait !== wait) return;
+    }
+  } finally {
+    document.removeEventListener("input", onInput, true);
   }
-  button.disabled = false;
-  button.textContent = "Recarregar";
-  updateText.textContent = "O TermPad ainda não respondeu. Espere um pouco e toque de novo.";
+  // O que foi escrito durante a espera ainda não teve aviso.
+  if (ok && !(hasUnsavedPageState() && (wait.typed || !reloadWarned.has("draft")))) { location.reload(); return; }
+  stopReloadWait();
+  if (ok) reloadWarned.add("draft");
+  updateText.textContent = ok ? UNSAVED_WARNING : "O TermPad ainda não respondeu. Espere um pouco e toque de novo.";
 }
 
-document.getElementById("update-reload")?.addEventListener("click", () => {
+/** Cancela a espera (se houver) e devolve o botão. */
+function stopReloadWait() {
+  reloadWait = null;
+  updateReload.disabled = false;
+  updateReload.textContent = "Recarregar";
+}
+
+updateReload.addEventListener("click", () => {
   // Servidor reiniciado: a aba que ainda não voltou não existe lá, e a página recarregada não a acharia.
   const away = tabsAway();
   if (away.length > 0 && !reloadWarned.has("tabs")) {
@@ -527,7 +549,7 @@ document.getElementById("update-reload")?.addEventListener("click", () => {
   }
   if (hasUnsavedPageState() && !reloadWarned.has("draft")) {
     reloadWarned.add("draft");
-    updateText.textContent = "Há algo não enviado ou não salvo nesta tela. Toque de novo para recarregar assim mesmo.";
+    updateText.textContent = UNSAVED_WARNING;
     return;
   }
   void reloadWhenReady();

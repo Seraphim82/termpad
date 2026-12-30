@@ -7,7 +7,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { applyGitUpdate } from "../src/git-update.ts";
 import { Maintenance } from "../src/maintenance.ts";
-import { npmEnv, performUpdateAll } from "../src/update-all.ts";
+import { createUpdateAllRunner, npmEnv, performUpdateAll } from "../src/update-all.ts";
 
 const git = (cwd: string, ...args: string[]) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim();
 const read = (rel: string) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
@@ -140,4 +140,17 @@ test("card de espera: 3 palavras por segundo, no mínimo 5 s", async () => {
   const { readMs, updateStartMessage } = await import("../public/update-all.js");
   assert.deepEqual([readMs("Atualizando"), readMs("uma duas três quatro cinco seis"), readMs("palavra ".repeat(18))], [5000, 5000, 6000]);
   assert.equal(readMs(updateStartMessage(202, null)), 5000);
+});
+
+test("resultado antigo que ninguém leu não responde a um pedido novo", async () => {
+  const root = mkdtempSync(join(tmpdir(), "termpad-resultado-velho-"));
+  try {
+    const project = join(root, "projeto"), state = join(root, "estado");
+    for (const d of [join(project, "src"), join(project, "node_modules"), state]) mkdirSync(d, { recursive: true });
+    writeFileSync(join(project, "src", "update-all.ts"), "");
+    writeFileSync(join(state, "update-all-result.json"), JSON.stringify({ message: "velho", finishedAt: 1 }));
+    const runner = createUpdateAllRunner(project, state);
+    await runner.start();
+    assert.notEqual(runner.takeResult()?.message, "velho");
+  } finally { rmSync(root, { recursive: true, force: true, maxRetries: 5 }); }
 });

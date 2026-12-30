@@ -6,6 +6,17 @@ import { onPress } from './keys.js?v=__VERSION__';
 const PENDING = 'termpad-update-pending';
 const setPending = (/** @type {boolean} */ on) => { try { if (on) localStorage.setItem(PENDING, String(Date.now())); else localStorage.removeItem(PENDING); } catch { /* sem armazenamento: o resultado aparece ao reconectar */ } };
 
+/** O servidor entrega o resultado uma vez só: fica guardado aqui até a pessoa fechar o aviso, mesmo que ela recarregue. */
+const RESULT = 'termpad-update-result';
+const keepResult = (/** @type {string | null} */ message) => { try { if (message) localStorage.setItem(RESULT, JSON.stringify({ message, at: Date.now() })); else localStorage.removeItem(RESULT); } catch {} };
+/** @returns {string | null} */
+function keptResult() {
+  try {
+    const r = JSON.parse(localStorage.getItem(RESULT) ?? 'null');
+    return typeof r?.message === 'string' && Date.now() - r.at < 1200000 ? r.message : null;
+  } catch { return null; }
+}
+
 /** @param {string | null} platform */
 export function updatePrompt(platform) {
   return platform === 'linux'
@@ -30,6 +41,7 @@ export const readMs = (text) => Math.max(5000, Math.ceil(text.trim().split(/\s+/
 export function createUpdateAllUI(api) {
   let busy = false;
   let checking = false;
+  let asking = false;
   /** @param {string} text @returns {Promise<boolean>} */
   function dialog(text, confirm = false) {
     return new Promise((resolve) => {
@@ -60,6 +72,7 @@ export function createUpdateAllUI(api) {
     el.addEventListener('cancel', (ev) => { if (button.disabled) ev.preventDefault(); });
     const ask = setInterval(() => void ui.checkResult(), 1000);
     const unlock = setTimeout(() => {
+      clearInterval(ask); // daqui em diante basta a consulta de 5 s, que tem prazo
       button.disabled = false; button.textContent = 'Fechar';
       p.textContent = 'Ainda trabalhando. Pode fechar: o resultado aparece quando terminar.';
     }, PROGRESS_LOCK_MS);
@@ -80,28 +93,35 @@ export function createUpdateAllUI(api) {
       try {
         const platform = await api('/api/version').then((r) => r.headers.get('X-Termpad-Platform')).catch(() => null);
         if (!await dialog(updatePrompt(platform), true)) return;
+        for (let i = 0; checking && i < 60; i++) await new Promise((r) => setTimeout(r, 50)); // consulta em andamento: é de antes deste pedido
+        asking = true; // até o servidor responder, ninguém busca resultado: o card ainda não existe
+        keepResult(null);
         setPending(true); // antes do pedido: a resposta pode se perder quando o servidor reiniciar
         const res = await api('/api/update-all', { method: 'POST' });
+        asking = false;
         resumed = true;
         if (res.status === 202) { showProgress(); return; }
         setPending(false);
         void dialog(updateStartMessage(res.status, await res.json().catch(() => null)));
       } catch { void dialog(updateStartMessage(0, null)); }
-      finally { busy = false; }
+      finally { busy = false; asking = false; }
     },
     async checkResult() {
-      if (checking || document.hidden) return;
+      if (checking || asking || document.hidden) return;
       checking = true;
       try {
+        const kept = resumed ? null : keptResult();
+        if (kept) { resumed = true; setPending(false); void dialog(kept).then(() => keepResult(null)); return; }
         const res = await api('/api/update-all/result', { method: 'POST' });
         if (!res.ok) return;
         const body = await res.json();
         if (typeof body?.result?.message === 'string') {
+          keepResult(body.result.message);
           setPending(false);
           const left = progress ? progressAt + readMs(updateStartMessage(202, null)) - Date.now() : 0;
           if (left > 0) await new Promise((r) => setTimeout(r, left));
           progress?.close();
-          void dialog(body.result.message);
+          void dialog(body.result.message).then(() => keepResult(null));
         }
         else if (!resumed && justAsked()) showProgress();
         resumed = true;

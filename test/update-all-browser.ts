@@ -99,6 +99,52 @@ try {
   await tap("Fechar");
   assert.equal(await run(`document.querySelectorAll(".update-all-dialog").length`), 0);
   step("o resultado troca o cartão de espera sozinho");
+
+  // Resultado já entregue pelo servidor, e a pessoa recarrega durante o tempo de leitura: ele não se perde.
+  const reload = async () => { await run("window.__antes = 1"); await cdp("Page.reload"); await until(`window.__antes === undefined && !!window.termpadBridge && document.querySelector("#login").hidden`); };
+  await run(`window.termpadBridge.updateAll()`);
+  await until(`!!document.querySelector(".update-all-dialog")`);
+  await tap("Atualizar agora");
+  await until(waiting1);
+  result = { message: "Resultado que não pode sumir.", finishedAt: Date.now() };
+  for (let i = 0; i < 60 && result; i++) await pause(50);
+  assert.equal(result, null, "o servidor já entregou");
+  assert.ok(await run(waiting1), "ainda no tempo de leitura");
+  await reload();
+  await until(`${text}.includes("não pode sumir")`);
+  await tap("Fechar");
+  await reload(); await pause(600);
+  assert.equal(await run(`document.querySelectorAll(".update-all-dialog").length`), 0, "fechado, não volta");
+  step("recarregar durante a leitura não perde o resultado, e fechado ele não volta");
+
+  // Resposta do pedido atrasada, com o resultado já pronto: um cartão de cada vez, e o resultado no fim.
+  await run(`(() => { const real = window.fetch; window.fetch = async (u, i) => { const r = await real(u, i); if (u === "/api/update-all") { window.__pedido = 1; await new Promise((ok) => { window.__solta = ok; }); } return r; }; })()`);
+  await run(`window.termpadBridge.updateAll()`);
+  await until(`!!document.querySelector(".update-all-dialog")`);
+  await tap("Atualizar agora");
+  await until("window.__pedido === 1");
+  result = { message: "Chegou na hora certa.", finishedAt: Date.now() };
+  await run(`document.dispatchEvent(new Event("visibilitychange"))`); await pause(400);
+  assert.ok(result, "sem cartão na tela, ninguém busca o resultado");
+  await run("window.__solta()");
+  await until(waiting1);
+  await until(`${text}.includes("na hora certa")`);
+  assert.equal(await run(`document.querySelectorAll(".update-all-dialog").length`), 1);
+  await tap("Fechar");
+  step("resposta atrasada não abre dois cartões");
+
+  // Outra tela ficou com o resultado: a consulta de 1 s para quando o botão libera.
+  await reload();
+  await run(`(() => { const real = window.setTimeout; window.setTimeout = (f, ms, ...a) => real(f, ms === 20000 ? 1500 : ms, ...a); const f = window.fetch; window.__n = 0; window.fetch = (u, i) => { if (u === "/api/update-all/result") window.__n++; return f(u, i); }; })()`);
+  await run(`window.termpadBridge.updateAll()`);
+  await until(`!!document.querySelector(".update-all-dialog")`);
+  await tap("Atualizar agora");
+  await until(`${text}.includes("Pode fechar")`);
+  await run(`localStorage.removeItem("termpad-update-pending"); window.__n = 0`);
+  await pause(2_500);
+  assert.equal(await run("window.__n"), 0);
+  await tap("Fechar");
+  step("consulta rápida tem prazo");
   await run(`localStorage.setItem("termpad-update-pending", String(Date.now()))`);
 
   result = { message: "Servidor atualizado. Tudo certo: app reinstalado.", finishedAt: Date.now() };

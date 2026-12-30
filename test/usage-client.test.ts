@@ -148,3 +148,12 @@ test("relógio: falha passageira mantém a última leitura, com a hora dela; vel
   const newer = page("ok", now + 5, [{ label: "5 h", usedPercent: 50, resetsAt: null }]);
   assert.equal(tightest(agy(keepLast(good, newer, now + 5))), 50);
 });
+
+test("relógio: leitura guardada vence no prazo mesmo sem resposta nova do servidor", () => {
+  const now = 10_000_000;
+  const good = parseUsage({ agents: [{ agent: "agy", state: "ok", readAt: now, windows: [{ label: "5 h", usedPercent: 42, resetsAt: null }] }] }, now);
+  const kept = keepLast(good, parseUsage({ agents: [] }, now), now + 1);
+  const agy = (at: number) => tightest(dropRenewed(kept, at).find((r: any) => r.agent === "agy")!);
+  assert.deepEqual([agy(now + USAGE_KEEP_MS - 1), agy(now + USAGE_KEEP_MS)], [42, null]);
+  assert.equal(tightest(dropRenewed(good, now + USAGE_KEEP_MS).find((r: any) => r.agent === "agy")!), 42, "leitura normal do servidor segue a regra dele");
+});

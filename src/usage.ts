@@ -576,6 +576,8 @@ function parseShellPath(output: string): { done: true; path: string | null } | {
 const AGY_FILE_LOGIN = "AGY_CLI_FORCE_FILE_TOKEN_STORAGE";
 const AGY_LOGIN_SCRIPT = [`echo ${START_MARK}`, `test -n "$${AGY_FILE_LOGIN}" && echo sim`, `echo ${END_MARK}`].join("\n");
 
+const AGY_FILE_LOGIN_MS = 60 * 60_000;
+
 function parseShellYes(output: string): { done: true; path: string | null } | { done: false } {
   const lines = output.split(/\r?\n/).map((l) => l.trim());
   const end = lines.lastIndexOf(END_MARK);
@@ -824,7 +826,8 @@ export function createUsageReader(opts: CreateUsageReaderOptions = {}): () => Pr
   const cacheMs = Math.max(0, opts.agyCacheMs ?? DEFAULT_AGY_CACHE_MS);
   const errorCacheMs = Math.max(0, opts.agyErrorCacheMs ?? Math.min(cacheMs, DEFAULT_AGY_ERROR_CACHE_MS));
 
-  let fileLogin = false;
+  /** Até quando repetir direto com a opção, sem perguntar de novo ao terminal da pessoa: ela pode tirá-la de lá. */
+  let fileLoginUntil = 0;
   const readAgy = cachedCommand({
     clock,
     cacheMs,
@@ -851,14 +854,18 @@ export function createUsageReader(opts: CreateUsageReaderOptions = {}): () => Pr
       });
       const base = opts.env ?? process.env;
       const asInTab = { ...base, [AGY_FILE_LOGIN]: "1" };
-      if (fileLogin) return ask(asInTab);
+      if (clock() < fileLoginUntil) {
+        const again = await ask(asInTab);
+        if (again === null) fileLoginUntil = 0;
+        return again;
+      }
       const first = await ask();
       if (first !== null || base[AGY_FILE_LOGIN] || !opts.shell) return first;
       // Falhou: na aba a pessoa pode ter a opção do login em arquivo. Só repete se o terminal dela disser que sim.
       const said = await askShellFor(AGY_LOGIN_SCRIPT, parseShellYes, opts.shell, [...(opts.shellArgs ?? []), "-i", "-c"], cleanSpawnEnv(opts.env, opts.home), FIND_BIN_TIMEOUT_MS);
       if (said.path === null) return first;
       const second = await ask(asInTab);
-      fileLogin = second !== null;
+      if (second !== null) fileLoginUntil = clock() + AGY_FILE_LOGIN_MS;
       return second;
     },
     parse: parseAgyUsageJson,
