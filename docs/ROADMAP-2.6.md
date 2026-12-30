@@ -366,6 +366,9 @@ Como você quer trabalhar?
   **Enviar** (a IA que faz o trabalho) ou **Revisar** (outra IA opina, sem mexer). Aproveita o envio de imagem que já existe.
 - Mandar junto a página e o tamanho da tela, sem senha nem token do endereço. A pessoa vê a imagem e o destino antes.
 - A estudar: vídeo tocando pode sair preto na captura; exige reinstalar o app. A decidir: se a IA já começa ou se o recado espera um Enter.
+- Lembrado pelo usuário em 2026-12-30, durante o fechamento da 3.0: "ele abre o pré-visualizador dentro do TermiPad, eu vou, circulo o que eu preciso
+  fazer, faço a anotação, clico num botãozinho enviar, você já vê o que eu te mandei e aí você faz as correções". Pela descrição, tocar em **Enviar** já
+  põe a IA para trabalhar. Proposta do Claude: primeiro item da 3.1. Falta o usuário confirmar a ordem.
 
 ### B. IA administradora (orquestrador)
 - A pessoa escolhe uma IA como administradora. Ela divide o trabalho, manda cada parte para outra IA (fazer, revisar, dar opinião), dizendo
