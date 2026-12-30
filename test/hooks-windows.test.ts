@@ -384,7 +384,7 @@ test("claude-hook no Windows: isSameEntryPath (c: vs C:, / vs \\), caminho real 
 
   // Executa o comando gerado em modo win32 num caminho REAL com espaço e acento usando o Node atual (`process.execPath`),
   // provando que o hook roda de verdade e falha fechado (saída vazia, exit 0) quando o termpad não responde.
-  const spacedProject = join(newDir("spaced"), "Nome Com Espaço");
+  const spacedProject = join(newDir("spaced"), "Nome & Espaço");
   mkdirSync(spacedProject, { recursive: true });
   cpSync(join(projectRoot, "src"), join(spacedProject, "src"), { recursive: true });
   cpSync(join(projectRoot, "package.json"), join(spacedProject, "package.json"));
@@ -417,6 +417,7 @@ test("claude-hook no Windows: isSameEntryPath (c: vs C:, / vs \\), caminho real 
     const rAgy = spawnSync("cmd.exe", ["/c", cmdFor("candidate agy")], {
       input: JSON.stringify({ hookEventName: "PreToolUse", toolCall: { name: "run_command", args: { CommandLine: "dir" } } }),
       encoding: "utf8",
+      windowsVerbatimArguments: true, // como o agy de verdade chama (conferido na VM)
       env: hookEnv,
     });
     assert.equal(rAgy.status, 0, rAgy.stderr);

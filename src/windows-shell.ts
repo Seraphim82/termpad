@@ -34,13 +34,11 @@ export const REFRESH_PATH = [
 /**
  * Marcadores do PowerShell (OSC 133), no mesmo formato de shell/termpad-blocks.zsh, mais `d` (pasta, em base64) e `r=1` (sabe avisar
  * quando um comando começa). Vai na linha de comando, e não num .ps1, porque o Windows de fábrica não roda scripts, e o TermPad não
- * mexe nessa proteção. O prompt e o PSReadLine da pessoa continuam funcionando: são chamados por dentro. A chave sai do ambiente
- * antes de qualquer programa abrir.
+ * mexe nessa proteção. O prompt e o PSReadLine da pessoa continuam funcionando: são chamados por dentro.
  */
 export const SHELL_MARKS = [
-  "if ($env:TERMPAD_BLOCKS_NONCE -match '^[0-9a-f]{32}$') { try {",
-  "$global:__tp = @{ k = $env:TERMPAD_BLOCKS_NONCE; e = [string][char]27 + ']133;'; b = [string][char]7; run = $false; r = 0; read = $null; sw = $null; err = $null; prompt = $function:prompt };",
-  "Remove-Item Env:TERMPAD_BLOCKS_NONCE;",
+  "if ($global:__tpKey -match '^[0-9a-f]{32}$') { try {",
+  "$global:__tp = @{ k = $global:__tpKey; e = [string][char]27 + ']133;'; b = [string][char]7; run = $false; r = 0; read = $null; sw = $null; err = $null; prompt = $function:prompt };",
   "function global:prompt {",
   // Erro novo do PowerShell = 1; sem erro novo, quem falhou foi um programa, e vale o código dele (que fica guardado do anterior).
   "$tpOk = $?; $tpCode = $global:LASTEXITCODE; $tp = $global:__tp; $tpEnd = ';k=' + $tp.k;",
@@ -66,10 +64,23 @@ export const SHELL_MARKS = [
   "$tpText = (& $tp.prompt) -join ''; $global:LASTEXITCODE = $tpCode;",
   "if (-not $tpText) { $tpText = 'PS> ' };",
   "$tpText + $tp.e + 'B' + $tpEnd + $tp.b }",
-  "} catch { } }",
+  "} catch { } }; Remove-Variable __tpKey -Scope Global -ErrorAction SilentlyContinue",
+].join(" ");
+
+/** Tira a chave dos marcadores do ambiente antes de qualquer programa abrir, inclusive os do perfil da pessoa. */
+export const TAKE_KEY = "$global:__tpKey = $env:TERMPAD_BLOCKS_NONCE; Remove-Item Env:TERMPAD_BLOCKS_NONCE -ErrorAction SilentlyContinue";
+
+/**
+ * O perfil da pessoa, na ordem do PowerShell. Quem carrega somos nós (`-NoProfile`), porque o PowerShell o carregaria antes de
+ * TAKE_KEY. A política de execução continua valendo: se ela barra o perfil, aparece o mesmo erro de sempre.
+ */
+export const LOAD_PROFILE = [
+  "foreach ($tpFile in $PROFILE.AllUsersAllHosts, $PROFILE.AllUsersCurrentHost, $PROFILE.CurrentUserAllHosts, $PROFILE.CurrentUserCurrentHost) {",
+  "if ($tpFile -and (Test-Path -LiteralPath $tpFile -PathType Leaf)) { . $tpFile } };",
+  "Remove-Variable tpFile -ErrorAction SilentlyContinue",
 ].join(" ");
 
 /** Argumentos da aba. Outro shell escolhido em TERMPAD_SHELL (cmd, Git Bash) abre sem argumentos nossos. */
 export function windowsShellArgs(shell: string): string[] {
-  return isPowerShell(shell) ? ["-NoLogo", "-NoExit", "-Command", `${REFRESH_PATH}; ${SHELL_MARKS}`] : [];
+  return isPowerShell(shell) ? ["-NoLogo", "-NoProfile", "-NoExit", "-Command", [TAKE_KEY, REFRESH_PATH, LOAD_PROFILE, SHELL_MARKS].join("; ")] : [];
 }

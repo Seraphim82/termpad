@@ -26,7 +26,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, win32 } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { isSameEntryPath } from "./claude-hook.ts";
@@ -78,7 +78,7 @@ export function checkCommand(
     const joiner = /^[A-Za-z]:[\\/]|^\\\\/.test(projectDir) ? win32.join : join;
     return `${winQuote(nodePath)} ${winQuote(joiner(projectDir, "src", "git-check.ts"))}`;
   }
-  return `${shellQuote(stableNodePath(nodePath))} ${shellQuote(join(projectDir, "src", "git-check.ts"))}`;
+  return `${shellQuote(stableNodePath(nodePath))} ${shellQuote(posix.join(projectDir, "src", "git-check.ts"))}`;
 }
 
 /** Bloco de instruções, com marcadores e quebra de linha no fim. */

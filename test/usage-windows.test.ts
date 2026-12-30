@@ -19,6 +19,9 @@ import {
   parseAgyUsageJson,
 } from "../src/usage.ts";
 
+/** Só vale pelo caminho fixo do Windows: pelo nome, um taskkill.exe da pasta atual seria aceito. */
+const isTaskkill = (command: string): boolean => win32.isAbsolute(command) && /\\System32\\taskkill\.exe$/i.test(command);
+
 const root = realpathSync(mkdtempSync(join(tmpdir(), "termpad-usage-win-")));
 after(() => rmSync(root, { recursive: true, force: true }));
 
@@ -89,6 +92,7 @@ function makeFakeChild(opts: {
     if (opts.stdout !== undefined) stdout.write(Buffer.from(opts.stdout, "utf8"));
     if (!opts.hang) {
       stdout.end();
+      emitter.emit("exit", opts.exitCode ?? 0, null);
       emitter.emit("close", opts.exitCode ?? 0, null);
     }
   });
@@ -291,7 +295,7 @@ test("execUsageCommand no Windows: windowsHide, sem detached, sem shell, e taskk
     isExecutable: isExe,
     spawnImpl: ((command: string, args?: readonly string[], options?: SpawnOptions) => {
       timeoutCalls.push({ command, args: [...(args ?? [])], options: options ?? {} });
-      if (command === "taskkill") {
+      if (isTaskkill(command)) {
         // Simula o taskkill encerrando a árvore do processo pendurado.
         hungChild?.kill();
         return makeFakeChild({ pid: 9001, exitCode: 0 });
@@ -302,7 +306,7 @@ test("execUsageCommand no Windows: windowsHide, sem detached, sem shell, e taskk
   });
   assert.equal(timedOut, null);
   assert.equal(timeoutCalls.length, 2);
-  assert.equal(timeoutCalls[1]!.command, "taskkill");
+  assert.ok(isTaskkill(timeoutCalls[1]!.command));
   assert.deepEqual(timeoutCalls[1]!.args, ["/PID", "7788", "/T", "/F"]);
   assert.equal(timeoutCalls[1]!.options.windowsHide, true);
   assert.equal(timeoutCalls[1]!.options.shell, undefined);
@@ -319,7 +323,7 @@ test("execUsageCommand no Windows: windowsHide, sem detached, sem shell, e taskk
     isExecutable: isExe,
     spawnImpl: ((command: string, args?: readonly string[], options?: SpawnOptions) => {
       floodCalls.push({ command, args: [...(args ?? [])], options: options ?? {} });
-      if (command === "taskkill") {
+      if (isTaskkill(command)) {
         floodChild?.kill();
         return makeFakeChild({ pid: 9002, exitCode: 0 });
       }
@@ -333,7 +337,7 @@ test("execUsageCommand no Windows: windowsHide, sem detached, sem shell, e taskk
     }) as unknown as typeof spawn,
   });
   assert.equal(flooded, null);
-  const tk = floodCalls.find((c) => c.command === "taskkill");
+  const tk = floodCalls.find((c) => isTaskkill(c.command));
   assert.ok(tk, "flood deve acionar taskkill");
   assert.deepEqual(tk.args, ["/PID", "8899", "/T", "/F"]);
   assert.equal(tk.options.windowsHide, true);
@@ -531,7 +535,7 @@ test("processo real e filho segurando stdout no modo win32: árvore inteira morr
     exe = join(dir, "agy.exe");
     symlinkSync(process.execPath, exe);
     spawnOverride = ((command: string, args?: readonly string[], options?: SpawnOptions) => {
-      if (command === "taskkill") {
+      if (isTaskkill(command)) {
         const list = [...(args ?? [])];
         taskkillCalls.push(list);
         assert.equal(options?.windowsHide, true);
@@ -571,3 +575,19 @@ test("processo real e filho segurando stdout no modo win32: árvore inteira morr
   assert.equal(isPidAlive(childPid), false, "processo filho continuou vivo");
 });
 
+
+test("taskkill que falha não deixa a consulta viva: encerra direto", async () => {
+  let direct = 0;
+  const out = await execUsageCommand({
+    executable: "C:\\x\\agy.exe", args: [], timeoutMs: 60, platform: "win32", isExecutable: () => true,
+    spawnImpl: ((command: string) => {
+      if (isTaskkill(command)) return makeFakeChild({ pid: 9003, exitCode: 128 });
+      const child = makeFakeChild({ pid: 7001, hang: true });
+      const kill = child.kill.bind(child);
+      child.kill = ((signal?: NodeJS.Signals) => { direct++; return kill(signal); }) as typeof child.kill;
+      return child;
+    }) as unknown as typeof spawn,
+  });
+  assert.equal(out, null);
+  assert.equal(direct, 1);
+});

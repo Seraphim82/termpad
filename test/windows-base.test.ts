@@ -1,5 +1,6 @@
 /** Base do Windows (roteiro 3.0, item 1, fase A): shell, PATH, caminhos e textos. Roda em qualquer sistema. */
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +13,7 @@ import { fixSpawnHelpers } from "../src/postinstall.ts";
 import { shellEnv } from "../src/pty.ts";
 import { isBlockedRelative, isUnsafeWindowsPath } from "../src/safe-path.ts";
 import { applyHostName } from "../src/static.ts";
-import { isPowerShell, REFRESH_PATH, SHELL_MARKS, windowsShell, windowsShellArgs } from "../src/windows-shell.ts";
+import { isPowerShell, LOAD_PROFILE, REFRESH_PATH, SHELL_MARKS, TAKE_KEY, windowsShell, windowsShellArgs } from "../src/windows-shell.ts";
 
 const PS5 = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 const PS7 = "C:\\Program Files\\PowerShell\\7\\pwsh.exe";
@@ -29,7 +30,7 @@ test("configuração no Windows ignora HOME e SHELL do Git Bash; no Mac e no Lin
   const w = loadConfig(ENV, { addresses: [], platform: "win32" });
   assert.match(w.shell, /powershell\.exe$|pwsh\.exe$/);
   assert.equal(w.cwd, ENV.USERPROFILE);
-  assert.deepEqual(w.shellArgs.slice(0, 3), ["-NoLogo", "-NoExit", "-Command"]);
+  assert.deepEqual(w.shellArgs.slice(0, 4), ["-NoLogo", "-NoProfile", "-NoExit", "-Command"]);
   assert.deepEqual(loadConfig({ ...ENV, TERMPAD_SHELL: "C:\\Windows\\System32\\cmd.exe" }, { addresses: [], platform: "win32" }).shellArgs, []);
   for (const platform of ["darwin", "linux"] as const) {
     const c = loadConfig({ HOME: "/casa", SHELL: "/bin/zsh", USERPROFILE: "x" }, { addresses: [], platform });
@@ -38,8 +39,8 @@ test("configuração no Windows ignora HOME e SHELL do Git Bash; no Mac e no Lin
 });
 
 test("texto passado ao PowerShell é fixo, sem aspas duplas nem quebra de linha", () => {
-  for (const text of [REFRESH_PATH, SHELL_MARKS]) assert.doesNotMatch(text, /["\r\n`]/);
-  assert.equal(windowsShellArgs(PS5).at(-1), `${REFRESH_PATH}; ${SHELL_MARKS}`);
+  for (const text of [TAKE_KEY, REFRESH_PATH, LOAD_PROFILE, SHELL_MARKS]) assert.doesNotMatch(text, /["\r\n`]/);
+  assert.equal(windowsShellArgs(PS5).at(-1), [TAKE_KEY, REFRESH_PATH, LOAD_PROFILE, SHELL_MARKS].join("; "));
 });
 
 test("nome da aba: PowerShell 1, tratado como automático ao reabrir", () => {
@@ -78,7 +79,10 @@ test("pastas com segredo são barradas com qualquer barra, caixa e ponto no fim"
 
 test("chave privada é reconhecida com as barras do Windows", () => {
   for (const p of ["C:\\Users\\Ana\\id_rsa", "proj\\id_ed25519", "C:\\x\\id_rsa.", "proj/id_rsa", "proj\\.env"]) assert.equal(isProtectedFile(p, "win32"), true, p);
-  assert.equal(isProtectedFile("proj\\main.ts", "win32"), false);
+  // O fluxo do NTFS abre o mesmo arquivo: o cartão de aprovação mostraria o segredo.
+  for (const p of ["C:\\Users\\Ana\\id_rsa::$DATA", "proj\\.env::$DATA", "a.txt:oculto", "\\\\?\\C:\\x\\id_rsa::$DATA"]) assert.equal(isProtectedFile(p, "win32"), true, p);
+  for (const p of ["proj\\main.ts", "C:\\proj\\main.ts", "\\\\?\\C:\\proj\\main.ts"]) assert.equal(isProtectedFile(p, "win32"), false, p);
+  assert.equal(isProtectedFile("a:b.txt", "linux"), false);
   assert.equal(isProtectedFile("/casa/id_rsa", "darwin"), true);
 });
 
@@ -96,6 +100,25 @@ test("postinstall devolve a permissão ao ajudante e nunca derruba a instalaçã
     writeFileSync(join(pre, "darwin-arm64", "spawn-helper"), "", { mode: 0o644 });
     assert.equal(fixSpawnHelpers(dir), 1);
     if (process.platform !== "win32") assert.ok(statSync(join(pre, "darwin-arm64", "spawn-helper")).mode & 0o100);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("PowerShell de verdade: a chave sai do ambiente antes do perfil, e o perfil não impede os marcadores", { skip: process.platform !== "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad perfil & "));
+  try {
+    const key = "0123456789abcdef".repeat(2);
+    const profile = join(dir, "perfil.ps1");
+    writeFileSync(profile, "$global:tpPerfil = 1\r\n");
+    const child = "& $env:ComSpec /d /c set TERMPAD_BLOCKS_NONCE 2>$null; ";
+    const script = `${TAKE_KEY}; ${child}$PROFILE = @{ CurrentUserCurrentHost = '${profile}' }; ${REFRESH_PATH}; ${LOAD_PROFILE}; ${SHELL_MARKS}; ` +
+      "'chave=' + $global:__tp.k; 'sobra=' + [bool](Get-Variable __tpKey -Scope Global -ErrorAction SilentlyContinue); 'prompt=' + ([string]$function:prompt).Contains('__tp')";
+    const r = spawnSync(PS5, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], { encoding: "utf8", env: { ...process.env, TERMPAD_BLOCKS_NONCE: key } });
+    assert.doesNotMatch(r.stdout, /TERMPAD_BLOCKS_NONCE=/);
+    assert.match(r.stdout, new RegExp(`chave=${key}`));
+    assert.match(r.stdout, /sobra=False/);
+    assert.match(r.stdout, /prompt=True/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

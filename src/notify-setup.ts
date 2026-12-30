@@ -12,7 +12,7 @@
 import { tr } from "./idioma.ts";
 import { chmodSync, constants as fsConstants, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join, win32 } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { isSameEntryPath, parseHookAgent } from "./claude-hook.ts";
@@ -309,7 +309,7 @@ export function termpadHookCommandFor(
 ): (arg: string) => string {
   const isWin = platform === "win32";
   const resolvedNode = isWin ? nodePath : stableNodePath(nodePath);
-  const joiner = isWin && isWinDriveOrUnc(projectDir) ? win32.join : join;
+  const joiner = isWin && isWinDriveOrUnc(projectDir) ? win32.join : isWin ? join : posix.join;
   return (arg) => hookCommand(resolvedNode, joiner(projectDir, "src", HOOK_MARKER), arg, platform);
 }
 
@@ -376,10 +376,8 @@ export function installTermpadHooks(
 
 const defaultProjectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-function claudeSettingsFile(env: Record<string, string | undefined>, homeDir: string): string {
-  const custom = env.CLAUDE_CONFIG_DIR?.trim();
-  return join(custom ? custom : join(homeDir, ".claude"), "settings.json");
-}
+/** Mesmo arquivo que o botão de avisos (main.ts) e a desinstalação usam. */
+const claudeSettingsFile = (homeDir: string): string => join(homeDir, ".claude", "settings.json");
 
 async function defaultConfirm(question: string): Promise<boolean> {
   if (!process.stdin.isTTY) return false;
@@ -434,7 +432,7 @@ export async function setupNotify(opts: NotifyCliOptions): Promise<void> {
   const log = opts.log ?? console.log;
   const yes = opts.yes;
 
-  const settingsFile = claudeSettingsFile(env, homeDir);
+  const settingsFile = claudeSettingsFile(homeDir);
   const codexFile = codexHooksFile(env, homeDir);
   const agyFile = agyHooksFile(homeDir);
   const geminiFile = geminiSettingsFile(homeDir);
@@ -559,7 +557,7 @@ export async function removeNotify(opts: NotifyCliOptions): Promise<void> {
   const log = opts.log ?? console.log;
   const yes = opts.yes;
 
-  const settingsFile = claudeSettingsFile(env, homeDir);
+  const settingsFile = claudeSettingsFile(homeDir);
   const codexFile = codexHooksFile(env, homeDir);
   const agyFile = agyHooksFile(homeDir);
   const geminiFile = geminiSettingsFile(homeDir);

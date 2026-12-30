@@ -684,14 +684,20 @@ function killWindowsProcessTree(
 ): void {
   if (typeof pid === "number" && Number.isInteger(pid) && pid > 0) {
     try {
-      const killer = spawnFn("taskkill", ["/PID", String(pid), "/T", "/F"], {
+      // Caminho fixo: pelo nome, o Windows aceitaria um taskkill.exe da pasta atual.
+      const taskkill = win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+      const killer = spawnFn(taskkill, ["/PID", String(pid), "/T", "/F"], {
         stdio: "ignore",
         windowsHide: true,
       });
-      killer.on("error", () => {
+      const fallback = () => {
         try {
           fallbackKill();
         } catch {}
+      };
+      killer.on("error", fallback);
+      killer.on("exit", (code) => {
+        if (code !== 0) fallback();
       });
       killer.unref();
       return;
