@@ -13,6 +13,7 @@ import { WebSocket } from "ws";
 import { createServer } from "../src/server.ts";
 import {
   AGENT_PROMPT_CANDIDATE_MS,
+  AGENT_PROMPT_SCREEN_MS,
   agyAsksFor,
   ANSWER_KEYS,
   ApprovalStore,
@@ -376,7 +377,13 @@ const AGY_COMMAND = "Remove-Item 'C:\\Users\\Public\\teste-codex'";
 
 test("agyAsksFor: só o comando inteiro da pergunta vale", () => {
   assert.equal(agyAsksFor(AGY_QUESTION, AGY_COMMAND), true);
-  assert.equal(agyAsksFor(AGY_QUESTION.replace("Remove-Item ", "Remove-Item\r\n"), AGY_COMMAND), true, "quebra de linha da tela estreita");
+  assert.equal(agyAsksFor(AGY_QUESTION.replace("Remove-Item ", "Remove-Item\r\n"), AGY_COMMAND), false, "quebrado na tela: não dá para saber se havia espaço");
+  const ask = (c: string) => `Requesting permission for:\r\n   ${c}\r\n\r\nRun this command?\r\n`;
+  assert.equal(agyAsksFor(ask('Remove-Item "C:\\dados\\ab"'), 'Remove-Item "C:\\dados\\a b"'), false, "espaço faz outro alvo");
+  assert.equal(agyAsksFor(ask("rm a  b"), "rm a b"), false);
+  assert.equal(agyAsksFor(ask("rm\x1b[1Ca"), "rm a"), true, "espaço desenhado como salto do cursor");
+  assert.equal(agyAsksFor(ask("rm a\x1b[5;9Hb"), "rm ab"), false, "texto montado em outro lugar da tela");
+  assert.equal(agyAsksFor(ask("ls") + ask("rm a"), "ls"), false, "só a última pergunta vale");
   assert.equal(agyAsksFor(AGY_QUESTION, "Remove-Item"), false, "só o começo");
   assert.equal(agyAsksFor(AGY_QUESTION, "Remove-Item 'C:\\Users\\Public'"), false, "outra pasta");
   assert.equal(agyAsksFor(`● Ran (${AGY_COMMAND})`, AGY_COMMAND), false, "comando na tela, sem pergunta");
@@ -404,6 +411,22 @@ test("agy no modo auto: demorou mais de 3 s para perguntar; o cartão abre se a 
   assert.equal(card(other.msgs), undefined, "a tela pergunta por outro comando");
   assert.equal(card(answered.msgs), undefined, "já respondida");
   for (const t of [same, other, answered]) t.ws.close();
+});
+
+test("agy: a espera de uma pergunta não abre cartão na pergunta seguinte, nem depois de uma tecla sua", async () => {
+  const [next, typedHere] = [await openTab(), await openTab()];
+  for (const t of [next, typedHere]) await postPrompt({ session: t.id, agent: "agy", tool: "run_command", detail: AGY_COMMAND });
+  await sleep(AGENT_PROMPT_CANDIDATE_MS + 150);
+  for (const t of [next, typedHere]) t.pty.emit(osc("state=blocked:kind=permission"));
+  // Respondeu a primeira e o agy já pergunta outra coisa, tudo antes da próxima conferência.
+  next.pty.emit(AGY_QUESTION + osc("state=working") + osc("state=blocked:kind=permission"));
+  typedHere.ws.send(JSON.stringify({ t: "i", d: "3" }));
+  for (let i = 0; i < 40 && !typedHere.pty.written.includes("3"); i++) await sleep(10);
+  assert.ok(typedHere.pty.written.includes("3"));
+  typedHere.pty.emit(AGY_QUESTION);
+  await sleep(AGENT_PROMPT_SCREEN_MS + 300);
+  for (const t of [next, typedHere]) { assert.equal(card(t.msgs), undefined); t.ws.close(); }
+  assert.deepEqual(typed(next.pty), []);
 });
 
 test("Gemini: aviso do hook abre o cartão na hora, sem 'Permitir'; allow é recusado e Negar digita Esc", async () => {

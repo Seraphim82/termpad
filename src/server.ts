@@ -361,16 +361,25 @@ export function createServer(opts: ServerOptions): TermpadServer {
   // e o OSC 7501 `blocked:permission` diz quando o próprio agy parou para perguntar.
   const agyCandidates = new Map<string, { tool: string; detail: string; diff?: ApprovalDiff; at: number }>();
   const agyStatus = new Map<string, AgyStatus>();
+  /** Muda a cada estado novo do agy e a cada tecla sua na aba: o que esperava pela pergunta anterior não vale mais. */
+  const agyTurn = new Map<string, number>();
+  const nextAgyTurn = (id: string): number => {
+    const n = (agyTurn.get(id) ?? 0) + 1;
+    agyTurn.set(id, n);
+    return n;
+  };
   sessions.onChange((change) => {
     if (change.type === "closed") {
       agyCandidates.delete(change.id);
       agyStatus.delete(change.id);
+      agyTurn.delete(change.id);
     }
   });
   sessions.onAgyStatus((id, status) => {
     const prev = agyStatus.get(id);
     if (status === prev) return;
     agyStatus.set(id, status);
+    const turn = nextAgyTurn(id);
     const type = status === "working" ? "start" : status === "done" || status === "failed" ? "stop" : status;
     // Saiu da pergunta (respondeu no terminal, o agy seguiu): o cartão perde o sentido e nada é digitado.
     // Cancela antes do estado novo para um `idle` não voltar a "rodando".
@@ -388,13 +397,13 @@ export function createServer(opts: ServerOptions): TermpadServer {
     agyCandidates.delete(id);
     const age = cand ? Date.now() - cand.at : Infinity;
     if (cand && age <= AGENT_PROMPT_SLOW_MS) {
-      const open = () => void openKeyApproval(session, { session: id, agent: "agy", tool: cand.tool, detail: cand.detail, ...(cand.diff ? { diff: cand.diff } : {}) });
+      const open = () => void openKeyApproval(session, { session: id, agent: "agy", tool: cand.tool, detail: cand.detail, ...(cand.diff ? { diff: cand.diff } : {}) }, turn);
       if (age <= AGENT_PROMPT_CANDIDATE_MS) return open();
       // O agy demorou a perguntar: o cartão só abre se a tela pergunta por este mesmo comando.
       const from = session.outputEnd;
       const until = Date.now() + AGENT_PROMPT_SCREEN_MS;
       const check = () => {
-        if (sessions.get(id) !== session || agyStatus.get(id) !== "permission") return; // já respondeu ou fechou
+        if (sessions.get(id) !== session || agyTurn.get(id) !== turn) return; // já respondeu, fechou ou é outra pergunta
         if (approvals.pendingFor(id).length > 0) return;
         if (agyAsksFor(session.outputSince(from), cand.detail)) return open();
         if (Date.now() >= until) return deliverNotice(session, "waiting", "agy");
@@ -422,7 +431,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
    * a tecla da própria pergunta (ANSWER_KEYS) na aba. Prazo vencido, pedido cancelado (tecla sua na
    * aba, a aba fechou) ou o agy que já saiu da pergunta = nada é digitado.
    */
-  async function openKeyApproval(session: Session, req: ApprovalRequestBody): Promise<void> {
+  async function openKeyApproval(session: Session, req: ApprovalRequestBody, turn?: number): Promise<void> {
     const keys = ANSWER_KEYS[req.agent];
     if (!keys) return;
     const startedAt = Date.now();
@@ -435,7 +444,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
         agents.apply(session.id, { type: "approval-done", agent: req.agent, outcome, pendingLeft: approvals.pendingFor(session.id).length });
         live.approvalDone(view!.id, outcome);
         const key = outcome === "allow" ? keys.allow : outcome === "deny" ? keys.deny : null;
-        const stillAsking = req.agent !== "agy" || agyStatus.get(session.id) === "permission";
+        const stillAsking = req.agent !== "agy" || (agyStatus.get(session.id) === "permission" && agyTurn.get(session.id) === turn);
         if (key && stillAsking) live.write(key);
       }
     });
@@ -1631,7 +1640,10 @@ export function createServer(opts: ServerOptions): TermpadServer {
       if (msg?.t === "i") {
         // A pergunta também aparece no terminal: tecla digitada na aba = respondeu lá. O pedido
         // no iPad perde o sentido (o hook sai sem decidir; quem vale é a resposta do terminal).
-        if (isUserKeystroke(msg.d)) approvals.cancelSession(session.id);
+        if (isUserKeystroke(msg.d)) {
+          approvals.cancelSession(session.id);
+          if (agyTurn.has(session.id)) nextAgyTurn(session.id);
+        }
         session.write(msg.d);
       }
       else if (msg?.t === "r") session.resize(msg.cols, msg.rows);

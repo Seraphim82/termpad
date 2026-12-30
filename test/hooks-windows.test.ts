@@ -24,6 +24,7 @@ import {
 } from "../src/agents-setup.ts";
 import { approvalHookOutput, isSameEntryPath } from "../src/claude-hook.ts";
 import {
+  addTermpadHooks,
   AGY_HOOK_GROUP,
   agyHooksFile,
   CODEX_HOOK_EVENTS,
@@ -31,6 +32,7 @@ import {
   HOOK_EVENTS,
   hookCommand,
   removeNotify,
+  removeTermpadHooks,
   SettingsFormatError,
   setupNotify,
   termpadHookCommandFor,
@@ -393,6 +395,7 @@ test("claude-hook no Windows: isSameEntryPath (c: vs C:, / vs \\), caminho real 
   const approveCmd = cmdFor("approve");
   const hookEnv = {
     PATH: process.env.PATH ?? "",
+    ...(process.env.SystemRoot ? { SystemRoot: process.env.SystemRoot } : {}),
     TERMPAD_NOTIFY_URL: "http://127.0.0.1:1/api/notify",
     TERMPAD_NOTIFY_KEY: "chave-efemera",
     TERMPAD_SESSION: "1b4e28ba-2fa1-4d3b-9c3a-0123456789ab",
@@ -539,3 +542,35 @@ test("claude-hook em caminho com espaço: allow, deny e fail-closed (500 / none)
   assert.equal((await runApprove()).stdout, "");
 });
 
+
+/** Tudo o que o PowerShell e o `cmd` interpretariam, num nome de pasta que o Windows aceita. */
+const ODD = "Ana$HOME $(exit 7) %TEMP% a`b & c^d 'e'";
+
+test("Codex no Windows: caminho com $, crase, % e & vai codificado, é reconhecido e sai na remoção", () => {
+  const command = hookCommand("C:\\n\\node.exe", `C:\\${ODD}\\src\\claude-hook.ts`, "approve codex", "win32");
+  assert.match(command, /powershell\.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand [A-Za-z0-9+/=]+$/);
+  assert.equal(Buffer.from(command.split(" ").at(-1)!, "base64").toString("utf16le"),
+    `& 'C:\\n\\node.exe' 'C:\\${ODD.replaceAll("'", "''")}\\src\\claude-hook.ts' approve codex; exit $LASTEXITCODE`);
+  const once = addTermpadHooks({}, () => command, { PermissionRequest: "approve codex" });
+  assert.equal(addTermpadHooks(once.settings, () => command, { PermissionRequest: "approve codex" }).changed, false, "não duplica");
+  assert.ok(!JSON.stringify(removeTermpadHooks(once.settings).settings).includes("EncodedCommand"));
+});
+
+test("Windows de verdade: o comando do Codex chega ao hook pelo PowerShell e pelo cmd, com caminho comum ou estranho", { skip: process.platform !== "win32" }, () => {
+  const ps = win32.join(process.env.SystemRoot!, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  for (const name of ["Pasta Comum", ODD]) {
+    const dir = join(newDir("codex-real"), name);
+    mkdirSync(dir, { recursive: true });
+    const hook = join(dir, "claude-hook.ts");
+    writeFileSync(hook, 'let d = ""; process.stdin.on("data", (c) => (d += c)).on("end", () => console.log(JSON.stringify([process.argv.slice(2), d.trim()])));');
+    const command = hookCommand(process.execPath, hook, "approve codex", "win32");
+    const runs = {
+      powershell: spawnSync(ps, ["-NoProfile", "-Command", command], { input: '{"a":"ção"}', encoding: "utf8" }),
+      cmd: spawnSync("cmd.exe", ["/d", "/s", "/c", `"${command}"`], { input: '{"a":"ção"}', encoding: "utf8", windowsVerbatimArguments: true }),
+    };
+    for (const [shell, r] of Object.entries(runs)) {
+      assert.equal(r.status, 0, `${shell} ${name}: ${r.stderr}`);
+      assert.deepEqual(JSON.parse(r.stdout), [["approve", "codex"], '{"a":"ção"}'], `${shell} ${name}`);
+    }
+  }
+});

@@ -184,6 +184,11 @@ O que fazer:
   Windows 11 pode abrir a sessão da pessoa sozinho e deixá-la bloqueada; o TermPad ligou aí, 1 min antes de ela entrar. Conferir se os guias
   dizem isso; depois de "Desligar" ou queda de energia, o esperado é só ligar quando a pessoa entrar (não provado).
 - ✅ "Novo projeto" com o Claude de verdade e aviso do ntfy com o iPad bloqueado: conferidos no iPad com o Windows.
+- ✅ **Revisão do Codex nos commits de 2026-12-30** (b9f26b9 a d9e128c): 4 achados graves, todos corrigidos com teste. (1) A comparação do cartão do agy
+  ignorava espaços e podia trocar o alvo; agora é letra por letra, e comando quebrado em duas linhas na tela só avisa, sem botões. (2) A espera
+  de uma pergunta podia abrir o cartão na pergunta seguinte; agora cada pergunta tem a sua vez, que uma tecla ou estado novo encerra. (3) Pasta
+  com `$`, crase, `%` ou `&` no nome era interpretada pelo PowerShell no aviso do Codex; agora o caminho vai codificado. (4) A vigia da pasta da
+  chave só ligava no serviço; agora liga também com `npm start`.
 - iPad com o Windows, 2026-12-30: aprovados a troca pela linha única, a pergunta na aba nova, os blocos 📦 e o cartão de aprovação do Claude.
 - ✅ **Cartão do Codex não aparecia no Windows** ("hook exited with code 1", visto no iPad): o Codex 0.180 roda os avisos no PowerShell, e o
   comando começava com aspas, que ali é erro. Agora começa pelo `cmd.exe`, que vale no PowerShell e no `cmd`. O ajuste do `codex:setup` também

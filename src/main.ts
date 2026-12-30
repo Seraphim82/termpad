@@ -38,7 +38,7 @@ if (process.env.TERMPAD_DAEMON === "1") {
   hardenLogPermissions(logDir);
 }
 const token = config.token ?? loadOrCreateToken(config.tokenFile);
-if (process.platform === "win32" && process.env.TERMPAD_DAEMON === "1") {
+if (process.platform === "win32") {
   keepStatePrivate({
     dir: dirname(config.tokenFile),
     tokenFile: config.tokenFile,
