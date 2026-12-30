@@ -1,20 +1,21 @@
-/** Small bounded supervisor, launched inside a kill-on-close Windows job. */
+/** IPC supervisor with bounded backoff and periodic recovery. */
 import { spawn } from 'node:child_process';
-import { appendFileSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { rotateLogIfOversized } from './launchd.ts';
+import { loadConfig } from './config.ts';
 import { tr } from './idioma.ts';
 import { readFrame, validRequest, portAccepts } from './windows-control.ts';
-import { PowerShell, QUERY_PROCESS, matchesIdentity, windowsQuote, type Identity } from './windows-service-tools.ts';
+import { PowerShell, QUERY_PROCESS, type Identity } from './windows-service-tools.ts';
 
 export function servicePlatform(platform: string): 'windows' | 'linux' | 'mac' | 'unsupported' {
   return platform === 'win32' ? 'windows' : platform === 'linux' ? 'linux' : platform === 'darwin' ? 'mac' : 'unsupported';
 }
-export function restartDelay(failures: number, uptime: number): number | null {
+export function restartDelay(failures: number, uptime: number): number {
   if (uptime >= 120_000) return 1000;
-  return failures >= 8 ? null : Math.min(30_000, 1000 * 2 ** failures);
+  return failures >= 8 ? 300000 : Math.min(30_000, 1000 * 2 ** failures);
 }
 export type WindowsServiceConfig = {
   secret: string; pipe: string; version: 1; taskName: string; sid: string; node: string; supervisor: string; entry: string;
@@ -32,12 +33,13 @@ export function saveRuntime(path: string, runtime: Runtime): void {
 
 export async function supervise(configPath: string): Promise<void> {
   const c = readJson<WindowsServiceConfig>(configPath);
+  if (existsSync(join(c.dir,'stop'))) return;
   const ps = new PowerShell();
   const self = ps.json<Identity>(QUERY_PROCESS, { pid: process.pid });
   const runtime: Runtime = { supervisor: self, server: null, state: 'starting' };
   const publish = () => saveRuntime(join(c.dir, 'runtime.json'), runtime);
   let child: ReturnType<typeof spawn> | null = null;
-  let stopping = false; let failures = 0; let timer: NodeJS.Timeout | undefined;
+  let stopping = false; let failures = 0; let warned = false; let timer: NodeJS.Timeout | undefined;
   const log = (message: string) => {
     const file = join(c.logDir, 'supervisor.log'); rotateLogIfOversized(file);
     appendFileSync(file, new Date().toISOString() + ' ' + message + '\n');
@@ -56,7 +58,8 @@ export async function supervise(configPath: string): Promise<void> {
       if (value.command === 'stop') { socket.end(JSON.stringify({stopping: true, pid: process.pid}) + '\n'); stop(); }
       else void (async () => {
         const alive = !!child && child.exitCode === null && !!child.pid;
-        const running = alive && await portAccepts(c.env.TERMPAD_HOST || '127.0.0.1', Number(c.env.TERMPAD_PORT || 7681));
+        const config=loadConfig({...process.env,...c.env,USERPROFILE:dirname(c.logDir)});
+        const running = alive && await portAccepts(config.host,config.port);
         socket.end(JSON.stringify({installed: true, running, state: running ? 'running' : runtime.state === 'running' ? 'starting' : runtime.state, pid: child?.pid, supervisorPid: process.pid}) + '\n');
       })().catch(() => socket.destroy());
     });
@@ -66,6 +69,7 @@ export async function supervise(configPath: string): Promise<void> {
   process.on('SIGTERM', stop); process.on('SIGINT', stop);
   const launch = () => {
     if (stopping) return;
+    if (!existsSync(configPath) || existsSync(join(c.dir,'stop'))) { lock.close(); return; }
     const started = Date.now(); runtime.state = 'starting'; runtime.server = null; publish();
     child = spawn(c.node, ['--import', pathToFileURL(join(dirname(c.supervisor), 'windows-parent.ts')).href, c.entry], {
       cwd: c.cwd, windowsHide: true, shell: false, stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
@@ -81,9 +85,13 @@ export async function supervise(configPath: string): Promise<void> {
       if (stopping) return;
       const uptime = Date.now() - started; const delay = restartDelay(failures,uptime);
       failures = uptime >= 120000 ? 0 : failures + 1;
-      runtime.server = null; runtime.state = delay === null ? 'failed' : 'backoff'; publish();
-      if (delay === null) { log(tr('Muitas quedas; serviço parado. Confira server.err.log.', 'Too many crashes; service stopped. Check server.err.log.')); lock.close(); }
-      else { log(tr('Servidor caiu; aguardando nova tentativa.', 'Server exited; waiting to retry.')); timer = setTimeout(launch,delay); }
+      if (uptime >= 120000) warned=false;
+      runtime.server = null; runtime.state = 'backoff'; publish();
+      if (delay === 300000) {
+        if (!warned) log(tr('Muitas quedas; tentarei a cada 5 minutos. Confira server.err.log.', 'Too many crashes; retrying every 5 minutes. Check server.err.log.'));
+        warned=true;
+      } else log(tr('Servidor caiu; aguardando nova tentativa.', 'Server exited; waiting to retry.'));
+      timer = setTimeout(launch,delay);
     };
     child.once('error',exited); child.once('exit',exited);
   };

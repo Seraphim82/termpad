@@ -16,9 +16,9 @@ export class PowerShell {
     this.executable = win32.join(systemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
     this.execute = execute;
   }
-  json<T = unknown>(script: string, data: unknown): T {
+  json<T = unknown>(script: string, data: unknown, timeout = 6000): T {
     const r = this.execute(this.executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(PS_PREFIX + script)], {
-      encoding: 'utf8', input: JSON.stringify(data), windowsHide: true, shell: false, timeout: 6000, maxBuffer: 4 * 1024 * 1024,
+      encoding: 'utf8', input: JSON.stringify(data), windowsHide: true, shell: false, timeout: script.includes('WaitForExit(') ? Math.max(timeout, 35000) : timeout, maxBuffer: 4 * 1024 * 1024,
     });
     // Do not expose stderr: it may include PowerShell input (including private paths/data).
     if (r.status !== 0) throw new Error(tr('O Windows não concluiu a operação do serviço.', 'Windows could not complete the service operation.'));
@@ -38,12 +38,6 @@ export function matchesIdentity(expected: Identity, actual: Identity | null): bo
     !!expected.started && expected.started === actual.started && !!expected.executable &&
     expected.executable.toLowerCase() === actual.executable?.toLowerCase();
 }
-/** Injectable reference algorithm, also enforced atomically with a held process handle in STOP_TREE. */
-export function stopOwnedTree(id: Identity, query: (pid: number) => Identity | null, kill: (pid: number) => void): void {
-  if (!matchesIdentity(id, query(id.pid))) return;
-  kill(id.pid);
-  if (matchesIdentity(id, query(id.pid))) throw new Error(tr('Não foi possível parar o serviço.', 'Could not stop the service.'));
-}
 export const IDENTITY_FUNCTION = `
 function Identity($pidValue) {
   $p=Get-CimInstance Win32_Process -Filter ("ProcessId="+[int]$pidValue)
@@ -53,11 +47,6 @@ function Identity($pidValue) {
 }
 `;
 export const QUERY_PROCESS = IDENTITY_FUNCTION + `ConvertTo-Json -Compress -InputObject (Identity $d.pid)`;
-export const QUERY_LISTENER = `
-$found=@(Get-NetTCPConnection | Where-Object { $_.State -eq 'Listen' -and $_.OwningProcess -eq $d.pid -and $_.LocalPort -eq $d.port })
-($found.Count -gt 0) | ConvertTo-Json -Compress
-`;
-export const CURRENT_SID = `[Security.Principal.WindowsIdentity]::GetCurrent().User.Value | ConvertTo-Json -Compress`;
 /** A new DACL, protected against inheritance, grants only the current account. No translated names. */
 export const ACL_SCRIPT = `
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
@@ -80,7 +69,7 @@ foreach ($path in $d.paths) {
  }
 }
 `;
-export const TASK_REGISTER = `
+const TASK_CHECK = `
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
 $sha=[Security.Cryptography.SHA256]::Create()
 $name='TermPad-'+([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($sid))).Replace('-','').ToLower().Substring(0,24))
@@ -89,16 +78,27 @@ $old=Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\\' -and $_.TaskName -e
 if ($old) {
  $uid=$old.Principal.UserId
  if ($uid -notmatch '^S-1-') { $uid=([Security.Principal.NTAccount]::new($uid)).Translate([Security.Principal.SecurityIdentifier]).Value }
- $current=$old.Actions[0].Execute -ieq $d.conhost -and $old.Actions[0].Arguments -ceq $d.arguments
+ $current=$old.Actions[0].Execute -ieq $d.conhost -and $old.Actions[0].Arguments -ceq $d.arguments -and $old.Actions[0].WorkingDirectory -ceq $d.config.cwd
  $legacy=$old.Actions[0].Execute -ieq ($env:SystemRoot+'\\System32\\wscript.exe') -and $old.Actions[0].Arguments -ceq $d.legacyArgs
- if ($uid -ne $sid -or (!$current -and !$legacy)) { throw 'Task collision' }
+ $previous=$d.previousArguments -and $old.Actions[0].Execute -ieq $d.conhost -and $old.Actions[0].Arguments -ceq $d.previousArguments -and $old.Actions[0].WorkingDirectory -ceq $d.previousCwd
+ if ($old.Actions.Count -ne 1 -or $uid -ne $sid -or (!$current -and !$legacy -and !$previous)) { throw 'Task collision' }
 }
+`;
+export const TASK_VALIDATE = TASK_CHECK + `
+@{xml=$(if ($old) { Export-ScheduledTask -TaskName $name } else { $null });name=$name} | ConvertTo-Json -Compress
+`;
+export const TASK_RESTORE = `
+if ($d.xml) { Register-ScheduledTask -TaskName $d.name -Xml $d.xml -Force | Out-Null; Start-ScheduledTask -TaskName $d.name }
+$true | ConvertTo-Json
+`;
+export const TASK_REGISTER = TASK_CHECK + `
 [IO.File]::WriteAllText($d.configPath,($d.config | ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
 $a=New-ScheduledTaskAction -Execute $d.conhost -Argument $d.arguments -WorkingDirectory $d.config.cwd
 $t=New-ScheduledTaskTrigger -AtLogOn -User $sid
+$repeat=New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 5)
 $p=New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
 $s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
-Register-ScheduledTask -TaskName $name -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null
+Register-ScheduledTask -TaskName $name -Action $a -Trigger @($t,$repeat) -Principal $p -Settings $s -Force | Out-Null
 Start-ScheduledTask -TaskName $name
 $true | ConvertTo-Json
 `;
@@ -112,8 +112,6 @@ if ($t.Count -eq 0) { 'null' } else {
 }
 `;
 export const TASK_START = `Start-ScheduledTask -TaskName $d.name; $true | ConvertTo-Json`;
-export const TASK_DISABLE = `Disable-ScheduledTask -TaskName $d.name | Out-Null; $true | ConvertTo-Json`;
-export const TASK_DELETE = `Unregister-ScheduledTask -TaskName $d.name -Confirm:$false; $true | ConvertTo-Json`;
 /** Keep a handle open between validation and taskkill: PID cannot be recycled in that interval. */
 export const STOP_TREE = IDENTITY_FUNCTION + `
 $held=$null

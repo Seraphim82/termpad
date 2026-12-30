@@ -1,5 +1,5 @@
 /** Per-user scheduled task. All Windows operations are injectable for tests on other hosts. */
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { dirname, join, win32 } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -14,8 +14,8 @@ import { randomBytes, createHash } from 'node:crypto';
 import { controlRequest } from './windows-control.ts';
 import { readJson, type Runtime, type WindowsServiceConfig } from './windows-supervisor.ts';
 import {
-  ACL_SCRIPT, CURRENT_SID, matchesIdentity, PowerShell, QUERY_PROCESS, QUERY_LISTENER, STOP_TREE,
-  IDENTITY_FUNCTION, TASK_DELETE, TASK_DISABLE, TASK_QUERY, TASK_REGISTER, TASK_START, taskNameForSid, windowsQuote, type Identity,
+  ACL_SCRIPT, PowerShell, STOP_TREE, QUERY_PROCESS,
+  IDENTITY_FUNCTION, TASK_QUERY, TASK_REGISTER, TASK_VALIDATE, TASK_RESTORE, TASK_START, windowsQuote, type Identity,
 } from './windows-service-tools.ts';
 
 export function windowsServiceDir(home = homedir()): string { return join(home, '.termpad', 'windows-service'); }
@@ -56,19 +56,20 @@ export class WindowsService {
   }
   async stop(remove:boolean): Promise<void> {
     const c=this.config(); if (!c) return;
-    let stopped=false;
+    if (existsSync(this.dir)) writeFileSync(join(this.dir,'stop'),'stop');
+    let stopped=false; let absent=false;
     try {
       const reply=await controlRequest<{pid:number}>(c.pipe,c.secret,'stop');
       for (let i=0;i<15;i++) {
         await this.sleep(100);
         try { process.kill(reply.pid,0); } catch (e) { if ((e as NodeJS.ErrnoException).code==='ESRCH') { stopped=true; break; } }
       }
-    } catch { /* authenticated control unavailable: use verified emergency identities */ }
+    } catch (error) { absent=['ENOENT','ECONNREFUSED'].includes((error as NodeJS.ErrnoException).code ?? ''); }
     const r=this.runtime();
     const ids=r ? [r.supervisor,...(r.server?[r.server]:[])] : [];
     let script='';
     if (!stopped) {
-      if (!r) throw new Error(tr('Parada: identidade indisponível; arquivos mantidos.', 'Stop: identity unavailable; files kept.'));
+      if (!r && !absent) throw new Error(tr('Parada: identidade indisponível; arquivos mantidos.', 'Stop: identity unavailable; files kept.'));
       for (const id of ids) {
         if (id.executable.toLowerCase()!==c.node.toLowerCase()) throw new Error('Stop: executable mismatch');
         script += `& { $d=($payload.ids[${ids.indexOf(id)}]); ${STOP_TREE} } | Out-Null\n`;
@@ -93,12 +94,13 @@ if ($t) { Stop-ScheduledTask -TaskName $payload.name; Unregister-ScheduledTask -
   }
   async start(): Promise<void> {
     const c=this.config(); if(!c) throw new Error('Start: not installed');
+    rmSync(join(this.dir,'stop'),{force:true});
     this.ps.json(TASK_START,{name:c.taskName}); await this.waitStarted();
   }
   async restart():Promise<void> { await this.stop(false); await this.start(); }
   async install(serviceEnv:Record<string,string>):Promise<void> {
     this.deadline=Date.now()+18000;
-    if(this.config()) await this.stop(false);
+    const previous=this.config();
     const c:WindowsServiceConfig={version:1,taskName:'',sid:'',secret:randomBytes(32).toString('hex'),
       pipe:'\\\\.\\pipe\\TermPad-'+createHash('sha256').update(this.home.toLowerCase()).digest('hex').slice(0,24),
       node:this.node,supervisor:join(this.project,'src','windows-supervisor.ts'),entry:join(this.project,'src','main.ts'),
@@ -107,8 +109,22 @@ if ($t) { Stop-ScheduledTask -TaskName $payload.name; Unregister-ScheduledTask -
     for(const file of [this.configPath,join(c.logDir,'token')]) if(existsSync(file)) paths.push(file);
     const conhost=win32.join(win32.dirname(win32.dirname(win32.dirname(this.ps.executable))),'conhost.exe');
     const args='--headless '+[c.node,c.supervisor,this.configPath].map(windowsQuote).join(' ');
-    try { this.ps.json(ACL_SCRIPT+TASK_REGISTER,{paths,config:c,configPath:this.configPath,conhost,arguments:args,legacyArgs:windowsQuote(join(this.dir,'launch.vbs'))}); }
-    catch { throw new Error(tr('Instalação: falha ao preparar permissões ou registrar tarefa.', 'Install: failed to prepare permissions or register task.')); }
+    const data={paths,config:c,configPath:this.configPath,conhost,arguments:args,previousCwd:previous?.cwd,
+      previousArguments:previous ? '--headless '+[previous.node,previous.supervisor,this.configPath].map(windowsQuote).join(' ') : null,
+      legacyArgs:windowsQuote(join(this.dir,'launch.vbs'))};
+    // Check collision while the old service is still available. Keep the exact task XML for rollback.
+    const backup=this.ps.json<{xml:string|null;name:string}>(TASK_VALIDATE,{...data});
+    if(previous) await this.stop(false);
+    try { this.ps.json(ACL_SCRIPT+TASK_REGISTER,data); }
+    catch {
+      if(previous) {
+        writeFileSync(this.configPath,JSON.stringify(previous),{mode:0o600});
+        rmSync(join(this.dir,'stop'),{force:true});
+        try { this.ps.json(TASK_RESTORE,backup); }
+        catch { throw new Error(tr('Instalação falhou; configuração anterior restaurada, mas não consegui religar. Veja os logs.', 'Install failed; previous configuration restored, but restart failed. Check logs.')); }
+      }
+      throw new Error(tr('Instalação: falha ao registrar tarefa; configuração anterior preservada.', 'Install: registration failed; previous configuration preserved.'));
+    }
     for (const file of ['launch.vbs','bootstrap.json','server.json','stop']) rmSync(join(this.dir,file),{force:true});
     await this.waitStarted();
   }

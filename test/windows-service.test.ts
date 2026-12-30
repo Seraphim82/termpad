@@ -55,7 +55,7 @@ test('quote paths, PID reuse and bounded restart budget',()=>{
  assert.equal(windowsQuote('C:\\João & Maria\\'),'"C:\\João & Maria\\\\"');
  const id={pid:123,executable:'C:\\node.exe',started:'first'};
  assert.ok(matchesIdentity(id,id));assert.equal(matchesIdentity(id,{...id,started:'second'}),false);
- assert.deepEqual([0,1,2,8].map(n=>restartDelay(n,10)),[1000,2000,4000,null]);assert.equal(restartDelay(8,120000),1000);
+ assert.deepEqual([0,1,2,8].map(n=>restartDelay(n,10)),[1000,2000,4000,300000]);assert.equal(restartDelay(8,120000),1000);
 });
 test('PowerShell bootstrap carries private data on stdin only; localized errors fail closed',()=>{
  const ps=new PowerShell('C:\\Windows',(_file,args,o)=>{
