@@ -3347,9 +3347,12 @@ function openPreview(url) {
   }
   closePorts();
   activeTab.term.blur();
+  previewAway = true;
   return true;
 }
 
+/** Um site ficou na frente do terminal: ao voltar, confere o tamanho de novo. */
+let previewAway = false;
 const markSender = createMarkSender((path, init) => apiFetch(path, init));
 
 /** O app entrega a imagem marcada. @param {unknown} image @param {Record<string, unknown>} info */
@@ -5032,6 +5035,9 @@ function layoutBar() {
   return true;
 }
 new ResizeObserver(() => { if (layoutBar()) relayout(); }).observe(keyBar);
+// A barra também muda de altura sem a janela mudar (margem de baixo do iPad, ao girar ou com o teclado de um site na frente):
+// o terminal acompanha o próprio espaço, senão fica desenhado por cima dela.
+new ResizeObserver(() => relayout()).observe(termHost);
 for (const btn of document.querySelectorAll("#keys button[data-key]")) {
   onBarPress(btn, () => {
     const key = /** @type {HTMLElement} */ (btn).dataset.key ?? "";
@@ -5303,7 +5309,13 @@ g.termpadBridge = Object.freeze({
     setStatus("falha ao baixar arquivo no iPad", true);
     setTimeout(syncStatus, 3000);
   },
-  focus: () => activeTab?.term.focus(),
+  focus: () => {
+    if (previewAway) {
+      previewAway = false;
+      relayout();
+    }
+    activeTab?.term.focus();
+  },
 });
 
 // ---- Botão 🔔: avisos do Claude com o iPad bloqueado (Web Push no PWA, ntfy no app nativo) ----
