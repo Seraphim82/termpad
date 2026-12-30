@@ -171,6 +171,10 @@ O que fazer:
   outra forma, testada sem administrador. O motivo da falha também passou a aparecer na tela, e cada passo tem 20 s em vez de 6.
 - ⬜ **Fechar a pasta da chave também sem reinstalar:** o Codex pode reabrir `~/.termpad` cada vez que rodar na pasta da pessoa, e hoje o TermPad
   só fecha ao instalar ou atualizar. Conferir ao ligar o servidor e de tempos em tempos.
+- ⬜ **Tocar no aviso do ntfy abre o ntfy, não o TermPad** (visto no iPad, os três sistemas): o aviso vai sem endereço de toque. O app já aceita
+  `termpad://abrir?c=<computador>` (usado pelo "TP Avisos") e o ntfy do iPad abre o campo `click` (lido no código dele). Mandar esse campo, com o
+  computador certo quando houver HTTPS; em HTTP a impressão digital não existe hoje, então abre só o app. Nunca o endereço nem a chave.
+- ✅ "Novo projeto" com o Claude de verdade e aviso do ntfy com o iPad bloqueado: conferidos no iPad com o Windows.
 - iPad com o Windows, 2026-12-30: aprovados a troca pela linha única, a pergunta na aba nova, os blocos 📦 e o cartão de aprovação do Claude.
 - ✅ **Cartão do Codex não aparecia no Windows** ("hook exited with code 1", visto no iPad): o Codex 0.180 roda os avisos no PowerShell, e o
   comando começava com aspas, que ali é erro. Agora começa pelo `cmd.exe`, que vale no PowerShell e no `cmd`. O ajuste do `codex:setup` também
