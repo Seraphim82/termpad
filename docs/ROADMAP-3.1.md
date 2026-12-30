@@ -36,6 +36,20 @@ Regras:
 7. Sair da IA e enviar: recusa clara, e a marcação fica.
 8. Girar o iPad com a tela congelada: o desenho continua no lugar.
 
+9. Desenhar, fechar o app sem enviar e abrir o site de novo: o desenho e o texto voltam.
+10. Enviar, abrir o 🔌: a tela está em **Telas marcadas**. Mandar de novo, Aprovar e Descartar funcionam.
+
+### Nada se perde até a pessoa aprovar (pedido do usuário, 30/12)
+Se a energia cair, a IA reinicia sem saber o que faltava. Por isso:
+- O iPad salva o desenho e o texto sozinho, e apaga a cópia só depois de enviar ou descartar.
+- No computador, cada tela enviada fica em `<envios>/marcacoes/<projeto>/`, com a imagem, o pedido e uma linha em `marcacoes-pendentes.md`.
+- No 🔌, **Telas marcadas**: mandar de novo, continuar todas, aprovar, descartar. Quem limpa é o TermPad, depois da última aprovação; nunca a IA.
+
+**Feito (30/12), falta o iPad:** `src/marks.ts`, `test/marks.test.ts`, `test/marks-browser.ts` (Chrome).
+- Simulador: app encerrado à força no meio da marcação; ao reabrir, voltaram o traço, o texto e o código. Sem IA: recusa e guarda. Depois de enviar: site recarregado.
+- Testes passaram no Mac, no Linux e no Windows. Revisão do Codex: seis achados corrigidos.
+- Limite: site aberto pelo 🔌; PDF e imagem não entram.
+
 ## 2. ✅ Atualizar sem apagar arquivos da pessoa (achado do Codex na 3.0)
 `termpad update`, `install-linux.sh` e o `postinstall` do `.pkg` não podem apagar o que a pessoa guardou em `~/termpad`, nem trocar arquivos com o
 serviço ligado.

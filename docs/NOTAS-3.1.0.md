@@ -6,6 +6,8 @@
 - **Enviar**: a imagem e a anotação vão para a IA da aba, e ela já começa. **Revisar**: ela só dá a opinião.
 - **Terminal** volta ao terminal e guarda a marcação.
 - Se não houver uma IA aberta na aba, ou se ela estiver esperando uma resposta sua, nada é enviado e a marcação continua lá.
+- O desenho fica salvo no iPad até você enviar, mesmo se o app fechar.
+- Cada tela enviada fica guardada no computador até você aprovar. No 🔌, **Telas marcadas** tem **Mandar de novo**, **Continuar todas**, **Aprovar** e **Descartar**: se a energia cair, nada se perde.
 - O site aberto não recebe a chave nem os dados do TermPad. O endereço vai para a IA sem usuário, senha e parâmetros.
 
 É preciso atualizar o app do iPad e o servidor. No navegador, **Abrir** continua abrindo outra aba.

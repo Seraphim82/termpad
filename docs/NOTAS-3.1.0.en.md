@@ -6,6 +6,8 @@
 - **Enviar** (Send): the picture and the note go to the AI in that tab, and it starts right away. **Revisar** (Review): it only gives its opinion.
 - **Terminal** goes back to the terminal and keeps your marking.
 - If no AI is open in the tab, or if it is waiting for your answer, nothing is sent and your marking stays.
+- Your drawing stays saved on the iPad until you send it, even if the app closes.
+- Every screen you send is kept on the computer until you approve it. In 🔌, **Telas marcadas** (Marked screens) lets you send again, continue all, approve or discard: a power cut loses nothing.
 - The site never receives TermPad's key or data. Its address goes to the AI without user, password or parameters.
 
 Both the iPad app and the server need the update. In a browser, **Abrir** still opens another tab.
