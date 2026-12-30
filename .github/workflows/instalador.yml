@@ -49,7 +49,8 @@ jobs:
       # Só o que é do Windows ou vale nele: a suíte inteira usa permissões e shell do Mac e do Linux.
       - run: >-
           node --test test/windows-base.test.ts test/windows-service.test.ts test/windows-service-9c.test.ts test/ports-windows.test.ts
-          test/usage-windows.test.ts test/hooks-windows.test.ts test/install-windows.test.ts test/package-windows.test.ts test/pacote.test.ts
+          test/usage-windows.test.ts test/hooks-windows.test.ts test/install-windows.test.ts
+      - run: node --test test/package-windows.test.ts test/pacote.test.ts
       # O montador abre PowerShell pelo node-pty usando a conpty.dll do pacote.
       - run: npm run pacote -- win32-x64 pacotes
       - name: ZIP, SHA-256 e comando em pasta com caracteres especiais
