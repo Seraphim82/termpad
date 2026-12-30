@@ -177,7 +177,8 @@ export async function applyUpdate(projectDir: string, work: string, restart: () 
     return false;
   }
   const extras = readdirSync(previous).filter((n) => n !== ".DS_Store" && !existsSync(join(projectDir, n)));
-  restorePrevious(projectDir, previous, extras.length > 0, log);
+  const restored = restorePrevious(projectDir, previous, extras.length > 0, log);
+  if (!restored && extras.length) log(tr(`Seus arquivos estão nessa pasta: ${extras.slice(0, 3).join(", ")}${extras.length > 3 ? "…" : ""}`, `Your files are in that folder: ${extras.slice(0, 3).join(", ")}${extras.length > 3 ? "…" : ""}`));
   rmSync(work, { recursive: true, force: true });
   return true;
 }

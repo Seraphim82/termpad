@@ -29,9 +29,9 @@ export function preservePrevious(project: string, previous: string, external: bo
   return kept;
 }
 
-/** Only called after the new service has answered. Until all copies verify, the old tree is untouched. */
+/** Only called after the new service has answered. Until all copies verify, the old tree is untouched. False = whole tree kept aside. */
 export function restorePrevious(project: string, previous: string, external: boolean, log: (line: string) => void,
-  deps: { copy?: typeof copyFileSync } = {}): void {
+  deps: { copy?: typeof copyFileSync } = {}): boolean {
   let kept: string | undefined;
   try {
     assertRealPath(project); assertRealPath(previous);
@@ -100,9 +100,11 @@ export function restorePrevious(project: string, previous: string, external: boo
     }
     if (kept) log(`Arquivos anteriores preservados / Previous files preserved: ${kept}`);
     rmSync(previous,{recursive:true});
+    return true;
   } catch {
     // Partial destinations are harmless duplicates: never delete the source on an uncertain copy.
     if (present(previous)) preservePrevious(project,previous,external,log);
     if (kept) log(`Cópias parciais preservadas: ${kept}`);
+    return false;
   }
 }
