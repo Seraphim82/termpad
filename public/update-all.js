@@ -17,12 +17,14 @@ export function updateStartMessage(status, body) {
   if (status === 202) return 'Atualização iniciada. Não precisa recarregar: o resultado aparece aqui.';
   if (status === 404 || status === 503) return 'Este servidor ainda não tem Atualizar tudo. Atualize pelo computador primeiro.';
   if (status === 409) return 'Já há uma atualização ou reinstalação em andamento.';
-  if (status === 429) return `Aguarde ${Number(body?.retryAfterSec) > 0 ? Math.ceil(Number(body.retryAfterSec)) + ' s' : 'um pouco'} e tente de novo.`;
+  if (status === 429) return `Você acabou de pedir uma atualização. Espere ${Number(body?.retryAfterSec) > 0 ? Math.ceil(Number(body.retryAfterSec)) + ' s' : 'um pouco'} para pedir de novo.`;
   if (status === 401) return 'Acesso recusado. Escaneie o QR de novo.';
   return 'Não consegui pedir a atualização. Confira a conexão e tente de novo.';
 }
 /** Enquanto atualiza, o botão fica apagado este tempo; depois a pessoa pode fechar e seguir. */
 export const PROGRESS_LOCK_MS = 20_000;
+/** Sem nada novo, o resultado chega em meio segundo: sem este mínimo o cartão só pisca e ninguém lê (5 s: pedido do usuário). */
+export const PROGRESS_MIN_MS = 5_000;
 
 /** @param {(path: string, init?: RequestInit) => Promise<Response>} api */
 export function createUpdateAllUI(api) {
@@ -45,9 +47,11 @@ export function createUpdateAllUI(api) {
   }
   /** @type {HTMLDialogElement | null} */
   let progress = null;
+  let progressAt = 0;
   /** Cartão de espera: "Carregando…" apagado até o resultado chegar, sem prender ninguém se demorar. */
   function showProgress() {
     if (progress) return;
+    progressAt = Date.now();
     const el = progress = document.createElement('dialog'); el.className = 'update-all-dialog';
     const p = document.createElement('p'); p.setAttribute('role', 'status'); p.textContent = updateStartMessage(202, null);
     const button = document.createElement('button'); button.disabled = true; button.textContent = 'Carregando…';
@@ -92,7 +96,13 @@ export function createUpdateAllUI(api) {
         const res = await api('/api/update-all/result', { method: 'POST' });
         if (!res.ok) return;
         const body = await res.json();
-        if (typeof body?.result?.message === 'string') { setPending(false); progress?.close(); void dialog(body.result.message); }
+        if (typeof body?.result?.message === 'string') {
+          setPending(false);
+          const left = progress ? progressAt + PROGRESS_MIN_MS - Date.now() : 0;
+          if (left > 0) await new Promise((r) => setTimeout(r, left));
+          progress?.close();
+          void dialog(body.result.message);
+        }
         else if (!resumed && justAsked()) showProgress();
         resumed = true;
       } catch { /* reconexão ainda em andamento: tentar na próxima consulta */ }

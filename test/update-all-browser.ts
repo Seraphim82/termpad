@@ -92,6 +92,8 @@ try {
   await until(`window.__antes === undefined && ${waiting1}`);
   step("recarregar no meio volta para a espera");
   result = { message: "Servidor atualizado, na mesma tela.", finishedAt: Date.now() };
+  await pause(4_000);
+  assert.ok(await run(waiting1), "resultado rápido não faz o cartão piscar");
   await until(`${text}.includes("na mesma tela")`);
   assert.equal(await run(`document.querySelectorAll(".update-all-dialog").length`), 1);
   await tap("Fechar");

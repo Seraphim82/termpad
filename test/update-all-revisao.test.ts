@@ -125,3 +125,12 @@ test("voltou atrás ou o app não foi reinstalado: conta como falha; tudo certo,
     assert.equal(failed, want);
   }
 });
+
+test("Linux sem versão nova: a próxima tentativa espera menos; com troca feita, espera o normal", async () => {
+  for (const [work, expected] of [[null, true], ["/work", false]] as const) {
+    let short = false;
+    const message = await performUpdateAll("/fake", { platform: "linux", prepare: async () => work, apply: async () => true, onFailed: () => { short = true; } });
+    assert.equal(short, expected);
+    assert.match(message, work ? /Servidor atualizado/ : /já está na versão mais nova/);
+  }
+});

@@ -59,7 +59,7 @@ export interface UpdateAllDeps {
   apply?: (work: string) => Promise<boolean>;
   deploy?: () => void;
   log?: (line: string) => void;
-  /** Terminou sem fazer tudo (voltou atrás, ou o app não foi reinstalado): a próxima tentativa espera menos. */
+  /** Terminou sem fazer tudo (voltou atrás, o app não foi reinstalado) ou não havia nada novo: a próxima tentativa espera menos. */
   onFailed?: () => void;
 }
 export async function performUpdateAll(project: string, deps: UpdateAllDeps = {}): Promise<string> {
@@ -82,7 +82,10 @@ export async function performUpdateAll(project: string, deps: UpdateAllDeps = {}
     if (!ok) return 'A versão nova não ligou, então o TermPad voltou sozinho para a anterior. Está tudo funcionando: pode continuar e tentar de novo mais tarde.';
   }
   const server = work ? 'Servidor atualizado' : 'O servidor já está na versão mais nova';
-  if ((deps.platform ?? process.platform) !== 'darwin') return `${server}. O app do iPad é reinstalado pelo Mac.`;
+  if ((deps.platform ?? process.platform) !== 'darwin') {
+    if (!work) deps.onFailed?.();
+    return `${server}. O app do iPad é reinstalado pelo Mac.`;
+  }
   try {
     (deps.deploy ?? (() => execFileSync(packaged ? join(project, 'runtime', 'bin', 'node') : process.execPath,
       [join(project, 'src', 'ios-deploy.ts')], { cwd: project, stdio: 'ignore', timeout: 15 * 60_000 })))();
