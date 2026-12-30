@@ -425,3 +425,21 @@ test("Linux: conta sem permissão no Tailscale tem erro próprio, com o que faze
     await svc.close();
   }
 });
+
+test("Windows: fecha só pelo stdin (kill deixaria o tailscale solto), libera programa sem pasta e leva as variáveis do sistema", async () => {
+  const { cliEnv } = await import("../src/port-share.ts");
+  const env = cliEnv({ SystemRoot: "C:\\Windows", USERPROFILE: "C:\\Users\\x", TERMPAD_TOKEN: "segredo" }, "win32");
+  assert.deepEqual(env, { TAILSCALE_BE_CLI: "1", SystemRoot: "C:\\Windows", USERPROFILE: "C:\\Users\\x" });
+  assert.equal(cliEnv({ SystemRoot: "x" }, "darwin").SystemRoot, undefined);
+  for (const platform of ["win32", "darwin"]) {
+    const e: PortEntry = { id: "abc", port: 5173, command: "node", cwd: null, pids: [4242], reach: "loopback", localHost: "127.0.0.1", owned: true };
+    const { w, svc } = setup([e], { platform });
+    assert.equal((await svc.share(5173, "abc")).ok, true);
+    const child = w.spawned[0]!.child, signals: unknown[] = [], kill = child.kill.bind(child);
+    (child as any).stdin = { end: () => { if (platform === "win32") child.die(); } }; // o guarda real sai quando o stdin fecha
+    child.kill = ((sig?: any) => { signals.push(sig); return kill(sig); }) as typeof child.kill;
+    assert.deepEqual(await svc.unshare(5173, "abc"), { ok: true });
+    assert.deepEqual(signals, platform === "win32" ? [] : ["SIGTERM"]);
+    await svc.close();
+  }
+});

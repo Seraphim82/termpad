@@ -62,6 +62,7 @@ test("atalho em ~/.local/bin: cria, reconhece o seu, não troca o dos outros e s
 
 test("textos do pacote: npm vira termpad, menos comandos de projeto e marcas de bloco", () => {
   assert.equal(packageText("rode npm run qr.\n`npm run service:install` ou npm start"), "rode ~/termpad/termpad qr.\n`~/termpad/termpad service:install` ou ~/termpad/termpad start");
+  assert.equal(packageText("rode npm run qr, `npm start` ou ~/termpad/termpad update", true), "rode termpad qr, `termpad start` ou termpad update");
   for (const same of ['cmd: "npm run check\\r"', "# termpad:blocos:inicio (gerado por npm run blocks:setup; não edite)", "npm ci"]) assert.equal(packageText(same), same);
   for (const f of ["src/blocks-setup.ts", "src/codex-setup.ts", "src/agents-setup.ts"]) {
     const text = readFileSync(join(root, f), "utf8");

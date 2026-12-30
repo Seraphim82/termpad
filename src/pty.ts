@@ -5,6 +5,7 @@
 import { spawn } from "node-pty";
 import type { Config } from "./config.ts";
 import type { SpawnPty } from "./sessions.ts";
+import { windowsPowerShellEnv } from "./windows-service-tools.ts";
 
 /**
  * Variáveis que não devem vazar para o shell:
@@ -52,13 +53,14 @@ export function shellEnv(
   platform: NodeJS.Platform = process.platform,
 ): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(base)) {
+  for (const [k, v] of Object.entries(platform === "win32" ? windowsPowerShellEnv(base) : base)) {
     if (v !== undefined && !HIDDEN_ENV.includes(k)) env[k] = v;
   }
   env.TERM = "xterm-256color";
   env.COLORTERM = "truecolor";
   // No Linux o pt_BR pode não estar instalado, e aí os acentos quebram; o C.UTF-8 sempre existe.
-  env.LANG ??= platform === "linux" ? "C.UTF-8" : "pt_BR.UTF-8";
+  // No Windows quem manda no idioma é o próprio sistema.
+  if (platform !== "win32") env.LANG ??= platform === "linux" ? "C.UTF-8" : "pt_BR.UTF-8";
   env.TERMPAD = "1";
   // Painel dos agentes (item 9): o agy informa o estado pelo terminal (OSC 7501) sem precisar perguntar,
   // e só o estado, sem o texto (comando pendente, pergunta). Quem já definiu as variáveis manda.
@@ -89,6 +91,8 @@ export function createSpawner(config: Config, notify?: NotifyEndpoint): SpawnPty
       cols,
       rows,
       cwd: cwd ?? config.cwd,
+      // O ConPTY que vem no node-pty: o do Windows engole ou reescreve cor, link e mouse (medido no 11).
+      ...(process.platform === "win32" ? { useConptyDll: true } : {}),
       env: shellEnv(process.env, { sessionId, notify, blocksNonce }),
     });
 }

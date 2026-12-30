@@ -21,6 +21,8 @@ import { Maintenance } from "./maintenance.ts";
 import { createUpdateAllRunner } from "./update-all.ts";
 import { createRedeployRunner } from "./redeploy.ts";
 import { createServer } from "./server.ts";
+import { windowsConfigPath, windowsServiceDir } from "./service-windows.ts";
+import { keepStatePrivate } from "./windows-private-state.ts";
 import { createProject } from "./new-project.ts";
 import { createStartOptions } from "./start-options.ts";
 import { createClaudeUsage } from "./usage-claude.ts";
@@ -36,6 +38,15 @@ if (process.env.TERMPAD_DAEMON === "1") {
   hardenLogPermissions(logDir);
 }
 const token = config.token ?? loadOrCreateToken(config.tokenFile);
+let keyFolderReady: Promise<void> | undefined;
+if (process.platform === "win32") {
+  keyFolderReady = keepStatePrivate({
+    dir: dirname(config.tokenFile),
+    tokenFile: config.tokenFile,
+    extra: [windowsServiceDir(homedir()), windowsConfigPath(homedir())],
+    log: (line) => console.log(`${new Date().toISOString()} ${line}`),
+  }).ready;
+}
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const maintenance = new Maintenance(dirname(config.tokenFile));
 const updateAll = createUpdateAllRunner(projectDir, dirname(config.tokenFile), maintenance);
@@ -136,7 +147,9 @@ process.on("unhandledRejection", (reason) => {
   console.error("[termpad] unhandledRejection:", reason);
 });
 
-startListening();
+// Windows: a pasta da chave é fechada antes de o servidor aceitar conexões.
+if (keyFolderReady) void keyFolderReady.then(startListening);
+else startListening();
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => server.close().then(() => process.exit(0)));

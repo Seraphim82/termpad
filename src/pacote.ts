@@ -3,7 +3,7 @@
  * node-pty já compilado, para instalar sem git, Homebrew, npm nem compilador. O alvo `mac` monta o TermPad.pkg,
  * com os pacotes dos dois processadores (peças em instalador/mac/).
  *
- * Alvos: darwin-arm64, darwin-x64, linux-x64, linux-arm64. O node-pty traz binário pronto só para o Mac;
+ * Alvos: darwin-arm64, darwin-x64, linux-x64, linux-arm64, win32-x64. Mac e Windows têm node-pty pronto;
  * no Linux ele é compilado, então o pacote do Linux precisa ser montado num Linux do mesmo processador.
  *
  * Só entra arquivo que está no último commit do Git e na lista abaixo: `ios/Config/Local.xcconfig` (assinatura
@@ -15,6 +15,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { PowerShell, windowsPowerShellEnv } from "./windows-service-tools.ts";
 import { COMMANDS } from "./cli.ts";
 
 export const NODE_VERSION = "24.24.0";
@@ -24,6 +25,7 @@ export const NODE_SHA256 = {
   "darwin-arm64": "a729e07b7a04780eaf657544ab0a6d6c25a64a06f835cbc4caf50d9fe4126e14",
   "darwin-x64": "584e8ea7a28ae61bd74d550c23883026b6febf7c0def35588a0ff62128875272",
   "linux-arm64": "b6f6681e3560e4d61ffbcd6686e25640624276f4b6b28015647bbeee0fb9a5a8",
+  "win32-x64": "97cde0e6f2bfc44422cdb37ea507ca06f257b8bd70852ee532d44684e46561fc",
   "linux-x64": "dde10a3a9dc4b3a942ecd0aef322dd9ed3ad869eebe7988cfba8101efd6ea937",
 } as const;
 
@@ -32,8 +34,11 @@ export type Alvo = keyof typeof NODE_SHA256;
 /** Nome do arquivo que identifica uma instalação feita por pacote (sem Git). */
 export const PACKAGE_MARKER = "pacote.json";
 
+/** Lista do que o pacote do Windows trouxe: ao atualizar, o que não estiver nela é da pessoa e não se apaga. */
+export const PACKAGE_LIST = "arquivos.json";
+
 const FOLDERS = ["src/", "public/", "shell/", "projeto/"];
-const FILES = new Set(["package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md", "README.en.md", "INSTALL.en.md", "INSTALL-LINUX.en.md", "termpad"]);
+const FILES = new Set(["package.json", "package-lock.json", "LICENSE", "README.md", "INSTALL.md", "INSTALL-LINUX.md", "README.en.md", "INSTALL.en.md", "INSTALL-LINUX.en.md", "INSTALL-WINDOWS.md", "INSTALL-WINDOWS.en.md", "termpad", "termpad.cmd"]);
 
 export function isAlvo(value: string | undefined): value is Alvo {
   return value !== undefined && Object.hasOwn(NODE_SHA256, value);
@@ -51,12 +56,13 @@ export function belongsInTarget(path: string, alvo: Alvo): boolean {
 }
 
 export function nodeArchive(alvo: Alvo): { url: string; folder: string; sha256: string } {
-  const folder = `node-v${NODE_VERSION}-${alvo}`;
-  return { url: `https://nodejs.org/dist/v${NODE_VERSION}/${folder}.tar.gz`, folder, sha256: NODE_SHA256[alvo] };
+  const folder = `node-v${NODE_VERSION}-${alvo === "win32-x64" ? "win-x64" : alvo}`;
+  return { url: `https://nodejs.org/dist/v${NODE_VERSION}/${folder}.${alvo === "win32-x64" ? "zip" : "tar.gz"}`, folder, sha256: NODE_SHA256[alvo] };
 }
 
 /** Por que este computador não consegue montar o alvo (null = consegue). */
 export function hostProblem(alvo: Alvo, platform: string = process.platform, arch: string = process.arch): string | null {
+  if (alvo === "win32-x64") return null; // node-pty inclui os pré-compilados; pode montar no Mac.
   if (alvo.startsWith("darwin-")) return platform === "darwin" ? null : "O pacote do Mac precisa ser montado num Mac.";
   return `${platform}-${arch}` === alvo ? null : `O pacote ${alvo} compila o node-pty: monte num Linux ${alvo.slice(6)}.`;
 }
@@ -66,22 +72,25 @@ export function hostProblem(alvo: Alvo, platform: string = process.platform, arc
  * funciona em qualquer janela). As marcas dos blocos em arquivos da pessoa ficam iguais, senão uma instalação não
  * reconheceria o bloco da outra.
  */
-export function packageText(text: string): string {
+export function packageText(text: string, windows = false): string {
+  const command = windows ? "termpad" : "~/termpad/termpad"; // no Windows, o instalador põe a pasta no PATH da conta
   return text
     .split("\n")
     .map((line) =>
       line.includes(":inicio (")
         ? line
         : line
-            .replace(/\bnpm run ([a-z]+(?::[a-z]+)?)/g, (all, name: string) => (Object.hasOwn(COMMANDS, name) ? `~/termpad/termpad ${name}` : all))
-            .replace(/\bnpm start\b/g, "~/termpad/termpad start"),
+            .replace(/\bnpm run ([a-z]+(?::[a-z]+)?)/g, (all, name: string) => (Object.hasOwn(COMMANDS, name) ? `${command} ${name}` : all))
+            .replace(/\bnpm start\b/g, `${command} start`)
+            .replaceAll("~/termpad/termpad", command),
     )
     .join("\n");
 }
 
-/** O que sobra do node-pty: só o necessário para rodar no alvo (nada de Windows, fontes ou outro processador). */
+/** O que sobra do node-pty: só o necessário para rodar no alvo (sem fontes ou outro processador). */
 export function keepInNodePty(path: string, alvo: Alvo): boolean {
   if (path === "package.json" || path === "LICENSE" || path.startsWith("lib/")) return !path.endsWith(".map") && !path.endsWith(".test.js");
+  if (alvo === "win32-x64") return /^prebuilds\/win32-x64\/(?:[^/]+\.node|winpty\.dll|winpty-agent\.exe|conpty\/(?:conpty\.dll|OpenConsole\.exe))$/.test(path);
   if (alvo.startsWith("darwin-")) return path.startsWith(`prebuilds/${alvo}/`);
   return path === "build/Release/pty.node";
 }
@@ -111,6 +120,15 @@ export function checkSha256(data: Uint8Array, expected: string): void {
 }
 
 function run(file: string, args: string[], cwd: string, env: NodeJS.ProcessEnv = process.env): string {
+  if (process.platform === "win32" && file === "npm") {
+    const cli = process.env.npm_execpath;
+    if (!cli) throw new Error("Monte com npm run pacote (falta npm_execpath).");
+    args = [cli, ...args]; file = process.execPath;
+  } else if (process.platform === "win32" && file === "tar") {
+    file = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe");
+  } else if (process.platform === "win32" && file === "git") {
+    file = run(join(process.env.SystemRoot ?? "C:\\Windows", "System32", "where.exe"), ["git.exe"], cwd).trim().split(/\r?\n/)[0]!;
+  }
   return execFileSync(file, args, { cwd, env, encoding: "utf8", stdio: ["ignore", "pipe", "inherit"], maxBuffer: 64 * 1024 * 1024 });
 }
 
@@ -169,7 +187,7 @@ async function assemble(projectDir: string, alvo: Alvo, work: string): Promise<s
   for (const f of files) {
     if (!/^(src|public|shell|ios)\/.*\.(ts|js|html|swift|sh|bash|zsh)$/.test(f)) continue;
     const before = readFileSync(join(app, f), "utf8");
-    const after = packageText(before);
+    const after = packageText(before, alvo === "win32-x64");
     if (after !== before) writeFileSync(join(app, f), after);
   }
 
@@ -179,11 +197,18 @@ async function assemble(projectDir: string, alvo: Alvo, work: string): Promise<s
   if (!res.ok) throw new Error(`Não consegui baixar o Node.js (HTTP ${res.status}).`);
   const data = new Uint8Array(await res.arrayBuffer());
   checkSha256(data, node.sha256);
-  const nodeTar = join(work, "node.tar.gz");
+  const nodeTar = join(work, alvo === "win32-x64" ? "node.zip" : "node.tar.gz");
   writeFileSync(nodeTar, data);
-  run("tar", ["-xzf", nodeTar, "-C", work], work);
-  mkdirSync(join(app, "runtime", "bin"), { recursive: true });
-  renameSync(join(work, node.folder, "bin", "node"), join(app, "runtime", "bin", "node"));
+  if (alvo === "win32-x64") {
+    if (process.platform === "win32") new PowerShell().json(`Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory($d.zip,$d.dest); $true | ConvertTo-Json`, { zip: nodeTar, dest: work }, 120000);
+    else run("/usr/bin/unzip", ["-q", nodeTar, "-d", work], work);
+    mkdirSync(join(app, "runtime"));
+    renameSync(join(work, node.folder, "node.exe"), join(app, "runtime", "node.exe"));
+  } else {
+    run("tar", ["-xzf", nodeTar, "-C", work], work);
+    mkdirSync(join(app, "runtime", "bin"), { recursive: true });
+    renameSync(join(work, node.folder, "bin", "node"), join(app, "runtime", "bin", "node"));
+  }
   renameSync(join(work, node.folder, "LICENSE"), join(app, "runtime", "LICENSE"));
 
   console.log("Instalando as dependências travadas…");
@@ -191,7 +216,7 @@ async function assemble(projectDir: string, alvo: Alvo, work: string): Promise<s
   const pty = join(app, "node_modules", "node-pty");
   if (alvo.startsWith("linux-")) run("npm", ["rebuild", "node-pty", "--foreground-scripts"], app);
   const slim = join(work, "node-pty");
-  for (const f of filesUnder(pty)) if (keepInNodePty(f, alvo)) cpSync(join(pty, f), join(slim, f));
+  for (const f of filesUnder(pty)) if (keepInNodePty(f, alvo)) { mkdirSync(dirname(join(slim, f)), { recursive: true }); cpSync(join(pty, f), join(slim, f)); }
   rmSync(pty, { recursive: true });
   renameSync(slim, pty);
   if (alvo.startsWith("darwin-")) chmodSync(join(pty, "prebuilds", alvo, "spawn-helper"), 0o755);
@@ -205,15 +230,16 @@ async function assemble(projectDir: string, alvo: Alvo, work: string): Promise<s
 
 /** Abre um shell de verdade com o Node e o node-pty do pacote (só quando o alvo é este computador). */
 function smokeTest(app: string): void {
+  const windows = process.platform === "win32";
   const code = `
     import { createRequire } from "node:module";
     const pty = createRequire(process.cwd() + "/package.json")("node-pty");
     let out = "";
-    const p = pty.spawn("/bin/sh", ["-c", "echo pacote-$((40 + 2))"], { cols: 80, rows: 24 });
+    const p = pty.spawn(${JSON.stringify(windows ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe") : "/bin/sh")}, ${JSON.stringify(windows ? ["-NoProfile", "-Command", "Write-Output ('pacote-'+(40+2))"] : ["-c", "echo pacote-$((40 + 2))"])}, { cols: 80, rows: 24, useConptyDll: ${windows} });
     p.onData((d) => (out += d));
     p.onExit(({ exitCode }) => process.exit(exitCode === 0 && out.includes("pacote-42") ? 0 : 1));
     setTimeout(() => process.exit(2), 10000);`;
-  run(join(app, "runtime", "bin", "node"), ["--input-type=module", "-e", code], app, { PATH: "/usr/bin:/bin" });
+  run(windows ? join(app, "runtime", "node.exe") : join(app, "runtime", "bin", "node"), ["--input-type=module", "-e", code], app, windows ? windowsPowerShellEnv() : { PATH: "/usr/bin:/bin" });
 }
 
 export async function buildPackage(projectDir: string, alvo: Alvo, outDir: string): Promise<string> {
@@ -233,11 +259,15 @@ export async function buildPackage(projectDir: string, alvo: Alvo, outDir: strin
       if (warning && process.env.CI) throw new Error(warning);
       if (warning) console.log(`⚠️ ${warning}`);
     }
+    if (alvo === "win32-x64") writeFileSync(join(app, PACKAGE_LIST), JSON.stringify([...filesUnder(app), PACKAGE_LIST].map((f) => f.replaceAll("\\", "/")).sort()));
     mkdirSync(outDir, { recursive: true });
-    const name = `termpad-${alvo}.tar.gz`;
+    const name = `termpad-${alvo}.${alvo === "win32-x64" ? "zip" : "tar.gz"}`;
     const out = join(outDir, name);
     // COPYFILE_DISABLE: sem os arquivos "._" que o tar do Mac cria.
-    run("tar", ["-czf", out, "-C", work, "termpad"], work, { ...process.env, COPYFILE_DISABLE: "1" });
+    if (alvo === "win32-x64") {
+      if (process.platform === "win32") new PowerShell().json(`Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::CreateFromDirectory($d.app,$d.zip,[IO.Compression.CompressionLevel]::Optimal,$true); $true | ConvertTo-Json`, { app, zip: out }, 120000);
+      else run("/usr/bin/zip", ["-qr", out, "termpad"], work);
+    } else run("tar", ["-czf", out, "-C", work, "termpad"], work, { ...process.env, COPYFILE_DISABLE: "1" });
     writeFileSync(`${out}.sha256`, `${createHash("sha256").update(readFileSync(out)).digest("hex")}  ${name}\n`);
     // Lido pelo `termpad update` antes de baixar o resto.
     cpSync(join(app, PACKAGE_MARKER), join(outDir, `termpad-${alvo}.json`));

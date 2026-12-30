@@ -65,6 +65,15 @@ test("notas da 2.6.0 existem em PT e EN, com os mesmos títulos e itens", () => 
   for (const mark of [/^#+ /gm, /^- \*\*/gm, /^\d\. /gm]) assert.equal([...pt.matchAll(mark)].length, [...en.matchAll(mark)].length);
 });
 
+test("notas da 3.0.0 existem em PT e EN, com os mesmos títulos e itens, e apontam para guias que existem", () => {
+  const pt = read("docs/NOTAS-3.0.0.md");
+  const en = read("docs/NOTAS-3.0.0.en.md");
+  assert.ok(pt.includes("(./NOTAS-3.0.0.en.md)") && en.includes("(./NOTAS-3.0.0.md)"));
+  assert.ok(pt.includes("(../INSTALL-WINDOWS.md)") && en.includes("(../INSTALL-WINDOWS.en.md)"));
+  assert.ok(read("INSTALL-WINDOWS.md") && read("INSTALL-WINDOWS.en.md"));
+  for (const mark of [/^#+ /gm, /^- \*\*/gm, /^\d\. /gm]) assert.equal([...pt.matchAll(mark)].length, [...en.matchAll(mark)].length);
+});
+
 test("versão igual no pacote, no app do iPad e nos guias em PDF, com notas próprias", () => {
   const { version } = JSON.parse(read("package.json")) as { version: string };
   const lock = JSON.parse(read("package-lock.json"));

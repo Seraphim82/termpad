@@ -43,6 +43,9 @@ import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.
 import type { ApprovalDiff } from "./approval-diff.ts";
 import {
   AGENT_PROMPT_CANDIDATE_MS,
+  AGENT_PROMPT_SCREEN_MS,
+  AGENT_PROMPT_SLOW_MS,
+  agyAsksFor,
   ANSWER_KEYS,
   APPROVAL_WAIT_MS,
   type ApprovalLogInfo,
@@ -358,16 +361,25 @@ export function createServer(opts: ServerOptions): TermpadServer {
   // e o OSC 7501 `blocked:permission` diz quando o próprio agy parou para perguntar.
   const agyCandidates = new Map<string, { tool: string; detail: string; diff?: ApprovalDiff; at: number }>();
   const agyStatus = new Map<string, AgyStatus>();
+  /** Muda a cada estado novo do agy e a cada tecla sua na aba: o que esperava pela pergunta anterior não vale mais. */
+  const agyTurn = new Map<string, number>();
+  const nextAgyTurn = (id: string): number => {
+    const n = (agyTurn.get(id) ?? 0) + 1;
+    agyTurn.set(id, n);
+    return n;
+  };
   sessions.onChange((change) => {
     if (change.type === "closed") {
       agyCandidates.delete(change.id);
       agyStatus.delete(change.id);
+      agyTurn.delete(change.id);
     }
   });
   sessions.onAgyStatus((id, status) => {
     const prev = agyStatus.get(id);
     if (status === prev) return;
     agyStatus.set(id, status);
+    const turn = nextAgyTurn(id);
     const type = status === "working" ? "start" : status === "done" || status === "failed" ? "stop" : status;
     // Saiu da pergunta (respondeu no terminal, o agy seguiu): o cartão perde o sentido e nada é digitado.
     // Cancela antes do estado novo para um `idle` não voltar a "rodando".
@@ -383,8 +395,21 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (!session || approvals.pendingFor(id).length > 0) return;
     const cand = agyCandidates.get(id);
     agyCandidates.delete(id);
-    if (cand && Date.now() - cand.at <= AGENT_PROMPT_CANDIDATE_MS) {
-      void openKeyApproval(session, { session: id, agent: "agy", tool: cand.tool, detail: cand.detail, ...(cand.diff ? { diff: cand.diff } : {}) });
+    const age = cand ? Date.now() - cand.at : Infinity;
+    if (cand && age <= AGENT_PROMPT_SLOW_MS) {
+      const open = () => void openKeyApproval(session, { session: id, agent: "agy", tool: cand.tool, detail: cand.detail, ...(cand.diff ? { diff: cand.diff } : {}) }, turn);
+      if (age <= AGENT_PROMPT_CANDIDATE_MS) return open();
+      // O agy demorou a perguntar: o cartão só abre se a tela pergunta por este mesmo comando.
+      const from = session.outputEnd;
+      const until = Date.now() + AGENT_PROMPT_SCREEN_MS;
+      const check = () => {
+        if (sessions.get(id) !== session || agyTurn.get(id) !== turn) return; // já respondeu, fechou ou é outra pergunta
+        if (approvals.pendingFor(id).length > 0) return;
+        if (agyAsksFor(session.outputSince(from), cand.detail)) return open();
+        if (Date.now() >= until) return deliverNotice(session, "waiting", "agy");
+        setTimeout(check, 100).unref();
+      };
+      setTimeout(check, 50).unref();
       return;
     }
     // Sem a ferramenta do hook (hook não instalado, pergunta de "confiar nesta pasta" ou um OSC
@@ -406,7 +431,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
    * a tecla da própria pergunta (ANSWER_KEYS) na aba. Prazo vencido, pedido cancelado (tecla sua na
    * aba, a aba fechou) ou o agy que já saiu da pergunta = nada é digitado.
    */
-  async function openKeyApproval(session: Session, req: ApprovalRequestBody): Promise<void> {
+  async function openKeyApproval(session: Session, req: ApprovalRequestBody, turn?: number): Promise<void> {
     const keys = ANSWER_KEYS[req.agent];
     if (!keys) return;
     const startedAt = Date.now();
@@ -419,7 +444,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
         agents.apply(session.id, { type: "approval-done", agent: req.agent, outcome, pendingLeft: approvals.pendingFor(session.id).length });
         live.approvalDone(view!.id, outcome);
         const key = outcome === "allow" ? keys.allow : outcome === "deny" ? keys.deny : null;
-        const stillAsking = req.agent !== "agy" || agyStatus.get(session.id) === "permission";
+        const stillAsking = req.agent !== "agy" || (agyStatus.get(session.id) === "permission" && agyTurn.get(session.id) === turn);
         if (key && stillAsking) live.write(key);
       }
     });
@@ -1143,7 +1168,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       ...(file.connect ? { "Content-Security-Policy": csp.replace("connect-src 'self' ws: wss:", `connect-src 'self' ${file.connect}`) } : {}),
       "Content-Type": file.type,
     });
-    if (file.template || (process.platform === "linux" && hasHostTexts(file))) {
+    if (file.template || (process.platform !== "darwin" && hasHostTexts(file))) {
       const text = applyHostName(readFileSync(file.path, "utf8"));
       res.end(file.template ? applyHostMark(applyVersion(text, (opts.pageVersion ?? assetVersion)()), systemMark(opts.platform)) : text);
       return;
@@ -1259,7 +1284,9 @@ export function createServer(opts: ServerOptions): TermpadServer {
 
   /** Pasta atual do shell da aba `sessionId` (null se não houver aba ou não der para saber). */
   function sessionCwd(sessionId: string | null): Promise<string | null> {
-    const pid = sessionId ? sessions.get(sessionId)?.pid : undefined;
+    const session = sessionId ? sessions.get(sessionId) : undefined;
+    if (session?.reportedCwd) return Promise.resolve(session.reportedCwd);
+    const pid = session?.pid;
     return (pid ? findCwd(pid) : Promise.resolve(null)).catch(() => null);
   }
 
@@ -1613,7 +1640,10 @@ export function createServer(opts: ServerOptions): TermpadServer {
       if (msg?.t === "i") {
         // A pergunta também aparece no terminal: tecla digitada na aba = respondeu lá. O pedido
         // no iPad perde o sentido (o hook sai sem decidir; quem vale é a resposta do terminal).
-        if (isUserKeystroke(msg.d)) approvals.cancelSession(session.id);
+        if (isUserKeystroke(msg.d)) {
+          approvals.cancelSession(session.id);
+          if (agyTurn.has(session.id)) nextAgyTurn(session.id);
+        }
         session.write(msg.d);
       }
       else if (msg?.t === "r") session.resize(msg.cols, msg.rows);

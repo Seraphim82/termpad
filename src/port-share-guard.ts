@@ -10,7 +10,7 @@ const [cli, rawPort, localHost] = process.argv.slice(2);
 const args = buildShareArgs(Number(rawPort), localHost);
 if (!cli || !args) process.exit(2);
 
-const child = spawn(cli, args, { stdio: ["ignore", "inherit", "inherit"] });
+const child = spawn(cli, args, { stdio: ["ignore", "inherit", "inherit"], windowsHide: true });
 let ending = false;
 function end(): void {
   if (ending) return;

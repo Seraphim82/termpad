@@ -19,7 +19,7 @@ import {
   readSync,
   statSync,
 } from "node:fs";
-import { isAbsolute, join, sep } from "node:path";
+import { isAbsolute, join, sep, win32 } from "node:path";
 import { codexHome } from "./notify-setup.ts";
 import { shellEnv } from "./pty.ts";
 import { realpathNative } from "./safe-path.ts";
@@ -461,6 +461,39 @@ function shortGroupLabel(raw: unknown): string | null {
   return sanitizeShortLabel(stripped, 14);
 }
 
+function parseAgyTsvResponse(response: string): Array<Record<string, unknown>> | null {
+  const byGroup = new Map<string, Array<Record<string, unknown>>>();
+  for (const rawLine of response.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || !line.includes("\t")) continue;
+    const cols = rawLine.split("\t");
+    if (cols.length < 3 || cols.length > 5) continue;
+    const groupName = cols[0]!.trim();
+    const bucketName = cols[1]!.trim();
+    const pctMatch = /^(\d{1,3}(?:\.\d+)?)%$/.exec(cols[2]!.trim());
+    if (!groupName || !bucketName || !pctMatch) continue;
+    if (!shortGroupLabel(groupName) || !parseAgyWindowCode(undefined, bucketName)) continue;
+    const remainingPct = Number(pctMatch[1]);
+    if (!Number.isFinite(remainingPct) || remainingPct < 0 || remainingPct > 100) continue;
+    const resetRaw = (cols[3] ?? "").trim();
+    const resetTime = resetRaw === "" || resetRaw === "-" ? null : resetRaw;
+    if (resetTime !== null && !parseOptionalTimeMs(resetTime).ok) continue;
+    let buckets = byGroup.get(groupName);
+    if (!buckets) {
+      buckets = [];
+      byGroup.set(groupName, buckets);
+    }
+    buckets.push({
+      name: bucketName,
+      remaining_fraction: remainingPct / 100,
+      used_percent: 100 - remainingPct,
+      reset_time: resetTime,
+    });
+  }
+  if (byGroup.size === 0) return null;
+  return [...byGroup.entries()].map(([name, buckets]) => ({ name, buckets }));
+}
+
 /** Extrai as janelas de `agy usage --json` sem reter nenhum texto de resposta, conta ou conversa. */
 export function parseAgyUsageJson(stdout: string, readAt: number): RawUsageReading | null {
   let root: unknown;
@@ -470,9 +503,14 @@ export function parseAgyUsageJson(stdout: string, readAt: number): RawUsageReadi
     return null;
   }
   if (!isPlainObject(root)) return null;
+  if (typeof root.status === "string" && root.status.trim().toUpperCase() !== "SUCCESS") return null;
   const command = isPlainObject(root.command) ? root.command : null;
   const data = isPlainObject(command?.data) ? command.data : null;
-  const groups = Array.isArray(data?.groups) ? data.groups : null;
+  const groups = Array.isArray(data?.groups)
+    ? data.groups
+    : typeof root.response === "string"
+      ? parseAgyTsvResponse(root.response)
+      : null;
   if (!groups) return null;
 
   const parsedGroups: Array<{ groupLabel: string | null; buckets: ParsedBucket[] }> = [];
@@ -484,7 +522,8 @@ export function parseAgyUsageJson(stdout: string, readAt: number): RawUsageReadi
       if (!isPlainObject(b)) continue;
       const rf = b.remaining_fraction;
       if (typeof rf !== "number" || !Number.isFinite(rf) || rf < 0 || rf > 1) continue;
-      const usedPercent = normalizePercent((1 - rf) * 100);
+      const rawUsed = typeof b.used_percent === "number" ? b.used_percent : (1 - rf) * 100;
+      const usedPercent = normalizePercent(rawUsed);
       if (usedPercent === null) continue;
       const reset = parseOptionalTimeMs(b.reset_time);
       if (!reset.ok) continue;
@@ -527,29 +566,69 @@ export function parseAgyUsageJson(stdout: string, readAt: number): RawUsageReadi
   return windows.length > 0 ? { readAt, windows } : null;
 }
 
-function isExecutableFile(path: string): boolean {
-  if (!isAbsolute(path) || path.includes("\0")) return false;
+function isWindowsPath(p: string): boolean {
+  return /^[A-Za-z]:[\\/]|^\\\\/.test(p);
+}
+
+function joinPlatformPath(isWin: boolean, base: string, ...parts: string[]): string {
+  return isWin && isWindowsPath(base) ? win32.join(base, ...parts) : join(base, ...parts);
+}
+
+function envGet(env: NodeJS.ProcessEnv | undefined, key: string, isWin: boolean): string | undefined {
+  if (!env) return undefined;
+  const direct = env[key];
+  if (direct !== undefined) return direct;
+  if (!isWin) return undefined;
+  const target = key.toLowerCase();
+  for (const [k, v] of Object.entries(env)) {
+    if (k.toLowerCase() === target) return v;
+  }
+  return undefined;
+}
+
+export function isExecutableFileFor(
+  path: string,
+  platform: NodeJS.Platform = process.platform,
+  customCheck?: (path: string) => boolean,
+): boolean {
+  const isWin = platform === "win32";
+  const abs = isWin ? win32.isAbsolute(path) || isAbsolute(path) : isAbsolute(path);
+  if (!abs || path.includes("\0")) return false;
+  if (isWin && !/\.exe$/i.test(path)) return false;
+  if (customCheck) return Boolean(customCheck(path));
   try {
-    accessSync(path, fsConstants.X_OK);
+    accessSync(path, isWin ? fsConstants.F_OK : fsConstants.X_OK);
     return statSync(path).isFile();
   } catch {
     return false;
   }
 }
 
-function findInDirs(name: string, dirs: Iterable<string>): string | null {
+function findInDirs(
+  name: string,
+  dirs: Iterable<string>,
+  isWin: boolean,
+  checkExe: (path: string) => boolean,
+): string | null {
   for (const dir of dirs) {
     if (!dir) continue;
-    const candidate = join(dir, name);
-    if (isExecutableFile(candidate)) return candidate;
+    const candidate = joinPlatformPath(isWin, dir, name);
+    if (checkExe(candidate)) return candidate;
   }
   return null;
 }
 
-function cleanSpawnEnv(base?: NodeJS.ProcessEnv, home?: string): NodeJS.ProcessEnv {
-  const env: NodeJS.ProcessEnv = { ...shellEnv(base ?? process.env), TERM: "dumb" };
+function cleanSpawnEnv(
+  base?: NodeJS.ProcessEnv,
+  home?: string,
+  platform: NodeJS.Platform = process.platform,
+): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...shellEnv(base ?? process.env, undefined, platform), TERM: "dumb" };
   delete env.TERMPAD;
-  if (home) env.HOME = home;
+  if (home) {
+    env.HOME = home;
+    if (platform === "win32") env.USERPROFILE = home;
+  }
   return env;
 }
 
@@ -567,7 +646,7 @@ function parseShellPath(output: string): { done: true; path: string | null } | {
   if (startIdx === -1) return { done: true, path: null };
   for (let i = startIdx + 1; i < endIdx; i++) {
     const candidate = lines[i]!;
-    if (isExecutableFile(candidate)) return { done: true, path: candidate };
+    if (isExecutableFileFor(candidate, "linux")) return { done: true, path: candidate };
   }
   return { done: true, path: null };
 }
@@ -590,6 +669,37 @@ function killProcessGroup(pid: number | undefined, fallbackKill: () => void): vo
   if (pid) {
     try {
       process.kill(-pid, "SIGKILL");
+      return;
+    } catch {}
+  }
+  try {
+    fallbackKill();
+  } catch {}
+}
+
+function killWindowsProcessTree(
+  pid: number | undefined,
+  fallbackKill: () => void,
+  spawnFn: typeof spawn = spawn,
+): void {
+  if (typeof pid === "number" && Number.isInteger(pid) && pid > 0) {
+    try {
+      // Caminho fixo: pelo nome, o Windows aceitaria um taskkill.exe da pasta atual.
+      const taskkill = win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
+      const killer = spawnFn(taskkill, ["/PID", String(pid), "/T", "/F"], {
+        stdio: "ignore",
+        windowsHide: true,
+      });
+      const fallback = () => {
+        try {
+          fallbackKill();
+        } catch {}
+      };
+      killer.on("error", fallback);
+      killer.on("exit", (code) => {
+        if (code !== 0) fallback();
+      });
+      killer.unref();
       return;
     } catch {}
   }
@@ -666,14 +776,48 @@ export async function findAgentExecutable(name: "agy" | "claude", opts: {
   shell?: string;
   shellArgs?: string[];
   timeoutMs?: number;
+  platform?: NodeJS.Platform;
+  isExecutable?: (path: string) => boolean;
+  spawnImpl?: typeof spawn;
 }): Promise<string | null> {
+  const platform = opts.platform ?? process.platform;
+  const isWin = platform === "win32";
+  const checkExe = (p: string) => isExecutableFileFor(p, platform, opts.isExecutable);
+
+  if (isWin) {
+    const exeName = `${name}.exe`;
+    const pathDirs = (envGet(opts.env, "PATH", true) ?? "")
+      .split(";")
+      .map((d) => d.trim().replace(/^"+|"+$/g, ""))
+      .filter(Boolean);
+    const userHome = opts.home || envGet(opts.env, "USERPROFILE", true)?.trim() || "";
+    const localAppData =
+      envGet(opts.env, "LOCALAPPDATA", true)?.trim() ||
+      (userHome ? joinPlatformPath(true, userHome, "AppData", "Local") : "");
+    const knownDirs =
+      name === "agy"
+        ? [
+            localAppData ? joinPlatformPath(true, localAppData, "agy", "bin") : "",
+            localAppData ? joinPlatformPath(true, localAppData, "Programs", "agy", "bin") : "",
+            userHome ? joinPlatformPath(true, userHome, ".local", "bin") : "",
+          ]
+        : [
+            userHome ? joinPlatformPath(true, userHome, ".local", "bin") : "",
+            userHome ? joinPlatformPath(true, userHome, ".claude", "local") : "",
+            localAppData ? joinPlatformPath(true, localAppData, "Programs", "claude", "bin") : "",
+            localAppData ? joinPlatformPath(true, localAppData, "claude", "bin") : "",
+          ];
+    // No Windows nunca monta comando em texto para shell: só caminho conhecido + pastas do PATH com .exe.
+    return findInDirs(exeName, [...pathDirs, ...knownDirs], true, checkExe);
+  }
+
   const pathDirs = (opts.env?.PATH ?? "").split(":").filter(Boolean);
   const quickDirs = opts.home ? [...pathDirs, join(opts.home, ".local", "bin"), join(opts.home, `.${name}`, "local")] : pathDirs;
-  const direct = findInDirs(name, quickDirs);
+  const direct = findInDirs(name, quickDirs, false, checkExe);
   if (direct) return direct;
   if (!opts.shell) return null;
 
-  const env = cleanSpawnEnv(opts.env, opts.home);
+  const env = cleanSpawnEnv(opts.env, opts.home, platform);
   const timeoutMs = opts.timeoutMs ?? FIND_BIN_TIMEOUT_MS;
   const shellArgs = opts.shellArgs ?? [];
   const interactive = await askShellFor(findScript(name), parseShellPath, opts.shell, [...shellArgs, "-i", "-c"], env, timeoutMs);
@@ -691,21 +835,29 @@ export function execUsageCommand(opts: {
   home?: string;
   timeoutMs?: number;
   maxOutputBytes?: number;
+  platform?: NodeJS.Platform;
+  isExecutable?: (path: string) => boolean;
+  spawnImpl?: typeof spawn;
 }): Promise<string | null> {
+  const platform = opts.platform ?? process.platform;
+  const isWin = platform === "win32";
+  const spawnFn = opts.spawnImpl ?? spawn;
   const { executable } = opts;
-  if (!isExecutableFile(executable)) return Promise.resolve(null);
+  if (!isExecutableFileFor(executable, platform, opts.isExecutable)) return Promise.resolve(null);
   const timeoutMs = Math.max(50, opts.timeoutMs ?? DEFAULT_AGY_TIMEOUT_MS);
   const maxBytes = Math.max(1024, opts.maxOutputBytes ?? DEFAULT_AGY_MAX_OUTPUT_BYTES);
-  const env = cleanSpawnEnv(opts.env, opts.home);
+  const env = cleanSpawnEnv(opts.env, opts.home, platform);
 
   return new Promise((resolve) => {
     let child;
     try {
-      child = spawn(executable, [...opts.args], {
+      child = spawnFn(executable, [...opts.args], {
         cwd: opts.cwd,
         env,
         stdio: ["ignore", "pipe", "ignore"],
-        detached: true,
+        // No Windows, `detached: true` aloca console próprio e anula `windowsHide: true`.
+        detached: !isWin,
+        windowsHide: true,
       });
     } catch {
       resolve(null);
@@ -731,8 +883,12 @@ export function execUsageCommand(opts: {
       if (aborted) return;
       aborted = true;
       // Mesmo com o principal encerrado: se a saída não fechou, um filho dele ainda a segura.
-      killProcessGroup(child.pid, () => child.kill("SIGKILL"));
-      // Espera o kernel recolher o grupo encerrado antes de resolver, evitando órfãos/zumbis.
+      if (isWin) {
+        killWindowsProcessTree(child.pid, () => child.kill(), spawnFn);
+      } else {
+        killProcessGroup(child.pid, () => child.kill("SIGKILL"));
+      }
+      // Espera o sistema recolher a árvore/grupo encerrado antes de resolver, evitando órfãos/zumbis.
       reapTimer = setTimeout(() => finish(null), 200);
       reapTimer.unref();
     };
@@ -770,7 +926,9 @@ export function cachedCommand(opts: {
   find: () => string | null | Promise<string | null>;
   run: (executable: string) => Promise<string | null>;
   parse: (stdout: string, readAt: number) => RawUsageReading | null;
+  isExecutable?: (path: string) => boolean;
 }): UsageSource {
+  const checkExe = opts.isExecutable ?? ((p: string) => isExecutableFileFor(p));
   let bin: string | null = null;
   let cache: { reading: RawUsageReading | null; expiresAt: number } | null = null;
   let inFlight: Promise<RawUsageReading | null> | null = null;
@@ -778,7 +936,7 @@ export function cachedCommand(opts: {
   async function consult(): Promise<RawUsageReading | null> {
     let reading: RawUsageReading | null = null;
     try {
-      if (!bin || !isExecutableFile(bin)) bin = await opts.find();
+      if (!bin || !checkExe(bin)) bin = await opts.find();
       const stdout = bin ? await opts.run(bin) : null;
       if (stdout !== null) reading = opts.parse(stdout, opts.clock());
     } catch {
@@ -813,6 +971,9 @@ export interface CreateUsageReaderOptions {
   agyMaxOutputBytes?: number;
   agyCacheMs?: number;
   agyErrorCacheMs?: number;
+  platform?: NodeJS.Platform;
+  isExecutable?: (path: string) => boolean;
+  spawnImpl?: typeof spawn;
 }
 
 /**
@@ -821,6 +982,9 @@ export interface CreateUsageReaderOptions {
  * - Falha em qualquer fonte afeta apenas aquela IA (`state: "none"`).
  */
 export function createUsageReader(opts: CreateUsageReaderOptions = {}): () => Promise<UsageReport> {
+  const platform = opts.platform ?? process.platform;
+  const isWin = platform === "win32";
+  const checkExe = (p: string) => isExecutableFileFor(p, platform, opts.isExecutable);
   const clock = opts.now ?? Date.now;
   const claudeSource = opts.claude ?? (() => null);
   const cacheMs = Math.max(0, opts.agyCacheMs ?? DEFAULT_AGY_CACHE_MS);
@@ -832,6 +996,7 @@ export function createUsageReader(opts: CreateUsageReaderOptions = {}): () => Pr
     clock,
     cacheMs,
     errorCacheMs,
+    isExecutable: checkExe,
     find: async () => {
       if (typeof opts.agyExecutable === "function") return opts.agyExecutable();
       if (opts.agyExecutable !== undefined) return opts.agyExecutable;
@@ -841,6 +1006,9 @@ export function createUsageReader(opts: CreateUsageReaderOptions = {}): () => Pr
         shell: opts.shell,
         shellArgs: opts.shellArgs,
         timeoutMs: opts.agyTimeoutMs ? Math.min(FIND_BIN_TIMEOUT_MS, opts.agyTimeoutMs) : FIND_BIN_TIMEOUT_MS,
+        platform,
+        isExecutable: opts.isExecutable,
+        spawnImpl: opts.spawnImpl,
       });
     },
     run: async (executable) => {
@@ -851,6 +1019,9 @@ export function createUsageReader(opts: CreateUsageReaderOptions = {}): () => Pr
         home: opts.home,
         timeoutMs: opts.agyTimeoutMs,
         maxOutputBytes: opts.agyMaxOutputBytes,
+        platform,
+        isExecutable: opts.isExecutable,
+        spawnImpl: opts.spawnImpl,
       });
       const base = opts.env ?? process.env;
       const asInTab = { ...base, [AGY_FILE_LOGIN]: "1" };
@@ -860,9 +1031,9 @@ export function createUsageReader(opts: CreateUsageReaderOptions = {}): () => Pr
         return again;
       }
       const first = await ask();
-      if (first !== null || base[AGY_FILE_LOGIN] || !opts.shell) return first;
+      if (first !== null || isWin || base[AGY_FILE_LOGIN] || !opts.shell) return first;
       // Falhou: na aba a pessoa pode ter a opção do login em arquivo. Só repete se o terminal dela disser que sim.
-      const said = await askShellFor(AGY_LOGIN_SCRIPT, parseShellYes, opts.shell, [...(opts.shellArgs ?? []), "-i", "-c"], cleanSpawnEnv(opts.env, opts.home), FIND_BIN_TIMEOUT_MS);
+      const said = await askShellFor(AGY_LOGIN_SCRIPT, parseShellYes, opts.shell, [...(opts.shellArgs ?? []), "-i", "-c"], cleanSpawnEnv(opts.env, opts.home, platform), FIND_BIN_TIMEOUT_MS);
       if (said.path === null) return first;
       const second = await ask(asInTab);
       if (second !== null) fileLoginUntil = clock() + AGY_FILE_LOGIN_MS;

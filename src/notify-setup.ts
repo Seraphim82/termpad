@@ -10,11 +10,13 @@
  * a mudança é mostrada antes e um backup é salvo ao lado.
  */
 import { tr } from "./idioma.ts";
+import { ENCODED_HOOK_NOTE, ENCODED_HOOK_TAG } from "./windows-shell.ts";
 import { chmodSync, constants as fsConstants, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import { isSameEntryPath, parseHookAgent } from "./claude-hook.ts";
 import { stableNodePath } from "./launchd.ts";
 import { APPROVAL_HOOK_TIMEOUT_S } from "./approvals.ts";
 import { createNtfyTopic, loadNtfyTopic, NOTIFY_TEST_TEXT, ntfyServer, sendNtfy, systemMark } from "./notify.ts";
@@ -137,21 +139,80 @@ function shellQuote(s: string): string {
   return /^[A-Za-z0-9_./@:+-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 }
 
-/** Comando que o Claude Code roda (Node fixo do Homebrew + caminho absoluto do hook). */
-export function hookCommand(nodePath: string, hookPath: string, arg: string): string {
-  return `${shellQuote(nodePath)} ${shellQuote(hookPath)} ${arg}`;
+function isWinDriveOrUnc(p: string): boolean {
+  return /^[A-Za-z]:[\\/]|^\\\\/.test(p);
+}
+
+function normalizeWinPath(p: string): string {
+  return isWinDriveOrUnc(p) ? win32.normalize(p) : p;
+}
+
+/** Aspas duplas para Git Bash no Windows (`"` + escapa `$`, `` ` `` e `"`). */
+function bashWinQuote(s: string): string {
+  const norm = normalizeWinPath(s);
+  return `"${norm.replace(/(["$`])/g, "\\$1")}"`;
+}
+
+/** Aspas duplas para `cmd.exe` no Windows (`"` sem escape `\$`). */
+function cmdWinQuote(s: string): string {
+  const norm = normalizeWinPath(s);
+  return `"${norm.replaceAll('"', '""')}"`;
+}
+
+/** Aspas simples para PowerShell `-Command` no Windows (`'...'` com `''`, sem expansão de `$` ou `` ` ``). */
+function psWinQuote(s: string): string {
+  const norm = normalizeWinPath(s);
+  return `'${norm.replaceAll("'", "''")}'`;
+}
+
+/** Caminho sem nada que o PowerShell ou o `cmd` interpretem, mesmo se as aspas caírem no meio do caminho. */
+const PLAIN_WIN_PATH = /^[\p{L}\p{M}\p{N}\\/:._ -]+$/u;
+
+/**
+ * Comando que a IA roda:
+ * - Mac/Linux: shell POSIX (`sh -c`).
+ * - Windows (`win32`): usa o `node.exe` do próprio TermPad no shell oficial de cada IA:
+ *   - Claude Code (Git Bash): `"node.exe" "claude-hook.ts" <arg>`
+ *   - Codex: roda no terminal da conversa (PowerShell `-Command` desde a 0.180; `cmd.exe /C "<cmd>"` sem conversa). Um caminho entre
+ *     aspas no começo é erro no PowerShell, e o `& '...'` dele é erro no `cmd`. Chamar o `cmd.exe` pelo caminho, com `call`, vale nos dois.
+ *   - agy (`cmd /c`): `@"node.exe" "claude-hook.ts" <arg>` (`@` evita a remoção da 1ª e última `"` pelo `cmd /c` com 4 aspas)
+ *   - Gemini CLI (PowerShell `-Command`): `& 'node.exe' 'claude-hook.ts' <arg>`
+ */
+export function hookCommand(
+  nodePath: string,
+  hookPath: string,
+  arg: string,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform !== "win32") {
+    return `${shellQuote(nodePath)} ${shellQuote(hookPath)} ${arg}`;
+  }
+  const agent = parseHookAgent(arg.trim().split(/\s+/)[1]);
+  if (agent === "gemini") {
+    return `& ${psWinQuote(nodePath)} ${psWinQuote(hookPath)} ${arg}`;
+  }
+  if (agent === "agy") {
+    return `@${cmdWinQuote(nodePath)} ${cmdWinQuote(hookPath)} ${arg}`;
+  }
+  if (agent === "codex") {
+    const system = win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+    if (![nodePath, hookPath].every((p) => PLAIN_WIN_PATH.test(normalizeWinPath(p)))) {
+      // `$`, crase, `%`, `&`… teriam significado no PowerShell ou no `cmd`: o caminho vai como dado, dentro do comando codificado.
+      const script = `${ENCODED_HOOK_NOTE}& ${psWinQuote(nodePath)} ${psWinQuote(hookPath)} ${arg}; exit $LASTEXITCODE`;
+      return `${win32.join(system, "WindowsPowerShell", "v1.0", "powershell.exe")} -NoLogo -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`;
+    }
+    const cmd = win32.join(system, "cmd.exe");
+    return `${cmd} /d /c call ${cmdWinQuote(nodePath)} ${cmdWinQuote(hookPath)} ${arg}`;
+  }
+  return `${bashWinQuote(nodePath)} ${bashWinQuote(hookPath)} ${arg}`;
 }
 
 type HookItem = { type?: unknown; command?: unknown; timeout?: unknown };
 type HookGroup = { matcher?: unknown; hooks?: unknown };
 
 function isTermpadItem(item: unknown): boolean {
-  return (
-    typeof item === "object" &&
-    item !== null &&
-    typeof (item as HookItem).command === "string" &&
-    ((item as HookItem).command as string).includes(HOOK_MARKER)
-  );
+  const command = typeof item === "object" && item !== null ? (item as HookItem).command : undefined;
+  return typeof command === "string" && (command.includes(HOOK_MARKER) || command.includes(ENCODED_HOOK_TAG));
 }
 
 /** Erro de formato: o arquivo de configuração existe mas não tem a forma esperada (não mexemos nele). */
@@ -248,9 +309,16 @@ export function backupPath(file: string, now = new Date()): string {
 
 // ---------------------------------------------------------------- leitura/gravação do settings.json
 
-/** Comando de cada hook para este projeto (Node fixo do Homebrew + caminho absoluto). */
-export function termpadHookCommandFor(projectDir: string, nodePath = process.execPath): (arg: string) => string {
-  return (arg) => hookCommand(stableNodePath(nodePath), join(projectDir, "src", HOOK_MARKER), arg);
+/** Comando de cada hook para este projeto (Node fixo do Homebrew no Mac, `process.execPath` direto no Linux/Windows + caminho absoluto). */
+export function termpadHookCommandFor(
+  projectDir: string,
+  nodePath = process.execPath,
+  platform: NodeJS.Platform = process.platform,
+): (arg: string) => string {
+  const isWin = platform === "win32";
+  const resolvedNode = isWin ? nodePath : stableNodePath(nodePath);
+  const joiner = isWin && isWinDriveOrUnc(projectDir) ? win32.join : isWin ? join : posix.join;
+  return (arg) => hookCommand(resolvedNode, joiner(projectDir, "src", HOOK_MARKER), arg, platform);
 }
 
 export function readClaudeSettings(settingsFile: string): { data: unknown; existed: boolean } {
@@ -314,15 +382,12 @@ export function installTermpadHooks(
 
 // ---------------------------------------------------------------- CLI
 
-const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
-const home = homedir();
-const settingsFile = join(home, ".claude", "settings.json");
-const codexFile = codexHooksFile(process.env, home);
-const agyFile = agyHooksFile(home);
-const geminiFile = geminiSettingsFile(home);
-const topicFile = join(home, ".termpad", "ntfy-topic");
+const defaultProjectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 
-async function confirm(question: string): Promise<boolean> {
+/** Mesmo arquivo que o botão de avisos (main.ts) e a desinstalação usam. */
+const claudeSettingsFile = (homeDir: string): string => join(homeDir, ".claude", "settings.json");
+
+async function defaultConfirm(question: string): Promise<boolean> {
   if (!process.stdin.isTTY) return false;
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
@@ -333,187 +398,223 @@ async function confirm(question: string): Promise<boolean> {
   }
 }
 
-async function sendTest(topic: string): Promise<boolean> {
-  const server = ntfyServer(process.env);
+async function sendTest(
+  topic: string,
+  env: Record<string, string | undefined> = process.env,
+  log: (line: string) => void = console.log,
+  errLog: (line: string) => void = console.error,
+): Promise<boolean> {
+  const server = ntfyServer(env);
   if (!server) {
-    console.error("TERMPAD_NTFY_URL inválida (use https://...).");
+    errLog("TERMPAD_NTFY_URL inválida (use https://...).");
     return false;
   }
   const r = await sendNtfy({ server, topic, text: NOTIFY_TEST_TEXT, mark: systemMark() });
-  if (r.result === "sent") console.log("📨 Push de teste enviado. Ele deve aparecer no iPad em alguns segundos.");
-  else console.error(`⚠️  O push de teste não foi entregue (${r.reason}). Confira a internet do computador.`);
+  if (r.result === "sent") log("📨 Push de teste enviado. Ele deve aparecer no iPad em alguns segundos.");
+  else errLog(`⚠️  O push de teste não foi entregue (${r.reason}). Confira a internet do computador.`);
   return r.result === "sent";
-}
-
-async function setup(yes: boolean): Promise<void> {
-  const commandFor = termpadHookCommandFor(projectDir);
-  const { data, existed } = readClaudeSettings(settingsFile);
-  const { settings, changed } = addTermpadHooks(data, commandFor);
-
-  if (changed) {
-    console.log(`\nVou acrescentar (ou atualizar) 4 hooks em ${settingsFile}:`);
-    console.log(`  Stop              → ${commandFor(HOOK_EVENTS.Stop)}`);
-    console.log(`  Notification      → ${commandFor(HOOK_EVENTS.Notification)}`);
-    console.log(`  PermissionRequest → ${commandFor(HOOK_EVENTS.PermissionRequest)}  (mostra no iPad por até 90 s; a pergunta também fica no terminal)`);
-    console.log(`  UserPromptSubmit  → ${commandFor(HOOK_EVENTS.UserPromptSubmit)}  (só o painel dos agentes: "rodando"; nunca push)`);
-    console.log("Seus outros hooks e configurações ficam como estão, e um backup é salvo antes.");
-    if (!yes && !(await confirm("Continuar?"))) {
-      console.log("Nada foi alterado.");
-      return;
-    }
-    const backup = writeClaudeSettings(settingsFile, settings, existed);
-    console.log(`✅ Hooks instalados.${backup ? ` Backup: ${backup}` : ""}`);
-  } else {
-    console.log("✅ Os hooks do termpad já estavam instalados no Claude Code.");
-  }
-
-  await setupCodex(yes, commandFor);
-  await setupAgy(yes, commandFor);
-  await setupGemini(yes, commandFor);
-
-  const topic = createNtfyTopic(topicFile);
-  const server = ntfyServer(process.env) ?? "https://ntfy.sh";
-  console.log("\n=== No iPad (uma vez só) ===");
-  console.log("1. Abra o app ntfy e toque em + (Subscribe to topic).");
-  console.log(`2. Em "Topic name", digite exatamente:   ${topic}`);
-  if (server !== "https://ntfy.sh") console.log(`   Ative "Use another server" e coloque: ${server}`);
-  console.log("3. Toque em Subscribe e permita as notificações.");
-  console.log("Guarde esse nome só para você: quem souber o nome recebe os mesmos avisos");
-  console.log("(apenas textos fixos como \"Claude terminou uma tarefa\", nunca o conteúdo).\n");
-  if (process.stdin.isTTY) {
-    const rl = createInterface({ input: process.stdin, output: process.stdout });
-    await rl.question("Depois de assinar no iPad, aperte Enter para eu mandar um teste… ");
-    rl.close();
-  }
-  await sendTest(topic);
-  console.log("\nOs avisos valem para abas do termpad abertas a partir de agora (abas antigas: feche e abra de novo).");
 }
 
 /** Desde a 0.179 o Codex roda os hooks num processo de fundo que não conhece a aba (shell/termpad-codex.sh). */
 const CODEX_SHELL_HINT = "Para o cartão do Codex chegar à aba certa, rode uma vez: npm run codex:setup";
 
-/** Codex: só se ele estiver neste Mac (pasta ~/.codex). Mesmo cuidado: mostra, pergunta, backup. */
-async function setupCodex(yes: boolean, commandFor: (arg: string) => string): Promise<void> {
-  if (!existsSync(dirname(codexFile))) {
-    console.log("\n(Codex não encontrado neste computador: só o Claude Code avisa. Instalou depois? Rode de novo.)");
-    return;
-  }
-  const { data, existed } = readClaudeSettings(codexFile);
-  const { settings, changed } = addTermpadHooks(data, commandFor, CODEX_HOOK_EVENTS);
-  if (!changed) {
-    console.log("✅ Os hooks do termpad já estavam instalados no Codex.");
-    console.log(`👉 ${CODEX_SHELL_HINT}`);
-    return;
-  }
-  console.log(`\nVou acrescentar (ou atualizar) 3 hooks em ${codexFile}:`);
-  console.log(`  PermissionRequest → ${commandFor(CODEX_HOOK_EVENTS.PermissionRequest)}`);
-  console.log(`  Stop              → ${commandFor(CODEX_HOOK_EVENTS.Stop)}`);
-  console.log(`  UserPromptSubmit  → ${commandFor(CODEX_HOOK_EVENTS.UserPromptSubmit)}  (só o painel dos agentes: "rodando"; nunca push)`);
-  console.log("O de aprovação mostra o pedido no iPad e espera até 90 s: só aprova ou nega se você tocar.");
-  console.log("A pergunta também fica no terminal; sem resposta, nada é aprovado. Backup antes.");
-  if (!yes && !(await confirm("Ligar os avisos do Codex?"))) {
-    console.log("Codex: nada foi alterado.");
-    return;
-  }
-  const backup = writeClaudeSettings(codexFile, settings, existed);
-  console.log(`✅ Hooks instalados no Codex.${backup ? ` Backup: ${backup}` : ""}`);
-  console.log(`👉 ${CODEX_TRUST_HINT}`);
-  console.log(`👉 ${CODEX_SHELL_HINT}`);
+export interface NotifyCliOptions {
+  env?: Record<string, string | undefined>;
+  home?: string;
+  projectDir?: string;
+  nodePath?: string;
+  platform?: NodeJS.Platform;
+  yes: boolean;
+  confirm?: (question: string) => Promise<boolean>;
+  log?: (line: string) => void;
+  sendTestPush?: (topic: string) => Promise<boolean>;
 }
 
-/** agy: só se ele estiver neste computador (pasta ~/.gemini/config ou ~/.gemini/antigravity-cli). Mostra, pergunta, backup. */
-async function setupAgy(yes: boolean, commandFor: (arg: string) => string): Promise<void> {
-  if (!hasAgyInstall(home)) {
-    console.log("\n(agy não encontrado neste computador. Instalou depois? Rode de novo.)");
-    return;
-  }
-  const { data, existed } = readClaudeSettings(agyFile);
-  const { settings, changed } = addAgyHooks(data, commandFor);
-  if (!changed) {
-    console.log("✅ O hook do termpad já estava instalado no agy.");
-    return;
-  }
-  console.log(`\nVou acrescentar (ou atualizar) o grupo "${AGY_HOOK_GROUP}" em ${agyFile}:`);
-  console.log(`  PreToolUse (todas as ferramentas) → ${commandFor(AGY_HOOK_ARG)}`);
-  console.log("Ele só conta ao termpad qual ferramenta vem a seguir e devolve {} na hora: nunca aprova nem nega.");
-  console.log('Quando o agy perguntar no terminal, o iPad mostra o cartão; "Permitir uma vez" digita 1 e "Negar" digita Esc na aba.');
-  console.log("Os outros grupos do arquivo ficam como estão, e um backup é salvo antes.");
-  if (!yes && !(await confirm("Ligar a aprovação pelo iPad no agy?"))) {
-    console.log("agy: nada foi alterado.");
-    return;
-  }
-  const backup = writeClaudeSettings(agyFile, settings, existed);
-  console.log(`✅ Hook instalado no agy.${backup ? ` Backup: ${backup}` : ""}`);
-}
+export async function setupNotify(opts: NotifyCliOptions): Promise<void> {
+  const env = opts.env ?? process.env;
+  const homeDir = opts.home ?? homedir();
+  const projectDir = opts.projectDir ?? defaultProjectDir;
+  const nodePath = opts.nodePath ?? process.execPath;
+  const platform = opts.platform ?? process.platform;
+  const ask = opts.confirm ?? defaultConfirm;
+  const log = opts.log ?? console.log;
+  const yes = opts.yes;
 
-/** Gemini CLI: só se ele estiver neste Mac (pasta ~/.gemini com settings.json). Mostra, pergunta, backup. */
-async function setupGemini(yes: boolean, commandFor: (arg: string) => string): Promise<void> {
-  if (!existsSync(geminiFile)) {
-    console.log("\n(Gemini CLI não encontrado neste computador. Instalou depois? Rode de novo.)");
-    return;
-  }
-  const { data, existed } = readClaudeSettings(geminiFile);
-  const { settings, changed } = addGeminiHooks(data, commandFor);
-  if (!changed) {
-    console.log("✅ O hook do termpad já estava instalado no Gemini CLI.");
-    return;
-  }
-  console.log(`\nVou acrescentar (ou atualizar) 1 hook em ${geminiFile}:`);
-  console.log(`  Notification → ${commandFor(GEMINI_HOOK_EVENTS.Notification)}`);
-  console.log('Quando o Gemini pedir permissão, o iPad mostra o cartão só com "Negar" (digita Esc na aba) e "Abrir aba".');
-  console.log("O Gemini não deixa hook aprovar: para permitir, responda no terminal. Backup antes.");
-  if (!yes && !(await confirm("Ligar o aviso de aprovação no Gemini CLI?"))) {
-    console.log("Gemini: nada foi alterado.");
-    return;
-  }
-  const backup = writeClaudeSettings(geminiFile, settings, existed);
-  console.log(`✅ Hook instalado no Gemini CLI.${backup ? ` Backup: ${backup}` : ""}`);
-}
+  const settingsFile = claudeSettingsFile(homeDir);
+  const codexFile = codexHooksFile(env, homeDir);
+  const agyFile = agyHooksFile(homeDir);
+  const geminiFile = geminiSettingsFile(homeDir);
+  const topicFile = join(homeDir, ".termpad", "ntfy-topic");
 
-async function remove(yes: boolean): Promise<void> {
+  const commandFor = termpadHookCommandFor(projectDir, nodePath, platform);
   const { data, existed } = readClaudeSettings(settingsFile);
-  const { settings, changed } = removeTermpadHooks(data);
+  const { settings, changed } = addTermpadHooks(data, commandFor);
+
   if (changed) {
-    if (!yes && !(await confirm(`Tirar os hooks do termpad de ${settingsFile}?`))) {
-      console.log("Nada foi alterado.");
+    log(`\nVou acrescentar (ou atualizar) 4 hooks em ${settingsFile}:`);
+    log(`  Stop              → ${commandFor(HOOK_EVENTS.Stop)}`);
+    log(`  Notification      → ${commandFor(HOOK_EVENTS.Notification)}`);
+    log(`  PermissionRequest → ${commandFor(HOOK_EVENTS.PermissionRequest)}  (mostra no iPad por até 90 s; a pergunta também fica no terminal)`);
+    log(`  UserPromptSubmit  → ${commandFor(HOOK_EVENTS.UserPromptSubmit)}  (só o painel dos agentes: "rodando"; nunca push)`);
+    log("Seus outros hooks e configurações ficam como estão, e um backup é salvo antes.");
+    if (!yes && !(await ask("Continuar?"))) {
+      log("Nada foi alterado.");
       return;
     }
     const backup = writeClaudeSettings(settingsFile, settings, existed);
-    console.log(`✅ Hooks do termpad removidos.${backup ? ` Backup: ${backup}` : ""}`);
+    log(`✅ Hooks instalados.${backup ? ` Backup: ${backup}` : ""}`);
   } else {
-    console.log("Os hooks do termpad não estavam instalados no Claude Code.");
+    log("✅ Os hooks do termpad já estavam instalados no Claude Code.");
+  }
+
+  // Codex: só se ele estiver neste computador (pasta ~/.codex ou CODEX_HOME).
+  if (!existsSync(dirname(codexFile))) {
+    log("\n(Codex não encontrado neste computador: só o Claude Code avisa. Instalou depois? Rode de novo.)");
+  } else {
+    const codexRead = readClaudeSettings(codexFile);
+    const codexAdded = addTermpadHooks(codexRead.data, commandFor, CODEX_HOOK_EVENTS);
+    if (!codexAdded.changed) {
+      log("✅ Os hooks do termpad já estavam instalados no Codex.");
+      if (process.platform !== "win32") log(`👉 ${CODEX_SHELL_HINT}`);
+    } else {
+      log(`\nVou acrescentar (ou atualizar) 3 hooks em ${codexFile}:`);
+      log(`  PermissionRequest → ${commandFor(CODEX_HOOK_EVENTS.PermissionRequest)}`);
+      log(`  Stop              → ${commandFor(CODEX_HOOK_EVENTS.Stop)}`);
+      log(`  UserPromptSubmit  → ${commandFor(CODEX_HOOK_EVENTS.UserPromptSubmit)}  (só o painel dos agentes: "rodando"; nunca push)`);
+      log("O de aprovação mostra o pedido no iPad e espera até 90 s: só aprova ou nega se você tocar.");
+      log("A pergunta também fica no terminal; sem resposta, nada é aprovado. Backup antes.");
+      if (!yes && !(await ask("Ligar os avisos do Codex?"))) {
+        log("Codex: nada foi alterado.");
+      } else {
+        const backup = writeClaudeSettings(codexFile, codexAdded.settings, codexRead.existed);
+        log(`✅ Hooks instalados no Codex.${backup ? ` Backup: ${backup}` : ""}`);
+        log(`👉 ${CODEX_TRUST_HINT}`);
+        if (process.platform !== "win32") log(`👉 ${CODEX_SHELL_HINT}`);
+      }
+    }
+  }
+
+  // agy: só se ele estiver neste computador (~/.gemini/config ou ~/.gemini/antigravity-cli).
+  if (!hasAgyInstall(homeDir)) {
+    log("\n(agy não encontrado neste computador. Instalou depois? Rode de novo.)");
+  } else {
+    const agyRead = readClaudeSettings(agyFile);
+    const agyAdded = addAgyHooks(agyRead.data, commandFor);
+    if (!agyAdded.changed) {
+      log("✅ O hook do termpad já estava instalado no agy.");
+    } else {
+      log(`\nVou acrescentar (ou atualizar) o grupo "${AGY_HOOK_GROUP}" em ${agyFile}:`);
+      log(`  PreToolUse (todas as ferramentas) → ${commandFor(AGY_HOOK_ARG)}`);
+      log("Ele só conta ao termpad qual ferramenta vem a seguir e devolve {} na hora: nunca aprova nem nega.");
+      log('Quando o agy perguntar no terminal, o iPad mostra o cartão; "Permitir uma vez" digita 1 e "Negar" digita Esc na aba.');
+      log("Os outros grupos do arquivo ficam como estão, e um backup é salvo antes.");
+      if (!yes && !(await ask("Ligar a aprovação pelo iPad no agy?"))) {
+        log("agy: nada foi alterado.");
+      } else {
+        const backup = writeClaudeSettings(agyFile, agyAdded.settings, agyRead.existed);
+        log(`✅ Hook instalado no agy.${backup ? ` Backup: ${backup}` : ""}`);
+      }
+    }
+  }
+
+  // Gemini CLI: só se ele estiver neste computador (~/.gemini/settings.json).
+  if (!existsSync(geminiFile)) {
+    log("\n(Gemini CLI não encontrado neste computador. Instalou depois? Rode de novo.)");
+  } else {
+    const geminiRead = readClaudeSettings(geminiFile);
+    const geminiAdded = addGeminiHooks(geminiRead.data, commandFor);
+    if (!geminiAdded.changed) {
+      log("✅ O hook do termpad já estava instalado no Gemini CLI.");
+    } else {
+      log(`\nVou acrescentar (ou atualizar) 1 hook em ${geminiFile}:`);
+      log(`  Notification → ${commandFor(GEMINI_HOOK_EVENTS.Notification)}`);
+      log('Quando o Gemini pedir permissão, o iPad mostra o cartão só com "Negar" (digita Esc na aba) e "Abrir aba".');
+      log("O Gemini não deixa hook aprovar: para permitir, responda no terminal. Backup antes.");
+      if (!yes && !(await ask("Ligar o aviso de aprovação no Gemini CLI?"))) {
+        log("Gemini: nada foi alterado.");
+      } else {
+        const backup = writeClaudeSettings(geminiFile, geminiAdded.settings, geminiRead.existed);
+        log(`✅ Hook instalado no Gemini CLI.${backup ? ` Backup: ${backup}` : ""}`);
+      }
+    }
+  }
+
+  const topic = createNtfyTopic(topicFile);
+  const server = ntfyServer(env) ?? "https://ntfy.sh";
+  log("\n=== No iPad (uma vez só) ===");
+  log("1. Abra o app ntfy e toque em + (Subscribe to topic).");
+  log(`2. Em "Topic name", digite exatamente:   ${topic}`);
+  if (server !== "https://ntfy.sh") log(`   Ative "Use another server" e coloque: ${server}`);
+  log("3. Toque em Subscribe e permita as notificações.");
+  log("Guarde esse nome só para você: quem souber o nome recebe os mesmos avisos");
+  log("(apenas textos fixos como \"Claude terminou uma tarefa\", nunca o conteúdo).\n");
+  if (!opts.sendTestPush && process.stdin.isTTY) {
+    const rl = createInterface({ input: process.stdin, output: process.stdout });
+    await rl.question("Depois de assinar no iPad, aperte Enter para eu mandar um teste… ");
+    rl.close();
+  }
+  const sendFn = opts.sendTestPush ?? ((t: string) => sendTest(t, env, log));
+  await sendFn(topic);
+  log("\nOs avisos valem para abas do termpad abertas a partir de agora (abas antigas: feche e abra de novo).");
+}
+
+export async function removeNotify(opts: NotifyCliOptions): Promise<void> {
+  const env = opts.env ?? process.env;
+  const homeDir = opts.home ?? homedir();
+  const ask = opts.confirm ?? defaultConfirm;
+  const log = opts.log ?? console.log;
+  const yes = opts.yes;
+
+  const settingsFile = claudeSettingsFile(homeDir);
+  const codexFile = codexHooksFile(env, homeDir);
+  const agyFile = agyHooksFile(homeDir);
+  const geminiFile = geminiSettingsFile(homeDir);
+  const topicFile = join(homeDir, ".termpad", "ntfy-topic");
+
+  const { data, existed } = readClaudeSettings(settingsFile);
+  const { settings, changed } = removeTermpadHooks(data);
+  if (changed) {
+    if (!yes && !(await ask(`Tirar os hooks do termpad de ${settingsFile}?`))) {
+      log("Nada foi alterado.");
+      return;
+    }
+    const backup = writeClaudeSettings(settingsFile, settings, existed);
+    log(`✅ Hooks do termpad removidos.${backup ? ` Backup: ${backup}` : ""}`);
+  } else {
+    log("Os hooks do termpad não estavam instalados no Claude Code.");
   }
   if (existsSync(codexFile)) {
     const codex = readClaudeSettings(codexFile);
     const r = removeTermpadHooks(codex.data);
-    if (r.changed && (yes || (await confirm(`Tirar os hooks do termpad de ${codexFile}?`)))) {
+    if (r.changed && (yes || (await ask(`Tirar os hooks do termpad de ${codexFile}?`)))) {
       const backup = writeClaudeSettings(codexFile, r.settings, codex.existed);
-      console.log(`✅ Hooks do termpad removidos do Codex.${backup ? ` Backup: ${backup}` : ""}`);
+      log(`✅ Hooks do termpad removidos do Codex.${backup ? ` Backup: ${backup}` : ""}`);
     }
   }
   if (existsSync(agyFile)) {
     const agy = readClaudeSettings(agyFile);
     const r = removeAgyHooks(agy.data);
-    if (r.changed && (yes || (await confirm(`Tirar o hook do termpad de ${agyFile}?`)))) {
+    if (r.changed && (yes || (await ask(`Tirar o hook do termpad de ${agyFile}?`)))) {
       const backup = writeClaudeSettings(agyFile, r.settings, agy.existed);
-      console.log(`✅ Hook do termpad removido do agy.${backup ? ` Backup: ${backup}` : ""}`);
+      log(`✅ Hook do termpad removido do agy.${backup ? ` Backup: ${backup}` : ""}`);
     }
   }
   if (existsSync(geminiFile)) {
     const gemini = readClaudeSettings(geminiFile);
     const r = removeTermpadHooks(gemini.data);
-    if (r.changed && (yes || (await confirm(`Tirar o hook do termpad de ${geminiFile}?`)))) {
+    if (r.changed && (yes || (await ask(`Tirar o hook do termpad de ${geminiFile}?`)))) {
       const backup = writeClaudeSettings(geminiFile, r.settings, gemini.existed);
-      console.log(`✅ Hook do termpad removido do Gemini CLI.${backup ? ` Backup: ${backup}` : ""}`);
+      log(`✅ Hook do termpad removido do Gemini CLI.${backup ? ` Backup: ${backup}` : ""}`);
     }
   }
   if (existsSync(topicFile)) {
     unlinkSync(topicFile);
-    console.log("✅ Canal do ntfy apagado: o termpad não manda mais push. Pode remover a assinatura no app ntfy.");
+    log("✅ Canal do ntfy apagado: o termpad não manda mais push. Pode remover a assinatura no app ntfy.");
   }
 }
 
 async function test(): Promise<void> {
+  const topicFile = join(homedir(), ".termpad", "ntfy-topic");
   const topic = loadNtfyTopic(topicFile);
   if (!topic) {
     console.error("Este teste é só para quem recebe avisos pelo app ntfy, e o ntfy não está ligado aqui.");
@@ -524,12 +625,12 @@ async function test(): Promise<void> {
   if (!(await sendTest(topic))) process.exit(1);
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isSameEntryPath(fileURLToPath(import.meta.url), process.argv[1])) {
   const [cmd, ...rest] = process.argv.slice(2);
   const yes = rest.includes("--yes") || rest.includes("-y");
   try {
-    if (cmd === "setup") await setup(yes);
-    else if (cmd === "remove") await remove(yes);
+    if (cmd === "setup") await setupNotify({ yes });
+    else if (cmd === "remove") await removeNotify({ yes });
     else if (cmd === "test") await test();
     else {
       console.error("Uso: node src/notify-setup.ts <setup|test|remove> [--yes]");

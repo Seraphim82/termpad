@@ -61,9 +61,12 @@ export function isConflictMarker(line: string): boolean {
 }
 
 /** Arquivo que não deve ir para o repositório só pelo nome (mesma lista protegida do editor). */
-export function isProtectedFile(path: string): boolean {
-  const leaf = path.split("/").pop() ?? "";
-  return isBlockedRelative(path) || KEY_FILE.test(leaf);
+export function isProtectedFile(path: string, platform: NodeJS.Platform = process.platform): boolean {
+  // No Windows a barra é `\\` e o sistema ignora ponto e espaço no fim do nome.
+  // E `nome::$DATA` ou `nome:fluxo` abre o mesmo arquivo: dois-pontos fora da letra da unidade nunca é nome comum.
+  if (platform === "win32" && path.replace(/^(?:[\\/]{2}[?.][\\/])?[a-z]:/i, "").includes(":")) return true;
+  const leaf = (platform === "win32" ? path.split(/[\\/]/).pop()?.replace(/[. ]+$/, "") : path.split("/").pop()) ?? "";
+  return isBlockedRelative(path, platform) || KEY_FILE.test(leaf);
 }
 
 /**

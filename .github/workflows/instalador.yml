@@ -37,6 +37,41 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  montar-windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - run: npm ci
+      # Só o que é do Windows ou vale nele: a suíte inteira usa permissões e shell do Mac e do Linux.
+      - run: >-
+          node --test test/windows-base.test.ts test/windows-service.test.ts test/windows-service-9c.test.ts test/ports-windows.test.ts
+          test/usage-windows.test.ts test/hooks-windows.test.ts test/install-windows.test.ts
+      - run: node --test test/package-windows.test.ts test/pacote.test.ts
+      # O montador abre PowerShell pelo node-pty usando a conpty.dll do pacote.
+      - run: npm run pacote -- win32-x64 pacotes
+      - name: ZIP, SHA-256 e comando em pasta com caracteres especiais
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $PWD 'pacotes/termpad-win32-x64.zip'
+          $expected = (Get-Content -LiteralPath "$zip.sha256").Split(' ')[0]
+          if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLower() -ne $expected) { throw 'SHA-256' }
+          $dest = Join-Path $env:RUNNER_TEMP 'TermPad á & % !'
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          [IO.Compression.ZipFile]::ExtractToDirectory($zip,$dest)
+          & (Join-Path $dest 'termpad/termpad.cmd') version
+          if ($LASTEXITCODE -ne 0) { throw 'termpad.cmd' }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pacotes-windows
+          path: pacotes/
+          if-no-files-found: error
+          retention-days: 7
+
   montar-mac:
     runs-on: macos-latest
     timeout-minutes: 20
@@ -160,7 +195,8 @@ jobs:
           '
 
   testar-mac:
-    needs: montar-mac
+    # O rascunho também aguarda a validação Windows por esta dependência transitiva.
+    needs: [montar-mac, montar-windows]
     strategy:
       fail-fast: false
       matrix:

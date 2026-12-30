@@ -74,10 +74,11 @@ export function loadState(raw, own) {
   return state;
 }
 
-/** Nome na tela; com dois do mesmo sistema, mostra também qual computador é.
+/** Nome na tela; com dois do mesmo sistema, mostra também qual computador é (e a porta, se ela não for a comum).
  * @param {Computer} c @param {Computer[]} all */
 export function labelOf(c, all) {
-  const host = new URL(c.origin).hostname.split(".")[0] ?? c.origin;
+  const { hostname, port } = new URL(c.origin);
+  const host = `${hostname.split(".")[0]}${port && `:${port}`}`;
   if (!c.name) return host;
   return all.some((x) => x !== c && x.name === c.name) ? `${c.name} (${host})` : c.name;
 }

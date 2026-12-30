@@ -11,6 +11,7 @@ const TAILSCALE_BIN_CANDIDATES = [
   "/usr/local/bin/tailscale",
   "/Applications/Tailscale.app/Contents/MacOS/Tailscale",
   "/usr/bin/tailscale",
+  "C:\\Program Files\\Tailscale\\tailscale.exe",
 ];
 
 /**

@@ -123,13 +123,15 @@ export function applyVersion(content: string, version: string): string {
 }
 
 /**
- * Os textos da tela falam "no Mac". Num host Linux o mesmo texto sai como "no servidor": também é
+ * Os textos da tela falam "no Mac". Num host Linux ou Windows o mesmo texto sai como "no servidor": também é
  * masculino, então "do Mac", "neste Mac" e "O Mac" continuam certos. Vale só para os arquivos do
  * termpad (nunca vendor/) e só para a palavra solta: "Macintosh" (detecção do iPad) não muda.
  */
 export function applyHostName(content: string, platform: NodeJS.Platform = process.platform): string {
-  if (platform !== "linux") return content;
-  return content
+  if (platform !== "linux" && platform !== "win32") return content;
+  // No PowerShell, `ls -la` dá erro; `ls -Force` também mostra os ocultos.
+  const text = platform === "win32" ? content.replace('label: "ls -la", cmd: "ls -la\\r"', 'label: "ls -Force", cmd: "ls -Force\\r"') : content;
+  return text
     .replace("O painel de portas só funciona com o termpad rodando no macOS.", "O servidor não disponibilizou o painel de portas. Atualize o termpad e tente de novo.")
     .replace(/(^|["'`>])Mac\b/gm, "$1Servidor").replace(/\bMac\b/g, "servidor");
 }

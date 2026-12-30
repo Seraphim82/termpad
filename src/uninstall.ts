@@ -14,6 +14,8 @@
  * NÃO apaga: seus arquivos enviados (~/termpad-uploads), os atalhos de drives
  * (~/termpad-drives) e a própria pasta do projeto (o comando para isso é mostrado no fim).
  */
+import { WindowsService, windowsConfigPath } from "./service-windows.ts";
+import { pathWeAdded, removeFromPath } from "./windows-path.ts";
 import { tr } from "./idioma.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
@@ -78,6 +80,7 @@ export function buildUninstallPlan(s: {
   hasServicePlist: boolean;
   /** Linux: a unit do systemd existe. */
   hasSystemdUnit?: boolean;
+  hasWindowsService?: boolean;
   tailscaleServeUrl: string | null;
   hooksInstalled: boolean;
   agentsInstalled?: boolean;
@@ -86,7 +89,7 @@ export function buildUninstallPlan(s: {
   stateDirExists: boolean;
 }): UninstallStep[] {
   const plan: UninstallStep[] = [];
-  if ((s.isMac && s.hasServicePlist) || (!s.isMac && s.hasSystemdUnit)) plan.push("service");
+  if ((s.isMac && s.hasServicePlist) || (!s.isMac && (s.hasSystemdUnit || s.hasWindowsService))) plan.push("service");
   if (s.tailscaleServeUrl) plan.push("tailscale");
   if (s.hooksInstalled) plan.push("hooks");
   if (s.agentsInstalled) plan.push("agents");
@@ -153,12 +156,16 @@ async function main(yes: boolean): Promise<void> {
   const isMac = process.platform === "darwin";
   const port = loadConfig({ ...process.env }).port;
   const isLinux = process.platform === "linux";
-  const httpsOwnership = isMac || isLinux ? tailscaleOwnership(port) : "none";
+  const isWindows = process.platform === "win32";
+  const windowsTask = isWindows && existsSync(windowsConfigPath(home)) ? { info: true } : null;
+  const httpsOwnership = isMac || isLinux || isWindows ? tailscaleOwnership(port) : "none";
 
+  const inPath = isWindows ? pathWeAdded(home) : null; // antes de apagar ~/.termpad
   const plan = buildUninstallPlan({
     isMac,
     hasServicePlist: existsSync(plistPath),
     hasSystemdUnit: isLinux && existsSync(unitPathForHome(home)),
+    hasWindowsService: isWindows && (Boolean(windowsTask?.info) || existsSync(windowsConfigPath(home)) || existsSync(join(stateDir, "windows-service", "runtime.json"))),
     tailscaleServeUrl: httpsOwnership === "only" ? "termpad" : null,
     hooksInstalled: hooksPresent(settingsFile) || hooksPresent(codexFile),
     agentsInstalled: packInstalled(process.env, home),
@@ -172,7 +179,7 @@ async function main(yes: boolean): Promise<void> {
     console.log(tr("Nada do termpad instalado nesta máquina (serviço, avisos e ~/.termpad já não existem).", "Nothing from termpad is installed on this machine (service, alerts and ~/.termpad are already gone)."));
   } else {
     console.log(tr("Vou:", "I will:"));
-    for (const step of plan) console.log(`  • ${tr(STEP_TEXT[step], STEP_TEXT_EN[step])}`);
+    for (const step of plan) console.log(`  • ${step === "service" && process.platform === "win32" ? tr("parar e remover a tarefa automática do TermPad", "stop and remove the TermPad automatic task") : tr(STEP_TEXT[step], STEP_TEXT_EN[step])}`);
     if (httpsOwnership === "shared") {
       console.log(tr("  • (o HTTPS do Tailscale na porta 443 também serve outras coisas suas: fica ligado;", "  • (Tailscale HTTPS on port 443 also serves other things of yours: it stays on;"));
       console.log(tr("     para tirar só o termpad, veja: tailscale serve status)", "     to remove only termpad, see: tailscale serve status)"));
@@ -219,17 +226,24 @@ async function main(yes: boolean): Promise<void> {
       const why = err instanceof SettingsFormatError ? err.message : (err as Error).message.split("\n")[0];
       console.error(tr(`⚠️  Não consegui ${STEP_TEXT[step]}: ${why}`, `⚠️  Could not finish this step: ${STEP_TEXT_EN[step]}: ${why}`));
       process.exitCode = 1;
+      if (step === "service" && process.platform === "win32") return; // Keep identities and token if stop could not be proved.
     }
   }
 
-  if (unlinkCommand(home, projectDir)) console.log(tr("✅ Comando termpad removido.", "✅ termpad command removed."));
+  if (process.platform === "win32") {
+    try {
+      if (inPath && removeFromPath(inPath, home)) console.log(tr("✅ Comando termpad removido.", "✅ termpad command removed."));
+    } catch { console.log(tr("⚠️ Não deu para tirar a pasta do termpad do PATH da sua conta.", "⚠️ Could not remove the termpad folder from your account's PATH.")); }
+  }
+  if (process.platform !== "win32" && unlinkCommand(home, projectDir)) console.log(tr("✅ Comando termpad removido.", "✅ termpad command removed."));
 
   console.log(tr("\n=== No iPad ===", "\n=== On the iPad ==="));
   console.log(tr("• Segure o ícone do termpad na Tela de Início → Remover App.", "• Hold the termpad icon on the Home Screen → Remove App."));
   console.log(tr("• App nativo (se instalou): segure o ícone → Remover App.", "• Native app (if installed): hold the icon → Remove App."));
   console.log(tr("• Safari: Ajustes › Apps › Safari › Avançado › Dados de Sites → apague o endereço do termpad.", "• Safari: Settings › Apps › Safari › Advanced › Website Data → delete the termpad address."));
   console.log(tr("\nPara apagar também esta pasta do projeto:", "\nTo delete this project folder too:"));
-  console.log(`  cd ~ && rm -rf "${projectDir}"`);
+  if (process.platform === "win32") console.log(`  Set-Location $HOME; Remove-Item -LiteralPath '${projectDir.replace(/'/g, "''")}' -Recurse -Force`);
+  else console.log(`  cd ~ && rm -rf "${projectDir}"`);
   console.log(tr("Para instalar de novo do zero, use o comando de 1 linha do README.\n", "To install again from scratch, see the README.\n"));
 }
 

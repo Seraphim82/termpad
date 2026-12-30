@@ -8,6 +8,7 @@
 import { readdirSync, readFileSync, readlinkSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { cleanCommand, groupListeners, listPorts, type PortEntry, type RawListener } from "./ports.ts";
+import { listPortsWindows } from "./ports-windows.ts";
 
 const LISTEN = "0A";
 
@@ -104,5 +105,6 @@ export async function listPortsLinux(uid: number = process.getuid?.() ?? -1, pro
 
 /** A lista do sistema em que o termpad está rodando. */
 export function listOwnPorts(platform: NodeJS.Platform = process.platform): Promise<PortEntry[]> {
+  if (platform === "win32") return listPortsWindows();
   return platform === "linux" ? listPortsLinux() : listPorts();
 }

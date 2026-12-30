@@ -5,6 +5,11 @@
 #
 # O que ele faz, nesta ordem (e nada além disso):
 #   1. confere que é um Mac e que você NÃO está como administrador (root);
+#   2. se você aceitar, baixa o pacote pronto da última versão (já traz o Node.js), confere o SHA-256,
+#      instala em ~/termpad e abre o instalador guiado, que pergunta cada passo. Fim.
+#      Se ~/termpad já for um pacote, usa o `termpad update`, que guarda os seus arquivos e volta atrás se falhar.
+#
+# Sem pacote pronto para este Mac, ou se ~/termpad já for uma cópia do GitHub, o caminho é este:
 #   2. garante git (Ferramentas de Linha de Comando da Apple) e Node.js 23.6+ (via Homebrew, se você aceitar);
 #   3. baixa o termpad em ~/termpad (ou atualiza, se já existir);
 #   4. instala as dependências (npm ci, versões travadas no package-lock.json);
@@ -18,6 +23,7 @@
 set -euo pipefail
 
 TERMPAD_REPO="https://github.com/Seraphim82/termpad.git"
+TERMPAD_RELEASE="https://github.com/Seraphim82/termpad/releases/latest/download"
 NODE_MIN_MAJOR=23
 NODE_MIN_MINOR=6
 
@@ -74,6 +80,86 @@ find_brew() {
   command -v brew 2>/dev/null || return 1
 }
 
+has_keyboard() {
+  { exec 3</dev/tty; } 2>/dev/null || return 1
+  exec 3<&-
+}
+
+# Instala o pacote pronto em $1. Devolve 1 se não houver pacote que sirva (aí vale o código do GitHub).
+# SHA-256 errado nunca vira "tenta de outro jeito": para tudo.
+install_package() {
+  local dir="$1" arch file work tool base="${TERMPAD_PACOTE_URL:-$TERMPAD_RELEASE}" # TERMPAD_PACOTE_URL: só para os testes
+  case "$(uname -m)" in
+    arm64) arch="arm64" ;;
+    # Um Terminal aberto pelo Rosetta diz x86_64 num Mac com Apple Silicon.
+    x86_64) if [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ]; then arch="arm64"; else arch="x64"; fi ;;
+    *) return 1 ;;
+  esac
+  for tool in curl tar gzip shasum mktemp; do
+    command -v "$tool" >/dev/null 2>&1 || return 1
+  done
+  file="termpad-darwin-${arch}.tar.gz"
+  # Ao lado do destino: a troca é só mudar nomes.
+  mkdir -p "$(dirname "$dir")" || fail "Não consegui criar $(dirname "$dir")." "Could not create $(dirname "$dir")."
+  work="$(mktemp -d "$(dirname "$dir")/.termpad-instalando.XXXXXX")" || fail "Não consegui criar uma pasta ao lado de $dir." "Could not create a folder next to $dir."
+
+  say "Baixando o termpad…" "Downloading termpad…"
+  if ! curl -fsSL -o "$work/$file" "$base/$file" || ! curl -fsSL -o "$work/$file.sha256" "$base/$file.sha256"; then
+    rm -rf "$work"
+    say "Não achei um pacote pronto. Vou pelo código do GitHub." "No ready-made package was found. I will use the GitHub code instead."
+    return 1
+  fi
+  if ! (cd "$work" && shasum -a 256 -c "$file.sha256" >/dev/null 2>&1); then
+    rm -rf "$work"
+    fail "O arquivo baixado não confere com o SHA-256. Nada foi instalado." "The downloaded file does not match its SHA-256. Nothing was installed."
+  fi
+  say "✅ Arquivo conferido (SHA-256)" "✅ File checked (SHA-256)"
+  if ! tar -xzf "$work/$file" -C "$work" || ! (cd "$work/termpad" && ./runtime/bin/node -e 'require("node-pty")' >/dev/null 2>&1 </dev/null); then
+    rm -rf "$work"
+    say "O pacote pronto não funciona neste Mac. Vou pelo código do GitHub." "The ready-made package does not run on this Mac. I will use the GitHub code instead."
+    return 1
+  fi
+
+  # Assinatura pessoal do app do iPad: é da pessoa, passa para a pasta nova.
+  if [ -f "$dir/ios/Config/Local.xcconfig" ]; then
+    if ! mkdir -p "$work/termpad/ios/Config" || ! cp -p "$dir/ios/Config/Local.xcconfig" "$work/termpad/ios/Config/Local.xcconfig"; then
+      rm -rf "$work"
+      fail "Não consegui guardar a sua assinatura do app do iPad. Nada foi alterado." "Could not keep your iPad app signing settings. Nothing was changed."
+    fi
+  fi
+  # A pasta de antes pode ter arquivos da pessoa: fica ao lado, nunca é apagada aqui.
+  local kept="" n=2
+  if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+    kept="${dir}-anterior"
+    while [ -e "$kept" ] || [ -L "$kept" ]; do kept="${dir}-anterior-${n}"; n=$((n + 1)); done
+    if ! mv "$dir" "$kept"; then
+      rm -rf "$work"
+      fail "Não consegui trocar a pasta $dir. Nada foi alterado." "Could not replace the folder $dir. Nothing was changed."
+    fi
+  elif [ -d "$dir" ]; then
+    rmdir "$dir" || fail "Não consegui trocar a pasta $dir." "Could not replace the folder $dir."
+  fi
+  if ! mv "$work/termpad" "$dir"; then
+    rm -rf "$work"
+    if [ -n "$kept" ] && ! mv "$kept" "$dir"; then
+      fail "Não consegui criar $dir. A instalação de antes está inteira em $kept" "Could not create $dir. The previous installation is intact in $kept"
+    fi
+    fail "Não consegui criar $dir. Nada foi alterado." "Could not create $dir. Nothing was changed."
+  fi
+  rm -rf "$work"
+  if [ -n "$kept" ]; then say "A pasta de antes ficou guardada em $kept" "The previous folder was kept in $kept"; fi
+  say "✅ Instalado em $dir" "✅ Installed in $dir"
+}
+
+# Já existe um pacote que abre? Quem troca é o `termpad update`: para o serviço, guarda os arquivos da pessoa e volta
+# atrás se a versão nova não ligar. Devolve 1 se a instalação estiver quebrada (aí vale instalar de novo).
+update_package() {
+  local dir="$1"
+  [ -f "$dir/pacote.json" ] && [ -x "$dir/termpad" ] || return 1
+  (cd "$dir" && ./runtime/bin/node -e 'require("node-pty")' >/dev/null 2>&1 </dev/null) || return 1
+  "$dir/termpad" update </dev/null || fail "Não consegui atualizar o termpad que já está em $dir. Veja o motivo acima." "Could not update the termpad already in $dir. See the reason above."
+}
+
 main() {
   say ""
   say "=== Instalador do termpad ===" "=== termpad installer ==="
@@ -81,6 +167,34 @@ main() {
 
   [ "$(uname -s)" = "Darwin" ] || fail "Este instalador é para macOS. No Linux, use o install-linux.sh (veja o README)." "This installer is for macOS. On Linux, use install-linux.sh (see README.en.md)."
   [ "$(id -u)" -ne 0 ] || fail "Não rode como administrador (sudo/root). Rode de novo sem sudo: o termpad vive na sua conta." "Do not run as administrator (sudo/root). Run it again without sudo: termpad lives in your account."
+
+  local dir="${TERMPAD_DIR:-$HOME/termpad}"
+  case "$dir" in
+    /*) ;;
+    *) fail "TERMPAD_DIR precisa ser um caminho completo (começando com /)." "TERMPAD_DIR must be a full path (starting with /)." ;;
+  esac
+
+  # Pacote pronto: só com alguém no teclado para aceitar, e nunca por cima de uma cópia do GitHub ou de outra coisa.
+  if [ ! -L "$dir" ] && [ ! -e "$dir/.git" ] && { [ -f "$dir/pacote.json" ] || [ -z "$(ls -A "$dir" 2>/dev/null)" ]; } && has_keyboard; then
+    ask_yes "Baixar e instalar o termpad em ${dir}?" "Download and install termpad in ${dir}?" || fail "Nada foi instalado." "Nothing was installed."
+    local ready=""
+    if update_package "$dir"; then
+      if [ -n "${TERMPAD:-}" ]; then return 0; fi # numa aba do termpad: a troca continua por fora e fecha a aba
+      ready=1
+    elif install_package "$dir"; then
+      ready=1
+    fi
+    if [ -n "$ready" ]; then
+      "$dir/termpad" link >/dev/null 2>&1 || true # atalho em ~/.local/bin, para usar só "termpad"
+      say ""
+      (cd "$dir" && ./runtime/bin/node src/setup.ts </dev/tty)
+      say ""
+      say "Para atualizar depois:  $dir/termpad update" "To update later:  $dir/termpad update"
+      say "Para desinstalar:       $dir/termpad uninstall" "To uninstall:     $dir/termpad uninstall"
+      say "Todos os comandos:      $dir/termpad help" "All commands:     $dir/termpad help"
+      return 0
+    fi
+  fi
 
   # 1) git (vem nas Ferramentas de Linha de Comando da Apple)
   if ! xcode-select -p >/dev/null 2>&1 || ! command -v git >/dev/null 2>&1; then
@@ -112,11 +226,6 @@ main() {
   say "✅ Node.js: $(node -v)"
 
   # 3) Baixar ou atualizar o termpad
-  local dir="${TERMPAD_DIR:-$HOME/termpad}"
-  case "$dir" in
-    /*) ;;
-    *) fail "TERMPAD_DIR precisa ser um caminho completo (começando com /)." "TERMPAD_DIR must be a full path (starting with /)." ;;
-  esac
   if [ -d "$dir/.git" ]; then
     local remote
     remote="$(git -C "$dir" remote get-url origin 2>/dev/null || true)"
@@ -126,6 +235,8 @@ main() {
     esac
     say "Atualizando o termpad em ${dir}…" "Updating termpad in ${dir}…"
     git -C "$dir" pull --ff-only || fail "Não consegui atualizar $dir (há mudanças locais?). Rode lá: git status" "Could not update $dir (local changes?). Run there: git status"
+  elif [ -f "$dir/pacote.json" ]; then
+    fail "$dir foi instalado pelo pacote pronto, e não consegui baixar o novo. Nada foi alterado; tente de novo mais tarde." "$dir was installed from the ready-made package, and I could not download the new one. Nothing was changed; try again later."
   elif [ -e "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
     fail "$dir já existe e não está vazia. Use outra pasta: TERMPAD_DIR=~/termpad2" "$dir already exists and is not empty. Use another folder: TERMPAD_DIR=~/termpad2"
   else

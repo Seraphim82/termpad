@@ -77,6 +77,11 @@ export function startKey(data, selected, count) {
  * @returns {string | null}
  */
 export function projectCommand(path, quote) {
+  if (typeof path === "string" && /^[a-zA-Z]:\\(?:[^\x00-\x1f\x7f]*\\)?Projetos\\[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)) {
+    // Windows: o PowerShell 5.1 não tem `&&` nem `||`.
+    const dir = quote(path);
+    return `Set-Location -LiteralPath ${dir}; if ($?) { claude --model haiku "/novo-projeto"; if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath ${quote(`${path}\\PROJETO.md`)})) { claude "/montar-operacao" } }; if (!(Test-Path -LiteralPath ${dir})) { Set-Location -LiteralPath $HOME }`;
+  }
   if (typeof path !== "string" || !/^\/[^\x00-\x1f\x7f]*\/Projetos\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path)) return null;
   // Caminho inteiro no `test` e volta para a pasta pessoal no fim: a pessoa pode ter mandado o projeto para a
   // lixeira, e o shell continuaria dentro dele, agora na lixeira.

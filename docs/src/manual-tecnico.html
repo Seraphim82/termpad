@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>termpad v2.6.0 — Manual Técnico de Arquitetura &amp; Engenharia</title>
+<title>termpad v3.0.0 — Manual Técnico de Arquitetura &amp; Engenharia</title>
 <link rel="stylesheet" href="pdf.css">
 <style>
   td:first-child { white-space: nowrap; }
@@ -15,7 +15,7 @@
 
 <!-- PÁGINA 1 -->
 <section class="page dense">
-  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v2.6.0</span></div>
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v3.0.0</span></div>
 
   <h1>Arquitetura &amp; Engenharia</h1>
   <p class="lead">Especificação técnica do servidor Node/TypeScript (zero-build), cliente web <code>xterm.js</code>, app nativo SwiftUI para iPadOS, protocolo WebSocket/REST, modelo de ameaças e estratégia de testes.</p>
@@ -23,7 +23,7 @@
     <div class="card kv"><div class="k">Runtime</div><div class="v">Node.js ≥ 23.6</div></div>
     <div class="card kv"><div class="k">TypeScript</div><div class="v">Zero-Build ESM</div></div>
     <div class="card kv"><div class="k">iPadOS App</div><div class="v">SwiftUI + WebKit</div></div>
-    <div class="card kv"><div class="k">Verificação</div><div class="v">1301 Testes + CI</div></div>
+    <div class="card kv"><div class="k">Verificação</div><div class="v">1404 Testes + CI</div></div>
   </div>
 
   <h2 class="mt">1. Princípios de Design</h2>
@@ -41,7 +41,7 @@
     <tr><td><code>src/pty.ts</code></td><td>Spawner <code>node-pty</code> + <code>HIDDEN_ENV</code> (o shell nunca vê <code>TERMPAD_TOKEN</code>).</td></tr>
     <tr><td><code>src/auth.ts</code> · <code>rotate-token.ts</code></td><td>Token CSPRNG (192 bits, <code>0600</code>), <code>verifyToken</code> (SHA-256 + <code>timingSafeEqual</code>) e rotação.</td></tr>
     <tr><td><code>src/protocol.ts</code></td><td>Validação estrita do JSON WebSocket (<code>MIN_DIM=2</code>, <code>MAX_DIM=1000</code>, <code>MAX_INPUT_CHARS</code>).</td></tr>
-    <tr><td><code>src/static.ts</code></td><td>Lista fechada <code>ROUTES</code> (sem directory listing), cache-busting <code>__VERSION__</code> e <code>applyHostName</code> ("Mac" → "servidor" no Linux).</td></tr>
+    <tr><td><code>src/static.ts</code></td><td>Lista fechada <code>ROUTES</code> (sem directory listing), cache-busting <code>__VERSION__</code> e <code>applyHostName</code> ("Mac" → "servidor" no Linux e no Windows).</td></tr>
     <tr><td><code>src/uploads.ts</code> · <code>downloads.ts</code></td><td><code>streamUpload</code> (<code>O_EXCL</code>, <code>0600</code>, 20 MB); <code>resolveSafeDownloadPath</code> com checagem léxica <b>antes</b> do <code>realpath</code> (403 sem oráculo de existência, 50 MB).</td></tr>
     <tr><td><code>src/launchd.ts</code> · <code>service.ts</code></td><td>Plist (<code>caffeinate -s</code>, <code>Umask 077</code>), <code>collectServiceEnv</code> que preserva o HTTPS do <code>tailscale serve</code> e <code>reloadLaunchdService</code> (espera o <code>bootout</code>, retry nos erros 5/37).</td></tr>
     <tr><td><code>src/net.ts</code> · <code>tailscale-serve.ts</code></td><td><code>isTailscaleIp</code> (<code>100.64.0.0/10</code>), detecção/ativação de <code>tailscale serve --https=443</code> e QR Code.</td></tr>
@@ -52,7 +52,7 @@
     <tr><td><code>ios/Termpad/*</code></td><td>App SwiftUI: <code>TermpadWKWebView</code>, <code>KeychainStore</code>, <code>ServerVault</code>, <code>QRScannerView</code>, <code>NotificationManager</code>.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v2.6.0 · Manual Técnico · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar em 1 linha</a></span><span>Página 1 de 6</span></div>
+  <div class="footer"><span>termpad v3.0.0 · Manual Técnico · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar em 1 linha</a></span><span>Página 1 de 6</span></div>
 </section>
 
 <!-- PÁGINA 2 -->
@@ -102,7 +102,7 @@
       <li>Define <code>TERM=xterm-256color</code>, <code>COLORTERM=truecolor</code>, <code>TERMPAD=1</code> e shell de login.</li></ul></div>
   </div>
 
-  <div class="footer"><span>termpad v2.6.0 · Protocolo &amp; API</span><span>Página 2 de 6</span></div>
+  <div class="footer"><span>termpad v3.0.0 · Protocolo &amp; API</span><span>Página 2 de 6</span></div>
 </section>
 
 <!-- PÁGINA 3 -->
@@ -142,7 +142,7 @@
 
   <div class="card mt-s"><h3>Keychain, ATS &amp; Navegação</h3><p><code>KeychainStore</code> usa <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>; o scanner QR exige confirmação com <code>HostClassification</code> (distingue <code>100.64/10</code> de <code>*.ts.net</code>/Funnel); <code>decidePolicyFor</code> restringe o WebView ao host ativo e manda links externos ao Safari; <code>dismantleUIView</code> remove o message handler evitando retain cycle.</p></div>
 
-  <div class="footer"><span>termpad v2.6.0 · Cliente Web &amp; iPadOS</span><span>Página 3 de 6</span></div>
+  <div class="footer"><span>termpad v3.0.0 · Cliente Web &amp; iPadOS</span><span>Página 3 de 6</span></div>
 </section>
 
 <!-- PÁGINA 4 -->
@@ -176,15 +176,15 @@
       <li><code>AGENTS.md</code>: nunca commitar <code>DEVELOPMENT_TEAM</code> ou bundle ID pessoal.</li></ul></div>
   </div>
 
-  <h2 class="mt">10. Disciplina de Testes (1301/1301 Verdes)</h2>
+  <h2 class="mt">10. Disciplina de Testes (1404/1404 Verdes)</h2>
   <p class="lead" style="margin-bottom:2.5mm">Regra do <code>AGENTS.md</code>: o código passa no teste — nunca o teste no código. Toda correção vem com teste que falha antes e passa depois.</p>
 <div class="code-block">$ npm run verify        <span class="cm"># tudo abaixo + e2e com zsh real + Swift em 3 fusos + build do iOS (igual à CI)</span>
 $ npm run check
   1. tsc --noEmit                   <span class="cm"># strict em src/ e test/</span>
   2. node --check public/*.js       <span class="cm"># sintaxe dos módulos ESM do cliente</span>
-  3. node --test test/*.test.ts     <span class="cm"># 146 suítes · 1301 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
+  3. node --test test/*.test.ts     <span class="cm"># 157 suítes · 1404 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
 
-  <div class="footer"><span>termpad v2.6.0 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar</a> · MIT</span><span>Página 4 de 6</span></div>
+  <div class="footer"><span>termpad v3.0.0 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar</a> · MIT</span><span>Página 4 de 6</span></div>
 </section>
 
 <!-- PÁGINA 5 -->
@@ -198,9 +198,10 @@ $ npm run check
     <tr><td><code>src/agent-state.ts</code> · <code>osc-status.ts</code></td><td>Estado de cada aba (rodando, aprovação, espera, terminou), por hooks ou pelo OSC 7501 do agy. O texto da IA é descartado.</td></tr>
     <tr><td><code>src/git.ts</code> · <code>git-safe.ts</code> · <code>git-check.ts</code></td><td>Git sem shell e sem os hooks do repositório; o commit passa pelas checagens do termpad.</td></tr>
     <tr><td><code>src/files.ts</code> · <code>safe-path.ts</code></td><td>Navegador e editor (texto até 1 MB), dentro da raiz permitida, com cópia da versão anterior: 20 por arquivo, 7 dias.</td></tr>
-    <tr><td><code>src/ports.ts</code> · <code>port-share.ts</code></td><td>Portas do próprio usuário (<code>lsof</code> no Mac, <code>/proc</code> no Linux). Liberação por <code>tailscale serve</code>, nunca Funnel, até 5 ao mesmo tempo.</td></tr>
+    <tr><td><code>src/ports.ts</code> · <code>port-share.ts</code></td><td>Portas do próprio usuário (<code>lsof</code> no Mac, <code>/proc</code> no Linux, conexões da própria conta no Windows). Liberação por <code>tailscale serve</code>, nunca Funnel, até 5 ao mesmo tempo.</td></tr>
     <tr><td><code>src/workspaces.ts</code> · <code>session-cwd.ts</code></td><td>Até 20 workspaces de 9 abas (nome e pasta), sem campo de comando.</td></tr>
     <tr><td><code>src/systemd.ts</code> · <code>service-linux.ts</code></td><td>Serviço do systemd da própria conta no Linux, sem sudo.</td></tr>
+    <tr><td><code>src/service-windows.ts</code> · <code>windows-shell.ts</code> · <code>windows-private-state.ts</code></td><td>Windows: tarefa ao entrar na conta, sem administrador; aba do PowerShell com os blocos; pasta da chave fechada às outras contas.</td></tr>
     <tr><td><code>src/pacote.ts</code> · <code>package-update.ts</code> · <code>cli.ts</code></td><td>Pacote com Node.js oficial (SHA-256 conferido) e <code>node-pty</code> pronto; atualização que volta à versão anterior se a nova não ligar; comando <code>termpad</code>.</td></tr>
     <tr><td><code>src/setup-janelas.ts</code> · <code>instalador/mac</code></td><td>Instalador em janelas SwiftUI, que falam com o Node por linhas de JSON.</td></tr>
     <tr><td><code>src/usage.ts</code> · <code>usage-claude.ts</code></td><td>Uso das IAs, só em números: sessões do Codex, <code>agy usage</code> e <code>/usage</code> do Claude, com tempo limite e cache.</td></tr>
@@ -208,7 +209,7 @@ $ npm run check
     <tr><td><code>src/start-options.ts</code> · <code>avisos.ts</code></td><td>IAs instaladas (lista fechada); TP Avisos com chave própria, que não abre o terminal.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v2.6.0 · Novidades da versão 2</span><span>Página 5 de 6</span></div>
+  <div class="footer"><span>termpad v3.0.0 · Novidades da versão 2</span><span>Página 5 de 6</span></div>
 </section>
 
 <!-- PÁGINA 6 -->
@@ -243,7 +244,7 @@ $ npm run check
     <tr><td>Pacote adulterado</td><td>SHA-256 conferido ao baixar o Node.js, ao instalar e ao atualizar.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v2.6.0 · Novidades da versão 2</span><span>Página 6 de 6</span></div>
+  <div class="footer"><span>termpad v3.0.0 · Novidades da versão 2</span><span>Página 6 de 6</span></div>
 </section>
 
 </body>

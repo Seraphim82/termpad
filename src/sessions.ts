@@ -11,6 +11,7 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { type ApprovalOutcome, type ApprovalView, isUserKeystroke } from "./approvals.ts";
+import { ShellMarks } from "./shell-marks.ts";
 import { ForegroundWatch, frontArgs, isAgentProgram, launchedWithRequest, shellIdle } from "./foreground.ts";
 import type { NotifyAgent, NotifyKind } from "./notify.ts";
 import { type AgyStatus, createOscStatusReader } from "./osc-status.ts";
@@ -92,6 +93,8 @@ export interface SessionOptions {
   shellIdle?: (pid: number | undefined) => Promise<boolean>;
   /** Linha de comando do programa em primeiro plano (os testes trocam). */
   frontArgs?: (pid: number | undefined) => Promise<string>;
+  /** O próprio shell conta se está parado, o que roda e onde está. Padrão: só no Windows. */
+  shellMarks?: boolean;
 }
 
 export interface SessionInfo {
@@ -190,6 +193,7 @@ export class Session {
   /** Estado do agy achado na saída (OSC 7501); quem ouve é o painel dos agentes. */
   onAgyStatus?: (status: AgyStatus) => void;
   private readonly oscStatus = createOscStatusReader();
+  private readonly marks: ShellMarks | null;
   private readonly foreground: ForegroundWatch;
   private agentIsFresh = false;
   /** O último Enter foi dado com a IA já em primeiro plano: é um pedido, mesmo antes de a abertura dela ser percebida. */
@@ -211,11 +215,12 @@ export class Session {
     this.onDispose = onDispose;
     this._name = sanitizeSessionName(name) ?? "zsh";
     this.scrollback = new Scrollback(opts.scrollbackChars);
+    this.marks = opts.shellMarks ?? process.platform === "win32" ? new ShellMarks(blocksNonce, isAgentProgram) : null;
     this.foreground = new ForegroundWatch({
-      program: () => pty.process,
-      idle: () => (opts.shellIdle ?? shellIdle)(pty.pid),
+      program: () => (this.marks ? this.marks.program : pty.process),
+      idle: () => this.atPrompt(),
       onEnter: () => {
-        void (opts.frontArgs ?? frontArgs)(pty.pid).then((args) => {
+        void (this.marks ? Promise.resolve(this.marks.command) : (opts.frontArgs ?? frontArgs)(pty.pid)).then((args) => {
           if (!this.exited && !this.askedAgent && isAgentProgram(this.program()) && !launchedWithRequest(args)) this.setAgentFresh(true);
         });
       },
@@ -226,6 +231,7 @@ export class Session {
     });
     pty.onData((data) => {
       this._lastActivityAt = Date.now();
+      this.marks?.feed(data);
       this.foreground.output();
       if (this.onAgyStatus) for (const st of this.oscStatus.feed(data)) this.onAgyStatus(st);
       this.scrollback.push(data);
@@ -261,12 +267,31 @@ export class Session {
   /** O shell está parado, esperando um comando, sem nada escrito na linha? Na dúvida, não. */
   async isIdle(): Promise<boolean> {
     if (this.exited || this._typed) return false;
-    const idle = await (this.opts.shellIdle ?? shellIdle)(this.pty.pid);
+    const idle = await this.atPrompt();
     return idle && !this.exited && !this._typed;
+  }
+
+  private atPrompt(): Promise<boolean> {
+    return this.marks ? Promise.resolve(this.marks.idle) : (this.opts.shellIdle ?? shellIdle)(this.pty.pid);
+  }
+
+  /** Pasta que o próprio shell informou (Windows); null = perguntar ao sistema. */
+  get reportedCwd(): string | null {
+    return this.marks?.cwd ?? null;
   }
 
   get lastActivityAt(): number {
     return this._lastActivityAt;
+  }
+
+  /** Posição atual no fluxo de saída (dentro de `onAgyStatus`, o começo do trecho que trouxe o estado). */
+  get outputEnd(): number {
+    return this.scrollback.end;
+  }
+
+  /** Saída desta aba a partir de `from`, só para conferir a pergunta do agy: nunca é gravada nem enviada. */
+  outputSince(from: number): string {
+    return this.scrollback.since(from).data;
   }
 
   info(): SessionInfo {
@@ -298,6 +323,7 @@ export class Session {
   }
 
   private program(): string | undefined {
+    if (this.marks) return this.marks.program;
     try {
       return this.pty.process;
     } catch {

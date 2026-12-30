@@ -196,6 +196,31 @@ export function parseApprovalRequest(body: unknown): ApprovalRequestBody | null 
  * Mais velha que isso, o cartão não abre (a ferramenta pode ser outra).
  */
 export const AGENT_PROMPT_CANDIDATE_MS = 3_000;
+/**
+ * No modo `auto`, o agy avalia o comando antes de perguntar (uns 6 s, visto em 2026-12-30). Até este
+ * prazo o cartão ainda abre, mas só se a pergunta na tela for exatamente a do comando guardado.
+ */
+export const AGENT_PROMPT_SLOW_MS = 60_000;
+/** Quanto esperar a pergunta ser desenhada depois do OSC 7501. */
+export const AGENT_PROMPT_SCREEN_MS = 1_500;
+
+/**
+ * A última pergunta do agy na saída da aba é por este comando, igual letra por letra? Espaço conta (`"a b"` e `"ab"` são
+ * alvos diferentes), então um comando quebrado em duas linhas na tela não vale: fica só o aviso, sem botões.
+ */
+export function agyAsksFor(output: string, detail: string): boolean {
+  if (!detail.trim() || /[\r\n]/.test(detail)) return false;
+  const plain = output
+    .replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g, "")
+    .replace(/\x1b\[(\d{0,3})C/g, (_m, n: string) => " ".repeat(Number(n) || 1))
+    .replace(/\x1b\[[0-9;:]*m|\x1b\[[0-2]?K/g, "")
+    // Qualquer outro controle mexe no lugar do texto: vira um sinal que nenhum comando tem.
+    .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "\0");
+  const from = plain.lastIndexOf("Requesting permission for:");
+  if (from < 0) return false;
+  const asked = /^Requesting permission for:[ \0]*\r?\n[ \0]*([^\r\n]*?)[ \0]*(?:\r?\n[ \0]*)+Run this command\?/.exec(plain.slice(from));
+  return asked?.[1] === detail.trim();
+}
 
 /** Valida o corpo de `POST /api/agent-prompt` (só agy e Gemini). null = inválido (400). */
 export function parseAgentPromptRequest(body: unknown): ApprovalRequestBody | null {

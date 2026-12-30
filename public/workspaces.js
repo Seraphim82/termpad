@@ -130,7 +130,7 @@ export function planRestore(ws, openTabs, maxSessions) {
  * @returns {string | null} null = deixar o nome que o Mac der
  */
 export function restoredTabName(name) {
-  return /^(zsh|bash|fish|sh|dash|ksh|shell) [1-9]\d{0,5}$/.test(name) ? null : name;
+  return /^(zsh|bash|fish|sh|dash|ksh|PowerShell|shell) [1-9]\d{0,5}$/.test(name) ? null : name;
 }
 
 /**

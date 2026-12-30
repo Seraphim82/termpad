@@ -26,9 +26,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
+import { isSameEntryPath } from "./claude-hook.ts";
 import { MAX_COMMIT_FILE_BYTES, MIN_MESSAGE_CHARS } from "./git-check.ts";
 import { stableNodePath } from "./launchd.ts";
 import { backupPath, codexHome } from "./notify-setup.ts";
@@ -62,9 +63,22 @@ export function shellQuote(s: string): string {
   return /^[A-Za-z0-9_./@:+-]+$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 }
 
+export function winQuote(s: string): string {
+  const norm = /^[A-Za-z]:[\\/]|^\\\\/.test(s) ? win32.normalize(s) : s;
+  return `"${norm.replaceAll('"', '""')}"`;
+}
+
 /** Comando da checagem com os caminhos reais (nunca supõe ~/termpad). */
-export function checkCommand(projectDir: string, nodePath = process.execPath): string {
-  return `${shellQuote(stableNodePath(nodePath))} ${shellQuote(join(projectDir, "src", "git-check.ts"))}`;
+export function checkCommand(
+  projectDir: string,
+  nodePath = process.execPath,
+  platform: NodeJS.Platform = process.platform,
+): string {
+  if (platform === "win32") {
+    const joiner = /^[A-Za-z]:[\\/]|^\\\\/.test(projectDir) ? win32.join : join;
+    return `${winQuote(nodePath)} ${winQuote(joiner(projectDir, "src", "git-check.ts"))}`;
+  }
+  return `${shellQuote(stableNodePath(nodePath))} ${shellQuote(posix.join(projectDir, "src", "git-check.ts"))}`;
 }
 
 /** Bloco de instruções, com marcadores e quebra de linha no fim. */
@@ -139,7 +153,9 @@ export function dropBlock(text: string, marks: BlockMarks = AGENT_MARKS): string
   if (!at) return text;
   let before = text.slice(0, at.start);
   let after = text.slice(at.end);
-  if (before.endsWith("\n\n")) before = before.slice(0, -1);
+  if (before.endsWith("\r\n\r\n")) before = before.slice(0, -2);
+  else if (before.endsWith("\n\n")) before = before.slice(0, -1);
+  else if (before === "" && after.startsWith("\r\n")) after = after.slice(2);
   else if (before === "" && after.startsWith("\n")) after = after.slice(1);
   return before + after;
 }
@@ -179,6 +195,14 @@ export function backup(file: string): string {
   return dest;
 }
 
+function stripMatchingHeader(text: string, header: string): { matched: boolean; rest: string } {
+  if (!header) return { matched: true, rest: text };
+  if (text.startsWith(header)) return { matched: true, rest: text.slice(header.length) };
+  const crlfHeader = header.replaceAll("\n", "\r\n");
+  if (text.startsWith(crlfHeader)) return { matched: true, rest: text.slice(crlfHeader.length) };
+  return { matched: false, rest: text };
+}
+
 /** Conteúdo novo do arquivo, ou null se já está em dia. */
 export function plannedInstall(target: AgentTarget, block: string): string | null {
   return withFile(target.file, () => {
@@ -187,9 +211,11 @@ export function plannedInstall(target: AgentTarget, block: string): string | nul
       if (text !== null && text.trim() !== "" && !hasBlock(text)) {
         throw new AgentsFileError("já existe e não foi criado pelo termpad (renomeie ou apague antes)");
       }
-      // Cabeçalho perdido faria o agy ignorar o arquivo: volta junto com o bloco.
+      // Cabeçalho perdido faria o agy ignorar o arquivo: volta junto com o bloco (aceita LF ou CRLF existente).
       let base = text === null || text.trim() === "" ? target.header : text;
-      if (!base.startsWith(target.header)) base = target.header + base;
+      const stripped = stripMatchingHeader(base, target.header);
+      if (!stripped.matched) base = target.header + base;
+      else if (target.header && base !== target.header) base = target.header + stripped.rest;
       const next = base === target.header ? target.header + block : putBlock(base, block);
       return next === text ? null : next;
     }
@@ -224,7 +250,7 @@ export function removeFrom(target: AgentTarget): ChangeResult {
     const text = readText(target.file);
     if (text === null || !hasBlock(text)) return { changed: false, backup: null };
     const rest = dropBlock(text);
-    const own = rest.startsWith(target.header) ? rest.slice(target.header.length) : rest;
+    const own = stripMatchingHeader(rest, target.header).rest;
     const saved = backup(target.file);
     const nothingLeft = target.owned ? own.trim() === "" : rest === "";
     if (nothingLeft && !lstatSync(target.file).isSymbolicLink()) unlinkSync(target.file);
@@ -293,6 +319,7 @@ export interface CliOptions {
   home: string;
   projectDir: string;
   nodePath?: string;
+  platform?: NodeJS.Platform;
   yes: boolean;
   confirm: (question: string) => Promise<boolean>;
   log: (line: string) => void;
@@ -300,7 +327,7 @@ export interface CliOptions {
 
 /** Problema num arquivo não impede os outros agentes; o código de saída avisa. */
 export async function setupAgents(o: CliOptions): Promise<number> {
-  const block = instructionsBlock(checkCommand(o.projectDir, o.nodePath));
+  const block = instructionsBlock(checkCommand(o.projectDir, o.nodePath, o.platform));
   const targets = installTargets(o.env, o.home);
   if (targets.length === 0) {
     o.log("Nenhum agente encontrado neste computador (Claude Code, Codex ou agy). Nada foi alterado.");
@@ -385,7 +412,7 @@ export async function askTerminal(question: string): Promise<boolean> {
   }
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (isSameEntryPath(fileURLToPath(import.meta.url), process.argv[1])) {
   const [cmd, ...rest] = process.argv.slice(2);
   const opts: CliOptions = {
     env: process.env,

@@ -8,7 +8,7 @@ import { pairingFileFor } from "./pairing.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir, userInfo } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, win32 } from "node:path";
 import { createInterface } from "node:readline/promises";
 import { fileURLToPath } from "node:url";
 import { loadOrCreateToken } from "./auth.ts";
@@ -213,6 +213,21 @@ export function linuxTailscaleHint(state: TailscaleState): string[] {
   ];
 }
 
+/** Tailscale no Windows: o programa dele instala e conecta; aqui só dizemos o que fazer. */
+export function windowsTailscaleHint(state: TailscaleState): string[] {
+  if (state === "connected") return [];
+  if (state === "installed_disconnected") return [tr("   O Tailscale está instalado, mas desconectado. Abra o ícone dele perto do relógio e entre na sua conta.", "   Tailscale is installed but disconnected. Open its icon near the clock and sign in.")];
+  return [
+    tr("   O Tailscale cria um túnel criptografado entre este computador e o iPad (funciona até no 4G/5G).", "   Tailscale creates an encrypted tunnel between this computer and the iPad (it even works on 4G/5G)."),
+    tr("   Instale por https://tailscale.com/download/windows e entre na sua conta.", "   Install it from https://tailscale.com/download/windows and sign in."),
+  ];
+}
+
+/** O pacote do Windows não traz npm: o comando completo, com o endereço escolhido, para colar no PowerShell. */
+export function windowsStartCommand(projectDir: string, host: string): string {
+  return `$env:TERMPAD_HOST='${host}'; & '${win32.join(projectDir, "termpad.cmd").replaceAll("'", "''")}' start`;
+}
+
 async function runWizard(): Promise<void> {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   const askYesNo = async (question: string, defaultYes = true): Promise<boolean> => {
@@ -226,6 +241,7 @@ async function runWizard(): Promise<void> {
     console.log(tr("\n=== Instalador Guiado do termpad ===\n", "\n=== termpad guided setup ===\n"));
     const addresses = localAddresses();
     const isLinux = process.platform === "linux";
+    const isWindows = process.platform === "win32";
     const brewPath = findExecutable(["/opt/homebrew/bin/brew", "/usr/local/bin/brew"]);
     const check = evaluateSetupEnvironment({
       nodeVersion: process.version,
@@ -237,7 +253,7 @@ async function runWizard(): Promise<void> {
 
     console.log(tr(`1) Ambiente detectado:`, `1) What I found:`));
     console.log(tr(`   - Node.js:   ${process.version} ${check.nodeOk ? "✅" : "⚠️ (recomendado >= 23.6)"}`, `   - Node.js:   ${process.version} ${check.nodeOk ? "✅" : "⚠️ (23.6 or newer recommended)"}`));
-    console.log(tr(`   - Sistema:   ${process.platform} ${check.isMac ? "(macOS ✅)" : isLinux ? "✅" : "(sem serviço automático)"}`, `   - System:    ${process.platform} ${check.isMac ? "(macOS ✅)" : isLinux ? "✅" : "(no automatic service)"}`));
+    console.log(tr(`   - Sistema:   ${process.platform} ${check.isMac ? "(macOS ✅)" : isLinux || isWindows ? "✅" : "(sem serviço automático)"}`, `   - System:    ${process.platform} ${check.isMac ? "(macOS ✅)" : isLinux || isWindows ? "✅" : "(no automatic service)"}`));
     const tsStatus =
       check.tailscaleState === "connected"
         ? tr(`conectado (${check.tailscaleIp}) ✅`, `connected (${check.tailscaleIp}) ✅`)
@@ -282,8 +298,8 @@ async function runWizard(): Promise<void> {
       }
     }
 
-    if (!tailscaleIp && isLinux) {
-      console.log(`\n${linuxTailscaleHint(check.tailscaleState).join("\n")}`);
+    if (!tailscaleIp && (isLinux || isWindows)) {
+      console.log(`\n${(isWindows ? windowsTailscaleHint : linuxTailscaleHint)(check.tailscaleState).join("\n")}`);
       await rl.question(tr("   Aperte Enter depois de conectar (ou para continuar sem o Tailscale)… ", "   Press Enter once connected (or to continue without Tailscale)… "));
       tailscaleIp = findTailscaleIp(localAddresses());
     }
@@ -328,7 +344,8 @@ async function runWizard(): Promise<void> {
     }
 
     const home = homedir();
-    const drives = detectCloudDrives(home);
+    // No Windows, criar atalho de pasta pede administrador, e o Explorador já mostra os drives.
+    const drives = isWindows ? [] : detectCloudDrives(home);
     if (drives.length > 0) {
       console.log(tr(`\n3) Drives em nuvem encontrados: ${drives.map((d) => d.label).join(", ")}`, `\n3) Cloud drives found: ${drives.map((d) => d.label).join(", ")}`));
       if (await askYesNo(tr("   Criar atalhos rápidos em ~/termpad-drives/ para usar no terminal?", "   Create shortcuts in ~/termpad-drives/ to use in the terminal?"), true)) {
@@ -352,11 +369,13 @@ async function runWizard(): Promise<void> {
       log: (line) => console.log(line),
     });
 
-    if (check.isMac || (isLinux && existsSync("/run/systemd/system"))) {
+    if (check.isMac || isWindows || (isLinux && existsSync("/run/systemd/system"))) {
       const installSvc = await askYesNo(
         check.isMac
           ? tr("\n5) Instalar serviço automático (launchd + caffeinate) para o termpad ligar sozinho com o Mac?", "\n5) Install the automatic service (launchd + caffeinate) so termpad starts with the Mac?")
-          : tr("\n5) Instalar serviço automático (systemd da sua conta, sem sudo) para o termpad ligar sozinho com a máquina?", "\n5) Install the automatic service (your account's systemd, no sudo) so termpad starts with this machine?"),
+          : isWindows
+            ? tr("\n5) Ligar o termpad sozinho quando você entrar nesta conta do Windows (sem administrador)?", "\n5) Start termpad by itself when you sign in to this Windows account (no administrator)?")
+            : tr("\n5) Instalar serviço automático (systemd da sua conta, sem sudo) para o termpad ligar sozinho com a máquina?", "\n5) Install the automatic service (your account's systemd, no sudo) so termpad starts with this machine?"),
         true,
       );
       if (installSvc) {
@@ -370,7 +389,8 @@ async function runWizard(): Promise<void> {
       } else {
         const config = loadConfig({ ...process.env, TERMPAD_HOST: chosenHost });
         const token = config.token ?? loadOrCreateToken(config.tokenFile);
-        console.log(tr("\nPara iniciar manualmente quando quiser, rode: `npm start`.\n", "\nTo start it by hand whenever you want, run: `npm start`.\n"));
+        const start = isWindows ? windowsStartCommand(projectDir, chosenHost) : "npm start";
+        console.log(tr(`\nPara iniciar manualmente quando quiser, rode: \`${start}\`.\n`, `\nTo start it by hand whenever you want, run: \`${start}\`.\n`));
         await printConnectionInfo({ host: chosenHost, port: config.port, token, httpsDnsName, pairingFile: pairingFileFor(config.tokenFile), openWindow: true });
       }
     } else {

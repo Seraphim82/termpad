@@ -263,6 +263,10 @@ export function createInputFilter(now = () => performance.now()) {
  * @returns {string}
  */
 export function shellQuotePath(filePath) {
+  // Caminho do Windows vai para o PowerShell: lá a aspa se escapa dobrando, e as aspas curvas também fecham o texto.
+  if (/^(?:[a-zA-Z]:[\\/]|\\\\)/.test(filePath)) {
+    return /^[a-zA-Z0-9_.\\/~:-]+$/.test(filePath) ? filePath : `'${filePath.replace(/['\u2018\u2019\u201a\u201b]/g, "$&$&")}'`;
+  }
   if (/^[a-zA-Z0-9_./~:-]+$/.test(filePath)) return filePath;
   return `'${filePath.replaceAll("'", "'\\''")}'`;
 }

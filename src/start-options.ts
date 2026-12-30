@@ -9,6 +9,7 @@ import { spawn } from "node:child_process";
 import { closeSync, openSync, readSync } from "node:fs";
 import { join } from "node:path";
 import { shellEnv } from "./pty.ts";
+import { isPowerShell, REFRESH_PATH, windowsShell } from "./windows-shell.ts";
 
 /** Na ordem do cartão. O Gemini CLI fica de fora: não aceita mais conta pessoal. */
 export const START_AGENTS = ["codex", "claude", "agy", "opencode"] as const;
@@ -29,6 +30,8 @@ const SCRIPT = [...START_AGENTS.map((c) => `command -v ${c} >/dev/null 2>&1 && e
 export const FIND_TIMEOUT_MS = 4_000;
 const MAX_OUTPUT = 256 * 1024;
 
+const SCRIPT_WINDOWS = `${REFRESH_PATH}; foreach ($tpName in ${START_AGENTS.map((c) => `'${c}'`).join(",")}) { if (Get-Command $tpName -CommandType Application -ErrorAction SilentlyContinue) { '${MARK}' + $tpName } }; '${END}'`;
+
 /** IAs marcadas na saída do shell; null = o shell não chegou ao fim (o que veio não é confiável). */
 export function parseFound(output: string): StartAgent[] | null {
   const lines = new Set(output.split(/\r?\n/).map((l) => l.trim()));
@@ -36,11 +39,11 @@ export function parseFound(output: string): StartAgent[] | null {
 }
 
 /** Uma pergunta ao shell. Nunca rejeita e nunca passa do prazo. */
-function askShell(shell: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs: number): Promise<StartAgent[] | null> {
+function askShell(shell: string, args: string[], env: NodeJS.ProcessEnv, timeoutMs: number, windows = false): Promise<StartAgent[] | null> {
   return new Promise((resolve) => {
     // `detached`: sessão própria, para um shell interativo não mexer no terminal de quem abriu o termpad
     // e para o prazo encerrar o shell preso junto com os filhos dele.
-    const child = spawn(shell, [...args, SCRIPT], { env, stdio: ["ignore", "pipe", "ignore"], detached: true });
+    const child = spawn(shell, windows ? args : [...args, SCRIPT], { env, stdio: ["ignore", "pipe", "ignore"], detached: !windows, windowsHide: true });
     let out = "";
     let settled = false;
     const finish = (r: StartAgent[] | null) => {
@@ -53,7 +56,7 @@ function askShell(shell: string, args: string[], env: NodeJS.ProcessEnv, timeout
     // Só o shell que passou da conta é encerrado: o que um .zshrc normal deixa rodando (ssh-agent) fica.
     const giveUp = () => {
       if (child.pid && child.exitCode === null && child.signalCode === null) {
-        try { process.kill(-child.pid, "SIGKILL"); } catch { /* já terminou */ }
+        try { windows ? child.kill() : process.kill(-child.pid, "SIGKILL"); } catch { /* já terminou */ }
       }
       finish(null);
     };
@@ -79,6 +82,11 @@ export async function findAgents(o: { shell: string; shellArgs: string[]; env?: 
   // Isto não é uma aba: os blocos e a função do Codex (shell/) não devem carregar.
   delete env.TERMPAD;
   const timeoutMs = o.timeoutMs ?? FIND_TIMEOUT_MS;
+  if (process.platform === "win32") {
+    // Shell da pessoa pode ser outro (cmd, Git Bash); quem responde é sempre o PowerShell do Windows.
+    const shell = isPowerShell(o.shell) ? o.shell : windowsShell();
+    return (await askShell(shell, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", SCRIPT_WINDOWS], env, timeoutMs, true)) ?? [];
+  }
   return (
     (await askShell(o.shell, [...o.shellArgs, "-i", "-c"], env, timeoutMs)) ??
     (await askShell(o.shell, [...o.shellArgs, "-c"], env, timeoutMs)) ??

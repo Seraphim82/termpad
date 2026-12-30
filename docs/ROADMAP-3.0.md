@@ -42,7 +42,23 @@ o item como feito aqui.
 
 ## Itens, em ordem
 
-### 1. Host Windows — ⬜
+### 1. Host Windows — 🟨 em andamento (`feat/versao-3.0`)
+
+**Decidido pelo usuário em 30/12/2026:** o TermPad liga quando a pessoa entra na conta do Windows (sem administrador); a 3.0 é só o
+Windows, e tela dividida, painel 🤖 único e arquivos entre sistemas ficam para a 3.1; a instalação é por uma linha no PowerShell, sem
+instalador de janelas.
+
+**Prova curta aprovada no iPad (30/12):** PowerShell com cores, botão do Windows azul, Claude, Codex e agy respondendo, troca de sistema e volta.
+
+**Medido no Windows 11 de verdade:**
+- O ConPTY que vem no `node-pty` (`useConptyDll`) preservou cor, link, mouse e OSC 52/133/7501; o do Windows foi mais lento e pareceu alterar alguns.
+- Tarefa agendada "ao entrar" pode ser criada sem administrador. A política de scripts é `Restricted`: nada nosso depende de `.ps1`.
+- O instalador do Codex falha dentro de uma aba comum; funciona com `powershell -NoProfile -Command "irm https://chatgpt.com/codex/install.ps1 | iex"`.
+
+**Fase A, feito:** aba "PowerShell 1"; programa instalado depois aparece nas abas novas; pastas com segredo, caminhos de rede e nomes reservados
+recusados; o PowerShell informa se está parado, o que roda e em que pasta (OSC 133 com a chave da sessão). **Falta:** permissão do arquivo da
+chave, Git e editor no Windows, revisão do Codex e teste no iPad.
+
 O termpad rodando num PC com Windows, com o iPad entrando pelo Tailscale, como no Mac e no Linux.
 Lido no código em 2026-12-27:
 - O `node-pty` 1.1.0 já funciona no Windows (usa o ConPTY do próprio Windows, Windows 10 1809 ou mais novo) e traz binário
@@ -99,11 +115,32 @@ Escopo: Windows 10/11 de 64 bits (x64). Shell da aba: PowerShell 7 (`pwsh`) se e
 - **Fase E — pacote do Windows:** alvo `win32-x64` em `src/pacote.ts` (Node oficial para Windows, binário do `node-pty`
   mantido, `termpad.cmd`), montado e testado na CI (`windows-latest`) e anexado à Release. Guia `INSTALL-WINDOWS.md` em
   português e inglês (`*.en.md`, coberto pelo `test/guias-idiomas.test.ts`) e o Windows no README.
+- **Andamento (30/12/2026, madrugada):**
+  - Provado no Windows 11 real: aba do PowerShell com nome, pasta e blocos 📦; IAs achadas sem religar; uso das três IAs; hooks de
+    Claude, Codex, agy e Gemini; serviço que liga em segundos, volta se cair e se o supervisor morrer; portas 🔌 com liberar,
+    fechar e queda forçada no Tailscale de verdade.
+  - Corrigido no caminho: segredo no cartão por `arquivo::$DATA`; liberar porta recusava sempre e, ao fechar, podia deixar o
+    `tailscale` solto com a porta aberta.
+  - **Sem administrador (conta limitada, sem elevação), provado:** instalar pela linha única até o QR (19 s); pacote adulterado recusado;
+    atualização quebrada volta à anterior; atualização boa; "Atualizar tudo" pela rota do app; arquivo da pessoa preservado; reinstalar
+    por cima; comando `termpad` em janela nova; desinstalação completa com o PATH igual ao de antes.
+  - Três passadas do Codex, tudo o que ele achou foi corrigido (a última correção ainda não voltou para ele).
+  - Suíte no Windows, sem os arquivos que são só do Mac ou do Linux: 1025 passaram e 72 falharam. A lista inteira foi lida, e as
+    suspeitas, examinadas uma a uma. Defeitos reais achados e corrigidos: "Novo projeto" (o comando era de bash), aspas do caminho
+    de arquivo enviado e o atalho `ls -la`. O resto é do teste: permissão 0600, `/bin/sh`, nomes que o Windows proíbe, `HOME`, pasta
+    temporária dentro de `AppData` (protegida de propósito).
+  - "Novo projeto" provado numa aba real do PowerShell 5.1 com um `claude` de mentira. Falta com o Claude de verdade e mandar para a
+    lixeira a pasta em que ele está aberto (o Windows pode recusar).
+  - **Falta:** iPad (pergunta, blocos 📦, cartões, avisos, trocar de sistema); HTTPS pelo Tailscale no Windows; reinício de verdade do
+    Windows; queda de energia no meio da troca; Windows 10; a CI, que só roda depois do push; e o `install.sh` do Mac com pacote pronto.
 - Depois da fase E: o app nativo do iPad ligado ao Windows, com o mesmo teste do item 5 da 2.5.
 - Não entra: Windows arm64 (sem máquina para testar; fica PENDENTE) e WSL (o objetivo é o Windows de verdade; quem usa
   WSL pode tentar o caminho do Linux, sem garantia).
 
-### 2. Instalação de uma linha nos três sistemas — ⬜
+### 2. Instalação de uma linha nos três sistemas — 🟨 falta a CI contra a Release 3.0.0
+**Feito (30/12/2026):** Windows pela linha do PowerShell; no Mac, o `install.sh` usa o pacote pronto (só `curl`), confere o SHA-256, guarda a assinatura
+do app do iPad e deixa git e Homebrew de reserva. Provado no Mac com o pacote publicado da 2.6.0, até antes do setup; a conta limpa fica PENDENTE.
+
 Um comando só, colado no terminal, instala o termpad e termina no QR, sem administrador, sem git e sem npm.
 Lido no código em 2026-12-27:
 - **Linux:** o comando já existe (`curl ... install-linux.sh | bash`) e baixa o pacote pronto da Release com conferência do
@@ -125,6 +162,61 @@ O que fazer:
 - Aceite: numa conta nova de cada sistema (Mac, VM Ubuntu, VM Windows), colar uma linha → QR na tela, iPad entra, e
   `termpad uninstall` deixa a conta como estava.
 - Depende da fase E do item 1 (pacote do Windows).
+
+## Defeitos achados no caminho (corrigir antes de publicar)
+
+- ✅ **Cartão do agy não abria no modo `auto`** (visto no iPad com o Windows; a regra é a mesma nos três sistemas): ele avalia o comando por
+  uns 6 s antes de perguntar, e o TermPad guardava o comando por 3 s. Agora guarda por até 60 s, e depois dos 3 s o cartão só abre se a pergunta
+  na tela for exatamente a do comando guardado; senão, só o aviso "esperando você". Conferido no iPad com o Windows.
+- ✅ **Atualização que voltava atrás no Windows depois de usar o Codex** ("falha ao registrar tarefa", 2026-12-30): a volta automática funcionou.
+  Causa provada: a proteção do Codex no Windows dá às contas dela (`CodexSandboxUsers`) permissão na pasta onde ele roda; aberto na pasta da
+  pessoa, isso inclui `~/.termpad`, onde fica a chave. A instalação tentava fechar a pasta com `Set-Acl`, que sem administrador falha. Agora usa
+  outra forma, testada sem administrador. O motivo da falha também passou a aparecer na tela, e cada passo tem 20 s em vez de 6.
+- ✅ **Fechar a pasta da chave também sem reinstalar:** o Codex pode reabrir `~/.termpad` cada vez que rodar na pasta da pessoa. O servidor confere ao
+  ligar, quando a permissão da chave muda e a cada 5 min, e fecha de novo (`src/windows-private-state.ts`). Provado no Windows com uma permissão
+  dada de propósito numa pasta de teste; falta ver com o Codex de verdade. Não impede que a pasta fique aberta por alguns segundos.
+- ✅ **HTTPS do Tailscale no Windows** (2026-12-30): ligado por `termpad setup`, sem administrador; certificado válido e aba aberta pelo endereço novo.
+  O primeiro acesso demorou mais de 24 s, até o certificado ficar pronto. No iPad: conectado pelo QR novo, e o TP Avisos recebeu o teste do Windows.
+- ✅ **TP Avisos mostrava dois "Mac (macbook-air-de-luis)" iguais** (visto no iPad): dois servidores no mesmo computador, em portas diferentes, ficam
+  com o mesmo nome na lista. Agora a porta aparece quando não é a comum; falta conferir no iPad.
+- ✅ **Aviso com o iPad bloqueado, no Windows, pelo TP Avisos:** conferido no iPad. Com o app parado no Mac, o toque abriu o TermPad já no Windows.
+- ⏸ **Tocar no aviso do ntfy abre o ntfy, não o TermPad:** não será corrigido agora. Decisão do usuário em 2026-12-30: não vai usar o ntfy; o
+  caminho é o "TP Avisos", que já abre o TermPad no computador certo e no Windows depende do HTTPS do Tailscale. Se voltar: campo `click` do ntfy
+  com `termpad://abrir`.
+- ✅ **Reinício de verdade do Windows** (2026-12-30): o TermPad voltou sozinho, em cerca de 50 s desde o início do Windows. Achado: em "Reiniciar", o
+  Windows 11 pode abrir a sessão da pessoa sozinho e deixá-la bloqueada; o TermPad ligou aí, 1 min antes de ela entrar. Conferir se os guias
+  dizem isso; depois de "Desligar" ou queda de energia, o esperado é só ligar quando a pessoa entrar (não provado).
+- ✅ "Novo projeto" com o Claude de verdade e aviso do ntfy com o iPad bloqueado: conferidos no iPad com o Windows.
+- ✅ **Revisão do Codex nos commits de 2026-12-30** (b9f26b9 a d9e128c): 4 achados graves, todos corrigidos com teste. (1) A comparação do cartão do agy
+  ignorava espaços e podia trocar o alvo; agora é letra por letra, e comando quebrado em duas linhas na tela só avisa, sem botões. (2) A espera
+  de uma pergunta podia abrir o cartão na pergunta seguinte; agora cada pergunta tem a sua vez, que uma tecla ou estado novo encerra. (3) Pasta
+  com `$`, crase, `%` ou `&` no nome era interpretada pelo PowerShell no aviso do Codex; agora o caminho vai codificado. (4) A vigia da pasta da
+  chave só ligava no serviço; agora liga também com `npm start`.
+  Na conferência, o Codex deu 1 a 3 como resolvidos e apontou mais dois pontos, também corrigidos: o servidor do Windows agora espera a pasta da
+  chave ser fechada antes de aceitar conexões (até 8 s; se a conferência falhar, liga assim mesmo e avisa no log, para a pessoa não ficar sem
+  acesso), e o ajuste do `codex` na aba reconhece também o aviso codificado.
+- **Versão 3.0.0 preparada (2026-12-30):** número, notas (`docs/NOTAS-3.0.0.md` e `.en.md`), READMEs, guias e PDFs nos dois idiomas; `npm run verify`
+  verde no Mac. Instalada no Windows de teste a e7c11e8, com o cartão do agy repetido no iPad. Falta: push, PR, CI (a primeira do Windows), merge,
+  tag, publicação, app do iPad e servidores.
+- iPad com o Windows, 2026-12-30: aprovados a troca pela linha única, a pergunta na aba nova, os blocos 📦 e o cartão de aprovação do Claude.
+- ✅ **Cartão do Codex não aparecia no Windows** ("hook exited with code 1", visto no iPad): o Codex 0.180 roda os avisos no PowerShell, e o
+  comando começava com aspas, que ali é erro. Agora começa pelo `cmd.exe`, que vale no PowerShell e no `cmd`. O ajuste do `codex:setup` também
+  não existia no Windows: as abas já abrem com ele quando os avisos do Codex estão ligados. Conferido no iPad com o Codex
+  de verdade.
+- ✅ **A primeira aba voltava sem a pergunta** (relatado pelo usuário em 2026-12-30, nos três sistemas), depois de reiniciar o servidor e dar ⌘R.
+  Causa provada com servidor e zsh de verdade: sem nenhuma sessão viva, a página recriava a última aba por um caminho que nunca pedia a pergunta.
+  A causa suposta antes (terminal ainda abrindo) estava errada. Prova em `test/start-browser.ts`; falta conferir no iPad.
+
+- ✅ **PowerShell 7 (CI do Windows, 2026-12-30):** aberto a partir dele, o termpad herdava `PSModulePath`, e o PowerShell 5.1 do
+  Windows não conseguia fechar a pasta da chave. A variável não passa mais para ele nem para as abas.
+- ✅ **Fim de linha:** o pacote montado no Windows do GitHub levava CRLF; o `.gitattributes` fixa LF (menos em `*.cmd`).
+- ✅ **`install.sh` sobre um pacote que já existe (revisão do Codex):** quem troca é o `termpad update`; se a instalação estiver
+  quebrada, a pasta de antes fica guardada ao lado, nunca apagada.
+- ⬜ **`termpad update` e arquivos da pessoa em subpastas (revisão do Codex):** hoje ele guarda a pasta antiga só se houver algo
+  novo no primeiro nível; `~/termpad/docs/minhas-notas.txt` iria embora. Já era assim nas versões publicadas.
+- ⬜ **`termpad update` troca a pasta com o serviço ainda ligado** e reinicia logo depois. Avaliar parar antes (as abas fecham igual).
+- ⬜ **O mesmo no `install-linux.sh` e no `postinstall` do `.pkg`:** já era assim antes da 3.0. Reinstalar por cima apaga arquivos
+  que a pessoa tenha guardado em `~/termpad`. Usar o mesmo caminho do Mac.
 
 ## Fora do plano (e por quê)
 

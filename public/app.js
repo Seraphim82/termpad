@@ -1053,7 +1053,11 @@ function connectTab(tab) {
       if (tab.start?.phase === "wait") void loadStart(tab);
       if (tab.askOnOpen) {
         tab.askOnOpen = false;
-        askOnce(tab);
+        if (lost && !tab.start && tab === activeTab && !document.hidden) {
+          // O servidor reiniciou e esta aba ganhou um shell novo: pergunta como numa aba nova, sem esperar o prompt.
+          tab.start = { phase: "wait", items: [], selected: 0, el: null };
+          void loadStart(tab);
+        } else askOnce(tab);
       }
       if (tab.pendingName) {
         const wanted = tab.pendingName;
@@ -5188,6 +5192,11 @@ async function initSessions() {
   const savedActive = store.get(STORE.activeSession);
   // Lido antes de abrir as abas: ativar uma aba regrava os pares (ainda vazios).
   const savedPairs = store.get(STORE.pairs);
+  /** Volta com a última aba salva. Sem nenhuma salva, é uma aba nova, que já pergunta sozinha. */
+  const reopenLast = () => {
+    const tab = createTab(savedActive, null, true);
+    if (savedActive) tab.askOnOpen = true;
+  };
   try {
     const res = await apiFetch("/api/sessions");
     if (res.status === 401) {
@@ -5215,13 +5224,13 @@ async function initSessions() {
       }
       // Nenhuma viva no Mac: pede a última salva mesmo assim, para o Mac responder
       // `lost` e o terminal avisar que ela se perdeu (em vez de trocar calado).
-      createTab(savedActive, null, true);
+      reopenLast();
       return;
     }
   } catch {
     // Mac momentaneamente fora do ar: cria 1 aba tentando reconectar à última sessão salva.
   }
-  createTab(savedActive, null, true);
+  reopenLast();
 }
 
 // Ponte para o App Nativo iPadOS (SwiftUI + WKWebView) acionar atalhos Cmd+T/W/1..9/K.
