@@ -124,8 +124,13 @@ Escopo: Windows 10/11 de 64 bits (x64). Shell da aba: PowerShell 7 (`pwsh`) se e
   - **Sem administrador (conta limitada, sem elevação), provado:** instalar pela linha única até o QR (19 s); pacote adulterado recusado;
     atualização quebrada volta à anterior; atualização boa; "Atualizar tudo" pela rota do app; arquivo da pessoa preservado; reinstalar
     por cima; comando `termpad` em janela nova; desinstalação completa com o PATH igual ao de antes.
-  - Duas revisões do Codex, tudo corrigido. Suíte inteira no Windows: 967 passaram e 89 falharam; as examinadas (QR, avisos, arquivos,
-    Git, cartão, atualização) são diferenças do sistema ou do teste. As demais ainda não foram olhadas.
+  - Três passadas do Codex, tudo o que ele achou foi corrigido (a última correção ainda não voltou para ele).
+  - Suíte no Windows, sem os arquivos que são só do Mac ou do Linux: 1025 passaram e 72 falharam. A lista inteira foi lida, e as
+    suspeitas, examinadas uma a uma. Defeitos reais achados e corrigidos: "Novo projeto" (o comando era de bash), aspas do caminho
+    de arquivo enviado e o atalho `ls -la`. O resto é do teste: permissão 0600, `/bin/sh`, nomes que o Windows proíbe, `HOME`, pasta
+    temporária dentro de `AppData` (protegida de propósito).
+  - "Novo projeto" provado numa aba real do PowerShell 5.1 com um `claude` de mentira. Falta com o Claude de verdade e mandar para a
+    lixeira a pasta em que ele está aberto (o Windows pode recusar).
   - **Falta:** iPad (pergunta, blocos 📦, cartões, avisos, trocar de sistema); HTTPS pelo Tailscale no Windows; reinício de verdade do
     Windows; queda de energia no meio da troca; Windows 10; a CI, que só roda depois do push; e o `install.sh` do Mac com pacote pronto.
 - Depois da fase E: o app nativo do iPad ligado ao Windows, com o mesmo teste do item 5 da 2.5.

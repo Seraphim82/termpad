@@ -40,6 +40,9 @@ test("shellQuotePath escapa espaços e aspas com segurança", () => {
   assert.equal(shellQuotePath("/Users/dev/termpad-uploads/a.png"), "/Users/dev/termpad-uploads/a.png");
   assert.equal(shellQuotePath("/Users/dev/my file.txt"), "'/Users/dev/my file.txt'");
   assert.equal(shellQuotePath("/tmp/a'b;rm.txt"), "'/tmp/a'\\''b;rm.txt'");
+  assert.equal(shellQuotePath("C:\\Users\\ana\\termpad-uploads\\a.png"), "C:\\Users\\ana\\termpad-uploads\\a.png");
+  assert.equal(shellQuotePath("C:\\Users\\ana\\d'água; calc.txt"), "'C:\\Users\\ana\\d''água; calc.txt'");
+  assert.equal(shellQuotePath("C:\\a\u2019; calc; \u2018b"), "'C:\\a\u2019\u2019; calc; \u2018\u2018b'", "no PowerShell a aspa curva também fecha");
 });
 
 test("POST /api/upload exige token, rejeita arquivo gigante (413) e salva com sucesso (201)", async () => {

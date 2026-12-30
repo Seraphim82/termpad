@@ -1,7 +1,7 @@
 /** Base do Windows (roteiro 3.0, item 1, fase A): shell, PATH, caminhos e textos. Roda em qualquer sistema. */
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -122,4 +122,11 @@ test("PowerShell de verdade: a chave sai do ambiente antes do perfil, e o perfil
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("atalho de listar arquivos: do PowerShell no Windows, igual no Mac e no Linux", () => {
+  const js = readFileSync(new URL("../public/snippets.js", import.meta.url), "utf8");
+  assert.ok(applyHostName(js, "win32").includes('{ label: "ls -Force", cmd: "ls -Force\\r" }'));
+  assert.ok(!applyHostName(js, "win32").includes("ls -la"));
+  for (const p of ["darwin", "linux"] as const) assert.ok(applyHostName(js, p).includes('{ label: "ls -la", cmd: "ls -la\\r" }'), p);
 });

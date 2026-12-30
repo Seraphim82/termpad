@@ -387,6 +387,15 @@ test("a entrevista abre no modelo mais simples e a montagem no de sempre, só co
   for (const v of ["/etc", "/a/Projetos/x; rm -rf ~", "/a/Projetos/x/../y", "Projetos/x", "/a\n/Projetos/x", "/a/Projetos/$(x)", null, 3]) assert.equal(projectCommand(v, shellQuotePath), null, String(v));
 });
 
+test("Windows: o comando do Novo projeto é do PowerShell 5.1 (sem && nem ||) e só aceita pasta dentro de Projetos", () => {
+  assert.equal(
+    projectCommand("C:\\Users\\Ana D'Ávila\\Projetos\\loja", shellQuotePath),
+    `Set-Location -LiteralPath 'C:\\Users\\Ana D''Ávila\\Projetos\\loja'; if ($?) { claude --model haiku "/novo-projeto"; if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath 'C:\\Users\\Ana D''Ávila\\Projetos\\loja\\PROJETO.md')) { claude "/montar-operacao" } }; if (!(Test-Path -LiteralPath 'C:\\Users\\Ana D''Ávila\\Projetos\\loja')) { Set-Location -LiteralPath $HOME }`,
+  );
+  assert.doesNotMatch(projectCommand("C:\\Users\\ana\\Projetos\\loja", shellQuotePath)!, /&&|\|\|/);
+  for (const v of ["C:\\Windows", "C:\\a\\Projetos\\x; calc", "C:\\a\\Projetos\\x\\..\\y", "Projetos\\x", "C:\\a\n\\Projetos\\x", "C:\\a\\Projetos\\$(x)"]) assert.equal(projectCommand(v, shellQuotePath), null, v);
+});
+
 test("as instruções param antes de construir e pedem uma aprovação só", () => {
   const read = (f: string) => readFileSync(join(kit, f, "SKILL.md"), "utf8");
   assert.match(read("novo-projeto"), /\*\*Pare aí\.\*\*[\s\S]*\/exit/);
