@@ -72,6 +72,24 @@ export function windowText(w, now) {
   return `${used}% usado · falta ${100 - used}%${w.resetsAt === null ? "" : ` · renova ${whenLabel(w.resetsAt, now)}`}`;
 }
 
+/**
+ * "Claude e GPT · 7 dias" → cota "Claude e GPT", janela "7 dias". O Antigravity tem uma cota para cada família de modelos: soltas
+ * na lista, pareciam ser do Claude Code e do Codex. @param {UsageWindow[]} windows
+ * @returns {{ group: string | null, windows: UsageWindow[] }[]}
+ */
+export function quotaGroups(windows) {
+  /** @type {{ group: string | null, windows: UsageWindow[] }[]} */ const out = [];
+  for (const w of windows) {
+    const cut = w.label.indexOf(" · ");
+    const group = cut < 0 ? null : w.label.slice(0, cut);
+    const item = cut < 0 ? w : { ...w, label: w.label.slice(cut + 3) };
+    const same = out.find((g) => g.group === group);
+    if (same) same.windows.push(item);
+    else out.push({ group, windows: [item] });
+  }
+  return out;
+}
+
 /** Texto para o leitor de tela. @param {UsageRow[]} rows */
 export function usageSummary(rows) {
   return `Uso das IAs: ${rows.map((r) => { const p = tightest(r); return `${USAGE_AGENTS[r.agent]} ${p === null ? "sem informação" : `${shownPercent(p)}%`}`; }).join(", ")}`;
@@ -123,10 +141,13 @@ export function bindUsage({ button, island, load, onPress }) {
       if (r.readAt !== null) head.append(span("usage-read", `lido ${whenLabel(r.readAt, now)}`));
       body.append(head);
       if (!r.windows.length) body.append(span("usage-window", "sem informação"));
-      for (const w of r.windows) {
-        const text = span("usage-window");
-        text.append(span("usage-label", w.label), windowText(w, now));
-        body.append(text);
+      for (const g of quotaGroups(r.windows)) {
+        if (g.group !== null) body.append(span("usage-group", `Usando modelos ${g.group}`));
+        for (const w of g.windows) {
+          const text = span("usage-window");
+          text.append(span("usage-label", w.label), windowText(w, now));
+          body.append(text);
+        }
       }
       line.append(ring(r, true), body);
       return line;

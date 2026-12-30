@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
-import { dropRenewed, parseUsage, shownPercent, tightest, usageSummary, whenLabel, windowText } from "../public/usage.js";
+import { dropRenewed, parseUsage, quotaGroups, shownPercent, tightest, usageSummary, whenLabel, windowText } from "../public/usage.js";
 import { CLAUDE_CACHE_MS, createClaudeUsage, parseClaudeUsage, parseReset } from "../src/usage-claude.ts";
 import { createUsageReader, execUsageCommand } from "../src/usage.ts";
 
@@ -126,4 +126,11 @@ test("Claude: formato visto no Linux, com vírgula e detalhes no meio da linha",
     { label: "5 h", usedPercent: 10, resetsAt: Date.parse("2026-12-30T06:20:00Z") },
     { label: "7 dias", usedPercent: 67, resetsAt: Date.parse("2026-12-31T16:00:00Z") },
   ]);
+});
+
+test("relógio: as duas cotas do Antigravity vêm separadas, sem parecer Claude Code e Codex", () => {
+  const w = (label: string) => ({ label, usedPercent: 1, resetsAt: null });
+  const shape = (labels: string[]) => quotaGroups(labels.map(w)).map((g: any) => [g.group, g.windows.map((x: any) => x.label)]);
+  assert.deepEqual(shape(["Gemini · 5 h", "Gemini · 7 dias", "Claude e GPT · 5 h", "Claude e GPT · 7 dias"]), [["Gemini", ["5 h", "7 dias"]], ["Claude e GPT", ["5 h", "7 dias"]]]);
+  assert.deepEqual(shape(["5 h", "7 dias"]), [[null, ["5 h", "7 dias"]]]);
 });

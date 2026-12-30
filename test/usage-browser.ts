@@ -56,7 +56,7 @@ try {
     { const real = window.fetch, h = 3600000; window.__status = 200; window.fetch = (u, i) => String(u).startsWith("/api/usage") ? Promise.resolve(new Response(JSON.stringify({ agents: [
       { agent: "claude", state: "ok", readAt: Date.now(), windows: [{ label: "5 h", usedPercent: 52, resetsAt: Date.now() + h }, { label: "7 dias", usedPercent: 65, resetsAt: Date.now() + 40 * h }] },
       { agent: "codex", state: "ok", readAt: Date.now() - h, windows: [{ label: "5 h", usedPercent: 93, resetsAt: Date.now() + h }, { label: "7 dias", usedPercent: 2, resetsAt: Date.now() + 90 * h }] },
-      { agent: "agy", state: "none", readAt: null, windows: [] }] }), { status: window.__status })) : real(u, i); }` });
+      window.__agy ?? { agent: "agy", state: "none", readAt: null, windows: [] }] }), { status: window.__status })) : real(u, i); }` });
   await cdp("Emulation.setDeviceMetricsOverride", { width: 1210, height: 834, deviceScaleFactor: 2, mobile: true });
   await cdp("Emulation.setTouchEmulationEnabled", { enabled: true });
   await cdp("Page.navigate", { url: base });
@@ -100,6 +100,15 @@ try {
     await touch(10, height - 100);
   }
   step("cabe em pé, estreita e com o teclado");
+
+  await cdp("Emulation.setDeviceMetricsOverride", { width: 1210, height: 834, deviceScaleFactor: 2, mobile: true });
+  await cdp("Page.addScriptToEvaluateOnNewDocument", { source: `window.__agy = { agent: "agy", state: "ok", readAt: Date.now(), windows: [["Gemini · 5 h", 42, 1], ["Gemini · 7 dias", 13, 40], ["Claude e GPT · 5 h", 0, null], ["Claude e GPT · 7 dias", 50, 120]].map(([label, usedPercent, left]) => ({ label, usedPercent, resetsAt: left && Date.now() + left * 3600000 })) };` });
+  await cdp("Page.reload"); await until(`!${BTN}.hidden && /Antigravity 50%/.test(${BTN}.getAttribute('aria-label'))`); await pause(600);
+  await touch(...(await mid(BTN)));
+  assert.deepEqual(await run(`[...${ISLE}.querySelectorAll('.usage-group')].map((e) => e.textContent)`), ["Usando modelos Gemini", "Usando modelos Claude e GPT"]);
+  assert.ok(await run(`[...${ISLE}.querySelectorAll('.usage-window')].every((e) => e.getBoundingClientRect().height < 22)`), "cada janela numa linha só");
+  await shot("antigravity");
+  step("Antigravity: duas cotas com título, sem quebrar linha");
 
   await run("window.__status = 404"); await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "window.__status = 404" });
   await cdp("Page.reload"); await until("document.querySelectorAll('.tab').length > 0"); await pause(800);
