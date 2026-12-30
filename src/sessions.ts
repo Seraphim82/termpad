@@ -199,6 +199,7 @@ export class Session {
   /** O último Enter foi dado com a IA já em primeiro plano: é um pedido, mesmo antes de a abertura dela ser percebida. */
   private askedAgent = false;
   private _typed = false;
+  private _inputs = 0;
 
   constructor(
     pty: PtyLike,
@@ -331,6 +332,25 @@ export class Session {
     }
   }
 
+  get closed(): boolean {
+    return this.exited;
+  }
+
+  /** Há uma IA em primeiro plano nesta aba? */
+  get agentInFront(): boolean {
+    return !this.exited && isAgentProgram(this.program());
+  }
+
+  /** Pode haver texto da pessoa ainda não enviado. */
+  get hasDraft(): boolean {
+    return this._typed;
+  }
+
+  /** Quantas vezes alguém digitou nesta aba. */
+  get inputs(): number {
+    return this._inputs;
+  }
+
   private setAgentFresh(on: boolean): void {
     if (this.agentIsFresh === on) return;
     this.agentIsFresh = on;
@@ -347,6 +367,7 @@ export class Session {
       this._lastActivityAt = Date.now();
       // Enter, Ctrl+C, Ctrl+D e Ctrl+U deixam a linha vazia; qualquer outra tecla pode ter escrito nela.
       if (isUserKeystroke(data)) {
+        this._inputs++;
         this._typed = !/[\r\n\x03\x04\x15]$/.test(data);
         if (/[\r\n]/.test(data)) {
           this.askedAgent = isAgentProgram(this.program());

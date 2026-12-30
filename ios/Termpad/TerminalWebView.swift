@@ -30,6 +30,36 @@ final class TerminalBridge: ObservableObject {
     var isFront = false
     /// Encerrada pelo iPadOS enquanto estava escondida: recarrega quando for mostrada.
     var needsRevival = false
+    /// Site aberto por cima do terminal (3.1). Escondido, continua vivo com a marcação.
+    @Published private(set) var preview: PreviewRequest?
+    @Published private(set) var previewShown = false
+
+    func openPreview(_ request: PreviewRequest) {
+        preview = request
+        previewShown = true
+        webView?.endEditing(true)
+    }
+
+    func hidePreview() {
+        previewShown = false
+        focus()
+    }
+
+    func closePreview() {
+        preview = nil
+        hidePreview()
+    }
+
+    /// Entrega a imagem marcada à página, que envia ao computador. A resposta diz se deu certo e o que mostrar.
+    func sendMark(_ jpeg: Data, info: [String: String]) async -> (ok: Bool, message: String) {
+        let lost = (false, "O terminal não está conectado. A marcação continua aqui; tente de novo.")
+        guard !switching, !isLoading, let webView else { return lost }
+        let result = try? await webView.callAsyncJavaScript(
+            "return await window.termpadBridge.sendMark(image, info)",
+            arguments: ["image": jpeg.base64EncodedString(), "info": info], in: nil, contentWorld: .page)
+        guard let dict = result as? [String: Any], let ok = dict["ok"] as? Bool, let message = dict["message"] as? String else { return lost }
+        return (ok, message)
+    }
 
     /// Recomeça a página do zero (encerrada ou que não carregou), com endereço novo para não virar troca de âncora.
     func revive() {
@@ -132,6 +162,7 @@ final class TerminalBridge: ObservableObject {
     }
 
     private func eval(_ js: String) {
+        guard !previewShown else { return } // ⌘W e companhia não mexem no terminal escondido atrás do site
         guard !switching, let webView else {
             print("[termpad] eval skipped: webView is nil (\(js))")
             return
@@ -438,6 +469,7 @@ struct TerminalWebView: UIViewRepresentable {
         config.userContentController.add(context.coordinator, name: "termpadSettings")
         config.userContentController.add(context.coordinator, name: "termpadSystem")
         config.userContentController.add(context.coordinator, name: "termpadSystemRequest")
+        config.userContentController.add(context.coordinator, name: "termpadPreview")
 
         let webView = TermpadWKWebView(frame: .zero, configuration: config)
         webView.bridge = bridge
@@ -495,6 +527,7 @@ struct TerminalWebView: UIViewRepresentable {
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadToken")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadCopy")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadSystemRequest")
+        uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadPreview")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadSystem")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadSettings")
         uiView.configuration.userContentController.removeScriptMessageHandler(forName: "termpadAwake")
@@ -647,6 +680,22 @@ struct TerminalWebView: UIViewRepresentable {
                       )
                 else { return }
                 setAwake(on)
+                return
+            }
+            if message.name == "termpadPreview" {
+                let origin = message.frameInfo.securityOrigin
+                guard bridge.isFront, let loadedURL = lastLoadedURL,
+                      let loaded = ConnectionConfig.parse(rawLink: loadedURL.absoluteString),
+                      let request = ConnectionConfig.previewFromPageMessage(
+                        message.body,
+                        isMainFrame: message.frameInfo.isMainFrame,
+                        originScheme: origin.protocol,
+                        originHost: origin.host,
+                        originPort: origin.port,
+                        baseURL: loaded.baseURL
+                      )
+                else { return }
+                Task { @MainActor in bridge.openPreview(request) }
                 return
             }
             if message.name == "termpadCopy" {

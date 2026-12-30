@@ -60,6 +60,7 @@ import { createNotifyThrottle, type HookKind, type NotifyAgent, type NotifyKind,
 import { AgentBoard, type AgentEvent } from "./agent-state.ts";
 import type { AgentsRow } from "./protocol.ts";
 import { emptyUsageReport, type UsageReport } from "./usage.ts";
+import { parseMarkRequest, sendMark } from "./mark.ts";
 
 export interface ServerOptions {
   token: string;
@@ -1102,6 +1103,30 @@ export function createServer(opts: ServerOptions): TermpadServer {
       if (!checkHttpAuth(req, res)) return;
       const rows = agentRows().map((r) => (agents.get(r.id)?.finished ? { ...r, finished: true } : r));
       sendJson(res, 200, { agents: rows, events: agents.history() });
+      return;
+    }
+
+    // "Marcar na tela" (3.1): a imagem já subiu por /api/upload; aqui a anotação vira um pedido para a IA da aba.
+    if (pathname === "/api/mark" && req.method === "POST") {
+      if (!checkHttpAuth(req, res)) return;
+      const uploadDir = opts.uploadDir;
+      if (!uploadDir) return sendJson(res, 503, { error: "uploads_disabled" });
+      void readJsonBody(req, 32 * 1024)
+        .then(async (body) => {
+          if (res.destroyed) return;
+          const mark = parseMarkRequest(body);
+          if (!mark) return sendJson(res, 400, { error: "invalid_request" });
+          const id = mark.session;
+          const r = await sendMark(sessions.get(id), mark, {
+            uploadDir,
+            questionOpen: () => approvals.pendingFor(id).length > 0 || agents.view(id)?.state === "permission",
+          });
+          if (r.ok) sendJson(res, 200, { started: r.started });
+          else sendJson(res, r.error === "no_session" || r.error === "no_image" ? 404 : 409, { error: r.error });
+        })
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
       return;
     }
 

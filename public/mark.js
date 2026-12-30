@@ -1,0 +1,39 @@
+// @ts-check
+/** "Marcar na tela" (3.1): o que a página diz ao app do iPad e à pessoa. Lógica pura, testada no Node; a rede fica em app.js. */
+
+export const MARK_MAX_BYTES = 15 * 1024 * 1024;
+
+const ERRORS = /** @type {Record<string, string>} */ ({
+  no_session: "A aba de onde você abriu este site foi fechada. Volte ao terminal, escolha outra aba e abra o site de novo pelo 🔌.",
+  no_agent: "Não há uma IA aberta nessa aba, então nada foi enviado. Volte ao terminal, abra a IA e envie de novo.",
+  question_open: "A IA está esperando uma resposta sua. Responda no terminal e envie de novo.",
+  busy: "Outro envio para essa aba ainda está em andamento. Espere um instante.",
+  no_image: "A imagem não chegou ao computador. Tente de novo.",
+  uploads_disabled: "O envio de arquivos está desligado neste computador.",
+});
+
+/** @param {number} status @param {unknown} [code] */
+export function markError(status, code) {
+  if (typeof code === "string" && Object.hasOwn(ERRORS, code)) return ERRORS[code];
+  if (status === 401) return "O TermPad não aceitou a chave. Volte ao terminal e conecte de novo.";
+  if (status === 404) return "Este computador está com uma versão antiga do TermPad. Atualize e envie de novo.";
+  if (status === 413) return "A imagem ficou grande demais.";
+  return status ? `Não deu para enviar (erro ${status}).` : "Sem conexão com o computador. A marcação continua aqui; tente de novo.";
+}
+
+/** @param {boolean} started @param {string} mode */
+export function markDone(started, mode) {
+  if (!started) return "O pedido foi para a aba, mas não apertei Enter. Volte ao terminal e confira.";
+  return mode === "review" ? "Enviado. A IA vai dar a opinião dela no terminal." : "Enviado. A IA já começou.";
+}
+
+/** Imagem JPEG vinda do app. @param {unknown} base64 @returns {Uint8Array<ArrayBuffer> | null} */
+export function markImage(base64) {
+  if (typeof base64 !== "string" || !base64 || base64.length > (MARK_MAX_BYTES * 4) / 3 + 4) return null;
+  try {
+    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    return bytes[0] === 0xff && bytes[1] === 0xd8 ? bytes : null;
+  } catch {
+    return null;
+  }
+}

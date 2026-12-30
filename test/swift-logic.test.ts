@@ -49,6 +49,24 @@ expect(ConnectionConfig.parse(rawLink: "http://100.64.0.10:7681/") == nil, "sem 
 expect(ConnectionConfig.parse(rawLink: "javascript:alert(1)#t=abc") == nil, "javascript: deve falhar")
 expect(ConnectionConfig.parse(rawLink: "file:///etc/passwd#t=abc") == nil, "file: deve falhar")
 
+// 3b. "Marcar na tela": só site da pessoa, nunca o próprio TermPad nem endereço com senha
+let server = "https://mac.tail1.ts.net/"
+for ok in ["https://mac.tail1.ts.net:5173/", "http://100.64.0.9:3000/a?b=1", "http://192.168.1.5:8080/"] {
+    expect(ConnectionConfig.canPreview(URL(string: ok)!, serverBaseURL: server), "deveria mostrar \\(ok)")
+}
+for bad in ["https://mac.tail1.ts.net/", "https://mac.tail1.ts.net:443/x", "https://example.com/", "https://u:p@mac.tail1.ts.net:5173/", "file:///etc/hosts", "javascript:alert(1)"] {
+    expect(!ConnectionConfig.canPreview(URL(string: bad)!, serverBaseURL: server), "não deveria mostrar \\(bad)")
+}
+func ask(_ body: Any, main: Bool = true, host: String = "mac.tail1.ts.net") -> PreviewRequest? {
+    ConnectionConfig.previewFromPageMessage(body, isMainFrame: main, originScheme: "https", originHost: host, originPort: 0, baseURL: server)
+}
+let site: [String: Any] = ["url": "https://mac.tail1.ts.net:5173/", "session": "abc", "target": "zsh 1"]
+expect(ask(site)?.session == "abc", "pedido certo")
+expect(ask(site, main: false) == nil, "iframe não abre")
+expect(ask(site, host: "outro.ts.net") == nil, "outra origem não abre")
+expect(ask(["url": "https://example.com/", "session": "abc", "target": "x"]) == nil, "site público não abre")
+expect(ask(["url": "https://mac.tail1.ts.net:5173/", "session": "", "target": "x"]) == nil, "sem aba não abre")
+
 // 4. ServerVault: múltiplos servidores, seleção, remoção e fallback do ativo
 var vault = ServerVault()
 let p1 = ServerProfile.parse(name: "Mac Casa", rawLink: "http://100.64.0.10:7681/#t=t1")!

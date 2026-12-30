@@ -48,7 +48,16 @@ struct ContentView: View {
                     if let page = pages.bridge(id), let url = vault.profiles.first(where: { $0.id == id })?.launchURL {
                         TerminalWebView(url: url, bridge: page, isFront: id == pages.live.shown)
                             .ignoresSafeArea()
-                            .allowsHitTesting(id == pages.live.shown)
+                            .allowsHitTesting(id == pages.live.shown && !page.previewShown)
+                            .accessibilityHidden(page.previewShown)
+                        if let request = page.preview {
+                            let visible = page.previewShown && id == pages.live.shown
+                            PreviewView(request: request, serverBaseURL: url.absoluteString, bridge: page)
+                                .opacity(visible ? 1 : 0)
+                                .allowsHitTesting(visible)
+                                .accessibilityHidden(!visible)
+                                .zIndex(1)
+                        }
                     }
                 }
 
