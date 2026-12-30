@@ -1,0 +1,15 @@
+# TermPad 3.1.0 (rascunho)
+
+## Marque na tela e mande para a IA
+- No 🔌, **Abrir** mostra o seu site dentro do app do iPad.
+- Toque em **Marcar**: a tela congela. Desenhe com o dedo ou o Apple Pencil e escreva o que quer mudar.
+- **Enviar**: a imagem e a anotação vão para a IA da aba, e ela já começa. **Revisar**: ela só dá a opinião.
+- **Terminal** volta ao terminal e guarda a marcação.
+- Se não houver uma IA aberta na aba, ou se ela estiver esperando uma resposta sua, nada é enviado e a marcação continua lá.
+- O site aberto não recebe a chave nem os dados do TermPad. O endereço vai para a IA sem usuário, senha e parâmetros.
+
+É preciso atualizar o app do iPad e o servidor. No navegador, **Abrir** continua abrindo outra aba.
+
+## Atualizar sem perder arquivos
+- Arquivos que você guardou dentro da pasta `termpad` não são mais apagados pela atualização por pacote.
+- O serviço para antes da troca e volta depois; se a versão nova não ligar, a anterior retorna.

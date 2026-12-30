@@ -1,0 +1,15 @@
+# TermPad 3.1.0 (draft)
+
+## Mark the screen and send it to the AI
+- In 🔌, **Abrir** (Open) shows your site inside the iPad app.
+- Tap **Marcar** (Mark): the screen freezes. Draw with your finger or Apple Pencil and write what you want changed.
+- **Enviar** (Send): the picture and the note go to the AI in that tab, and it starts right away. **Revisar** (Review): it only gives its opinion.
+- **Terminal** goes back to the terminal and keeps your marking.
+- If no AI is open in the tab, or if it is waiting for your answer, nothing is sent and your marking stays.
+- The site never receives TermPad's key or data. Its address goes to the AI without user, password or parameters.
+
+Both the iPad app and the server need the update. In a browser, **Abrir** still opens another tab.
+
+## Updates that keep your files
+- Files you saved inside the `termpad` folder are no longer deleted by package updates.
+- The service stops before the swap and starts afterwards; if the new version does not start, the previous one returns.

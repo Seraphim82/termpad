@@ -14,6 +14,22 @@ Regras:
 - O endereço vai sem usuário, senha, parâmetros nem `#`.
 - O site aberto não recebe a ponte do app nem o token do TermPad.
 
+**Feito (30/12), falta o iPad:** `src/mark.ts`, `public/mark.js`, `ios/Termpad/PreviewView.swift`.
+- Provado no simulador: abrir, congelar, desenhar, enviar, linha e Enter no terminal, endereço sem parâmetros, ponte invisível para o site.
+- Provado com Claude, Codex e agy de verdade, sem Enter: a linha aparece em menos de meio segundo; com a pergunta "confia nesta pasta?" aberta, ela não aparece.
+- Revisado pelo Antigravity; corrigidos: pergunta em texto livre, `claude; cmd` no Windows, marcação perdida ao abrir um terceiro sistema, endereço que
+  mudava depois da foto e imagem repetida a cada tentativa.
+
+**Teste no iPad**
+1. No Mac de teste, abrir uma IA na pasta de um site e deixar o site rodando.
+2. 🔌 → Abrir: o site aparece dentro do app, inteiro e rolando.
+3. Marcar, circular com o dedo e com o Pencil, desfazer um traço, escrever.
+4. Terminal e de volta pelo 🔌: a marcação continua lá.
+5. Enviar: "A IA já começou", e ela corrige o ponto certo.
+6. Revisar: ela opina sem mexer em arquivo.
+7. Sair da IA e enviar: recusa clara, e a marcação fica.
+8. Girar o iPad com a tela congelada: o desenho continua no lugar.
+
 ## 2. ⬜ Atualizar sem apagar arquivos da pessoa (achado do Codex na 3.0)
 `termpad update`, `install-linux.sh` e o `postinstall` do `.pkg` não podem apagar o que a pessoa guardou em `~/termpad`, nem trocar arquivos com o
 serviço ligado.
