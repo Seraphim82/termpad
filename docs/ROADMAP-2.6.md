@@ -151,7 +151,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   (`createIdleNotifier`, 200 caracteres e 3 s de silêncio fora da tela) toma a tela de abertura de um programa por tarefa terminada, e só se cala depois
   do primeiro aviso de verdade daquela aba (`claudeHooks`). Com as páginas vivas, o sistema escondido conta como fora da tela, então aparece mais.
   Reproduzir: abrir o `codex` numa aba e tocar em outro sistema em até 3 s.
-  **Feito (2026-12-29):** o servidor avisa a página que há uma IA recém-aberta (`agentFresh`), e o palpite fica calado até o primeiro Enter. Falta ver no iPad.
+  **Feito (2026-12-29):** o servidor avisa a página que há uma IA recém-aberta (`agentFresh`), e o palpite fica calado até o primeiro Enter. **Aprovado no iPad (2026-12-29):** quieto ao abrir o Codex, aviso certo depois do pedido.
   O Codex revisou a parte do Claude e achou 5 erros reais, corrigidos com teste: pedido na linha de comando ou dado cedo demais perdia o aviso verdadeiro; consulta de uso
   deixava processo aberto; o relógio mostrava cota já renovada; "Atualizar tudo" podia apagar um arquivo ignorado pelo Git; falha esperava 60 s.
 - **Bug: o 🔔 do app não mostra como desligar os avisos (usuário, 2026-12-28).** Com o ntfy ligado no servidor, o painel só oferece "Criar ícone", "Usar app
@@ -174,7 +174,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   3 medidas certas (poucas: o ensaio estourou o tempo). Não mexer sem o defeito voltar; se voltar, anotar o teclado usado e se tocar no terminal arruma.
 - **Bug: com outro app ao lado, os controles de janela do iPadOS (•••) cobrem o nome da primeira aba (foto do usuário, 2026-12-28, 17:50).** Só em janela
   dividida; em tela cheia não aparecem.
-  **Feito (2026-12-29):** o app informa o espaço ocupado e a barra de abas começa depois dele (iPadOS 26). **No iPad (2026-12-29):** em janela dividida, as abas começam depois dos •••. Falta confirmar a volta à tela cheia.
+  **Feito (2026-12-29):** o app informa o espaço ocupado e a barra de abas começa depois dele (iPadOS 26). **No iPad (2026-12-29):** em janela dividida, as abas começam depois dos •••, e o espaço some em tela cheia. **Aprovado.**
 - **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
   na rodada seguinte. Provável: o zsh ainda gravava na pasta. A decidir: esperar o zsh sair antes de apagar.
 
