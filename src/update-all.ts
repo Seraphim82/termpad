@@ -4,7 +4,7 @@ import { chmodSync, closeSync, cpSync, existsSync, mkdtempSync, openSync, readFi
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { homedir } from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { applyUpdate, detachedCommand, downloadUpdate, installedMarker, RELEASE_URL, restartService, serviceEnv, UpdateError } from './package-update.ts';
+import { applyUpdate, stopPackageService, detachedCommand, downloadUpdate, installedMarker, RELEASE_URL, restartService, serviceEnv, UpdateError } from './package-update.ts';
 import { Maintenance } from './maintenance.ts';
 import type { RedeployStartResult } from './redeploy.ts';
 import { applyGitUpdate, INTERRUPTED } from './git-update.ts';
@@ -75,7 +75,7 @@ export async function performUpdateAll(project: string, deps: UpdateAllDeps = {}
     const apply = deps.apply ?? ((dir: string) => {
       const previousEnv = serviceEnv(project);
       const restart = () => restartService(project, { previousEnv, nodePath: packaged ? join(project, 'runtime', 'bin', 'node') : process.execPath });
-      return packaged ? applyUpdate(project, dir, restart, log) : applyGitUpdate(project, dir, restart);
+      return packaged ? applyUpdate(project, dir, restart, log, () => null, () => stopPackageService()) : applyGitUpdate(project, dir, restart);
     });
     const ok = await apply(work);
     if (!ok) deps.onFailed?.();

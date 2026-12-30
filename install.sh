@@ -7,7 +7,7 @@
 #   1. confere que é um Mac e que você NÃO está como administrador (root);
 #   2. se você aceitar, baixa o pacote pronto da última versão (já traz o Node.js), confere o SHA-256,
 #      instala em ~/termpad e abre o instalador guiado, que pergunta cada passo. Fim.
-#      Se ~/termpad já for um pacote, usa o `termpad update`, que guarda os seus arquivos e volta atrás se falhar.
+#      Pacote com atualizador seguro usa `termpad update`; pacote antigo recebe a troca do pacote novo.
 #
 # Sem pacote pronto para este Mac, ou se ~/termpad já for uma cópia do GitHub, o caminho é este:
 #   2. garante git (Ferramentas de Linha de Comando da Apple) e Node.js 23.6+ (via Homebrew, se você aceitar);
@@ -120,8 +120,24 @@ install_package() {
     return 1
   fi
 
+  # New payload owns the transaction; an old installed updater may still delete personal files.
+  [ ! -L "$dir" ] && [ ! -L "$work/termpad" ] || fail "Pasta é um atalho. Nada foi alterado." "Folder is a symbolic link. Nothing was changed."
+  if [ -f "$work/termpad/src/package-install.ts" ]; then
+    if ! "$work/termpad/runtime/bin/node" "$work/termpad/src/package-install.ts" "$dir" "$work"; then
+      fail "A instalação falhou. Consulte as pastas preservadas acima." "Installation failed. Check the preserved folders above."
+    fi
+    rm -rf "$work"
+    say "✅ Instalado em $dir" "✅ Installed in $dir"
+    return 0
+  fi
+  # Legacy payload: only swap offline; retain the COMPLETE old tree, including edited shipped files.
+  if [ -e "$HOME/Library/LaunchAgents/com.termpad.server.plist" ] || [ -e "$HOME/.config/systemd/user/termpad.service" ]; then
+    rm -rf "$work"
+    fail "Pacote antigo sem troca segura de serviço. Nada foi alterado." "Old package lacks safe service replacement. Nothing was changed."
+  fi
   # Assinatura pessoal do app do iPad: é da pessoa, passa para a pasta nova.
-  if [ -f "$dir/ios/Config/Local.xcconfig" ]; then
+  if [ ! -L "$dir/ios" ] && [ ! -L "$dir/ios/Config" ] && [ ! -L "$dir/ios/Config/Local.xcconfig" ] && [ -f "$dir/ios/Config/Local.xcconfig" ]; then
+    [ ! -L "$work/termpad/ios" ] && [ ! -L "$work/termpad/ios/Config" ] && [ ! -L "$work/termpad/ios/Config/Local.xcconfig" ] || fail "Assinatura aponta para fora da pasta. Nada foi alterado." "Signing settings point outside the folder. Nothing was changed."
     if ! mkdir -p "$work/termpad/ios/Config" || ! cp -p "$dir/ios/Config/Local.xcconfig" "$work/termpad/ios/Config/Local.xcconfig"; then
       rm -rf "$work"
       fail "Não consegui guardar a sua assinatura do app do iPad. Nada foi alterado." "Could not keep your iPad app signing settings. Nothing was changed."
@@ -156,6 +172,12 @@ install_package() {
 update_package() {
   local dir="$1"
   [ -f "$dir/pacote.json" ] && [ -x "$dir/termpad" ] || return 1
+  # Published older updaters do not stop first or preserve edited/nested files.
+  # Download a new payload instead of executing that implementation.
+  if [ -f "$dir/src/package-update.ts" ]; then
+    [ ! -L "$dir/src" ] && [ ! -L "$dir/src/package-update.ts" ] && [ ! -L "$dir/src/package-preserve.ts" ] || return 1
+    [ -f "$dir/src/package-preserve.ts" ] && grep -q 'stopPackageService' "$dir/src/package-update.ts" && grep -q 'preservePrevious' "$dir/src/package-update.ts" || return 1
+  fi
   (cd "$dir" && ./runtime/bin/node -e 'require("node-pty")' >/dev/null 2>&1 </dev/null) || return 1
   "$dir/termpad" update </dev/null || fail "Não consegui atualizar o termpad que já está em $dir. Veja o motivo acima." "Could not update the termpad already in $dir. See the reason above."
 }
