@@ -43,6 +43,17 @@ export function dropRenewed(rows, now) {
   });
 }
 
+/** Por quanto tempo uma leitura boa cobre falhas passageiras (o Antigravity pergunta pela internet). */
+export const USAGE_KEEP_MS = 30 * 60_000;
+
+/** IA que falhou agora fica com a última leitura boa, que diz a hora em que foi feita. @param {UsageRow[]} before @param {UsageRow[]} fresh @param {number} now @returns {UsageRow[]} */
+export function keepLast(before, fresh, now) {
+  return fresh.map((r) => {
+    const old = r.windows.length ? undefined : before.find((b) => b.agent === r.agent);
+    return old && old.readAt !== null && now - old.readAt < USAGE_KEEP_MS ? old : r;
+  });
+}
+
 /** O anel mostra a janela mais perto do fim: é ela que para a IA. null = sem informação. @param {UsageRow} row */
 export function tightest(row) {
   return row.windows.length ? Math.max(...row.windows.map((w) => w.usedPercent)) : null;
@@ -177,7 +188,8 @@ export function bindUsage({ button, island, load, onPress }) {
       // Servidor antigo (404) ou sem a função (503): sem pílula, em vez de anéis vazios.
       if (res.status === 404 || res.status === 503) { button.hidden = true; setOpen(false); return; }
       if (!res.ok) return;
-      rows = parseUsage(await res.json(), Date.now());
+      const now = Date.now();
+      rows = keepLast(dropRenewed(rows, now), parseUsage(await res.json(), now), now);
       readAt = Date.now();
       button.hidden = false;
       draw();

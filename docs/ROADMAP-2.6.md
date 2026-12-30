@@ -106,7 +106,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 ### 4. Arquivo de um sistema para o outro — ⬜ (a estudar) → depois do Windows (3.0)
 - Só por gesto explícito, com confirmação do destino e as mesmas proteções de envio e download de hoje.
 
-### 5. Relógio de uso de cada agente — 🟨 código pronto, falta o iPad (pedido do usuário, 2026-12-27)
+### 5. Relógio de uso de cada agente — ✅ aprovado no iPad com o Mac de teste em 2026-12-29 (pedido do usuário, 2026-12-27)
 - Ícone na barra de cima, ao lado do "online". Ao tocar, um relógio por agente com quanto já usou, quanto falta e quando renova.
 - De onde ler (visto no Mac): o Codex grava `rate_limits` nas sessões em `~/.codex/sessions` (janelas de 5 h e de 7 dias, com `used_percent` e
   `resets_at`); o agy tem o comando `agy usage`. O Claude ainda precisa ser conferido.
@@ -115,7 +115,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Feito (2026-12-29), no estilo "ilha dinâmica" sugerido pelo usuário:** três anéis ao lado do "online"; com o mouse em cima ou um toque, crescem e mostram uso,
   resto e renovação. `GET /api/usage` (`src/usage.ts`, `src/usage-claude.ts`), tela em `public/usage.js`. O Claude responde por `claude -p "/usage"`, sem modelo e sem gastar
   cota, sem carregar hooks nem configurações. O agy pergunta pela rede e leva de 2 a 10 s; guardado por 3 min (Claude, 5 min). Só consulta com a página à vista.
-  Provas: `test/usage.test.ts`, `test/usage-client.test.ts`, `test/usage-browser.ts`; números reais das três lidos no Mac. Falta: iPad.
+  Provas: `test/usage.test.ts`, `test/usage-client.test.ts`, `test/usage-browser.ts`; números reais das três lidos no Mac. No iPad, o usuário pediu e aprovou: um cartão de vidro por IA e a ilha mais larga, sem quebrar linha.
   No Linux de teste (2026-12-29): Claude (que lá escreve a hora com vírgula) e Codex lidos. O agy fica "sem informação" porque só foi conectado por SSH, e ele guarda esse login à
   parte: basta abrir o `agy` numa aba do TermPad e entrar uma vez.
 
@@ -174,7 +174,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   3 medidas certas (poucas: o ensaio estourou o tempo). Não mexer sem o defeito voltar; se voltar, anotar o teclado usado e se tocar no terminal arruma.
 - **Bug: com outro app ao lado, os controles de janela do iPadOS (•••) cobrem o nome da primeira aba (foto do usuário, 2026-12-28, 17:50).** Só em janela
   dividida; em tela cheia não aparecem.
-  **Feito (2026-12-29), só compilado:** o app informa o espaço ocupado e a barra de abas começa depois dele (iPadOS 26). Precisa reinstalar o app e ver no iPad.
+  **Feito (2026-12-29):** o app informa o espaço ocupado e a barra de abas começa depois dele (iPadOS 26). **No iPad (2026-12-29):** em janela dividida, as abas começam depois dos •••. Falta confirmar a volta à tela cheia.
 - **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
   na rodada seguinte. Provável: o zsh ainda gravava na pasta. A decidir: esperar o zsh sair antes de apagar.
 
@@ -192,7 +192,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Pergunta só na aba da frente ao reabrir (visto pelo usuário no iPad, 2026-12-29):** com duas abas paradas, só a que estava na tela perguntou; a outra ficou no
   terminal puro. É como foi feito (`askOnOpen` só vai para a aba ativa). **Aprovado por ele, primeiro da próxima sessão:** cada aba parada pergunta na primeira vez que for
   mostrada depois de abrir o app, com as mesmas regras (nada rodando, nada escrito) e sem repetir ao ir e voltar entre abas.
-  **Feito (2026-12-29)**, provado em `test/start-browser.ts`. Falta ver no iPad.
+  **Feito e aprovado no iPad com o Mac de teste (2026-12-29)**; prova: `test/start-browser.ts`.
 
 - **⌘R do app não recarregava e o "Conectando" ficava preso (achado no iPad, 2026-12-29):** o app pedia o mesmo endereço, só com o `#t=`, e o WebKit tratava como
   troca de âncora (provado com o WKWebView no Mac: nenhum pedido ao servidor). Corrigido no app (`reload()` com endereço novo, vale na próxima instalação)

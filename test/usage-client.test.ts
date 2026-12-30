@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
-import { dropRenewed, parseUsage, quotaGroups, shownPercent, tightest, usageSummary, whenLabel, windowText } from "../public/usage.js";
+import { dropRenewed, keepLast, parseUsage, USAGE_KEEP_MS, quotaGroups, shownPercent, tightest, usageSummary, whenLabel, windowText } from "../public/usage.js";
 import { CLAUDE_CACHE_MS, createClaudeUsage, parseClaudeUsage, parseReset } from "../src/usage-claude.ts";
 import { createUsageReader, execUsageCommand } from "../src/usage.ts";
 
@@ -133,4 +133,18 @@ test("relógio: as duas cotas do Antigravity vêm separadas, sem parecer Claude 
   const shape = (labels: string[]) => quotaGroups(labels.map(w)).map((g: any) => [g.group, g.windows.map((x: any) => x.label)]);
   assert.deepEqual(shape(["Gemini · 5 h", "Gemini · 7 dias", "Claude e GPT · 5 h", "Claude e GPT · 7 dias"]), [["Gemini", ["5 h", "7 dias"]], ["Claude e GPT", ["5 h", "7 dias"]]]);
   assert.deepEqual(shape(["5 h", "7 dias"]), [[null, ["5 h", "7 dias"]]]);
+});
+
+test("relógio: falha passageira mantém a última leitura, com a hora dela; velha demais ou já renovada, não", () => {
+  const now = 10_000_000;
+  const page = (state: string, readAt: number | null, windows: object[]) => parseUsage({ agents: [{ agent: "agy", state, readAt, windows }] }, now);
+  const good = page("ok", now, [{ label: "5 h", usedPercent: 42, resetsAt: now + 60_000 }, { label: "7 dias", usedPercent: 13, resetsAt: now + 9e9 }]);
+  const failed = page("none", null, []);
+  const agy = (rows: any[]) => rows.find((r) => r.agent === "agy");
+  assert.deepEqual([agy(keepLast(good, failed, now + 1)).readAt, tightest(agy(keepLast(good, failed, now + 1)))], [now, 42]);
+  assert.equal(tightest(agy(keepLast(dropRenewed(good, now + 61_000), failed, now + 61_000))), 13);
+  assert.equal(tightest(agy(keepLast(good, failed, now + USAGE_KEEP_MS))), null);
+  assert.equal(tightest(agy(keepLast(failed, failed, now))), null);
+  const newer = page("ok", now + 5, [{ label: "5 h", usedPercent: 50, resetsAt: null }]);
+  assert.equal(tightest(agy(keepLast(good, newer, now + 5))), 50);
 });
