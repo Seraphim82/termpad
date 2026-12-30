@@ -48,16 +48,21 @@ export function parseOscStatusBody(body: string): AgyStatus | null {
 
 /** Leitor de uma sessão: recebe cada pedaço da saída e devolve os estados achados, na ordem. */
 export function createOscStatusReader(): { feed(chunk: string): AgyStatus[] } {
+  return createOscReader(PREFIX, MAX_OSC_STATUS_LEN, parseOscStatusBody);
+}
+
+/** Acha sequências `prefixo … BEL|ST` na saída, mesmo cortadas entre pedaços, e devolve o que `parse` aceitar. */
+export function createOscReader<T>(PREFIX: string, maxLen: number, parse: (body: string) => T | null): { feed(chunk: string): T[] } {
   /** Começo de uma sequência que ainda não terminou (vem de pedaços anteriores). */
   let pending = "";
 
   return {
-    feed(chunk: string): AgyStatus[] {
+    feed(chunk: string): T[] {
       // Caminho rápido: nada pendente e nenhum ESC no pedaço.
       if (!pending && !chunk.includes("\x1b")) return [];
       let text = pending + chunk;
       pending = "";
-      const out: AgyStatus[] = [];
+      const out: T[] = [];
       let from = 0;
       for (;;) {
         const start = text.indexOf(PREFIX, from);
@@ -102,11 +107,11 @@ export function createOscStatusReader(): { feed(chunk: string): AgyStatus[] } {
           // Ainda não terminou (ou parou num ESC no fim do pedaço): guarda, com limite, para o próximo.
           // (+1: o ESC do fim pode ser o começo do ST.)
           const partial = text.slice(start);
-          if (partial.length <= MAX_OSC_STATUS_LEN + PREFIX.length + 1) pending = partial;
+          if (partial.length <= maxLen + PREFIX.length + 1) pending = partial;
           return out;
         }
-        const status = parseOscStatusBody(text.slice(bodyStart, end));
-        if (status) out.push(status);
+        const status = parse(text.slice(bodyStart, end));
+        if (status !== null) out.push(status);
         from = end + termLen;
         if (from >= text.length) return out;
         text = text.slice(from);

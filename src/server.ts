@@ -1259,7 +1259,9 @@ export function createServer(opts: ServerOptions): TermpadServer {
 
   /** Pasta atual do shell da aba `sessionId` (null se não houver aba ou não der para saber). */
   function sessionCwd(sessionId: string | null): Promise<string | null> {
-    const pid = sessionId ? sessions.get(sessionId)?.pid : undefined;
+    const session = sessionId ? sessions.get(sessionId) : undefined;
+    if (session?.reportedCwd) return Promise.resolve(session.reportedCwd);
+    const pid = session?.pid;
     return (pid ? findCwd(pid) : Promise.resolve(null)).catch(() => null);
   }
 

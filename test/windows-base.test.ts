@@ -11,7 +11,7 @@ import { fixSpawnHelpers } from "../src/postinstall.ts";
 import { shellEnv } from "../src/pty.ts";
 import { isBlockedRelative, isUnsafeWindowsPath } from "../src/safe-path.ts";
 import { applyHostName } from "../src/static.ts";
-import { isPowerShell, REFRESH_PATH, windowsShell, windowsShellArgs } from "../src/windows-shell.ts";
+import { isPowerShell, REFRESH_PATH, SHELL_MARKS, windowsShell, windowsShellArgs } from "../src/windows-shell.ts";
 
 const PS5 = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 const PS7 = "C:\\Program Files\\PowerShell\\7\\pwsh.exe";
@@ -37,8 +37,8 @@ test("configuração no Windows ignora HOME e SHELL do Git Bash; no Mac e no Lin
 });
 
 test("texto passado ao PowerShell é fixo, sem aspas duplas nem quebra de linha", () => {
-  assert.doesNotMatch(REFRESH_PATH, /["\r\n`]/);
-  assert.equal(windowsShellArgs(PS5).at(-1), REFRESH_PATH);
+  for (const text of [REFRESH_PATH, SHELL_MARKS]) assert.doesNotMatch(text, /["\r\n`]/);
+  assert.equal(windowsShellArgs(PS5).at(-1), `${REFRESH_PATH}; ${SHELL_MARKS}`);
 });
 
 test("nome da aba: PowerShell 1, tratado como automático ao reabrir", () => {
