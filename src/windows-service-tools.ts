@@ -68,6 +68,7 @@ export const QUERY_PROCESS = IDENTITY_FUNCTION + `ConvertTo-Json -Compress -Inpu
 export const ACL_SCRIPT = `
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
 $allowed=@($sid.Value,'S-1-5-18','S-1-5-32-544')
+$closed=0
 foreach ($path in $d.paths) {
  if (!(Test-Path -LiteralPath $path)) { New-Item -ItemType Directory -Path $path -Force | Out-Null }
  $item=Get-Item -LiteralPath $path -Force
@@ -82,7 +83,7 @@ foreach ($path in $d.paths) {
    $acl=[Security.AccessControl.FileSecurity]::new()
    $rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','Allow')
   }
-  $acl.SetAccessRuleProtection($true,$false); $acl.AddAccessRule($rule); $item.SetAccessControl($acl)
+  $acl.SetAccessRuleProtection($true,$false); $acl.AddAccessRule($rule); $item.SetAccessControl($acl); $closed++
  }
 }
 `;

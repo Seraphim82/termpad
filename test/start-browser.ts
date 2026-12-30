@@ -237,6 +237,15 @@ try {
   assert.equal(await run("document.querySelectorAll('.start').length"), 0); assert.equal(ptys.length, before);
   step("app aberto com programa rodando: não pergunta");
 
+  // O servidor reiniciou: nenhuma sessão ficou viva e o shell novo ainda está abrindo (idle = false).
+  for (const p of ptys) p.exit(0);
+  await pause(200);
+  await run("Object.assign(window, { __x: 1 })");
+  await cdp("Page.reload"); await until("window.__x === undefined && document.querySelectorAll('.tab').length === 1"); await shown();
+  assert.equal(ptys.length, before + 1); assert.equal(typed(), "");
+  await esc();
+  step("servidor reiniciou: a primeira aba também pergunta");
+
   options = [];
   await newTab(); await pause(500); assert.equal(await cards(), 0);
   step("sem IA: sem cartão");
