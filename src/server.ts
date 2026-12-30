@@ -94,6 +94,7 @@ export interface ServerOptions {
   newProject?: (name: unknown) => NewProject;
   /** O shell da aba está parado no prompt? Padrão: pergunta ao sistema (os testes trocam). */
   shellIdle?: (pid: number | undefined) => Promise<boolean>;
+  frontArgs?: (pid: number | undefined) => Promise<string>;
   /** Versão dos arquivos da página (testes); padrão: `assetVersion`. */
   pageVersion?: () => string;
   /** Limite máximo em bytes por download (padrão 50 MB). */
@@ -334,6 +335,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
     scrollbackChars: opts.scrollbackChars,
     shellName: opts.shellName,
     shellIdle: opts.shellIdle,
+    frontArgs: opts.frontArgs,
   });
 
   // Painel dos agentes (item 9): estado de cada aba, para TODOS os aparelhos conectados.

@@ -59,6 +59,8 @@ export interface UpdateAllDeps {
   apply?: (work: string) => Promise<boolean>;
   deploy?: () => void;
   log?: (line: string) => void;
+  /** Terminou sem fazer tudo (voltou atrás, ou o app não foi reinstalado): a próxima tentativa espera menos. */
+  onFailed?: () => void;
 }
 export async function performUpdateAll(project: string, deps: UpdateAllDeps = {}): Promise<string> {
   const log = deps.log ?? logNothing;
@@ -76,6 +78,7 @@ export async function performUpdateAll(project: string, deps: UpdateAllDeps = {}
       return packaged ? applyUpdate(project, dir, restart, log) : applyGitUpdate(project, dir, restart);
     });
     const ok = await apply(work);
+    if (!ok) deps.onFailed?.();
     if (!ok) return 'Não deu para atualizar. Voltou à versão anterior. Se ela não responder, confira o serviço no computador.';
   }
   const server = work ? 'Servidor atualizado' : 'O servidor já está na versão mais nova';
@@ -84,7 +87,7 @@ export async function performUpdateAll(project: string, deps: UpdateAllDeps = {}
     (deps.deploy ?? (() => execFileSync(packaged ? join(project, 'runtime', 'bin', 'node') : process.execPath,
       [join(project, 'src', 'ios-deploy.ts')], { cwd: project, stdio: 'ignore', timeout: 15 * 60_000 })))();
     return `${server}. Tudo certo: app reinstalado.`;
-  } catch { return `${server}, mas a reinstalação do app falhou. Deixe o iPad desbloqueado, no mesmo Wi-Fi do Mac, e tente reinstalar o app.`; }
+  } catch { deps.onFailed?.(); return `${server}, mas a reinstalação do app falhou. Deixe o iPad desbloqueado, no mesmo Wi-Fi do Mac, e tente reinstalar o app.`; }
 }
 
 /** Reutiliza a saída do cgroup já usada pelo atualizador de pacotes. */
@@ -142,8 +145,9 @@ if (process.argv[2] === '--worker' && process.argv[1] && realpathSync(process.ar
     maintenance.owner = owner;
     maintenance.claim();
     process.chdir(homedir());
-    const message = await performUpdateAll(project);
-    maintenance.finish(message);
+    let failed = false;
+    const message = await performUpdateAll(project, { onFailed: () => { failed = true; } });
+    maintenance.finish(message, failed);
   } catch (err) {
     maintenance.finish(err instanceof UpdateError ? err.message : 'A atualização falhou. Confira o serviço no computador antes de tentar de novo.', true);
     process.exitCode = 1;

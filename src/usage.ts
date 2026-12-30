@@ -615,13 +615,10 @@ function askShellFor(
       resolve(res);
     };
     const abort = () => {
-      if (child.exitCode === null && child.signalCode === null) {
-        killProcessGroup(child.pid, () => child.kill("SIGKILL"));
-        reapTimer = setTimeout(() => finish({ done: false, path: null }), 200);
-        reapTimer.unref();
-        return;
-      }
-      finish({ done: false, path: null });
+      // Mesmo com o principal encerrado: um filho dele ainda segura a saída.
+      killProcessGroup(child.pid, () => child.kill("SIGKILL"));
+      reapTimer ??= setTimeout(() => finish({ done: false, path: null }), 200);
+      reapTimer.unref();
     };
     const timer = setTimeout(abort, timeoutMs);
     timer.unref();
@@ -718,14 +715,11 @@ export function execUsageCommand(opts: {
     const abort = () => {
       if (aborted) return;
       aborted = true;
-      if (child.exitCode === null && child.signalCode === null) {
-        killProcessGroup(child.pid, () => child.kill("SIGKILL"));
-        // Espera o kernel recolher o grupo encerrado antes de resolver, evitando órfãos/zumbis.
-        reapTimer = setTimeout(() => finish(null), 200);
-        reapTimer.unref();
-        return;
-      }
-      finish(null);
+      // Mesmo com o principal encerrado: se a saída não fechou, um filho dele ainda a segura.
+      killProcessGroup(child.pid, () => child.kill("SIGKILL"));
+      // Espera o kernel recolher o grupo encerrado antes de resolver, evitando órfãos/zumbis.
+      reapTimer = setTimeout(() => finish(null), 200);
+      reapTimer.unref();
     };
 
     const timer = setTimeout(abort, timeoutMs);

@@ -28,7 +28,8 @@ export async function applyGitUpdate(project: string, work: string, restart: () 
       step("fetch");
       rmSync(old, { recursive: true, force: true }); // sobra de uma limpeza que falhou: sem diário, ninguém precisa dela
       writeFileSync(journal, JSON.stringify({ before, modules: "termpad-node-modules" }), { mode: 0o600 });
-      git(project, "merge", "--ff-only", "FETCH_HEAD");
+      // Sem isto o Git escreve por cima de um arquivo ignorado da pessoa, e a volta não teria como recuperá-lo.
+      git(project, "merge", "--ff-only", "--no-overwrite-ignore", "FETCH_HEAD");
       changed = true;
       step("merge");
       if (existsSync(modules)) { renameSync(modules, old); moved = true; step("old-modules"); }

@@ -35,6 +35,14 @@ export function parseUsage(raw, now) {
   });
 }
 
+/** Tira as janelas que já renovaram: o valor delas é velho, mesmo sem leitura nova. @param {UsageRow[]} rows @param {number} now @returns {UsageRow[]} */
+export function dropRenewed(rows, now) {
+  return rows.map((r) => {
+    const windows = r.windows.filter((w) => w.resetsAt === null || w.resetsAt > now);
+    return { ...r, windows, readAt: windows.length ? r.readAt : null };
+  });
+}
+
 /** O anel mostra a janela mais perto do fim: é ela que para a IA. null = sem informação. @param {UsageRow} row */
 export function tightest(row) {
   return row.windows.length ? Math.max(...row.windows.map((w) => w.usedPercent)) : null;
@@ -98,8 +106,14 @@ export function bindUsage({ button, island, load, onPress }) {
   /** @type {number | undefined} */ let timer;
   const later = (/** @type {() => void} */ fn, /** @type {number} */ ms) => { clearTimeout(timer); timer = window.setTimeout(fn, ms); };
 
+  /** @type {number | undefined} */ let renewal;
+
   function draw() {
     const now = Date.now();
+    rows = dropRenewed(rows, now);
+    clearTimeout(renewal);
+    const next = Math.min(...rows.flatMap((r) => r.windows.map((w) => w.resetsAt ?? Infinity)));
+    if (next < now + 86_400_000) renewal = window.setTimeout(() => { draw(); void refresh(); }, next - now + 1_000);
     button.replaceChildren(...rows.map((r) => ring(r)));
     button.setAttribute("aria-label", usageSummary(rows));
     island.replaceChildren(...rows.map((r) => {

@@ -103,3 +103,25 @@ test("menu Ajuda do app chama a mesma pergunta da página", () => {
   assert.match(read("ios/Termpad/TerminalWebView.swift"), /func updateAll\(\) \{ eval\("window\.termpadBridge\?\.updateAll\?\.\(\)"\) \}/);
   assert.match(read("public/app.js"), /updateAll: \(\) => \{ if \(token && loginForm\.hidden\) void updateAllUI\.request\(\); \}/);
 });
+
+test("arquivo pessoal ignorado pelo Git, que a versão nova passa a ter, não é apagado", async () => {
+  const s = scene();
+  try {
+    const next = join(s.work, "termpad");
+    writeFileSync(join(next, "novo.js"), "publicado");
+    git(next, "add", ".");
+    git(next, "commit", "-m", "novo.js");
+    writeFileSync(join(s.local, ".git", "info", "exclude"), "novo.js\n");
+    writeFileSync(join(s.local, "novo.js"), "meu");
+    assert.equal(await applyGitUpdate(s.local, s.work, async () => assert.fail("não deve reiniciar")), false);
+    assert.deepEqual([readFileSync(join(s.local, "novo.js"), "utf8"), ...s.state(), existsSync(s.journal)], ["meu", "antiga", "antigas", false]);
+  } finally { rmSync(s.root, { recursive: true, force: true }); }
+});
+
+test("voltou atrás ou o app não foi reinstalado: conta como falha; tudo certo, não", async () => {
+  for (const [ok, deployed, want] of [[false, true, 1], [true, false, 1], [true, true, 0]] as const) {
+    let failed = 0;
+    await performUpdateAll("/fake", { platform: "darwin", prepare: async () => "/work", apply: async () => ok, deploy: () => { if (!deployed) throw new Error("x"); }, onFailed: () => failed++ });
+    assert.equal(failed, want);
+  }
+});

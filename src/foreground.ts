@@ -7,6 +7,32 @@ import { execFile } from "node:child_process";
 /** Nomes com que cada IA aparece no sistema (o agy do Mac é um atalho para `agy-bin`). */
 const AGENT_PROGRAMS = new Set(["codex", "claude", "agy", "agy-bin", "opencode"]);
 
+export const isAgentProgram = (name: string | undefined): boolean => Boolean(name) && AGENT_PROGRAMS.has(name!.split("/").at(-1)!);
+
+/** Linha de comando do programa em primeiro plano no terminal deste shell. Pode conter o pedido da pessoa: nunca registrar. */
+export function frontArgs(pid: number | undefined): Promise<string> {
+  const ps = (args: string[]) => new Promise<string>((resolve) => execFile("/bin/ps", args, { timeout: 1_500 }, (err, out) => resolve(err ? "" : String(out).trim())));
+  if (!pid) return Promise.resolve("");
+  return ps(["-o", "tpgid=", "-p", String(pid)]).then((front) => (/^[1-9]\d*$/.test(front) ? ps(["-ww", "-o", "args=", "-p", front]) : ""));
+}
+
+/** Abrem a tela da IA sem pedir nada (`codex resume <id>`). */
+const QUIET_COMMANDS = new Set(["resume", "continue", "fork"]);
+
+/**
+ * A IA já foi aberta com um pedido (`codex "resuma este projeto"`)? O `ps` não mostra as aspas, então conta as palavras soltas:
+ * uma logo depois de uma opção é o valor dela (`--model opus`).
+ */
+export function launchedWithRequest(args: string): boolean {
+  const words = args.split(/\s+/).filter(Boolean);
+  const at = words.findIndex(isAgentProgram);
+  if (at < 0) return false;
+  const rest = words.slice(at + 1);
+  if (rest.some((w) => w === "-p" || w === "--print" || w === "--prompt" || w.startsWith("--prompt="))) return true;
+  const loose = rest.filter((w, i) => !w.startsWith("-") && !(i > 0 && /^--?[a-z]/i.test(rest[i - 1]!) && !rest[i - 1]!.includes("=")));
+  return QUIET_COMMANDS.has(loose[0] ?? "") ? loose.length > 2 : loose.length > 0;
+}
+
 /** O próprio shell está em primeiro plano, sem nenhum programa na frente? Na dúvida, não. */
 export function shellIdle(pid: number | undefined): Promise<boolean> {
   if (!pid) return Promise.resolve(false);
@@ -64,7 +90,7 @@ export class ForegroundWatch {
     try {
       name = this.o.program();
     } catch { /* o terminal fechou agora */ }
-    if (name && AGENT_PROGRAMS.has(name.split("/").at(-1)!)) {
+    if (isAgentProgram(name)) {
       if (this.since === null) {
         this.since = Date.now();
         this.o.onEnter?.();

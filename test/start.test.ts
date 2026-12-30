@@ -9,7 +9,7 @@ import { createServer } from "../src/server.ts";
 import { createStartOptions, findAgents, parseFound, readSettings, type StartOption } from "../src/start-options.ts";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
 import { projectCommand, projectError, startCard, startKey, startRoom } from "../public/start.js";
-import { ForegroundWatch, shellIdle } from "../src/foreground.ts";
+import { ForegroundWatch, frontArgs, launchedWithRequest, shellIdle } from "../src/foreground.ts";
 import { createProject, projectSlug } from "../src/new-project.ts";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
 import { shellQuotePath } from "../public/keys.js";
@@ -431,4 +431,47 @@ test("espaço abaixo do cursor: sobe só o que faltar e nunca passa da tela", ()
   assert.deepEqual(startRoom({ rows: 30, cursorY: 29, needed: 9 }), { lines: 9, free: 0, scroll: 9 });
   assert.deepEqual(startRoom({ rows: 30, cursorY: 25, needed: 9 }), { lines: 9, free: 4, scroll: 5 });
   assert.deepEqual(startRoom({ rows: 6, cursorY: 5, needed: 9 }), { lines: 5, free: 0, scroll: 5 });
+});
+
+test("IA aberta já com um pedido não conta como 'sem pedido'", () => {
+  for (const quiet of ["codex", "/usr/bin/node /opt/homebrew/bin/codex --model gpt", "claude --model opus --continue", "codex resume 01a2", "codex resume --last", "agy-bin", "vim codex.md", ""]) {
+    assert.equal(launchedWithRequest(quiet), false, quiet);
+  }
+  for (const asked of ["codex resuma este projeto", "node /opt/homebrew/bin/codex oi", "claude --model opus resuma isto", "claude -p oi", "codex exec oi", "codex resume 01a2 continue daqui"]) {
+    assert.equal(launchedWithRequest(asked), true, asked);
+  }
+});
+
+test("pedido dado antes de a abertura da IA ser percebida, ou na linha de comando, mantém o aviso verdadeiro", async () => {
+  for (const [args, early, want] of [["codex", false, [true]], ["codex", true, []], ["codex resuma este projeto", false, []]] as const) {
+    let pty!: FakePty & { process: string };
+    const srv = createServer({
+      token: TOKEN, sessionTtlMs: 60_000, scrollbackChars: 1_000, shellIdle: async () => false, frontArgs: async () => args,
+      spawn: (c, r) => (pty = Object.assign(new FakePty(c, r), { pid: 4242, process: "zsh" })),
+    });
+    await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+    const ws = new WebSocket(`ws://127.0.0.1:${(srv.http.address() as AddressInfo).port}/ws?token=${TOKEN}&cols=80&rows=24`);
+    try {
+      const seen: any[] = [];
+      ws.on("message", (m) => seen.push(JSON.parse(String(m))));
+      for (let i = 0; i < 100 && !seen.some((m) => m.t === "s"); i++) await pause(20);
+      const session = srv.sessions.get(seen.find((m) => m.t === "s").id)!;
+      session.write("codex\r");
+      pty.process = "codex";
+      pty.emit("abertura");
+      if (early) session.write("resuma\r");
+      await pause(450);
+      assert.deepEqual(seen.filter((m) => m.t === "f").map((m) => m.on), want, `${args} ${early}`);
+    } finally { ws.close(); srv.close(); }
+  }
+});
+
+test("frontArgs lê o programa da frente num terminal de verdade", { skip: process.platform === "win32" }, async () => {
+  const p = spawn("/bin/sh", ["-c", "sleep 5; true"], { cols: 80, rows: 24 });
+  try {
+    let args = "";
+    for (let i = 0; i < 40 && !args; i++) { await pause(50); args = await frontArgs(p.pid); }
+    assert.match(args, /sleep 5/);
+    assert.equal(await frontArgs(undefined), "");
+  } finally { p.kill(); }
 });

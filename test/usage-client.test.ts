@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 // @ts-ignore: módulo JS do navegador, testado direto no Node.
-import { parseUsage, shownPercent, tightest, usageSummary, whenLabel, windowText } from "../public/usage.js";
+import { dropRenewed, parseUsage, shownPercent, tightest, usageSummary, whenLabel, windowText } from "../public/usage.js";
 import { CLAUDE_CACHE_MS, createClaudeUsage, parseClaudeUsage, parseReset } from "../src/usage-claude.ts";
-import { createUsageReader } from "../src/usage.ts";
+import { createUsageReader, execUsageCommand } from "../src/usage.ts";
 
 const NOW = Date.UTC(2026, 11, 30, 1, 0); // 29/12, 22:00 em São Paulo
 const H = 3_600_000;
@@ -96,4 +96,25 @@ printf '%s\\n' '{"type":"result","is_error":false,"result":"Current session: 99.
   } finally {
     rmSync(home, { recursive: true, force: true });
   }
+});
+
+test("relógio: janela que renova com a página aberta some, mesmo sem leitura nova", () => {
+  const now = 1_000_000;
+  const rows = parseUsage({ agents: [{ agent: "codex", state: "ok", readAt: now, windows: [{ label: "5 h", usedPercent: 100, resetsAt: now + 1_000 }, { label: "7 dias", usedPercent: 5, resetsAt: now + 9_000 }] }] }, now);
+  const at = (t: number) => dropRenewed(rows, t).find((r: any) => r.agent === "codex")!;
+  assert.deepEqual([tightest(at(now)), tightest(at(now + 2_000)), tightest(at(now + 9_000)), at(now + 9_000).readAt], [100, 5, null, null]);
+});
+
+test("consulta: filho que segura a saída morre no prazo, mesmo com o comando já encerrado", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-uso-filho-"));
+  try {
+    const exe = join(dir, "agy");
+    writeFileSync(exe, `#!/bin/sh\nsleep 30 &\necho $! > "${dir}/pid"\n`);
+    chmodSync(exe, 0o755);
+    assert.equal(await execUsageCommand({ executable: exe, args: [], timeoutMs: 400 }), null);
+    const pid = Number(readFileSync(join(dir, "pid"), "utf8"));
+    let alive = true;
+    for (let i = 0; i < 40 && alive; i++) { try { process.kill(pid, 0); await new Promise((r) => setTimeout(r, 25)); } catch { alive = false; } }
+    assert.equal(alive, false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });

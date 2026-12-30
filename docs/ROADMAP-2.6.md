@@ -19,7 +19,7 @@ O app nativo mantém **uma página viva por sistema**. Cada página continua fal
 nenhum token passa de um sistema para outro, e a conferência de origem não é afrouxada.
 
 ## O que fecha a 2.6 (decidido pelo usuário, 2026-12-29)
-- **Falta:** item 5 (relógio de uso), item 7 ("Atualizar tudo"), os acertos do item 8, a medida da
+- **Código pronto em 2026-12-29:** itens 5, 7 e os acertos do 8. **Falta:** testar no iPad (uma reinstalação do app), a medida da
   bateria com dois sistemas e a publicação (só com o ok dele).
 - **Fica para depois do Windows (3.0),** para nascer já com os três sistemas e não dar retrabalho: itens 2 (tela dividida entre sistemas), 3 (painel 🤖 único)
   e 4 (arquivo de um sistema para o outro), e o condutor leve (ideia B).
@@ -106,12 +106,16 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 ### 4. Arquivo de um sistema para o outro — ⬜ (a estudar) → depois do Windows (3.0)
 - Só por gesto explícito, com confirmação do destino e as mesmas proteções de envio e download de hoje.
 
-### 5. Relógio de uso de cada agente — ⬜ (pedido do usuário, 2026-12-27)
+### 5. Relógio de uso de cada agente — 🟨 código pronto, falta o iPad (pedido do usuário, 2026-12-27)
 - Ícone na barra de cima, ao lado do "online". Ao tocar, um relógio por agente com quanto já usou, quanto falta e quando renova.
 - De onde ler (visto no Mac): o Codex grava `rate_limits` nas sessões em `~/.codex/sessions` (janelas de 5 h e de 7 dias, com `used_percent` e
   `resets_at`); o agy tem o comando `agy usage`. O Claude ainda precisa ser conferido.
 - Mostrar porcentagem, com a hora da última leitura. Sem dado, dizer "sem informação", nunca zero. Contagem exata de tokens só se o agente informar.
 - Só números chegam à página: nenhum texto de conversa, conta ou token. Rota nova com `checkHttpAuth`.
+- **Feito (2026-12-29), no estilo "ilha dinâmica" sugerido pelo usuário:** três anéis ao lado do "online"; com o mouse em cima ou um toque, crescem e mostram uso,
+  resto e renovação. `GET /api/usage` (`src/usage.ts`, `src/usage-claude.ts`), tela em `public/usage.js`. O Claude responde por `claude -p "/usage"`, sem modelo e sem gastar
+  cota, sem carregar hooks nem configurações. O agy pergunta pela rede e leva de 2 a 10 s; guardado por 3 min (Claude, 5 min). Só consulta com a página à vista.
+  Provas: `test/usage.test.ts`, `test/usage-client.test.ts`, `test/usage-browser.ts`; números reais das três lidos no Mac. Falta: iPad e Linux.
 
 ### 6. Copiar o link inteiro — ✅ (pedido do usuário, 2026-12-27; aprovado no iPad com o Mac e o Linux em 2026-12-29)
 - Link comprido quebrado em várias linhas (como os de login das IAs): oferecer **Copiar inteiro** e **Abrir**, sem precisar selecionar.
@@ -123,24 +127,31 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   No iPad (app nativo, Mac de teste): toque na segunda linha, **Copiar inteiro** e colar no Notas, link completo. Repetido e aprovado com o Linux. Falta um login real.
   Limite: a mais de 200 linhas do começo de um link, o toque não o encontra. Só a página e o servidor mudam; não precisa reinstalar o app.
 
-### 7. "Atualizar tudo" pelo app — ⬜ (aprovado pelo usuário, 2026-12-27)
+### 7. "Atualizar tudo" pelo app — 🟨 código pronto, falta o iPad (aprovado pelo usuário, 2026-12-27)
 - No menu Ajuda: atualiza o TermPad do Mac e depois reinstala o app do iPad, sem precisar ir até o Mac. Avisa antes que as abas vão fechar.
 - Hoje **Reinstalar app agora** usa o código que já está no Mac (`POST /api/redeploy` roda `ios-deploy`); não atualiza o Mac antes.
 - A atualização precisa rodar fora do serviço e das abas: numa cópia do GitHub, `src/update.ts` reinicia o serviço de dentro do próprio processo,
   e a aba que o chamou fecha no meio. Manter a volta sozinha para a versão anterior e mostrar o resultado quando o app reabrir.
 - Rota nova com `checkHttpAuth`, comando fixo (nada vindo da página) e um pedido por vez. Ligado ao Linux: só atualiza o servidor; o app continua com o Mac.
 - Antes, conferir com a 2.5.0 que o **Ajuda** sozinho instala uma versão nova do app.
+- **Feito (2026-12-29) pelo Codex, revisado e corrigido pelo Claude:** menu Ajuda e paleta. Baixa e prova o `npm ci` numa cópia ao lado; troca no lugar (`src/git-update.ts`),
+  preservando stash, ramos e arquivos da pessoa; se o serviço não responder, volta. `npm run update` usa o mesmo caminho. O bloqueio em disco (`src/maintenance.ts`) vale também
+  para o "Reinstalar app" e se recupera se o Mac desligar no meio. Servidor aberto à mão recusa, para não instalar um serviço por cima de outro.
+  Provas: `test/update-all*.test.ts`, `test/update-8b.test.ts`, `test/update-all-browser.ts`. **Não provado:** troca com o serviço de verdade no Mac e no Linux, e o iPad.
 
-### 8. Acertos pequenos — ⬜
+### 8. Acertos pequenos — 🟨
 - Teste do instalador publicado: falhou nas duas tentativas da 2.5.0 ao preparar a conta, antes de instalar (faltava `sudo` para ver o barramento).
   Corrigido no arquivo; falta rodar no GitHub (`workflow_dispatch`) depois do merge.
-- CI: ao enviar um ajuste para um PR, cancelar as checagens antigas dele, para não ocuparem a fila das máquinas Mac.
-- README: as marcas dos sistemas são dos respectivos donos e o TermPad não tem ligação com eles; manter os créditos dos ícones.
+- CI: ao enviar um ajuste para um PR, cancelar as checagens antigas dele, para não ocuparem a fila das máquinas Mac. **Feito** (só PR; main e tag nunca).
+- README: as marcas dos sistemas são dos respectivos donos e o TermPad não tem ligação com eles; manter os créditos dos ícones. **Feito.**
 - **Bug: "Tarefa concluída" sem tarefa nenhuma (achado no iPad, 2026-12-28).** Visto: o Codex foi aberto no Linux, o usuário trocou para o Mac e chegou
   "Linux · termpad", sem nenhum pedido ter sido enviado ao Codex (o registro dele mostra só a abertura). Causa: o palpite da página
   (`createIdleNotifier`, 200 caracteres e 3 s de silêncio fora da tela) toma a tela de abertura de um programa por tarefa terminada, e só se cala depois
   do primeiro aviso de verdade daquela aba (`claudeHooks`). Com as páginas vivas, o sistema escondido conta como fora da tela, então aparece mais.
-  Reproduzir: abrir o `codex` numa aba e tocar em outro sistema em até 3 s. A decidir: calar o palpite quando há IA com avisos ligados na aba.
+  Reproduzir: abrir o `codex` numa aba e tocar em outro sistema em até 3 s.
+  **Feito (2026-12-29):** o servidor avisa a página que há uma IA recém-aberta (`agentFresh`), e o palpite fica calado até o primeiro Enter. Falta ver no iPad.
+  O Codex revisou a parte do Claude e achou 5 erros reais, corrigidos com teste: pedido na linha de comando ou dado cedo demais perdia o aviso verdadeiro; consulta de uso
+  deixava processo aberto; o relógio mostrava cota já renovada; "Atualizar tudo" podia apagar um arquivo ignorado pelo Git; falha esperava 60 s.
 - **Bug: o 🔔 do app não mostra como desligar os avisos (usuário, 2026-12-28).** Com o ntfy ligado no servidor, o painel só oferece "Criar ícone", "Usar app
   ntfy" e "Agora não"; o "Desligar avisos" fica escondido dentro de "Usar app ntfy". O painel devia dizer o que está ligado (ícone, ntfy) e deixar
   desligar cada um ali mesmo. Fazer junto do item 10.
@@ -160,7 +171,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   (18:30) e abriu na tela inteira; ele acha que foi falha pontual do iPadOS. No Safari do simulador, com a barra de atalhos do teclado físico à vista, 3 de
   3 medidas certas (poucas: o ensaio estourou o tempo). Não mexer sem o defeito voltar; se voltar, anotar o teclado usado e se tocar no terminal arruma.
 - **Bug: com outro app ao lado, os controles de janela do iPadOS (•••) cobrem o nome da primeira aba (foto do usuário, 2026-12-28, 17:50).** Só em janela
-  dividida; em tela cheia não aparecem. A estudar: o app informar à página o espaço ocupado, e a barra de abas começar depois dele.
+  dividida; em tela cheia não aparecem.
+  **Feito (2026-12-29), só compilado:** o app informa o espaço ocupado e a barra de abas começa depois dele (iPadOS 26). Precisa reinstalar o app e ver no iPad.
 - **Teste instável: `blocks-zsh` (2026-12-28).** Falhou uma vez com `ENOTEMPTY` ao apagar a pasta temporária no fim (linha 17), com o Mac carregado; passou
   na rodada seguinte. Provável: o zsh ainda gravava na pasta. A decidir: esperar o zsh sair antes de apagar.
 
@@ -178,6 +190,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Pergunta só na aba da frente ao reabrir (visto pelo usuário no iPad, 2026-12-29):** com duas abas paradas, só a que estava na tela perguntou; a outra ficou no
   terminal puro. É como foi feito (`askOnOpen` só vai para a aba ativa). **Aprovado por ele, primeiro da próxima sessão:** cada aba parada pergunta na primeira vez que for
   mostrada depois de abrir o app, com as mesmas regras (nada rodando, nada escrito) e sem repetir ao ir e voltar entre abas.
+  **Feito (2026-12-29)**, provado em `test/start-browser.ts`. Falta ver no iPad.
 
 - **⌘R do app não recarregava e o "Conectando" ficava preso (achado no iPad, 2026-12-29):** o app pedia o mesmo endereço, só com o `#t=`, e o WebKit tratava como
   troca de âncora (provado com o WKWebView no Mac: nenhum pedido ao servidor). Corrigido no app (`reload()` com endereço novo, vale na próxima instalação)

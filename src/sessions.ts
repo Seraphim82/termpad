@@ -11,7 +11,7 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import { type ApprovalOutcome, type ApprovalView, isUserKeystroke } from "./approvals.ts";
-import { ForegroundWatch, shellIdle } from "./foreground.ts";
+import { ForegroundWatch, frontArgs, isAgentProgram, launchedWithRequest, shellIdle } from "./foreground.ts";
 import type { NotifyAgent, NotifyKind } from "./notify.ts";
 import { type AgyStatus, createOscStatusReader } from "./osc-status.ts";
 
@@ -90,6 +90,8 @@ export interface SessionOptions {
   shellName?: string;
   /** O shell está em primeiro plano? Padrão: pergunta ao sistema (os testes trocam). */
   shellIdle?: (pid: number | undefined) => Promise<boolean>;
+  /** Linha de comando do programa em primeiro plano (os testes trocam). */
+  frontArgs?: (pid: number | undefined) => Promise<string>;
 }
 
 export interface SessionInfo {
@@ -190,6 +192,8 @@ export class Session {
   private readonly oscStatus = createOscStatusReader();
   private readonly foreground: ForegroundWatch;
   private agentIsFresh = false;
+  /** O último Enter foi dado com a IA já em primeiro plano: é um pedido, mesmo antes de a abertura dela ser percebida. */
+  private askedAgent = false;
   private _typed = false;
 
   constructor(
@@ -210,7 +214,11 @@ export class Session {
     this.foreground = new ForegroundWatch({
       program: () => pty.process,
       idle: () => (opts.shellIdle ?? shellIdle)(pty.pid),
-      onEnter: () => this.setAgentFresh(true),
+      onEnter: () => {
+        void (opts.frontArgs ?? frontArgs)(pty.pid).then((args) => {
+          if (!this.exited && !this.askedAgent && isAgentProgram(this.program()) && !launchedWithRequest(args)) this.setAgentFresh(true);
+        });
+      },
       onLeft: () => {
         this.setAgentFresh(false);
         for (const v of this.viewers) v.agentLeft?.();
@@ -289,6 +297,14 @@ export class Session {
     return plan;
   }
 
+  private program(): string | undefined {
+    try {
+      return this.pty.process;
+    } catch {
+      return undefined; // o terminal fechou agora
+    }
+  }
+
   private setAgentFresh(on: boolean): void {
     if (this.agentIsFresh === on) return;
     this.agentIsFresh = on;
@@ -306,7 +322,10 @@ export class Session {
       // Enter, Ctrl+C, Ctrl+D e Ctrl+U deixam a linha vazia; qualquer outra tecla pode ter escrito nela.
       if (isUserKeystroke(data)) {
         this._typed = !/[\r\n\x03\x04\x15]$/.test(data);
-        if (/[\r\n]/.test(data)) this.setAgentFresh(false);
+        if (/[\r\n]/.test(data)) {
+          this.askedAgent = isAgentProgram(this.program());
+          this.setAgentFresh(false);
+        }
       }
       this.pty.write(data);
     }
