@@ -105,7 +105,7 @@ import {
 import { bindUsage } from "./usage.js?v=__VERSION__";
 import { MAX_LINK_ROWS, doubtIfCut, isLocalLogin, linksOnRow, rowText } from "./links.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
-import { createMarkSender, markError } from "./mark.js?v=__VERSION__";
+import { createMarkSender, markDone, markError, markTitle, pendingMarks } from "./mark.js?v=__VERSION__";
 import { awayDetail, awayRows, leaveMark, MIN_AWAY_MS, parseMark as parseAwayMark } from "./away.js?v=__VERSION__";
 import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
 import { AWAKE_IDLE_MS, AWAKE_TICK_MS, awakeMode, awakeNote, awakeReason, createScreenKeeper } from "./awake.js?v=__VERSION__";
@@ -3247,6 +3247,7 @@ function openPorts() {
   portsNote("");
   portsListEl.replaceChildren();
   void loadPorts();
+  void loadMarks();
   portsEl.focus();
 }
 
@@ -3424,11 +3425,118 @@ async function changeShare(row, open) {
   portsNote(note);
 }
 
+// Telas marcadas à espera do "Aprovar" (3.1): ficam no computador até a pessoa decidir, mesmo se a energia cair.
+const marksListEl = /** @type {HTMLElement} */ (document.getElementById("marks-list"));
+const marksState = { busy: false, load: 0 };
+
+async function loadMarks() {
+  const mine = ++marksState.load;
+  try {
+    const res = await apiFetch("/api/marks");
+    const data = res.ok ? await res.json() : null;
+    if (mine !== marksState.load) return;
+    const projects = Array.isArray(data?.projects) ? data.projects : [];
+    marksListEl.replaceChildren(...projects.flatMap(marksProject));
+    marksListEl.hidden = projects.length === 0;
+  } catch {
+    // sem rede: a lista de portas já avisa
+  }
+}
+
+/** @param {{ key: string, name: string, marks: import("./mark.js").MarkRow[] }} project */
+function marksProject(project) {
+  const pending = pendingMarks(project.marks);
+  const head = document.createElement("h3");
+  const name = document.createElement("span");
+  name.textContent = `Telas marcadas · ${project.name} (${pending.length})`;
+  head.append(name);
+  if (pending.length > 1) head.append(portsButton("Continuar todas", () => void changeMark({ action: "continue", project: project.key }, "fix")));
+  const ul = document.createElement("ul");
+  for (const m of pending) {
+    const li = document.createElement("li");
+    const img = document.createElement("img");
+    img.alt = "Tela marcada. Toque para ampliar.";
+    img.addEventListener("click", () => img.classList.toggle("open"));
+    void markThumb(img, m.id);
+    const what = document.createElement("div");
+    what.className = "ports-what";
+    const title = document.createElement("strong");
+    title.textContent = markTitle(m);
+    const small = document.createElement("small");
+    small.textContent = `${new Date(m.at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" })}${m.page ? ` · ${m.page}` : ""}`;
+    what.append(title, small);
+    const approve = portsButton("Aprovar", () => {
+      // A última aprovação apaga as imagens do projeto: pede um segundo toque.
+      const run = () => void changeMark({ action: "approve", id: m.id });
+      if (pending.length > 1) run();
+      else armMark(approve, "Aprovar e limpar", run);
+    });
+    const discard = portsButton("Descartar", () => armMark(discard, "Descartar mesmo", () => void changeMark({ action: "discard", id: m.id })));
+    li.append(img, what, portsButton("Mandar de novo", () => void changeMark({ action: "resend", id: m.id }, m.mode)), approve, discard);
+    ul.append(li);
+  }
+  return [head, ul];
+}
+
+/** <img> não leva a chave: baixa aqui e mostra. @param {HTMLImageElement} img @param {string} id */
+async function markThumb(img, id) {
+  try {
+    const res = await apiFetch(`/api/marks/image?id=${encodeURIComponent(id)}`);
+    if (!res.ok) return;
+    const reader = new FileReader();
+    reader.onload = () => (img.src = String(reader.result));
+    reader.readAsDataURL(await res.blob());
+  } catch {
+    // fica sem miniatura
+  }
+}
+
+/** Dois toques para o que apaga. @param {HTMLButtonElement} b @param {string} label @param {() => void} run */
+function armMark(b, label, run) {
+  if (b.classList.contains("armed")) return run();
+  const before = b.textContent;
+  b.classList.add("armed");
+  b.textContent = label;
+  window.setTimeout(() => {
+    b.classList.remove("armed");
+    b.textContent = before;
+  }, 5000);
+}
+
+/** @param {Record<string, string>} body @param {string} [mode] preenchido quando o pedido vai para a IA da aba atual */
+async function changeMark(body, mode) {
+  if (marksState.busy) return;
+  const tab = activeTab;
+  if (mode && !tab?.sessionId) return portsNote("Abra uma aba com a IA antes de mandar.");
+  marksState.busy = true;
+  for (const b of marksListEl.querySelectorAll("button")) b.disabled = true;
+  if (mode) portsNote(`Mandando para a aba “${tab?.name}”…`);
+  let note = "Erro de rede. A marcação continua guardada no computador.";
+  try {
+    const res = await apiFetch("/api/marks", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(mode ? { ...body, session: tab?.sessionId } : body),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) note = data?.error === "no_mark" ? "Essa marcação já saiu da lista." : markError(res.status, data?.error);
+    else if (mode) note = markDone(data?.started === true, mode);
+    else note = body.action === "approve" ? "Aprovada." : "Descartada.";
+  } catch {
+    // fica a mensagem de rede
+  }
+  marksState.busy = false;
+  await loadMarks();
+  for (const b of marksListEl.querySelectorAll("button")) b.disabled = false;
+  portsNote(note);
+}
+
 onPress(portsCloseBtn, closePorts);
 onPress(portsRefreshBtn, () => {
   if (portsState.busy) return;
   portsNote("");
   void loadPorts();
+  void loadMarks();
 });
 portsEl.addEventListener("keydown", (ev) => {
   if (ev.key === "Escape") {

@@ -1201,6 +1201,14 @@ button.git-no { color: #7a8fa8; text-decoration: underline dotted; }
   color: #ddd;
   font-size: 18px;
 }
+#marks-list { max-height: 50%; flex-shrink: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; border-radius: 10px; border: 1px solid #2f6fed; }
+#marks-list[hidden] { display: none; }
+#marks-list h3 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; color: #fff; background: #111; font-size: 15px; }
+#marks-list h3 span { flex: 1; overflow-wrap: anywhere; }
+#marks-list ul { list-style: none; margin: 0; padding: 0; }
+#marks-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid #222; }
+#marks-list img { width: 96px; height: 66px; object-fit: contain; background: #000; border: 1px solid #333; border-radius: 6px; }
+#marks-list img.open { width: 100%; height: auto; order: -1; }
 #ports-info { margin: 0; color: #9a9a9a; font-size: 13px; }
 #ports-note { margin: 0; color: #f3d27a; font-size: 14px; overflow-wrap: anywhere; }
 #ports-note:empty { display: none; }

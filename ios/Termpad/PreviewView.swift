@@ -1,7 +1,59 @@
+import CryptoKit
 import PencilKit
 import SwiftUI
 import UIKit
 import WebKit
+
+/// Marcação ainda não enviada, guardada no iPad: volta se o app fechar ou a bateria acabar. Uma por site.
+struct MarkDraft: Codable {
+    var id: String
+    var note: String
+    var page: URL?
+    var scale: Double
+
+    static func newID() -> String { String(format: "%08x", UInt32.random(in: .min ... .max)) }
+
+    private static func folder(_ server: String, _ url: URL) -> URL? {
+        let site = "\(server)|\(url.scheme ?? "")://\(url.host ?? ""):\(url.port ?? 0)"
+        let name = SHA256.hash(data: Data(site.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
+        return try? FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+            .appendingPathComponent("marcacoes", isDirectory: true).appendingPathComponent(name, isDirectory: true)
+    }
+
+    /// A foto só é gravada uma vez por marcação; a ficha vai por último e diz de qual foto e desenho ela é.
+    func save(image: UIImage, drawing: PKDrawing, server: String, url: URL) {
+        guard var dir = Self.folder(server, url) else { return }
+        let options: Data.WritingOptions = [.atomic, .completeFileProtectionUntilFirstUserAuthentication]
+        do {
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            var values = URLResourceValues()
+            values.isExcludedFromBackup = true
+            try dir.setResourceValues(values)
+            let photo = dir.appendingPathComponent("\(id).jpg")
+            if !FileManager.default.fileExists(atPath: photo.path) { try image.jpegData(compressionQuality: 0.95)?.write(to: photo, options: options) }
+            try drawing.dataRepresentation().write(to: dir.appendingPathComponent("\(id).traco"), options: options)
+            try JSONEncoder().encode(self).write(to: dir.appendingPathComponent("ficha.json"), options: options)
+        } catch {
+            print("[termpad] rascunho da marcação não foi salvo: \(error.localizedDescription)")
+        }
+    }
+
+    static func load(server: String, url: URL) -> (draft: MarkDraft, image: UIImage, drawing: PKDrawing)? {
+        guard let dir = folder(server, url),
+              let data = try? Data(contentsOf: dir.appendingPathComponent("ficha.json")),
+              let draft = try? JSONDecoder().decode(MarkDraft.self, from: data),
+              draft.id.range(of: "^[0-9a-f]{8}$", options: .regularExpression) != nil,
+              let photo = try? Data(contentsOf: dir.appendingPathComponent("\(draft.id).jpg")),
+              let image = UIImage(data: photo, scale: draft.scale),
+              let ink = try? Data(contentsOf: dir.appendingPathComponent("\(draft.id).traco")),
+              let drawing = try? PKDrawing(data: ink) else { return nil }
+        return (draft, image, drawing)
+    }
+
+    static func remove(server: String, url: URL) {
+        if let dir = folder(server, url) { try? FileManager.default.removeItem(at: dir) }
+    }
+}
 
 /// Site em teste dentro do app (3.1). Usa um navegador à parte: sem a ponte, a chave ou os dados do TermPad.
 @MainActor
@@ -13,6 +65,10 @@ final class PreviewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     /// Endereço no instante da foto: o site continua rodando por baixo e pode mudar de página.
     private(set) var frozenURL: URL?
     @Published var hasDrawing = false
+    /// Muda a cada traço, para salvar o rascunho.
+    @Published var strokes = 0
+    /// O mesmo código no iPad e no computador: reenviar não cria outra marcação.
+    private(set) var markID = MarkDraft.newID()
     @Published private(set) var freezing = false
     let webView: WKWebView
     let canvas = PKCanvasView()
@@ -66,7 +122,16 @@ final class PreviewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
         canvas.drawing = PKDrawing()
         hasDrawing = false
         frozenURL = address
+        markID = MarkDraft.newID()
         frozen = image
+    }
+
+    func restore(_ saved: (draft: MarkDraft, image: UIImage, drawing: PKDrawing)) {
+        markID = saved.draft.id
+        canvas.drawing = saved.drawing
+        hasDrawing = !saved.drawing.strokes.isEmpty
+        frozenURL = saved.draft.page
+        frozen = saved.image
     }
 
     /// Só o último traço: o "desfazer" do sistema também mexeria no texto da anotação.
@@ -187,7 +252,10 @@ private struct InkView: UIViewRepresentable {
         func canvasViewDrawingDidChange(_ canvas: PKCanvasView) {
             let model = model
             let drawn = !canvas.drawing.strokes.isEmpty
-            Task { @MainActor in if model.hasDrawing != drawn { model.hasDrawing = drawn } }
+            Task { @MainActor in
+                if model.hasDrawing != drawn { model.hasDrawing = drawn }
+                model.strokes += 1
+            }
         }
     }
 }
@@ -207,6 +275,7 @@ struct PreviewView: View {
     /// Site e aba da marcação atual. Diferente do pedido: há uma marcação não enviada segurando a troca.
     @State private var opened: PreviewRequest?
     @FocusState private var writing: Bool
+    @Environment(\.scenePhase) private var phase
 
     private var current: PreviewRequest { opened ?? request }
     private var hasWork: Bool { model.frozen != nil && (model.hasDrawing || !note.isEmpty) && !sent }
@@ -233,6 +302,14 @@ struct PreviewView: View {
             else { reset() }
         }
         .onChange(of: hasWork) { _, pending in bridge.markPending = pending }
+        .onChange(of: hasWork) { _, pending in
+            if !pending, model.frozen != nil { MarkDraft.remove(server: serverBaseURL, url: current.url) } // enviada, ou apagada pela pessoa
+        }
+        .task(id: "\(model.strokes)|\(note)") {
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            if !Task.isCancelled { saveDraft() }
+        }
+        .onChange(of: phase) { _, now in if now != .active { saveDraft() } }
         .onChange(of: bridge.previewShown) { _, shown in
             if !shown { writing = false }
             else if stale, !hasWork {
@@ -243,7 +320,10 @@ struct PreviewView: View {
             }
         }
         .confirmationDialog("Fechar e perder a marcação?", isPresented: $confirmClose, titleVisibility: .visible) {
-            Button("Fechar", role: .destructive) { bridge.closePreview() }
+            Button("Fechar", role: .destructive) {
+                MarkDraft.remove(server: serverBaseURL, url: current.url)
+                bridge.closePreview()
+            }
             Button("Continuar marcando", role: .cancel) {}
         }
     }
@@ -338,7 +418,14 @@ struct PreviewView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private func saveDraft() {
+        guard hasWork, let image = model.frozen else { return }
+        MarkDraft(id: model.markID, note: note, page: model.frozenURL, scale: image.scale)
+            .save(image: image, drawing: model.canvas.drawing, server: serverBaseURL, url: current.url)
+    }
+
     private func reset() {
+        MarkDraft.remove(server: serverBaseURL, url: current.url)
         model.unfreeze()
         note = ""
         message = nil
@@ -349,6 +436,11 @@ struct PreviewView: View {
     private func openRequested() {
         opened = request
         model.open(request.url, serverBaseURL: serverBaseURL)
+        guard model.frozen == nil, let saved = MarkDraft.load(server: serverBaseURL, url: request.url) else { return }
+        model.restore(saved)
+        note = saved.draft.note
+        sent = false
+        message = "Esta marcação estava guardada e ainda não foi enviada."
     }
 
     private func send(_ mode: String) {
@@ -364,7 +456,8 @@ struct PreviewView: View {
         writing = false
         sending = true
         message = nil
-        let info = ["session": current.session, "note": note, "mode": mode,
+        saveDraft()
+        let info = ["session": current.session, "id": model.markID, "note": note, "mode": mode,
                     "page": (model.frozenURL ?? current.url).absoluteString, "screen": "\(Int(size.width))x\(Int(size.height))"]
         Task {
             let result = await bridge.sendMark(jpeg, info: info)

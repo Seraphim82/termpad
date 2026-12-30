@@ -1,19 +1,19 @@
 /** "Marcar na tela" (3.1): o pedido só chega a uma IA, e o Enter só sai depois de a linha aparecer. */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { WebSocket } from "ws";
-import { cleanPageAddress, echoed, markDocument, parseMarkRequest, sendMark, type MarkRequest } from "../src/mark.ts";
+import { cleanPageAddress, continueMarks, echoed, parseMarkRequest, resendMark, sendMark, type MarkRequest } from "../src/mark.ts";
+import { MARK_INDEX, markDocument, MarkStore } from "../src/marks.ts";
 import { createServer } from "../src/server.ts";
 import { Session } from "../src/sessions.ts";
 import { FakePty } from "./helpers.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "termpad-mark-"));
 after(() => rmSync(dir, { recursive: true, force: true }));
-writeFileSync(join(dir, "marca.jpg"), "imagem");
 
 /** Terminal em que a linha só aparece se `echo` deixar (uma pergunta aberta engole a colagem). */
 class AgentPty extends FakePty {
@@ -36,14 +36,19 @@ const open = () => {
   after(() => session.dispose());
   return { pty, session };
 };
-const mark = (x: Partial<MarkRequest> = {}): MarkRequest => ({ session: "s", image: "marca.jpg", note: "botão torto", page: "", screen: "", mode: "fix", ...x });
-const opts = { uploadDir: dir, questionOpen: () => false, echoWaitMs: 200, settleMs: 5 };
+/** Cada envio leva a imagem para a pasta do projeto, então cada pedido chega com a sua, como no app. */
+const mark = (x: Partial<MarkRequest> = {}): MarkRequest => {
+  writeFileSync(join(dir, "marca.jpg"), "imagem");
+  return { session: "s", image: "marca.jpg", note: "botão torto", page: "", screen: "", mode: "fix", ...x };
+};
+const store = new MarkStore(dir);
+const opts = { store, cwd: "/projetos/Loja Ação", uploadDir: dir, questionOpen: () => false, echoWaitMs: 200, settleMs: 5 };
 
 test("com uma IA aberta, a linha entra como bloco, aparece e só então vem o Enter; a anotação fica no arquivo", async () => {
   const { pty, session } = open();
   assert.deepEqual(await sendMark(session, mark({ note: "linha 1\nrm -rf /" }), opts), { ok: true, started: true });
   assert.equal(pty.written.length, 2);
-  assert.match(pty.written[0]!, /^\x1b\[200~Corrija a tela que marquei\. Leia o pedido em ".*marcacao-[0-9a-f]{8}\.md"\x1b\[201~$/);
+  assert.match(pty.written[0]!, /^\x1b\[200~Corrija a tela que marquei\. Leia o pedido em ".*marcacao-[0-9a-f]{8}-1\.md"\x1b\[201~$/);
   assert.doesNotMatch(pty.written[0]!, /rm -rf|[\r\n]/);
   assert.equal(pty.written[1], "\r");
   const file = /"(.*)"/.exec(pty.written[0]!)![1]!;
@@ -149,7 +154,7 @@ test("pedido conferido: caminho, tipo, tamanho e modo; endereço sem segredo", (
     assert.equal(parseMarkRequest({ ...ok, ...bad }), null, JSON.stringify(bad).slice(0, 60));
   }
   assert.equal(cleanPageAddress("javascript:alert(1)"), "");
-  assert.match(markDocument(parseMarkRequest(ok)!, "/x/a.jpg"), /Não altere nenhum arquivo/);
+  assert.match(markDocument({ ...parseMarkRequest(ok)!, id: "ab12cd34", cwd: "", at: 0, sends: 1, approved: false }, "/x/a.jpg"), /Não altere nenhum arquivo/);
 });
 
 test("o código é reconhecido com cor, borda e quebra no meio, e não por acaso", () => {
@@ -184,10 +189,10 @@ test("rota: exige a chave, recusa pedido ruim e entrega à aba certa", async () 
     assert.equal((await post({ session })).status, 400);
     assert.equal((await post(mark({ session: "outra" }))).status, 404);
     assert.equal(ptys[0]!.written.length, 0);
-    const before = readdirSync(dir).length;
+    const before = store.list().flatMap((p) => p.marks).length;
     const r = await post(mark({ session }));
     assert.deepEqual([r.status, await r.json()], [200, { started: true }]);
-    assert.equal(readdirSync(dir).length, before + 1);
+    assert.equal(store.list().flatMap((p) => p.marks).length, before + 1);
 
     // A IA avisou que espera uma resposta: nada entra. Terminou e ficou parada: pode mandar.
     const tell = async (kind: string, id = session) => {
@@ -209,4 +214,21 @@ test("rota: exige a chave, recusa pedido ruim e entrega à aba certa", async () 
     for (const ws of sockets) ws.close();
     await srv.close();
   }
+});
+
+test("mandar de novo usa a tela guardada; continuar manda a lista do projeto; aprovada não volta", async () => {
+  const { pty, session } = open();
+  const own = { ...opts, store: new MarkStore(mkdtempSync(join(dir, "s-"))) };
+  assert.ok((await sendMark(session, mark({ id: "aaaaaaaa" }), own)).ok);
+  assert.ok((await sendMark(session, mark({ id: "bbbbbbbb", mode: "review" }), own)).ok);
+  assert.deepEqual(await resendMark(session, "aaaaaaaa", own), { ok: true, started: true });
+  assert.match(pty.written.at(-2)!, /Corrija a tela que marquei.*marcacao-aaaaaaaa-2\.md"/);
+  const key = own.store.list()[0]!.key;
+  assert.deepEqual(await continueMarks(session, key, own), { ok: true, started: true });
+  const line = pty.written.at(-2)!;
+  assert.ok(line.includes(MARK_INDEX) && !/[\r\n]/.test(line));
+  assert.match(readFileSync(/"(.*)"/.exec(line)![1]!, "utf8"), /- \[ \] Pedido de revisão · botão torto/);
+  own.store.approve("aaaaaaaa");
+  for (const id of ["aaaaaaaa", "cccccccc", "../x"]) assert.deepEqual(await resendMark(session, id, own), { ok: false, error: "no_image" });
+  assert.deepEqual(await continueMarks(session, "../..", own), { ok: false, error: "no_image" });
 });

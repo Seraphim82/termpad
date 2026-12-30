@@ -93,3 +93,27 @@ test("depois de enviar, voltar ao site pelo terminal mostra a página atualizada
   const shown = preview.slice(preview.indexOf(".onChange(of: bridge.previewShown)"), preview.indexOf(".confirmationDialog("));
   assert.match(shown, /else if stale, !hasWork \{\s*stale = false[^}]+if same \{ model\.reload\(\) \}/);
 });
+
+test("o rascunho fica no iPad até enviar ou descartar, e volta com o mesmo código", () => {
+  assert.match(preview, /if !Task\.isCancelled \{ saveDraft\(\) \}/);
+  assert.match(preview, /if now != \.active \{ saveDraft\(\) \}/);
+  assert.match(preview, /"id": model\.markID/);
+  const opening = preview.slice(preview.indexOf("private func openRequested()"), preview.indexOf("private func send("));
+  assert.match(opening, /guard model\.frozen == nil, let saved = MarkDraft\.load\(/);
+  assert.match(preview, /completeFileProtectionUntilFirstUserAuthentication/);
+});
+
+test("o mesmo desenho reenviado leva o mesmo código, com ou sem o do app", async () => {
+  const ids: string[] = [];
+  const send = createMarkSender(async (path: string, init: RequestInit) => {
+    if (path === "/api/upload") return new Response(JSON.stringify({ filename: "m.jpg" }), { status: 201 });
+    ids.push(JSON.parse(String(init.body)).id);
+    return new Response(JSON.stringify({ error: "not_shown" }), { status: 409 });
+  });
+  const image = Buffer.from([0xff, 0xd8, 7]).toString("base64");
+  await send(image, { mode: "fix" });
+  await send(image, { mode: "fix" });
+  await send(Buffer.from([0xff, 0xd8, 8]).toString("base64"), { mode: "fix", id: "ab12cd34" });
+  assert.match(ids[0]!, /^[0-9a-f]{8}$/);
+  assert.deepEqual([ids[1], ids[2]], [ids[0], "ab12cd34"]);
+});

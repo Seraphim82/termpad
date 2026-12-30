@@ -28,6 +28,18 @@ export function markDone(started, mode) {
   return mode === "review" ? "Enviado. A IA vai dar a opinião dela no terminal." : "Enviado. A IA já começou.";
 }
 
+/** @typedef {{ id: string, mode: string, note: string, page: string, at: number, approved: boolean }} MarkRow */
+
+/** Só o que ainda espera a pessoa. @param {MarkRow[]} marks */
+export function pendingMarks(marks) {
+  return marks.filter((m) => !m.approved);
+}
+
+/** @param {MarkRow} m */
+export function markTitle(m) {
+  return `${m.mode === "review" ? "Revisão" : "Correção"} · ${m.note.replace(/\s+/g, " ").trim() || "só o desenho"}`;
+}
+
 /** Imagem JPEG vinda do app. @param {unknown} base64 @returns {Uint8Array<ArrayBuffer> | null} */
 export function markImage(base64) {
   if (typeof base64 !== "string" || !base64 || base64.length > (MARK_MAX_BYTES * 4) / 3 + 4) return null;
@@ -45,7 +57,7 @@ export function markImage(base64) {
  * @param {(path: string, init: RequestInit) => Promise<Response>} request
  */
 export function createMarkSender(request) {
-  /** @type {{ image: unknown, filename: string } | null} */ let sent = null;
+  /** @type {{ image: unknown, filename: string, id: string } | null} */ let sent = null;
   /** @param {unknown} image @param {Record<string, unknown>} info @returns {Promise<{ ok: boolean, message: string }>} */
   return async (image, info) => {
     const bytes = markImage(image);
@@ -58,12 +70,14 @@ export function createMarkSender(request) {
           body: new Blob([bytes]),
         });
         if (!up.ok) return { ok: false, message: markError(up.status) };
-        sent = { image, filename: String((await up.json())?.filename) };
+        // O app dá o código da marcação; sem ele (app antigo), um por imagem: tentar de novo não cria outra pendência.
+        const id = typeof info.id === "string" ? info.id : Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");
+        sent = { image, filename: String((await up.json())?.filename), id };
       }
       const res = await request("/api/mark", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...info, image: sent?.filename }),
+        body: JSON.stringify({ ...info, image: sent?.filename, id: sent?.id }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {

@@ -60,7 +60,8 @@ import { createNotifyThrottle, type HookKind, type NotifyAgent, type NotifyKind,
 import { AgentBoard, type AgentEvent } from "./agent-state.ts";
 import type { AgentsRow } from "./protocol.ts";
 import { emptyUsageReport, type UsageReport } from "./usage.ts";
-import { parseMarkRequest, sendMark } from "./mark.ts";
+import { continueMarks, parseMarkRequest, resendMark, sendMark } from "./mark.ts";
+import { MarkStore } from "./marks.ts";
 
 export interface ServerOptions {
   token: string;
@@ -330,6 +331,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
   const clientIp = (req: IncomingMessage): string =>
     resolveClientKey(req.socket.remoteAddress, req.headers, trustLoopbackProxy);
   let activeUploads = 0;
+  const markStore = opts.uploadDir ? new MarkStore(opts.uploadDir) : null;
   const notifyThrottle = createNotifyThrottle();
   const approvals = new ApprovalStore();
   const approvalWaitMs = opts.approvalWaitMs ?? APPROVAL_WAIT_MS;
@@ -1107,24 +1109,53 @@ export function createServer(opts: ServerOptions): TermpadServer {
     }
 
     // "Marcar na tela" (3.1): a imagem já subiu por /api/upload; aqui a anotação vira um pedido para a IA da aba.
-    if (pathname === "/api/mark" && req.method === "POST") {
+    // /api/marks: as telas guardadas até a pessoa aprovar.
+    if (pathname === "/api/mark" || pathname === "/api/marks" || pathname === "/api/marks/image") {
       if (!checkHttpAuth(req, res)) return;
-      const uploadDir = opts.uploadDir;
-      if (!uploadDir) return sendJson(res, 503, { error: "uploads_disabled" });
+      const { uploadDir } = opts;
+      if (!uploadDir || !markStore) return sendJson(res, 503, { error: "uploads_disabled" });
+      const store = markStore;
+      if (pathname === "/api/marks/image" && req.method === "GET") {
+        const file = store.imagePath(new URL(req.url ?? "/", "http://x").searchParams.get("id") ?? "");
+        if (!file) return sendJson(res, 404, { error: "no_image" });
+        res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": file.endsWith(".png") ? "image/png" : "image/jpeg", "Cache-Control": "no-store" });
+        res.end(readFileSync(file));
+        return;
+      }
+      if (pathname === "/api/marks" && req.method === "GET") {
+        // Sem caminhos: a página só precisa saber o que mostrar.
+        sendJson(res, 200, { projects: store.list().map((p) => ({ key: p.key, name: p.name, marks: p.marks.map(({ id, mode, note, page, at, approved }) => ({ id, mode, note, page, at, approved })) })) });
+        return;
+      }
+      if (pathname === "/api/marks/image" || req.method !== "POST") return sendJson(res, 405, { error: "method_not_allowed" });
+      const delivery = (id: string) => ({
+        store,
+        questionOpen: () => {
+          const s = agents.get(id);
+          // "waiting" depois de terminar é só a IA parada, pronta para um pedido novo.
+          return approvals.pendingFor(id).length > 0 || s?.state === "permission" || (s?.state === "waiting" && !s.finished);
+        },
+      });
       void readJsonBody(req, 32 * 1024)
         .then(async (body) => {
           if (res.destroyed) return;
-          const mark = parseMarkRequest(body);
-          if (!mark) return sendJson(res, 400, { error: "invalid_request" });
-          const id = mark.session;
-          const r = await sendMark(sessions.get(id), mark, {
-            uploadDir,
-            questionOpen: () => {
-              const s = agents.get(id);
-              // "waiting" depois de terminar é só a IA parada, pronta para um pedido novo.
-              return approvals.pendingFor(id).length > 0 || s?.state === "permission" || (s?.state === "waiting" && !s.finished);
-            },
-          });
+          let r;
+          if (pathname === "/api/mark") {
+            const mark = parseMarkRequest(body);
+            if (!mark) return sendJson(res, 400, { error: "invalid_request" });
+            const cwd = (await sessionCwd(mark.session)) ?? "";
+            r = await sendMark(sessions.get(mark.session), mark, { ...delivery(mark.session), uploadDir, cwd });
+          } else {
+            const b = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+            const { action, id, project, session } = b;
+            if ((action === "approve" || action === "discard") && typeof id === "string") {
+              return store[action](id) ? sendJson(res, 200, { ok: true }) : sendJson(res, 404, { error: "no_mark" });
+            }
+            if (typeof session !== "string") return sendJson(res, 400, { error: "invalid_request" });
+            if (action === "resend" && typeof id === "string") r = await resendMark(sessions.get(session), id, delivery(session));
+            else if (action === "continue" && typeof project === "string") r = await continueMarks(sessions.get(session), project, delivery(session));
+            else return sendJson(res, 400, { error: "invalid_request" });
+          }
           if (r.ok) sendJson(res, 200, { started: r.started });
           else sendJson(res, r.error === "no_session" || r.error === "no_image" ? 404 : 409, { error: r.error });
         })
