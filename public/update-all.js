@@ -14,13 +14,16 @@ export function updatePrompt(platform) {
 }
 /** @param {number} status @param {{ retryAfterSec?: number } | null} body */
 export function updateStartMessage(status, body) {
-  if (status === 202) return 'Atualização iniciada. As abas vão fechar; o resultado aparece ao reconectar.';
+  if (status === 202) return 'Atualização iniciada. Não precisa recarregar: o resultado aparece aqui.';
   if (status === 404 || status === 503) return 'Este servidor ainda não tem Atualizar tudo. Atualize pelo computador primeiro.';
   if (status === 409) return 'Já há uma atualização ou reinstalação em andamento.';
   if (status === 429) return `Aguarde ${Number(body?.retryAfterSec) > 0 ? Math.ceil(Number(body.retryAfterSec)) + ' s' : 'um pouco'} e tente de novo.`;
   if (status === 401) return 'Acesso recusado. Escaneie o QR de novo.';
   return 'Não consegui pedir a atualização. Confira a conexão e tente de novo.';
 }
+/** Enquanto atualiza, o botão fica apagado este tempo; depois a pessoa pode fechar e seguir. */
+export const PROGRESS_LOCK_MS = 20_000;
+
 /** @param {(path: string, init?: RequestInit) => Promise<Response>} api */
 export function createUpdateAllUI(api) {
   let busy = false;
@@ -40,6 +43,28 @@ export function createUpdateAllUI(api) {
       document.body.append(el); el.showModal();
     });
   }
+  /** @type {HTMLDialogElement | null} */
+  let progress = null;
+  /** Cartão de espera: "Carregando…" apagado até o resultado chegar, sem prender ninguém se demorar. */
+  function showProgress() {
+    if (progress) return;
+    const el = progress = document.createElement('dialog'); el.className = 'update-all-dialog';
+    const p = document.createElement('p'); p.setAttribute('role', 'status'); p.textContent = updateStartMessage(202, null);
+    const button = document.createElement('button'); button.disabled = true; button.textContent = 'Carregando…';
+    onPress(button, () => { if (!button.disabled) el.close(); });
+    el.append(p, button);
+    el.addEventListener('cancel', (ev) => { if (button.disabled) ev.preventDefault(); });
+    const ask = setInterval(() => void ui.checkResult(), 1000);
+    const unlock = setTimeout(() => {
+      button.disabled = false; button.textContent = 'Fechar';
+      p.textContent = 'Ainda trabalhando. Pode fechar: o resultado aparece quando terminar.';
+    }, PROGRESS_LOCK_MS);
+    el.addEventListener('close', () => { clearInterval(ask); clearTimeout(unlock); el.remove(); if (progress === el) progress = null; }, { once: true });
+    document.body.append(el); el.showModal();
+  }
+  /** Recarregou no meio: o pedido é de agora há pouco e ainda não há resultado. */
+  const justAsked = () => { try { const at = Number(localStorage.getItem(PENDING)); return at > 0 && Date.now() - at < PROGRESS_LOCK_MS; } catch { return false; } };
+  let resumed = false;
   document.addEventListener('visibilitychange', () => { if (!document.hidden) void ui.checkResult(); });
   setInterval(() => {
     try { const at = Number(localStorage.getItem(PENDING)); if (at && Date.now() - at < 1200000) void ui.checkResult(); } catch {}
@@ -53,7 +78,9 @@ export function createUpdateAllUI(api) {
         if (!await dialog(updatePrompt(platform), true)) return;
         setPending(true); // antes do pedido: a resposta pode se perder quando o servidor reiniciar
         const res = await api('/api/update-all', { method: 'POST' });
-        if (res.status !== 202) setPending(false);
+        resumed = true;
+        if (res.status === 202) { showProgress(); return; }
+        setPending(false);
         void dialog(updateStartMessage(res.status, await res.json().catch(() => null)));
       } catch { void dialog(updateStartMessage(0, null)); }
       finally { busy = false; }
@@ -65,7 +92,9 @@ export function createUpdateAllUI(api) {
         const res = await api('/api/update-all/result', { method: 'POST' });
         if (!res.ok) return;
         const body = await res.json();
-        if (typeof body?.result?.message === 'string') { setPending(false); void dialog(body.result.message); }
+        if (typeof body?.result?.message === 'string') { setPending(false); progress?.close(); void dialog(body.result.message); }
+        else if (!resumed && justAsked()) showProgress();
+        resumed = true;
       } catch { /* reconexão ainda em andamento: tentar na próxima consulta */ }
       finally { checking = false; }
     },

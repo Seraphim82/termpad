@@ -79,7 +79,7 @@ export async function performUpdateAll(project: string, deps: UpdateAllDeps = {}
     });
     const ok = await apply(work);
     if (!ok) deps.onFailed?.();
-    if (!ok) return 'Não deu para atualizar. Voltou à versão anterior. Se ela não responder, confira o serviço no computador.';
+    if (!ok) return 'A versão nova não ligou, então o TermPad voltou sozinho para a anterior. Está tudo funcionando: pode continuar e tentar de novo mais tarde.';
   }
   const server = work ? 'Servidor atualizado' : 'O servidor já está na versão mais nova';
   if ((deps.platform ?? process.platform) !== 'darwin') return `${server}. O app do iPad é reinstalado pelo Mac.`;

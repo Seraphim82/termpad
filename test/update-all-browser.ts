@@ -52,7 +52,7 @@ try {
     await pause(120);
   };
   const photo = async (name: string) => { await pause(200); writeFileSync(new URL(`${name}.png`, artifacts), Buffer.from((await cdp("Page.captureScreenshot")).data, "base64")); };
-  const text = `document.querySelector(".update-all-dialog p")?.textContent ?? ""`;
+  const text = `(document.querySelector(".update-all-dialog p")?.textContent ?? "")`;
   const step = (s: string) => console.log(`ok  ${s}`);
 
   await cdp("Runtime.enable");
@@ -80,8 +80,24 @@ try {
   await tap("Atualizar agora");
   await until(`${text}.includes("Atualização iniciada")`);
   assert.equal(starts, 1);
+  const waiting1 = `(() => { const b = document.querySelectorAll(".update-all-dialog button"); return b.length === 1 && b[0].disabled && b[0].textContent === "Carregando…"; })()`;
+  assert.ok(await run(waiting1), "botão apagado enquanto atualiza");
+  await tap("Carregando…");
+  assert.ok(await run(waiting1), "tocar no botão apagado não fecha");
+  await photo("carregando");
+  step("confirmar com o dedo pede uma vez só, e o botão espera apagado");
+
+  await run("window.__antes = 1");
+  await cdp("Page.reload");
+  await until(`window.__antes === undefined && ${waiting1}`);
+  step("recarregar no meio volta para a espera");
+  result = { message: "Servidor atualizado, na mesma tela.", finishedAt: Date.now() };
+  await until(`${text}.includes("na mesma tela")`);
+  assert.equal(await run(`document.querySelectorAll(".update-all-dialog").length`), 1);
   await tap("Fechar");
-  step("confirmar com o dedo pede uma vez só");
+  assert.equal(await run(`document.querySelectorAll(".update-all-dialog").length`), 0);
+  step("o resultado troca o cartão de espera sozinho");
+  await run(`localStorage.setItem("termpad-update-pending", String(Date.now()))`);
 
   result = { message: "Servidor atualizado. Tudo certo: app reinstalado.", finishedAt: Date.now() };
   await cdp("Page.reload");

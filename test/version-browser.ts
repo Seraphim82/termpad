@@ -154,6 +154,18 @@ try {
   await tap("document.querySelector('#update-reload')");
   await until("window.__x === undefined && document.querySelectorAll('.tab').length > 0");
   step("aba fora do ar e rascunho: dois avisos e recarrega");
+
+  // Servidor no meio de um reinício: o botão espera apagado e só recarrega quando ele responde.
+  version = "ggg7";
+  await until(online); await pause(300);
+  await reconnect(); await until("!document.querySelector('#update-bar').hidden");
+  await run("(() => { const real = fetch; window.__x = 1; window.__down = true; window.fetch = (u, i) => (u === '/' && window.__down ? Promise.reject(new TypeError('fora do ar')) : real(u, i)); })()");
+  await tap("document.querySelector('#update-reload')"); await pause(700);
+  assert.deepEqual(await run("(() => { const b = document.querySelector('#update-reload'); return [window.__x, b.disabled, b.textContent]; })()"), [1, true, "Carregando…"]);
+  writeFileSync(new URL("carregando.png", artifacts), Buffer.from((await cdp("Page.captureScreenshot")).data, "base64"));
+  await run("window.__down = false");
+  await until("window.__x === undefined && document.querySelectorAll('.tab').length > 0");
+  step("servidor fora do ar: o botão fica apagado em Carregando… e recarrega quando ele volta");
   assert.deepEqual(errors, []);
   console.log("Tudo certo. Fotos em artifacts/version/");
 } finally {

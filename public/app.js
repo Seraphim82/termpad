@@ -501,6 +501,21 @@ function showUpdateBar(visible) {
   relayout();
 }
 
+/** O servidor pode estar no meio de um reinício: recarregar antes de ele responder deixaria a tela quebrada. */
+async function reloadWhenReady() {
+  const button = /** @type {HTMLButtonElement} */ (document.getElementById("update-reload"));
+  button.disabled = true;
+  button.textContent = "Carregando…";
+  for (let i = 0; i < 30; i++) {
+    const ok = await fetch("/", { cache: "no-store", signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
+    if (ok) { location.reload(); return; }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  button.disabled = false;
+  button.textContent = "Recarregar";
+  updateText.textContent = "O TermPad ainda não respondeu. Espere um pouco e toque de novo.";
+}
+
 document.getElementById("update-reload")?.addEventListener("click", () => {
   // Servidor reiniciado: a aba que ainda não voltou não existe lá, e a página recarregada não a acharia.
   const away = tabsAway();
@@ -515,7 +530,7 @@ document.getElementById("update-reload")?.addEventListener("click", () => {
     updateText.textContent = "Há algo não enviado ou não salvo nesta tela. Toque de novo para recarregar assim mesmo.";
     return;
   }
-  location.reload();
+  void reloadWhenReady();
 });
 document.getElementById("update-close")?.addEventListener("click", () => {
   dismissedVersion = offeredVersion;
