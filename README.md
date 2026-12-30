@@ -4,12 +4,7 @@
 
 <h1 align="center">termpad</h1>
 
-<p align="center"><b>Português</b> · <a href="./README.en.md">English</a></p>
-
-<p align="center">
-  <strong>Terminal de nível app nativo no iPad conectado ao shell real do seu Mac, Linux ou Windows.</strong><br>
-  Rode <code>claude</code>, <code>agy</code>, <code>git</code>, servidores dev e tudo mais — de casa ou da rua via Tailscale.
-</p>
+<p align="center"><a href="./README.en.md">English</a> · <b>Português</b></p>
 
 <p align="center">
   <a href="https://github.com/Seraphim82/termpad/actions/workflows/ci.yml">
@@ -23,8 +18,29 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/Seraphim82/termpad/releases/download/v1.5.2/termpad-pt.mp4"><img src="docs/video/capa-pt.jpg" alt="Vídeo de apresentação do TermPad" width="640"></a><br>
-  <a href="https://github.com/Seraphim82/termpad/releases/download/v1.5.2/termpad-pt.mp4">▶️ Vídeo de apresentação (1 min 8 s, com som)</a>
+  <strong>A native-quality terminal on the iPad, connected to your Mac, Linux or Windows computer's real shell.</strong><br>
+  Run <code>claude</code>, <code>agy</code>, <code>git</code>, dev servers and everything else, at home or away, through Tailscale.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Seraphim82/termpad/releases/download/v3.0.0/termpad-3.0-en.mp4"><img src="docs/video/capa-en.jpg" alt="TermPad 3.0 intro video: free and open source, for Mac, Linux and Windows" width="640"></a><br>
+  <a href="https://github.com/Seraphim82/termpad/releases/download/v3.0.0/termpad-3.0-en.mp4">▶️ Intro video (1 min 6 s, with sound)</a>
+</p>
+
+<p align="center"><a href="./README.en.md"><b>Read everything in English, with the install steps →</b></a></p>
+
+---
+
+<h2 align="center">Português</h2>
+
+<p align="center">
+  <strong>Terminal de nível app nativo no iPad conectado ao shell real do seu Mac, Linux ou Windows.</strong><br>
+  Rode <code>claude</code>, <code>agy</code>, <code>git</code>, servidores dev e tudo mais — de casa ou da rua via Tailscale.
+</p>
+
+<p align="center">
+  <a href="https://github.com/Seraphim82/termpad/releases/download/v3.0.0/termpad-3.0-pt.mp4"><img src="docs/video/capa-pt.jpg" alt="Vídeo de apresentação do TermPad 3.0: gratuito e de código aberto, para Mac, Linux e Windows" width="640"></a><br>
+  <a href="https://github.com/Seraphim82/termpad/releases/download/v3.0.0/termpad-3.0-pt.mp4">▶️ Vídeo de apresentação (1 min 11 s, com som)</a>
 </p>
 
 <p align="center">
