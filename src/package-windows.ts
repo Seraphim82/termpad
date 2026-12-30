@@ -2,6 +2,7 @@
  * Both versions and the journal survive interruption. The task retries recovery at sign-in/every five minutes.
  */
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { assertRealPath, restorePrevious } from './package-preserve.ts';
 import { homedir } from 'node:os';
 import { dirname, join, resolve, win32 } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -28,6 +29,9 @@ export async function retryRename(from: string, to: string, deps: { rename?: typ
 type Transaction = { project: string; phase: 'switching' | 'committed' | 'rolled-back' };
 /** Preserve both trees even on failure; no recursive deletion during the transaction. */
 export async function applyWindowsUpdate(project: string, work: string, service: Service | null, log: (line: string) => void, deps: {rename?: typeof retryRename} = {}): Promise<boolean> {
+  assertRealPath(project);
+  assertRealPath(work);
+  assertRealPath(join(work, "termpad"));
   const move = deps.rename ?? retryRename;
   const next = join(work, 'termpad'), previous = join(work, 'anterior'), journal = join(work, 'transaction.json');
   const save = async (phase: Transaction['phase']) => {
@@ -72,6 +76,7 @@ export async function applyWindowsUpdate(project: string, work: string, service:
 export function hasPersonalFiles(previous: string): boolean {
   let shipped: Set<string>;
   try {
+    assertRealPath(join(previous,'arquivos.json'), previous);
     const list: unknown = JSON.parse(readFileSync(join(previous,'arquivos.json'),'utf8'));
     if (!Array.isArray(list)) return true;
     shipped = new Set(list.map(f => String(f).toLowerCase()));
@@ -93,14 +98,11 @@ export function discardLeftover(project: string, work: string, log: (line: strin
   if (phase !== 'committed' && phase !== 'rolled-back') return;
   const previous = join(work,'anterior');
   try {
-    if (phase === 'committed' && existsSync(previous) && hasPersonalFiles(previous)) {
-      let kept = `${project}-anterior`;
-      for (let i = 2; existsSync(kept); i++) kept = `${project}-anterior-${i}`;
-      renameSync(previous, kept);
-      log(tr(`Havia arquivos seus na pasta. Guardei a pasta antiga em ${kept}`,`Your own files were in the folder. I kept the old folder at ${kept}`));
+    if (phase === 'committed' && existsSync(previous)) {
+      restorePrevious(project, previous, hasPersonalFiles(previous), log);
     }
     rmSync(work,{recursive:true,force:true,maxRetries:20,retryDelay:250});
-  } catch { log(tr(`Não deu para apagar ${work}. Pode apagar essa pasta à mão.`,`Could not delete ${work}. You can delete that folder by hand.`)); }
+  } catch { log(tr(`Não deu para concluir a limpeza de ${work}. Mantenha essa pasta para recuperação.`,`Could not finish cleanup of ${work}. Keep this folder for recovery.`)); }
 }
 
 /** The scheduler creates a separate process tree, so taskkill /T on the service cannot kill the updater.
