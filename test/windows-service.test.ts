@@ -72,6 +72,20 @@ test('passo do Windows: prazo folgado e motivo da falha sem caminhos nem dados',
  assert.throws(fail({stderr:'TPERR:C:\\Users\\pessoa\\segredo:3'}),(e:Error)=>!/pessoa|segredo/.test(e.message)&&/1\)/.test(e.message));
  assert.throws(fail({stderr:'C:\\Users\\pessoa'}),(e:Error)=>!/pessoa/.test(e.message));
 });
+test('pasta privada: nunca usa Set-Acl, que sem administrador falha numa pasta já fechada',()=>{
+ assert.doesNotMatch(ACL_SCRIPT,/Set-Acl/);assert.match(ACL_SCRIPT,/\.SetAccessControl\(/);
+});
+test('Windows real: tira da pasta e dos arquivos a conta que não é da pessoa',{skip:process.platform!=='win32'},()=>{
+ const ps=new PowerShell();const dir=mkdtempSync(join(tmpdir(),'termpad-acl-'));const file=join(dir,'token');writeFileSync(file,'x');
+ const who=()=>ps.json<string[]>(`$r=@(foreach($p in $d.paths){ (Get-Item -LiteralPath $p -Force).GetAccessControl('Access').GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) | ForEach-Object { $_.IdentityReference.Value } }); ConvertTo-Json -InputObject @($r)`,{paths:[dir,file]});
+ try {
+  // S-1-5-32-545 = grupo Usuários, no papel das contas do Codex.
+  ps.json(`$i=Get-Item -LiteralPath $d.dir -Force; $a=$i.GetAccessControl('Access'); $a.AddAccessRule([Security.AccessControl.FileSystemAccessRule]::new([Security.Principal.SecurityIdentifier]'S-1-5-32-545','Modify','ContainerInherit,ObjectInherit','None','Allow')); $i.SetAccessControl($a); $true | ConvertTo-Json`,{dir});
+  assert.ok(who().filter(s=>s==='S-1-5-32-545').length>=2,'a pasta e o arquivo ficaram abertos');
+  ps.json(ACL_SCRIPT+'$true | ConvertTo-Json',{paths:[dir,file]});
+  assert.ok(!who().includes('S-1-5-32-545'));assert.ok(who().length>=2);
+ } finally { rmSync(dir,{recursive:true,force:true}); }
+});
 test('PowerShell de verdade: o motivo chega ao texto do erro',{skip:process.platform!=='win32'},()=>{
  const ps=new PowerShell();
  assert.throws(()=>ps.json("throw 'Task collision'",{}),/Task collision, /);

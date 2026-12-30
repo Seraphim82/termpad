@@ -11,8 +11,7 @@ type Execute = (file: string, args: string[], options: { encoding: 'utf8'; input
 export const PS_PREFIX = `$ErrorActionPreference='Stop'; trap { [Console]::Error.WriteLine('TPERR:'+$_.FullyQualifiedErrorId+':'+$_.InvocationInfo.ScriptLineNumber); exit 1 } [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false); $reader=[IO.StreamReader]::new([Console]::OpenStandardInput(),[Text.UTF8Encoding]::new($false)); $d=($reader.ReadToEnd() | ConvertFrom-Json);\n`;
 export function encoded(script: string): string { return Buffer.from(script, 'utf16le').toString('base64'); }
 /**
- * Prazo de cada passo. Com a máquina calma leva 1 a 2 s; logo depois de copiar o programa, com o antivírus
- * examinando tudo em 2 núcleos, 6 s não bastaram uma vez (2026-12-30) e a atualização voltou atrás.
+ * Prazo de cada passo. Medido numa máquina de 2 núcleos: 1,6 s calma e 4,2 s com quatro ao mesmo tempo; 6 s ficavam perto demais.
  */
 export const POWERSHELL_TIMEOUT_MS = 20_000;
 /** Motivo curto de uma falha: só o código do erro, com caracteres simples. */
@@ -60,7 +59,12 @@ function Identity($pidValue) {
 }
 `;
 export const QUERY_PROCESS = IDENTITY_FUNCTION + `ConvertTo-Json -Compress -InputObject (Identity $d.pid)`;
-/** A new DACL, protected against inheritance, grants only the current account. No translated names. */
+/**
+ * A new DACL, protected against inheritance, grants only the current account. No translated names.
+ * `SetAccessControl` grava só as permissões; o `Set-Acl` do PowerShell 5.1 exige privilégio de administrador quando a
+ * pasta já estava fechada, e a atualização falhava. Quem abre a pasta: a proteção do Codex no Windows dá às contas
+ * dela permissão em tudo dentro da pasta onde ele roda, inclusive `~/.termpad`, onde fica a chave (2026-12-30).
+ */
 export const ACL_SCRIPT = `
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
 $allowed=@($sid.Value,'S-1-5-18','S-1-5-32-544')
@@ -78,7 +82,7 @@ foreach ($path in $d.paths) {
    $acl=[Security.AccessControl.FileSecurity]::new()
    $rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','Allow')
   }
-  $acl.SetAccessRuleProtection($true,$false); $acl.AddAccessRule($rule); Set-Acl -LiteralPath $path -AclObject $acl
+  $acl.SetAccessRuleProtection($true,$false); $acl.AddAccessRule($rule); $item.SetAccessControl($acl)
  }
 }
 `;
