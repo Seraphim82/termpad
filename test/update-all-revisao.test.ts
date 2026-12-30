@@ -135,9 +135,9 @@ test("Linux sem versão nova: a próxima tentativa espera menos; com troca feita
   }
 });
 
-test("card de espera: 3 palavras por segundo, no mínimo 2 s", async () => {
+test("card de espera: 3 palavras por segundo, no mínimo 5 s", async () => {
   // @ts-expect-error módulo web sem tipos
   const { readMs, updateStartMessage } = await import("../public/update-all.js");
-  assert.deepEqual([readMs("Atualizando"), readMs("uma duas três quatro cinco seis"), readMs("a b c d e f g h i")], [2000, 2000, 3000]);
-  assert.equal(readMs(updateStartMessage(202, null)), 2000);
+  assert.deepEqual([readMs("Atualizando"), readMs("uma duas três quatro cinco seis"), readMs("palavra ".repeat(18))], [5000, 5000, 6000]);
+  assert.equal(readMs(updateStartMessage(202, null)), 5000);
 });

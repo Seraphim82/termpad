@@ -23,8 +23,8 @@ export function updateStartMessage(status, body) {
 }
 /** Enquanto atualiza, o botão fica apagado este tempo; depois a pessoa pode fechar e seguir. */
 export const PROGRESS_LOCK_MS = 20_000;
-/** Tempo para ler uma mensagem antes de trocá-la: 3 palavras por segundo, no mínimo 2 s (regra do usuário). @param {string} text */
-export const readMs = (text) => Math.max(2000, Math.ceil(text.trim().split(/\s+/).length / 3 * 1000));
+/** Tempo para ler uma mensagem antes de trocá-la: 3 palavras por segundo, no mínimo 5 s (o usuário testou e preferiu). @param {string} text */
+export const readMs = (text) => Math.max(5000, Math.ceil(text.trim().split(/\s+/).length / 3 * 1000));
 
 /** @param {(path: string, init?: RequestInit) => Promise<Response>} api */
 export function createUpdateAllUI(api) {

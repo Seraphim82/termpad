@@ -144,7 +144,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   servidor já na versão publicada; o serviço não reiniciou. 
   **Troca real provada no Linux de teste (2026-12-29, pacote montado para o teste, systemd de verdade):** pacote bom: 4,0 s do pedido ao fim, uns 0,3 s fora do ar;
   pacote quebrado de propósito: voltou sozinho em 6,3 s (uns 2,7 s fora do ar), arquivos iguais aos de antes. Token e avisos intactos nos dois. **Não provado:** a troca no Mac com o launchd.
-  **Ideias do usuário no teste (2026-12-29):** botão apagado em "Carregando…" até o servidor responder, card de espera pelo tempo de leitura (3 palavras por segundo, no mínimo 2 s), e textos sem susto na volta e na espera.
+  **Ideias do usuário no teste (2026-12-29):** botão apagado em "Carregando…" até o servidor responder, card de espera pelo tempo de leitura (3 palavras por segundo, no mínimo 5 s), e textos sem susto na volta e na espera.
   Sem versão nova no Linux, a espera entre pedidos cai de 60 para 10 s.
 
 ### 8. Acertos pequenos — 🟨
