@@ -26,9 +26,9 @@ function zoneOffset(at: number, zone: string): number {
   return Date.UTC(p.year!, p.month! - 1, p.day!, p.hour!, p.minute!) - Math.floor(at / 60_000) * 60_000;
 }
 
-/** "Dec 29 at 10:20pm (America/Sao_Paulo)" → instante. O texto não traz o ano: vale o mais perto de agora. */
+/** "Dec 29 at 10:20pm (America/Sao_Paulo)" ou "Dec 29, 10:20pm (…)", conforme a versão → instante. O texto não traz o ano: vale o mais perto de agora. */
 export function parseReset(text: string, now: number): number | null {
-  const m = /^([A-Z][a-z]{2}) (\d{1,2}) at (\d{1,2})(?::(\d{2}))?\s*(am|pm) \(([\w/+-]{1,40})\)$/i.exec(text.trim());
+  const m = /^([A-Z][a-z]{2}) (\d{1,2})(?: at|,) (\d{1,2})(?::(\d{2}))?\s*(am|pm) \(([\w/+-]{1,40})\)$/i.exec(text.trim());
   if (!m) return null;
   const month = MONTHS.indexOf(m[1]!.toLowerCase());
   const day = Number(m[2]), hour = Number(m[3]), minute = Number(m[4] ?? 0);

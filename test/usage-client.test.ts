@@ -118,3 +118,12 @@ test("consulta: filho que segura a saída morre no prazo, mesmo com o comando j�
     assert.equal(alive, false);
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
+
+test("Claude: formato visto no Linux, com vírgula e detalhes no meio da linha", () => {
+  const now = Date.parse("2026-12-30T02:00:00Z");
+  const result = "Current session: 10% used · 40m of 5h · resets Dec 30, 3:20am (America/Sao_Paulo)\nCurrent week (all models): 67% used · day 6 of 7 · resets Dec 31, 1pm (America/Sao_Paulo)";
+  assert.deepEqual(parseClaudeUsage(JSON.stringify({ type: "result", result }), now), [
+    { label: "5 h", usedPercent: 10, resetsAt: Date.parse("2026-12-30T06:20:00Z") },
+    { label: "7 dias", usedPercent: 67, resetsAt: Date.parse("2026-12-31T16:00:00Z") },
+  ]);
+});

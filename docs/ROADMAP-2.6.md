@@ -115,7 +115,9 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Feito (2026-12-29), no estilo "ilha dinâmica" sugerido pelo usuário:** três anéis ao lado do "online"; com o mouse em cima ou um toque, crescem e mostram uso,
   resto e renovação. `GET /api/usage` (`src/usage.ts`, `src/usage-claude.ts`), tela em `public/usage.js`. O Claude responde por `claude -p "/usage"`, sem modelo e sem gastar
   cota, sem carregar hooks nem configurações. O agy pergunta pela rede e leva de 2 a 10 s; guardado por 3 min (Claude, 5 min). Só consulta com a página à vista.
-  Provas: `test/usage.test.ts`, `test/usage-client.test.ts`, `test/usage-browser.ts`; números reais das três lidos no Mac. Falta: iPad e Linux.
+  Provas: `test/usage.test.ts`, `test/usage-client.test.ts`, `test/usage-browser.ts`; números reais das três lidos no Mac. Falta: iPad.
+  No Linux de teste (2026-12-29): Claude (que lá escreve a hora com vírgula) e Codex lidos. O agy fica "sem informação" porque só foi conectado por SSH, e ele guarda esse login à
+  parte: basta abrir o `agy` numa aba do TermPad e entrar uma vez.
 
 ### 6. Copiar o link inteiro — ✅ (pedido do usuário, 2026-12-27; aprovado no iPad com o Mac e o Linux em 2026-12-29)
 - Link comprido quebrado em várias linhas (como os de login das IAs): oferecer **Copiar inteiro** e **Abrir**, sem precisar selecionar.
