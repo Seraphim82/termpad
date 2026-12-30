@@ -135,7 +135,7 @@ export function bindUsage({ button, island, load, onPress }) {
     button.replaceChildren(...rows.map((r) => ring(r)));
     button.setAttribute("aria-label", usageSummary(rows));
     island.replaceChildren(...rows.map((r) => {
-      const line = span("usage-row");
+      const line = span(`usage-row ${r.agent}`);
       const body = span("usage-body");
       const head = span("usage-name", USAGE_AGENTS[r.agent]);
       if (r.readAt !== null) head.append(span("usage-read", `lido ${whenLabel(r.readAt, now)}`));
@@ -158,7 +158,7 @@ export function bindUsage({ button, island, load, onPress }) {
   /** Cresce a partir da pílula, sem sair da tela. */
   function place() {
     const b = button.getBoundingClientRect();
-    const width = Math.min(420, window.innerWidth - 16);
+    const width = Math.min(440, window.innerWidth - 16);
     const left = Math.min(Math.max(8, b.right - width), window.innerWidth - width - 8);
     island.style.width = `${width}px`;
     island.style.left = `${left}px`;
