@@ -48,6 +48,7 @@ Se a energia cair, a IA reinicia sem saber o que faltava. Por isso:
 **Feito (30/12), falta o iPad:** `src/marks.ts`, `test/marks.test.ts`, `test/marks-browser.ts` (Chrome).
 - Simulador: app encerrado à força no meio da marcação; ao reabrir, voltaram o traço, o texto e o código. Sem IA: recusa e guarda. Depois de enviar: site recarregado.
 - Testes passaram no Mac, no Linux e no Windows. Revisão do Codex: seis achados corrigidos.
+- Terceira revisão do Codex (30/12): cada imagem nova tem nome próprio, então falhar ao gravar a ficha não troca a foto; aprovar limpa também o que uma queda deixou para trás.
 - Limite no Windows: o Node não garante, no instante da queda, o nome de um arquivo recém-gravado; o conteúdo é garantido.
 - Limite: site aberto pelo 🔌; PDF e imagem não entram.
 
@@ -61,5 +62,7 @@ IA administradora, painel 🤖 único, arquivos entre sistemas e tela dividida e
 **Feito (30/12, Codex; revisão e provas do Claude):** `src/package-inventory.ts`, `src/package-preserve.ts`.
 - Provado no Linux com o serviço de verdade: arquivos em subpastas, permissão, link e pasta vazia voltaram ao lugar; o arquivo do TermPad editado e o de mesmo
   nome ficaram em `termpad-anterior`; um pacote quebrado voltou sozinho à versão anterior, com os arquivos e a chave.
-- No Windows passaram os testes; a troca com a tarefa agendada de verdade ainda não foi repetida com esta versão. Mac: sem prova com um `.pkg` real.
+- ✅ Windows 11 real, com a tarefa agendada e o pacote montado da `aa27ec4` (30/12): 3.0.0 → 3.1.0 em 33 s; pacote quebrado de propósito → a anterior voltou sozinha em 44 s; pacote bom → 3.1.0 em 30 s. Mesma chave nas três; no atualizador novo, uma nota numa subpasta ficou no lugar.
+- Saindo da 3.0.0, quem atualiza ainda é o atualizador antigo: arquivos em subpastas vão para a pasta `-anterior` ao lado, sem se perder.
+- Mac: o instalador passou nos Macs limpos do GitHub (Apple Silicon e Intel); a troca de versão por `.pkg` ainda não foi provada num Mac real.
 - Limite: quem troca da 3.0.0 para a 3.1.0 ainda usa o atualizador da 3.0.0. A proteção vale a partir da atualização seguinte.

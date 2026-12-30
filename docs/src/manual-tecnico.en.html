@@ -23,7 +23,7 @@
     <div class="card kv"><div class="k">Runtime</div><div class="v">Node.js ≥ 23.6</div></div>
     <div class="card kv"><div class="k">TypeScript</div><div class="v">Zero-Build ESM</div></div>
     <div class="card kv"><div class="k">iPadOS App</div><div class="v">SwiftUI + WebKit</div></div>
-    <div class="card kv"><div class="k">Verification</div><div class="v">1484 Tests + CI</div></div>
+    <div class="card kv"><div class="k">Verification</div><div class="v">1486 Tests + CI</div></div>
   </div>
 
   <h2 class="mt">1. Design Principles</h2>
@@ -176,13 +176,13 @@
       <li><code>AGENTS.md</code>: never commit a personal <code>DEVELOPMENT_TEAM</code> or bundle ID.</li></ul></div>
   </div>
 
-  <h2 class="mt">10. Test Discipline (1484/1484 Green)</h2>
+  <h2 class="mt">10. Test Discipline (1486/1486 Green)</h2>
   <p class="lead" style="margin-bottom:2.5mm">The <code>AGENTS.md</code> rule: the code passes the test, never the test the code. Every fix comes with a test that fails before and passes after.</p>
 <div class="code-block">$ npm run verify        <span class="cm"># all below + e2e with a real zsh + Swift in 3 time zones + iOS build (as in CI)</span>
 $ npm run check
   1. tsc --noEmit                   <span class="cm"># strict in src/ and test/</span>
   2. node --check public/*.js       <span class="cm"># syntax of the client's ESM modules</span>
-  3. node --test test/*.test.ts     <span class="cm"># 162 suites · 1484 tests (HTTP/WS, security, E2E and Swift logic)</span></div>
+  3. node --test test/*.test.ts     <span class="cm"># 162 suites · 1486 tests (HTTP/WS, security, E2E and Swift logic)</span></div>
 
   <div class="footer"><span>termpad v3.1.0 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">install</a> · MIT</span><span>Page 4 of 6</span></div>
 </section>

@@ -169,3 +169,35 @@ test("trocar a imagem por outra de outro tipo: a antiga só sai depois de a fich
   assert.equal(readFileSync(store.imagePath("aaaaaaaa")!, "utf8"), "nova");
   assert.equal(existsSync(old), false);
 });
+
+test("imagem nova do mesmo tipo: se a ficha não gravar, a tela guardada continua com a foto antiga", () => {
+  const { dir, store, add } = setup();
+  add("aaaaaaaa");
+  const folder = join(store.root, store.list()[0]!.key);
+  const again = () => {
+    writeFileSync(join(dir, "nova.jpg"), "nova");
+    return store.save({ session: "s", id: "aaaaaaaa", image: "nova.jpg", note: "", page: "", screen: "", mode: "fix" }, join(dir, "nova.jpg"), "/projetos/Loja Ação");
+  };
+  (store as unknown as { writeMeta: () => void }).writeMeta = () => { throw new Error("disco cheio"); };
+  assert.throws(again, /disco cheio/);
+  assert.equal(readFileSync(store.imagePath("aaaaaaaa")!, "utf8"), "imagem aaaaaaaa");
+  assert.deepEqual(store.list()[0]!.marks.map((m) => [m.note, m.sends]), [["preço apagado", 1]]);
+  // Aprovar agora limpa também o que ficou do envio interrompido.
+  delete (store as unknown as { writeMeta?: () => void }).writeMeta;
+  assert.equal(store.approve("aaaaaaaa", 1), "ok");
+  assert.equal(existsSync(folder), false);
+});
+
+test("queda depois da ficha e antes de tirar a imagem antiga: aprovar limpa as duas", () => {
+  const { dir, store, add } = setup();
+  add("aaaaaaaa");
+  const folder = join(store.root, store.list()[0]!.key);
+  (store as unknown as { writeIndex: () => void }).writeIndex = () => { throw new Error("energia caiu"); };
+  writeFileSync(join(dir, "nova.png"), "nova");
+  assert.throws(() => store.save({ session: "s", id: "aaaaaaaa", image: "nova.png", note: "", page: "", screen: "", mode: "fix" }, join(dir, "nova.png"), "/projetos/Loja Ação"), /energia caiu/);
+  const back = new MarkStore(dir);
+  assert.equal(readFileSync(back.imagePath("aaaaaaaa")!, "utf8"), "nova");
+  assert.ok(existsSync(join(folder, "marcacao-aaaaaaaa.jpg")), "a antiga ficou para trás");
+  assert.equal(back.approve("aaaaaaaa", 2), "ok");
+  assert.equal(existsSync(folder), false);
+});

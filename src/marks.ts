@@ -81,7 +81,7 @@ function isFile(path: string): boolean {
 function parseMark(raw: unknown, id: string): Mark | null {
   const m = raw as Partial<Mark> | null;
   if (!m || typeof m !== "object" || m.id !== id || (m.mode !== "fix" && m.mode !== "review")) return null;
-  if (typeof m.image !== "string" || !OURS.test(m.image) || !Number.isSafeInteger(m.sends) || m.sends! < 0 || m.sends! > 10_000 || !m.image.startsWith(`marcacao-${id}.`) || !Number.isFinite(m.at)) return null;
+  if (typeof m.image !== "string" || !OURS.test(m.image) || !Number.isSafeInteger(m.sends) || m.sends! < 0 || m.sends! > 10_000 || !m.image.startsWith(`marcacao-${id}`) || !Number.isFinite(m.at)) return null;
   for (const k of ["note", "page", "screen", "cwd"] as const) if (typeof m[k] !== "string") return null;
   return { id, mode: m.mode, note: m.note!, page: m.page!, screen: m.screen!, image: m.image, cwd: m.cwd!, at: m.at!, sends: m.sends!, approved: m.approved === true };
 }
@@ -135,6 +135,8 @@ export function markIndex(marks: Mark[], dir: string): string {
   ].join("\n");
 }
 
+/** Cada envio com imagem nova tem o seu nome: gravar por cima trocaria a foto antes de a ficha saber. */
+const imageName = (id: string, send: number, ext: string) => `marcacao-${id}${send > 1 ? `-${send}` : ""}${ext}`;
 const docName = (m: Mark) => `marcacao-${m.id}-${m.sends}.md`;
 
 export class MarkStore {
@@ -199,7 +201,7 @@ export class MarkStore {
     if (isFile(uploaded)) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       if (!isRealDir(this.root) || !isRealDir(dir)) throw new Error("A pasta das marcações é um atalho");
-      image = `marcacao-${id}${/\.png$/i.test(uploaded) ? ".png" : ".jpg"}`;
+      image = imageName(id, (old?.mark.sends ?? 0) + 1, /\.png$/i.test(uploaded) ? ".png" : ".jpg");
       const fd = openSync(uploaded, "r+");
       try { fsyncSync(fd); } finally { closeSync(fd); }
       renameSync(uploaded, join(dir, image));
@@ -254,10 +256,13 @@ export class MarkStore {
     return "ok";
   }
 
-  /** Só os arquivos que a ficha desta tela conhece; a ficha sai por último. */
+  /**
+   * Só os nomes que esta tela pode ter gerado, até o envio seguinte ao da ficha: uma queda no meio dele deixa imagem ou pedido
+   * que a ficha ainda não conhece. A ficha sai por último.
+   */
   private erase(dir: string, m: Mark): void {
-    const docs = Array.from({ length: m.sends }, (_, i) => docName({ ...m, sends: i + 1 }));
-    for (const n of [m.image, ...docs, `marcacao-${m.id}.json`]) rmSync(join(dir, n), { force: true });
+    const made = Array.from({ length: m.sends + 1 }, (_, i) => [docName({ ...m, sends: i + 1 }), imageName(m.id, i + 1, ".jpg"), imageName(m.id, i + 1, ".png")]).flat();
+    for (const n of [m.image, ...made, `marcacao-${m.id}.json`]) rmSync(join(dir, n), { force: true });
   }
 
   private keyFor(cwd: string): string {
