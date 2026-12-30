@@ -15,6 +15,7 @@
  * (~/termpad-drives) e a própria pasta do projeto (o comando para isso é mostrado no fim).
  */
 import { WindowsService, windowsConfigPath } from "./service-windows.ts";
+import { setUserPath } from "./windows-path.ts";
 import { tr } from "./idioma.ts";
 import { execFileSync } from "node:child_process";
 import { existsSync, rmSync } from "node:fs";
@@ -228,6 +229,11 @@ async function main(yes: boolean): Promise<void> {
     }
   }
 
+  if (process.platform === "win32") {
+    try {
+      if (setUserPath(projectDir, false)) console.log(tr("✅ Comando termpad removido.", "✅ termpad command removed."));
+    } catch { console.log(tr("⚠️ Não deu para tirar a pasta do termpad do PATH da sua conta.", "⚠️ Could not remove the termpad folder from your account's PATH.")); }
+  }
   if (process.platform !== "win32" && unlinkCommand(home, projectDir)) console.log(tr("✅ Comando termpad removido.", "✅ termpad command removed."));
 
   console.log(tr("\n=== No iPad ===", "\n=== On the iPad ==="));

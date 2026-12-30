@@ -72,15 +72,17 @@ export function hostProblem(alvo: Alvo, platform: string = process.platform, arc
  * funciona em qualquer janela). As marcas dos blocos em arquivos da pessoa ficam iguais, senão uma instalação não
  * reconheceria o bloco da outra.
  */
-export function packageText(text: string): string {
+export function packageText(text: string, windows = false): string {
+  const command = windows ? "termpad" : "~/termpad/termpad"; // no Windows, o instalador põe a pasta no PATH da conta
   return text
     .split("\n")
     .map((line) =>
       line.includes(":inicio (")
         ? line
         : line
-            .replace(/\bnpm run ([a-z]+(?::[a-z]+)?)/g, (all, name: string) => (Object.hasOwn(COMMANDS, name) ? `~/termpad/termpad ${name}` : all))
-            .replace(/\bnpm start\b/g, "~/termpad/termpad start"),
+            .replace(/\bnpm run ([a-z]+(?::[a-z]+)?)/g, (all, name: string) => (Object.hasOwn(COMMANDS, name) ? `${command} ${name}` : all))
+            .replace(/\bnpm start\b/g, `${command} start`)
+            .replaceAll("~/termpad/termpad", command),
     )
     .join("\n");
 }
@@ -185,7 +187,7 @@ async function assemble(projectDir: string, alvo: Alvo, work: string): Promise<s
   for (const f of files) {
     if (!/^(src|public|shell|ios)\/.*\.(ts|js|html|swift|sh|bash|zsh)$/.test(f)) continue;
     const before = readFileSync(join(app, f), "utf8");
-    const after = packageText(before);
+    const after = packageText(before, alvo === "win32-x64");
     if (after !== before) writeFileSync(join(app, f), after);
   }
 

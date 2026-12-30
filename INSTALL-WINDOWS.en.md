@@ -88,16 +88,16 @@ To sign in to Codex from the iPad, use `codex login --device-auth`: it shows an 
 
 ## Everyday commands
 
-Paste them in PowerShell on the computer or in a Termpad tab.
+Type them in PowerShell on the computer or in a Termpad tab. The installer adds its folder to your account's PATH; uninstalling removes it.
 
 | Command | What it does |
 |---|---|
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" qr` | Shows a new QR to connect the iPad |
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" status` | Tells whether Termpad is running |
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" update` | Downloads the newest version. Closes open tabs; if the new one does not start, the previous one comes back |
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" setup` | Opens the step 3 questions again |
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" token:rotate` | Changes the access token; every iPad must scan the QR again |
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" uninstall` | Uninstalls, after you confirm |
+| `termpad qr` | Shows a new QR to connect the iPad |
+| `termpad status` | Tells whether Termpad is running |
+| `termpad update` | Downloads the newest version. Closes open tabs; if the new one does not start, the previous one comes back |
+| `termpad setup` | Opens the step 3 questions again |
+| `termpad token:rotate` | Changes the access token; every iPad must scan the QR again |
+| `termpad uninstall` | Uninstalls, after you confirm |
 
 > Do not keep your own files in the Termpad folder: updating replaces the whole folder.
 

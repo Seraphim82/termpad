@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { detectIdioma } from "../src/idioma.ts";
+import { setUserPath, USER_PATH } from "../src/windows-path.ts";
 import { windowsStartCommand, windowsTailscaleHint } from "../src/setup.ts";
 
 const file = fileURLToPath(new URL("../install-windows.ps1", import.meta.url));
@@ -62,4 +63,15 @@ test("troca pela metade: a versão anterior nunca é apagada", () => {
 
 test("ligar à mão no Windows: comando do pacote, com o endereço escolhido e apóstrofo protegido", () => {
   assert.equal(windowsStartCommand("C:\\Users\\D'Ávila\\TermPad", "100.64.0.1"), "$env:TERMPAD_HOST='100.64.0.1'; & 'C:\\Users\\D''Ávila\\TermPad\\termpad.cmd' start");
+});
+
+test("PATH: só o da conta, sem expandir as outras entradas; pasta com ; não entra", () => {
+  const calls: any[] = [];
+  const ps = { json: (script: string, data: unknown) => { calls.push([script, data]); return true as any; } };
+  assert.equal(setUserPath("C:\\x\\TermPad", true, ps), true);
+  assert.equal(setUserPath("C:\\a;b", true, ps), false);
+  assert.deepEqual(calls, [[USER_PATH, { dir: "C:\\x\\TermPad", add: true }]]);
+  assert.match(USER_PATH, /CurrentUser/);
+  assert.match(USER_PATH, /DoNotExpandEnvironmentNames/);
+  assert.doesNotMatch(USER_PATH, /LocalMachine|'Machine'/);
 });

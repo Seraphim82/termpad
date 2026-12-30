@@ -6,7 +6,8 @@
 #   1. confere que é Windows de 64 bits (x64) e que a janela NÃO é de administrador;
 #   2. se você aceitar, baixa o pacote pronto da última versão (já traz o Node.js), confere o SHA-256 e testa;
 #   3. instala em %LOCALAPPDATA%\TermPad. Já existe? Troca só o programa; se der errado, a versão anterior volta;
-#   4. abre o instalador guiado, que pergunta cada passo e termina no QR.
+#   4. põe essa pasta no PATH da sua conta, para o comando termpad funcionar em qualquer janela;
+#   5. abre o instalador guiado, que pergunta cada passo e termina no QR.
 #
 # Não pede administrador e não muda antivírus, firewall nem a política de execução do PowerShell.
 # Pasta diferente: $env:TERMPAD_DIR = 'D:\TermPad' (antes da linha).
@@ -145,7 +146,13 @@ function Install-TermPad {
       try { & $node '--input-type=module' '-e' $clean; $work = $null } finally { Pop-Location; Remove-Item Env:TP_DIR, Env:TP_WORK }
     }
 
-    $command = "& `"$dir\termpad.cmd`""
+    # O comando termpad em qualquer janela nova; e nesta, sem precisar reabrir.
+    $env:TP_DIR = $dir
+    $path = "const m = await import('./src/windows-path.ts'); m.setUserPath(process.env.TP_DIR, true)"
+    $command = 'termpad'
+    if ((Quiet $node @('--input-type=module', '-e', $path) $dir) -ne 0) { $command = "& `"$dir\termpad.cmd`"" }
+    elseif (($env:Path -split ';') -notcontains $dir) { $env:Path = $env:Path.TrimEnd(';') + ';' + $dir }
+    Remove-Item Env:TP_DIR
     Write-Host ''
     Say "Mostrar um QR novo:     $command qr" "Show a new QR:      $command qr"
     Say "Para atualizar depois:  $command update" "To update later:    $command update"

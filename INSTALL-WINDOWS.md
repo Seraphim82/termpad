@@ -88,16 +88,16 @@ Para entrar na conta do Codex pelo iPad, use `codex login --device-auth`: ele mo
 
 ## Comandos do dia a dia
 
-Cole no PowerShell do computador ou numa aba do Termpad.
+Escreva no PowerShell do computador ou numa aba do Termpad. O instalador põe a pasta dele no PATH da sua conta; a desinstalação tira.
 
 | Comando | O que faz |
 |---|---|
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" qr` | Mostra um QR novo para conectar o iPad |
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" status` | Diz se o Termpad está rodando |
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" update` | Baixa a versão mais nova. Fecha as abas abertas; se a nova não ligar, a anterior volta |
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" setup` | Abre as perguntas do passo 3 de novo |
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" token:rotate` | Troca a senha de acesso; todo iPad precisa ler o QR de novo |
-| `& "$env:LOCALAPPDATA\TermPad\termpad.cmd" uninstall` | Desinstala, depois de confirmar |
+| `termpad qr` | Mostra um QR novo para conectar o iPad |
+| `termpad status` | Diz se o Termpad está rodando |
+| `termpad update` | Baixa a versão mais nova. Fecha as abas abertas; se a nova não ligar, a anterior volta |
+| `termpad setup` | Abre as perguntas do passo 3 de novo |
+| `termpad token:rotate` | Troca a senha de acesso; todo iPad precisa ler o QR de novo |
+| `termpad uninstall` | Desinstala, depois de confirmar |
 
 > Não guarde arquivos seus na pasta do Termpad: atualizar troca a pasta inteira.
 
