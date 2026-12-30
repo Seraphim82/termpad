@@ -101,6 +101,7 @@ import {
   statusLabel,
   unreviewedPaths,
 } from "./git.js?v=__VERSION__";
+import { bindUsage } from "./usage.js?v=__VERSION__";
 import { MAX_LINK_ROWS, doubtIfCut, isLocalLogin, linksOnRow, rowText } from "./links.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
 import { awayDetail, awayRows, leaveMark, MIN_AWAY_MS, parseMark as parseAwayMark } from "./away.js?v=__VERSION__";
@@ -1033,6 +1034,7 @@ function connectTab(tab) {
     } else if (msg.t === "ag") {
       updateAgents(msg.s);
       void checkAway(); // conexão de volta: tenta o resumo que a rede ainda não deixou buscar
+      usage.refresh();
     } else if (msg.t === "n") {
       const quiet = pushShows(tab);
       tab.pushNext = false;
@@ -5100,6 +5102,13 @@ document.addEventListener("visibilitychange", () => {
       connectTab(tab);
     }
   }
+});
+
+const usage = bindUsage({
+  button: /** @type {HTMLElement} */ (document.getElementById("usage-btn")),
+  island: /** @type {HTMLElement} */ (document.getElementById("usage-island")),
+  load: () => (token ? apiFetch("/api/usage") : Promise.reject(new Error("sem token"))),
+  onPress,
 });
 
 statusEl.addEventListener("click", () => {

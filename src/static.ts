@@ -53,6 +53,8 @@ export const ROUTES: Readonly<Record<string, StaticFile>> = {
   "/awake.js": { path: join(publicDir, "awake.js"), type: "text/javascript; charset=utf-8" },
   // Responder na aba a agentes sem integração (lógica pura; a tela fica em app.js).
   "/symbols.js": { path: join(publicDir, "symbols.js"), type: "text/javascript; charset=utf-8" },
+  // Relógio de uso das IAs (pílula ao lado do "online" que se expande).
+  "/usage.js": { path: join(publicDir, "usage.js"), type: "text/javascript; charset=utf-8" },
   "/redeploy.js": { path: join(publicDir, "redeploy.js"), type: "text/javascript; charset=utf-8" },
   "/reply.js": { path: join(publicDir, "reply.js"), type: "text/javascript; charset=utf-8", template: true },
   // Cartão "Como você quer trabalhar?" (lógica pura; a tela fica em app.js).

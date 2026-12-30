@@ -20,6 +20,7 @@
     <div id="tab-list" role="tablist"></div>
     <div id="tab-tools" aria-label="Aparência">
       <button id="conn" type="button" role="status" aria-live="polite" class="connecting" title="Conectando ao Mac…"><span class="conn-dot" aria-hidden="true"></span><span id="conn-text">conectando</span></button>
+      <button id="usage-btn" type="button" hidden aria-label="Uso das IAs" title="Uso das IAs" aria-expanded="false" aria-controls="usage-island"></button>
       <button id="notify-btn" type="button" aria-label="Avisos das IAs no iPad: desligados" title="Avisos das IAs no iPad">🔕</button>
       <button id="search-btn" type="button" aria-label="Buscar no terminal" title="Buscar no terminal (Cmd+F / Ctrl+Shift+F)">⌕</button>
       <button id="split-btn" type="button" aria-label="Dividir tela" title="Dividir tela (Cmd+\ / Ctrl+Shift+\)">◫</button>
@@ -41,6 +42,7 @@
     <button type="button" id="update-reload">Recarregar</button>
     <button type="button" id="update-close" aria-label="Agora não" title="Agora não">×</button>
   </div>
+  <div id="usage-island" role="region" aria-label="Uso das IAs"></div>
   <div id="term"></div>
   <div id="status" hidden></div>
   <!-- Item 11: o iOS só deixa gravar na área de transferência num toque; a seleção feita com o dedo é copiada aqui. -->

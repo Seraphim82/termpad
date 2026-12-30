@@ -179,6 +179,70 @@ body {
 @keyframes conn-pulse { 50% { opacity: 0.35; } }
 @media (max-width: 600px) { #conn-text { display: none; } }
 
+/* Uso das IAs: pílula com um anel por IA; a ilha cresce a partir dela. */
+#tab-tools #usage-btn { display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; }
+#tab-tools #usage-btn[hidden] { display: none; }
+.usage-ring {
+  --c: #f0a35e;
+  flex: 0 0 auto;
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 14px;
+  height: 14px;
+}
+.usage-ring.codex { --c: #4fd6e8; }
+.usage-ring.agy { --c: #7aa2ff; }
+.usage-ring.full { --c: #ff5f57; }
+.usage-ring::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(var(--c) calc(var(--p) * 1%), #3a3a3a 0);
+  -webkit-mask: radial-gradient(closest-side, transparent 66%, #000 70%);
+  mask: radial-gradient(closest-side, transparent 66%, #000 70%);
+}
+.usage-ring.none::before { background: none; border: 1px dashed #777; -webkit-mask: none; mask: none; box-sizing: border-box; }
+#usage-island {
+  position: fixed;
+  z-index: 34; /* abaixo dos pedidos de aprovação */
+  box-sizing: border-box;
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  overflow-y: auto;
+  border-radius: 24px;
+  background: #050505;
+  box-shadow: inset 0 0 0 1px #2c2c2c;
+  color: #e6e6e6;
+  font: 13px -apple-system, system-ui, sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  visibility: hidden;
+  clip-path: inset(0 var(--from-right, 0) calc(100% - var(--from-height, 38px)) var(--from-left, 0) round 19px);
+  transition: clip-path 0.28s cubic-bezier(0.3, 0, 0.2, 1), visibility 0s 0.28s;
+}
+#usage-island.open {
+  visibility: visible;
+  clip-path: inset(0 0 0 0 round 24px);
+  transition: clip-path 0.42s cubic-bezier(0.2, 1.25, 0.35, 1), visibility 0s;
+}
+#usage-island .usage-row { display: flex; align-items: center; gap: 14px; }
+#usage-island .usage-ring { width: 48px; height: 48px; }
+#usage-island .usage-ring::before {
+  -webkit-mask: radial-gradient(closest-side, transparent 80%, #000 83%);
+  mask: radial-gradient(closest-side, transparent 80%, #000 83%);
+}
+#usage-island .usage-ring.none::before { -webkit-mask: none; mask: none; }
+.usage-pct { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.usage-body { display: grid; gap: 3px; min-width: 0; }
+.usage-name { font-weight: 600; }
+.usage-read { margin-left: 8px; color: #8a8a8a; font-size: 11px; font-weight: 400; }
+.usage-window { color: #c4c4c4; font-size: 12px; font-variant-numeric: tabular-nums; }
+.usage-label { margin-right: 8px; color: #fff; }
+@media (prefers-reduced-motion: reduce) { #usage-island, #usage-island.open { transition: none; } }
+
 #tab-add {
   min-width: 40px;
   font-size: 20px !important;
