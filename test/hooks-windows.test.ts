@@ -86,13 +86,13 @@ test("hookCommand e termpadHookCommandFor no Windows: comando certo por IA com n
     `"${noSpaceNode}" "${winHook}" stop`,
   );
 
-  // 2) Codex (`cmd.exe /C "<command>"` via raw_arg no codex-rs): após o cmd.exe tirar o par externo do Codex, sobram os 2 caminhos entre aspas intactos!
+  // 2) Codex: PowerShell `-Command` numa conversa, `cmd.exe /C "<command>"` fora dela. Começar com aspas é erro no PowerShell (visto no
+  // Windows real com a 0.180: "hook exited with code 1"), então quem começa é o cmd.exe, pelo caminho completo e sem aspas.
   const codexApprove = cmdFor(CODEX_HOOK_EVENTS.PermissionRequest);
-  assert.equal(codexApprove, `"${winNode}" "${winHook}" approve codex`);
-  assert.equal(
-    simulateCmdSlashC(`"${codexApprove}"`),
-    `"${winNode}" "${winHook}" approve codex`,
-  );
+  const cmdExe = `${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\cmd.exe`;
+  assert.equal(codexApprove, `${cmdExe} /d /c call "${winNode}" "${winHook}" approve codex`);
+  assert.doesNotMatch(codexApprove, /^["&@]/);
+  assert.equal(simulateCmdSlashC(`"${codexApprove}"`), codexApprove);
 
   // 3) agy (`cmd /c` no Windows): funciona TANTO se o agy passar `cmd /c <cmd>` (sem aspas externas, 4 aspas)
   // QUANTO se passar `cmd /c "<cmd>"` (com aspas externas, 6 aspas)!
@@ -250,7 +250,7 @@ test("setupNotify e removeNotify no Windows: preservam Hookify (python3) e outro
   assert.equal(codexAfter.hooks.Stop[0].hooks[0].command, "python C:\\scripts\\aviso.py");
   assert.equal(
     codexAfter.hooks.PermissionRequest[0].hooks[0].command,
-    `"${winNode}" "${win32.join(winProject1, "src", "claude-hook.ts")}" approve codex`,
+    `${process.env.SystemRoot ?? "C:\\Windows"}\\System32\\cmd.exe /d /c call "${winNode}" "${win32.join(winProject1, "src", "claude-hook.ts")}" approve codex`,
   );
 
   const agyAfter = JSON.parse(readFileSync(agyFile, "utf8"));

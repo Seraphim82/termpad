@@ -169,7 +169,8 @@ function psWinQuote(s: string): string {
  * - Mac/Linux: shell POSIX (`sh -c`).
  * - Windows (`win32`): usa o `node.exe` do próprio TermPad no shell oficial de cada IA:
  *   - Claude Code (Git Bash): `"node.exe" "claude-hook.ts" <arg>`
- *   - Codex (`cmd.exe /C "<cmd>"` via `raw_arg`): `"node.exe" "claude-hook.ts" <arg>`
+ *   - Codex: roda no terminal da conversa (PowerShell `-Command` desde a 0.180; `cmd.exe /C "<cmd>"` sem conversa). Um caminho entre
+ *     aspas no começo é erro no PowerShell, e o `& '...'` dele é erro no `cmd`. Chamar o `cmd.exe` pelo caminho, com `call`, vale nos dois.
  *   - agy (`cmd /c`): `@"node.exe" "claude-hook.ts" <arg>` (`@` evita a remoção da 1ª e última `"` pelo `cmd /c` com 4 aspas)
  *   - Gemini CLI (PowerShell `-Command`): `& 'node.exe' 'claude-hook.ts' <arg>`
  */
@@ -190,7 +191,8 @@ export function hookCommand(
     return `@${cmdWinQuote(nodePath)} ${cmdWinQuote(hookPath)} ${arg}`;
   }
   if (agent === "codex") {
-    return `${cmdWinQuote(nodePath)} ${cmdWinQuote(hookPath)} ${arg}`;
+    const cmd = win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "cmd.exe");
+    return `${cmd} /d /c call ${cmdWinQuote(nodePath)} ${cmdWinQuote(hookPath)} ${arg}`;
   }
   return `${bashWinQuote(nodePath)} ${bashWinQuote(hookPath)} ${arg}`;
 }
@@ -467,7 +469,7 @@ export async function setupNotify(opts: NotifyCliOptions): Promise<void> {
     const codexAdded = addTermpadHooks(codexRead.data, commandFor, CODEX_HOOK_EVENTS);
     if (!codexAdded.changed) {
       log("✅ Os hooks do termpad já estavam instalados no Codex.");
-      log(`👉 ${CODEX_SHELL_HINT}`);
+      if (process.platform !== "win32") log(`👉 ${CODEX_SHELL_HINT}`);
     } else {
       log(`\nVou acrescentar (ou atualizar) 3 hooks em ${codexFile}:`);
       log(`  PermissionRequest → ${commandFor(CODEX_HOOK_EVENTS.PermissionRequest)}`);
@@ -481,7 +483,7 @@ export async function setupNotify(opts: NotifyCliOptions): Promise<void> {
         const backup = writeClaudeSettings(codexFile, codexAdded.settings, codexRead.existed);
         log(`✅ Hooks instalados no Codex.${backup ? ` Backup: ${backup}` : ""}`);
         log(`👉 ${CODEX_TRUST_HINT}`);
-        log(`👉 ${CODEX_SHELL_HINT}`);
+        if (process.platform !== "win32") log(`👉 ${CODEX_SHELL_HINT}`);
       }
     }
   }

@@ -162,6 +162,11 @@ O que fazer:
 
 ## Defeitos achados no caminho (corrigir antes de publicar)
 
+- iPad com o Windows, 2026-12-30: aprovados a troca pela linha única, a pergunta na aba nova, os blocos 📦 e o cartão de aprovação do Claude.
+- ✅ **Cartão do Codex não aparecia no Windows** ("hook exited with code 1", visto no iPad): o Codex 0.180 roda os avisos no PowerShell, e o
+  comando começava com aspas, que ali é erro. Agora começa pelo `cmd.exe`, que vale no PowerShell e no `cmd`. O ajuste do `codex:setup` também
+  não existia no Windows: as abas já abrem com ele quando os avisos do Codex estão ligados. Provado no Windows com um Codex de mentira; falta
+  com o de verdade, no iPad.
 - ⬜ **A primeira aba volta sem a pergunta** (relatado pelo usuário em 2026-12-30, nos três sistemas): depois de atualizar ou reiniciar
   o servidor e dar ⌘R, a aba que está na tela não mostra "Como você quer trabalhar?".
   - Como reproduzir: duas abas abertas, reiniciar o servidor, ⌘R, olhar a aba que aparece primeiro.

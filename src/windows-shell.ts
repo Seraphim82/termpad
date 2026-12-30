@@ -38,7 +38,7 @@ export const REFRESH_PATH = [
  */
 export const SHELL_MARKS = [
   "if ($global:__tpKey -match '^[0-9a-f]{32}$') { try {",
-  "$global:__tp = @{ k = $global:__tpKey; e = [string][char]27 + ']133;'; b = [string][char]7; run = $false; r = 0; read = $null; sw = $null; err = $null; prompt = $function:prompt };",
+  "$global:__tp = @{ k = $global:__tpKey; e = [string][char]27 + ']133;'; b = [string][char]7; run = $false; r = 0; code = 0; read = $null; sw = $null; err = $null; prompt = $function:prompt };",
   "function global:prompt {",
   // Erro novo do PowerShell = 1; sem erro novo, quem falhou foi um programa, e vale o código dele (que fica guardado do anterior).
   "$tpOk = $?; $tpCode = $global:LASTEXITCODE; $tp = $global:__tp; $tpEnd = ';k=' + $tp.k;",
@@ -50,12 +50,12 @@ export const SHELL_MARKS = [
   "if (([string]$tpLine).Trim()) {",
   "$tpCmd = [string]$tpLine; if ($tpCmd.Length -gt 2000) { $tpCmd = $tpCmd.Substring(0, 2000) };",
   "$tpCmd = [regex]::Replace($tpCmd, '[%;\\x00-\\x1f\\x7f-\\x9f]', { param($m) '%{0:X2}' -f [int][char]$m.Value });",
-  "$global:__tp.run = $true; $global:__tp.err = $global:Error[0]; $global:__tp.sw = [Diagnostics.Stopwatch]::StartNew();",
+  "$global:__tp.run = $true; $global:__tp.code = 0; $global:__tp.err = $global:Error[0]; $global:__tp.sw = [Diagnostics.Stopwatch]::StartNew();",
   "$Host.UI.Write($global:__tp.e + 'C;k=' + $global:__tp.k + ';cmd=' + $tpCmd + $global:__tp.b) };",
   "$tpLine } };",
   "$tpOut = '';",
   "if ($tp.run) { $tp.run = $false; $tpExit = 0;",
-  "if (-not $tpOk) { $tpExit = 1; if ([object]::ReferenceEquals($tp.err, $global:Error[0]) -and $tpCode -ge 1 -and $tpCode -le 255) { $tpExit = $tpCode } };",
+  "if (-not $tpOk) { $tpExit = 1; if ([object]::ReferenceEquals($tp.err, $global:Error[0]) -and $tpCode -ge 1 -and $tpCode -le 255) { $tpExit = $tpCode } } elseif ($tp.code -ge 1 -and $tp.code -le 255) { $tpExit = $tp.code };",
   "$tpOut = $tp.e + 'D;' + $tpExit + $tpEnd + ';ms=' + $tp.sw.ElapsedMilliseconds + $tp.b };",
   "$tpDir = ''; if ($PWD.Provider.Name -eq 'FileSystem') { $tpDir = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($PWD.ProviderPath)) };",
   "$Host.UI.Write($tpOut + $tp.e + 'A' + $tpEnd + ';r=' + $tp.r + ';d=' + $tpDir + $tp.b);",
@@ -65,6 +65,27 @@ export const SHELL_MARKS = [
   "if (-not $tpText) { $tpText = 'PS> ' };",
   "$tpText + $tp.e + 'B' + $tpEnd + $tp.b }",
   "} catch { } }; Remove-Variable __tpKey -Scope Global -ErrorAction SilentlyContinue",
+].join(" ");
+
+/**
+ * O mesmo ajuste de shell/termpad-codex.sh (lá está o porquê): `--no-daemon` e `approvals_reviewer=user`, para o cartão chegar à aba certa
+ * e quem responde ser a pessoa. Só age quando os avisos do Codex estão ligados. Um `codex` que a pessoa definiu no perfil continua dela.
+ */
+export const CODEX_TAB = [
+  "if (-not (Get-Command codex -CommandType Function,Alias -ErrorAction SilentlyContinue)) {",
+  "function global:codex {",
+  "$tpExe = Get-Command codex -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1;",
+  "if (-not $tpExe) { Write-Error 'codex: comando nao encontrado / command not found'; return };",
+  "$tpHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' };",
+  "$tpAdd = @(); $tpSub = 'agents','app','app-server','archive','completion','debug','delete','doctor','e','exec','exec-server','features','help','login','logout','mcp','plugin','queue','remote-control','review','sandbox','unarchive','update','-h','--help','-V','--version';",
+  "$tpOn = { param($f, $re) (Test-Path -LiteralPath $f -PathType Leaf) -and [bool](Select-String -LiteralPath $f -Pattern $re -Quiet) };",
+  "if (($tpSub -cnotcontains [string]$args[0]) -and ([string]$args[0] -notlike 'migrate-*') -and (& $tpOn (Join-Path $tpHome 'hooks.json') 'claude-hook\\.ts') -and ((& $tpExe --help 2>$null | Out-String) -match '--no-daemon')) {",
+  "$tpAll = $args -join [char]10;",
+  "if ($tpAll -notmatch '(?m)^--(no-daemon|remote)(=|$)') { $tpAdd += '--no-daemon' };",
+  "if (($tpAll -notmatch '(?m)approvals_reviewer|^--approve-for-me$|^--dangerously-bypass-approvals-and-sandbox$') -and -not (& $tpOn (Join-Path $tpHome 'config.toml') '^\\s*approvals_reviewer\\s*=')) { $tpAdd += '-c', 'approvals_reviewer=user' } };",
+  "if ($MyInvocation.ExpectingInput) { $input | & $tpExe @tpAdd @args } else { & $tpExe @tpAdd @args };",
+  // Dentro de uma função o `$?` de quem chamou fica certo: o código vai à parte para o bloco 📦.
+  "if ($global:__tp) { $global:__tp.code = $global:LASTEXITCODE } } }",
 ].join(" ");
 
 /** Tira a chave dos marcadores do ambiente antes de qualquer programa abrir, inclusive os do perfil da pessoa. */
@@ -82,5 +103,5 @@ export const LOAD_PROFILE = [
 
 /** Argumentos da aba. Outro shell escolhido em TERMPAD_SHELL (cmd, Git Bash) abre sem argumentos nossos. */
 export function windowsShellArgs(shell: string): string[] {
-  return isPowerShell(shell) ? ["-NoLogo", "-NoProfile", "-NoExit", "-Command", [TAKE_KEY, REFRESH_PATH, LOAD_PROFILE, SHELL_MARKS].join("; ")] : [];
+  return isPowerShell(shell) ? ["-NoLogo", "-NoProfile", "-NoExit", "-Command", [TAKE_KEY, REFRESH_PATH, LOAD_PROFILE, CODEX_TAB, SHELL_MARKS].join("; ")] : [];
 }

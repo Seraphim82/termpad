@@ -48,7 +48,12 @@ export function codexBlockInstalled(file: string): boolean {
   }
 }
 
-export async function setupCodexShell(o: CliOptions): Promise<number> {
+export async function setupCodexShell(o: CliOptions, platform: NodeJS.Platform = process.platform): Promise<number> {
+  if (platform === "win32") {
+    // No Windows as abas já abrem com o ajuste (CODEX_TAB em windows-shell.ts), sem mexer em arquivo da pessoa.
+    o.log("✅ No Windows não precisa: as abas novas do termpad já abrem o Codex assim quando os avisos dele estão ligados.");
+    return 0;
+  }
   const shell = o.shell ?? "zsh";
   const file = shell === "bash" ? bashrcPath(o.home) : zshrcPath(o.env, o.home);
   const script = codexScript(o.projectDir);

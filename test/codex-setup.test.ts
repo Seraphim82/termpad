@@ -103,12 +103,12 @@ test("setup e remove: bloco no fim, backup, sem repetir, e o arquivo volta ao qu
   writeFileSync(file, original);
   const log: string[] = [];
   const o = { env: {}, home, projectDir, yes: true, confirm: async () => false, log: (l: string) => void log.push(l) };
-  assert.equal(await setupCodexShell({ ...o, yes: false }), 0);
+  assert.equal(await setupCodexShell({ ...o, yes: false }, "darwin"), 0);
   assert.equal(readFileSync(file, "utf8"), original, "sem confirmar, nada muda");
-  assert.equal(await setupCodexShell(o), 0);
+  assert.equal(await setupCodexShell(o, "darwin"), 0);
   const once = readFileSync(file, "utf8");
   assert.ok(once.startsWith(original) && once.includes(CODEX_MARKS.start) && codexBlockInstalled(file));
-  assert.equal(await setupCodexShell(o), 0);
+  assert.equal(await setupCodexShell(o, "darwin"), 0);
   assert.equal(readFileSync(file, "utf8"), once);
   assert.equal(readdirSync(home).filter((f) => f.startsWith(".zshrc.")).length, 1, "um backup só");
   assert.equal(await removeCodexShell(o), 0);
@@ -119,11 +119,11 @@ test("setup e remove: bloco no fim, backup, sem repetir, e o arquivo volta ao qu
 test("setup no bash vai para o .bashrc; marcador quebrado não é regravado", async () => {
   const home = makeHome();
   const o = { env: {}, home, projectDir, yes: true, confirm: async () => true, log: () => {} };
-  assert.equal(await setupCodexShell({ ...o, shell: "bash" }), 0);
+  assert.equal(await setupCodexShell({ ...o, shell: "bash" }, "linux"), 0);
   assert.ok(codexBlockInstalled(join(home, ".bashrc")));
   const broken = `x\n${CODEX_MARKS.start}\n`;
   writeFileSync(join(home, ".zshrc"), broken);
-  assert.equal(await setupCodexShell(o), 1);
+  assert.equal(await setupCodexShell(o, "darwin"), 1);
   assert.equal(readFileSync(join(home, ".zshrc"), "utf8"), broken);
 });
 
@@ -131,4 +131,17 @@ test("desinstalador inclui o ajuste do Codex só quando ele existe", () => {
   const base = { isMac: true, hasServicePlist: false, tailscaleServeUrl: null, hooksInstalled: false, stateDirExists: true };
   assert.deepEqual(buildUninstallPlan({ ...base, codexShellInstalled: true }), ["codex", "state"]);
   assert.deepEqual(buildUninstallPlan(base), ["state"]);
+});
+
+test("codex:setup no Windows não mexe em arquivo: as abas já abrem com o ajuste", async () => {
+  const home = mkdtempSync(join(tmpdir(), "tp-codex-win-"));
+  try {
+    const lines: string[] = [];
+    const code = await setupCodexShell({ env: {}, home, projectDir: home, yes: true, confirm: async () => assert.fail("não pergunta"), log: (l) => lines.push(l) }, "win32");
+    assert.equal(code, 0);
+    assert.match(lines.join(" "), /No Windows não precisa/);
+    assert.deepEqual(readdirSync(home), []);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
+  }
 });

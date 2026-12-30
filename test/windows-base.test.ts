@@ -13,7 +13,7 @@ import { fixSpawnHelpers } from "../src/postinstall.ts";
 import { shellEnv } from "../src/pty.ts";
 import { isBlockedRelative, isUnsafeWindowsPath } from "../src/safe-path.ts";
 import { applyHostName } from "../src/static.ts";
-import { isPowerShell, LOAD_PROFILE, REFRESH_PATH, SHELL_MARKS, TAKE_KEY, windowsShell, windowsShellArgs } from "../src/windows-shell.ts";
+import { CODEX_TAB, isPowerShell, LOAD_PROFILE, REFRESH_PATH, SHELL_MARKS, TAKE_KEY, windowsShell, windowsShellArgs } from "../src/windows-shell.ts";
 
 const PS5 = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
 const PS7 = "C:\\Program Files\\PowerShell\\7\\pwsh.exe";
@@ -39,8 +39,8 @@ test("configuração no Windows ignora HOME e SHELL do Git Bash; no Mac e no Lin
 });
 
 test("texto passado ao PowerShell é fixo, sem aspas duplas nem quebra de linha", () => {
-  for (const text of [TAKE_KEY, REFRESH_PATH, LOAD_PROFILE, SHELL_MARKS]) assert.doesNotMatch(text, /["\r\n`]/);
-  assert.equal(windowsShellArgs(PS5).at(-1), [TAKE_KEY, REFRESH_PATH, LOAD_PROFILE, SHELL_MARKS].join("; "));
+  for (const text of [TAKE_KEY, REFRESH_PATH, LOAD_PROFILE, CODEX_TAB, SHELL_MARKS]) assert.doesNotMatch(text, /["\r\n`]/);
+  assert.equal(windowsShellArgs(PS5).at(-1), [TAKE_KEY, REFRESH_PATH, LOAD_PROFILE, CODEX_TAB, SHELL_MARKS].join("; "));
 });
 
 test("nome da aba: PowerShell 1, tratado como automático ao reabrir", () => {
@@ -119,6 +119,25 @@ test("PowerShell de verdade: a chave sai do ambiente antes do perfil, e o perfil
     assert.match(r.stdout, new RegExp(`chave=${key}`));
     assert.match(r.stdout, /sobra=False/);
     assert.match(r.stdout, /prompt=True/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("PowerShell de verdade: o codex da aba leva --no-daemon e approvals_reviewer=user só com os avisos ligados, e devolve o código dele", { skip: process.platform !== "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad codex & "));
+  try {
+    writeFileSync(join(dir, "codex.cmd"), '@if "%1"=="--help" (echo   --no-daemon& exit /b 0)\r\n@echo RECEBI[%*]\r\n@if "%1"=="exec" exit /b 5\r\n');
+    const env: Record<string, string | undefined> = { ...process.env, CODEX_HOME: dir };
+    for (const k of Object.keys(env)) if (k.toLowerCase() === "path") env[k] = `${dir};${env[k]}`;
+    const run = (line: string) => spawnSync(PS5, ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", `$global:__tp = @{ code = 0 }; ${CODEX_TAB}; ${line}; 'codigo=' + $global:__tp.code`], { encoding: "utf8", env }).stdout;
+    assert.match(run("codex"), /RECEBI\[\]/);
+    writeFileSync(join(dir, "hooks.json"), JSON.stringify({ command: "claude-hook.ts" }));
+    assert.match(run("codex -m x 'a b'"), /RECEBI\[--no-daemon -c approvals_reviewer=user -m x "a b"\]\s+codigo=0/);
+    assert.match(run("codex exec oi"), /RECEBI\[exec oi\]\s+codigo=5/);
+    assert.match(run("codex -c approvals_reviewer=auto_review"), /RECEBI\[--no-daemon -c approvals_reviewer=auto_review\]/);
+    writeFileSync(join(dir, "config.toml"), 'approvals_reviewer = "auto_review"\n');
+    assert.match(run("codex"), /RECEBI\[--no-daemon\]/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
