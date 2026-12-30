@@ -12,4 +12,5 @@
 
 ## Atualizar sem perder arquivos
 - Arquivos que você guardou dentro da pasta `termpad` não são mais apagados pela atualização por pacote.
+- Vale a partir da atualização seguinte à 3.1.0: a troca da 3.0.0 para a 3.1.0 ainda usa o atualizador antigo. Antes dela, tire da pasta `termpad` o que for seu.
 - O serviço para antes da troca e volta depois; se a versão nova não ligar, a anterior retorna.

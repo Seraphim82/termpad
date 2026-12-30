@@ -34,7 +34,7 @@ for (const windows of [false,true]) test(`inventory: nested personal files retur
   else await applyUpdate(p,w,healthy,l=>log.push(l));
   assert.equal(get(join(p,'src','personal','deep')),'notes');
   if(process.platform!=='win32') { assert.equal(lstatSync(join(p,'src','personal')).mode & 0o777,0o750); assert.equal(lstatSync(join(p,'src','personal','deep')).mode & 0o777,0o640); }
-  assert.equal(readlinkSync(join(p,'src','link')),'../external'); assert.equal(readlinkSync(join(p,'dangling')),'missing');
+  assert.equal(readlinkSync(join(p,'src','link')).replaceAll('\\','/'),'../external'); assert.equal(readlinkSync(join(p,'dangling')),'missing');
   assert.equal(get(join(p+'-anterior','collision')),'mine'); assert.equal(get(join(p+'-anterior','src','code')),'edited');
   assert.equal(existsSync(join(p+'-anterior','runtime')),false); assert.equal(existsSync(join(p,'__pycache__')),false);
   assert.ok(log.some(l=>l.includes(p+'-anterior'))); assert.equal(existsSync(w),false);
@@ -97,7 +97,7 @@ test('pacote.ts builds an offline Windows zip with a complete verifiable invento
   } finally { globalThis.fetch=originalFetch; Object.assign(NODE_SHA256, {'win32-x64':originalHash}); process.env.PATH=oldPath;rmSync(b,{recursive:true,force:true}); }
 });
 
-for (const entry of ['install.sh','install-linux.sh','instalador/mac/scripts/postinstall']) test(`${entry}: new payload restores personal files via package-install`,()=>world(async(p,w,b)=>{
+for (const entry of ['install.sh','install-linux.sh','instalador/mac/scripts/postinstall']) test(`${entry}: new payload restores personal files via package-install`,{skip:process.platform==='win32' && 'instalador de Mac/Linux'},()=>world(async(p,w,b)=>{
   const repo=process.cwd(), home=join(b,'home'), bin=join(b,'bin'), payload=join(b,'payload','termpad');
   mkdirSync(home); const dest=join(home,'termpad'); cpSync(p,dest,{recursive:true});
   put(join(dest,'pacote.json'),JSON.stringify({version:'3.1.0',commit:'a'.repeat(40),alvo:'darwin-x64'}));

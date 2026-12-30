@@ -30,9 +30,15 @@ Regras:
 7. Sair da IA e enviar: recusa clara, e a marcação fica.
 8. Girar o iPad com a tela congelada: o desenho continua no lugar.
 
-## 2. ⬜ Atualizar sem apagar arquivos da pessoa (achado do Codex na 3.0)
+## 2. ✅ Atualizar sem apagar arquivos da pessoa (achado do Codex na 3.0)
 `termpad update`, `install-linux.sh` e o `postinstall` do `.pkg` não podem apagar o que a pessoa guardou em `~/termpad`, nem trocar arquivos com o
 serviço ligado.
 
 ## Para depois, com conversa antes
 IA administradora, painel 🤖 único, arquivos entre sistemas e tela dividida entre sistemas.
+
+**Feito (30/12, Codex; revisão e provas do Claude):** `src/package-inventory.ts`, `src/package-preserve.ts`.
+- Provado no Linux com o serviço de verdade: arquivos em subpastas, permissão, link e pasta vazia voltaram ao lugar; o arquivo do TermPad editado e o de mesmo
+  nome ficaram em `termpad-anterior`; um pacote quebrado voltou sozinho à versão anterior, com os arquivos e a chave.
+- No Windows passaram os testes; a troca com a tarefa agendada de verdade ainda não foi repetida com esta versão. Mac: sem prova com um `.pkg` real.
+- Limite: quem troca da 3.0.0 para a 3.1.0 ainda usa o atualizador da 3.0.0. A proteção vale a partir da atualização seguinte.

@@ -100,7 +100,7 @@ test('Unix service stop adapters issue stop before confirming unloaded/inactive'
 });
 
 for (const entry of ['install.sh','install-linux.sh','instalador/mac/scripts/postinstall']) {
-  test(`${entry}: real shell/new runtime preserves nested collisions and edited shipped files`, () => world(async(p,_w,box)=>{
+  test(`${entry}: real shell/new runtime preserves nested collisions and edited shipped files`, {skip:process.platform==='win32' && 'instalador de Mac/Linux'}, () => world(async(p,_w,box)=>{
     rmSync(_w,{recursive:true});
     const home=dirname(p), bin=join(box,'bin'), payload=join(box,'payload','termpad');
     put(join(p,'pacote.json'),JSON.stringify({version:'3.0.0',commit:'a'.repeat(40),alvo:'darwin-x64'}));
@@ -155,7 +155,7 @@ test('Windows: linked manifest is preserved, not read as inventory', () => world
   assert.equal(get(join(box,'external-list')),'["src/same"]');
 }));
 
-test('Mac installer never delegates to the updater shipped before safe preservation', () => world(async(p,_w,box)=>{
+test('Mac installer never delegates to the updater shipped before safe preservation', {skip:process.platform==='win32' && 'instalador de Mac/Linux'}, () => world(async(p,_w,box)=>{
   put(join(p,'pacote.json'),'{}');
   put(join(p,'src','package-update.ts'),'old updater without preservation');
   put(join(p,'runtime','bin','node'),'#!/bin/sh\nexit 0\n',0o755);
@@ -166,7 +166,7 @@ test('Mac installer never delegates to the updater shipped before safe preservat
   assert.equal(r.stdout.trim(),'NEED-NEW-PAYLOAD');
 }));
 
-test('.pkg legacy: full backup and signing survive; configured service prevents an offline-only swap', () => world(async(p,_w,box)=>{
+test('.pkg legacy: full backup and signing survive; configured service prevents an offline-only swap', {skip:process.platform==='win32' && 'instalador de Mac/Linux'}, () => world(async(p,_w,box)=>{
   const home=dirname(p), bin=join(box,'bin'), payload=join(box,'legacy','termpad');
   put(join(p,'pacote.json'),'{"version":"old"}');
   put(join(p,'ios','Config','Local.xcconfig'),'owner signing');
