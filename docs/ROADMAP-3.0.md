@@ -174,8 +174,9 @@ O que fazer:
   dada de propósito numa pasta de teste; falta ver com o Codex de verdade. Não impede que a pasta fique aberta por alguns segundos.
 - ✅ **HTTPS do Tailscale no Windows** (2026-12-30): ligado por `termpad setup`, sem administrador; certificado válido e aba aberta pelo endereço novo.
   O primeiro acesso demorou mais de 24 s, até o certificado ficar pronto. No iPad: conectado pelo QR novo, e o TP Avisos recebeu o teste do Windows.
-- ⬜ **TP Avisos mostra dois "Mac (macbook-air-de-luis)" iguais** (visto no iPad): dois servidores no mesmo computador, em portas diferentes, ficam
-  com o mesmo nome na lista. Mostrar também a porta quando o nome repetir.
+- ✅ **TP Avisos mostrava dois "Mac (macbook-air-de-luis)" iguais** (visto no iPad): dois servidores no mesmo computador, em portas diferentes, ficam
+  com o mesmo nome na lista. Agora a porta aparece quando não é a comum; falta conferir no iPad.
+- ✅ **Aviso com o iPad bloqueado, no Windows, pelo TP Avisos:** conferido no iPad. Com o app parado no Mac, o toque abriu o TermPad já no Windows.
 - ⏸ **Tocar no aviso do ntfy abre o ntfy, não o TermPad:** não será corrigido agora. Decisão do usuário em 2026-12-30: não vai usar o ntfy; o
   caminho é o "TP Avisos", que já abre o TermPad no computador certo e no Windows depende do HTTPS do Tailscale. Se voltar: campo `click` do ntfy
   com `termpad://abrir`.
