@@ -7,7 +7,7 @@
 <p align="center"><b>Português</b> · <a href="./README.en.md">English</a></p>
 
 <p align="center">
-  <strong>Terminal de nível app nativo no iPad conectado ao shell real do seu Mac ou Linux.</strong><br>
+  <strong>Terminal de nível app nativo no iPad conectado ao shell real do seu Mac, Linux ou Windows.</strong><br>
   Rode <code>claude</code>, <code>agy</code>, <code>git</code>, servidores dev e tudo mais — de casa ou da rua via Tailscale.
 </p>
 
@@ -115,6 +115,21 @@ curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install-lin
 - HTTPS do Tailscale e liberar portas pelo `🔌` pedem permissão uma vez: `sudo tailscale set --operator=$USER`. Isso dá à sua conta o controle do Tailscale dessa máquina.
 - Os blocos de comando (`📦`) funcionam no zsh e no bash 5+. No bash, um comando repetido em seguida ou começado por espaço não vai para o histórico (`HISTCONTROL=ignoreboth`, padrão do Ubuntu) e o card aparece sem o texto dele.
 - Só no Mac: `caffeinate` (o termpad não impede o Linux de dormir), instalar o app do iPad (`ios:deploy`) e a janela do QR Code (no Linux ele sai no terminal).
+
+### Servidor no Windows
+
+> Passo a passo do zero: **[INSTALL-WINDOWS.md](./INSTALL-WINDOWS.md)**
+
+Windows 10 ou 11 de 64 bits (x64; testado no Windows 11). No PowerShell normal, sem administrador:
+
+```powershell
+irm https://raw.githubusercontent.com/Seraphim82/termpad/main/install-windows.ps1 | iex
+```
+
+- Ele baixa um pacote pronto, com o Node.js incluído, confere o SHA-256 e instala em `%LOCALAPPDATA%\TermPad`. Não muda antivírus, firewall nem a política de execução do PowerShell.
+- O termpad liga quando você **entra na sua conta** do Windows, e volta sozinho se cair.
+- As abas abrem no PowerShell, com os blocos de comando (`📦`) já ligados.
+- Ainda não funciona no Windows em ARM.
 
 ## Comandos
 
