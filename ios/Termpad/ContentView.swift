@@ -402,7 +402,7 @@ struct ContentView: View {
                 victim.cancelPreparedSwitch(); return
             }
             let action = SystemSwitchRules.request(sameSystem: false, saved: true, online: true,
-                hasUnsaved: confirmed ? false : latestRisk)
+                hasUnsaved: confirmed ? false : (victim.markPending ? true : latestRisk))
             if action == .confirm {
                 victim.cancelPreparedSwitch()
                 switchSource = source

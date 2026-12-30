@@ -10,6 +10,8 @@ final class PreviewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     @Published var failure: String?
     @Published var canGoBack = false
     @Published var frozen: UIImage?
+    /// Endereço no instante da foto: o site continua rodando por baixo e pode mudar de página.
+    private(set) var frozenURL: URL?
     @Published var hasDrawing = false
     let webView: WKWebView
     let canvas = PKCanvasView()
@@ -51,17 +53,26 @@ final class PreviewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
 
     /// Congela o que está na tela.
     func freeze() async {
+        let address = webView.url
         guard let image = try? await webView.takeSnapshot(configuration: nil), image.size.width > 0 else {
             failure = "Não deu para fotografar esta página. Recarregue e tente de novo."
             return
         }
         canvas.drawing = PKDrawing()
         hasDrawing = false
+        frozenURL = address
         frozen = image
+    }
+
+    /// Só o último traço: o "desfazer" do sistema também mexeria no texto da anotação.
+    func undoStroke() {
+        guard !canvas.drawing.strokes.isEmpty else { return }
+        canvas.drawing.strokes.removeLast()
     }
 
     func unfreeze() {
         frozen = nil
+        frozenURL = nil
         canvas.drawing = PKDrawing()
         hasDrawing = false
     }
@@ -137,11 +148,14 @@ final class PreviewModel: NSObject, ObservableObject, WKNavigationDelegate, WKUI
     }
 
     private func ask(_ message: String, cancel: Bool, then: @escaping (Bool) -> Void) {
-        guard let root = webView.window?.rootViewController, root.presentedViewController == nil else { return then(false) }
+        guard var top = webView.window?.rootViewController else { return then(false) }
+        while let shown = top.presentedViewController, !shown.isBeingDismissed { top = shown }
+        // Só um aviso por vez: um site não pode empilhar janelas.
+        guard !(top is UIAlertController) else { return then(false) }
         let alert = UIAlertController(title: "O site diz", message: String(message.prefix(1_000)), preferredStyle: .alert)
         if cancel { alert.addAction(UIAlertAction(title: "Cancelar", style: .cancel) { _ in then(false) }) }
         alert.addAction(UIAlertAction(title: "OK", style: .default) { _ in then(true) })
-        root.present(alert, animated: true)
+        top.present(alert, animated: true)
     }
 }
 
@@ -183,6 +197,8 @@ struct PreviewView: View {
     @State private var sent = false
     @State private var message: String?
     @State private var confirmClose = false
+    /// Endereço que está aberto. Diferente do pedido: há uma marcação não enviada segurando a troca.
+    @State private var opened: URL?
     @FocusState private var writing: Bool
 
     private var hasWork: Bool { model.frozen != nil && (model.hasDrawing || !note.isEmpty) && !sent }
@@ -203,16 +219,22 @@ struct PreviewView: View {
             if model.frozen != nil { sendBar }
         }
         .background(Color(white: 0.08).ignoresSafeArea())
-        .onAppear { model.open(request.url, serverBaseURL: serverBaseURL) }
-        .onChange(of: request.url) { _, url in
-            reset()
-            model.open(url, serverBaseURL: serverBaseURL)
+        .onAppear { if opened == nil { openRequested() } }
+        .onChange(of: request.url) { _, _ in
+            if hasWork { message = "Você ainda não enviou esta marcação. Envie, ou toque em Voltar ao site para abrir o novo endereço." }
+            else { reset() }
         }
+        .onChange(of: hasWork) { _, pending in bridge.markPending = pending }
         .onChange(of: bridge.previewShown) { _, shown in if !shown { writing = false } }
         .confirmationDialog("Fechar e perder a marcação?", isPresented: $confirmClose, titleVisibility: .visible) {
             Button("Fechar", role: .destructive) { bridge.closePreview() }
             Button("Continuar marcando", role: .cancel) {}
         }
+    }
+
+    private var address: String {
+        let url = opened ?? request.url
+        return (url.host ?? "") + (url.port.map { ":\($0)" } ?? "")
     }
 
     private var topBar: some View {
@@ -222,10 +244,10 @@ struct PreviewView: View {
             if model.frozen == nil {
                 Button { model.webView.goBack() } label: { Image(systemName: "arrow.uturn.backward") }
                     .disabled(!model.canGoBack).accessibilityLabel("Página anterior")
-                Button { model.webView.url == nil ? model.open(request.url, serverBaseURL: serverBaseURL) : model.reload() } label: { Image(systemName: "arrow.clockwise") }
+                Button { model.webView.url == nil ? openRequested() : model.reload() } label: { Image(systemName: "arrow.clockwise") }
                     .accessibilityLabel("Recarregar site")
             }
-            Text(request.url.host.map { "\($0)\(request.url.port.map { ":\($0)" } ?? "")" } ?? "")
+            Text(address)
                 .font(.footnote.monospaced()).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity)
             if model.loading { ProgressView() }
@@ -233,7 +255,7 @@ struct PreviewView: View {
                 Button { Task { await model.freeze() } } label: { Label("Marcar", systemImage: "pencil.tip.crop.circle") }
                     .buttonStyle(.borderedProminent).disabled(model.loading || model.webView.url == nil)
             } else {
-                Button { model.canvas.undoManager?.undo() } label: { Image(systemName: "arrow.uturn.left") }
+                Button { model.undoStroke() } label: { Image(systemName: "arrow.uturn.left") }
                     .disabled(!model.hasDrawing).accessibilityLabel("Desfazer traço")
                 Button { model.canvas.drawing = PKDrawing() } label: { Image(systemName: "trash") }
                     .disabled(!model.hasDrawing).accessibilityLabel("Limpar traços")
@@ -297,6 +319,12 @@ struct PreviewView: View {
         note = ""
         message = nil
         sent = false
+        if opened != request.url { openRequested() }
+    }
+
+    private func openRequested() {
+        opened = request.url
+        model.open(request.url, serverBaseURL: serverBaseURL)
     }
 
     private func send(_ mode: String) {
@@ -313,7 +341,7 @@ struct PreviewView: View {
         sending = true
         message = nil
         let info = ["session": request.session, "note": note, "mode": mode,
-                    "page": (model.webView.url ?? request.url).absoluteString, "screen": "\(Int(size.width))x\(Int(size.height))"]
+                    "page": (model.frozenURL ?? opened ?? request.url).absoluteString, "screen": "\(Int(size.width))x\(Int(size.height))"]
         Task {
             let result = await bridge.sendMark(jpeg, info: info)
             sending = false

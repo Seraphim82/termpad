@@ -33,6 +33,8 @@ final class TerminalBridge: ObservableObject {
     /// Site aberto por cima do terminal (3.1). Escondido, continua vivo com a marcação.
     @Published private(set) var preview: PreviewRequest?
     @Published private(set) var previewShown = false
+    /// Marcação feita e ainda não enviada: fechar esta página pede confirmação.
+    var markPending = false
 
     func openPreview(_ request: PreviewRequest) {
         preview = request
@@ -47,6 +49,7 @@ final class TerminalBridge: ObservableObject {
 
     func closePreview() {
         preview = nil
+        markPending = false
         hidePreview()
     }
 

@@ -84,7 +84,31 @@ test("rascunho da pessoa, tecla no meio, IA que saiu ou pergunta que chegou: sem
   for (const { pty } of [draft, key, left, late]) assert.equal(pty.written.includes("\r"), false);
 });
 
-test("dois envios ao mesmo tempo na mesma aba: o segundo espera a vez", async () => {
+test("IA do npm (aparece como node) vale; um programa node qualquer, não", async () => {
+  for (const [args, want] of [["node /usr/local/bin/codex --model x", true], ["node servidor.js codex", false], ["", false]] as const) {
+    const pty = new AgentPty();
+    pty.process = "node";
+    const session = new Session(pty, { ttlMs: 60_000, scrollbackChars: 20_000, shellMarks: false, frontArgs: async () => args }, () => {});
+    const r = await sendMark(session, mark(), opts);
+    session.dispose();
+    assert.equal(r.ok, want, args);
+    assert.equal(pty.written.length > 0, want);
+  }
+});
+
+test("Windows: em `claude; cmd` a IA pode já ter saído, então nada é enviado", async () => {
+  for (const [cmd, want] of [["claude", true], ["claude; cmd", false], ["claude && bash", false], ["cmd", false]] as const) {
+    const pty = new AgentPty();
+    const session = new Session(pty, { ttlMs: 60_000, scrollbackChars: 20_000, shellMarks: true }, () => {});
+    pty.emit(`\x1b]133;C;k=${session.blocksNonce};cmd=${encodeURIComponent(cmd)}\x07`);
+    const r = await sendMark(session, mark(), opts);
+    session.dispose();
+    assert.equal(r.ok, want, cmd);
+    assert.equal(pty.written.length > 0, want);
+  }
+});
+
+test("dois envios ao mesmo tempo na mesma aba: o segundo é recusado, e depois a vez dele chega", async () => {
   const { session } = open();
   const [a, b] = await Promise.all([sendMark(session, mark(), opts), sendMark(session, mark(), opts)]);
   assert.deepEqual([a, b], [{ ok: true, started: true }, { ok: false, error: "busy" }]);
@@ -114,18 +138,27 @@ test("o código é reconhecido com cor, borda e quebra no meio, e não por acaso
 
 test("rota: exige a chave, recusa pedido ruim e entrega à aba certa", async () => {
   const ptys: AgentPty[] = [];
-  const srv = createServer({ token: "token-de-teste-marca-1234567890", uploadDir: dir, sessionTtlMs: 60_000, scrollbackChars: 20_000,
-    spawn: () => { const p = new AgentPty(); ptys.push(p); return p; } });
+  const srv = createServer({ token: "token-de-teste-marca-1234567890", notifyKey: "chave-de-aviso-marca-abcdef", uploadDir: dir, sessionTtlMs: 60_000, scrollbackChars: 20_000,
+    spawn: (_c, _r, _id, nonce) => {
+      const p = new AgentPty();
+      ptys.push(p);
+      // No Windows quem conta o programa da aba é o PowerShell, pelos marcadores.
+      if (process.platform === "win32") setImmediate(() => p.emit(`\x1b]133;C;k=${nonce};cmd=claude\x07`));
+      return p;
+    } });
   await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
   const base = `127.0.0.1:${(srv.http.address() as AddressInfo).port}`;
   const post = (body: unknown, token = "token-de-teste-marca-1234567890") =>
     fetch(`http://${base}/api/mark`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  const ws = new WebSocket(`ws://${base}/ws?token=token-de-teste-marca-1234567890`);
+  const sockets: WebSocket[] = [];
+  const tab = () => new Promise<string>((ok, no) => {
+    const ws = new WebSocket(`ws://${base}/ws?token=token-de-teste-marca-1234567890`);
+    sockets.push(ws);
+    ws.on("message", (d) => { const m = JSON.parse(String(d)); if (m.t === "s") ok(m.id); });
+    ws.on("error", no);
+  });
   try {
-    const session = await new Promise<string>((ok, no) => {
-      ws.on("message", (d) => { const m = JSON.parse(String(d)); if (m.t === "s" || m.t === "session") ok(m.id ?? m.d ?? m.session); });
-      ws.on("error", no);
-    });
+    const session = await tab();
     assert.equal((await post(mark({ session }), "errado")).status, 401);
     assert.equal((await post({ session })).status, 400);
     assert.equal((await post(mark({ session: "outra" }))).status, 404);
@@ -134,8 +167,25 @@ test("rota: exige a chave, recusa pedido ruim e entrega à aba certa", async () 
     const r = await post(mark({ session }));
     assert.deepEqual([r.status, await r.json()], [200, { started: true }]);
     assert.equal(readdirSync(dir).length, before + 1);
+
+    // A IA avisou que espera uma resposta: nada entra. Terminou e ficou parada: pode mandar.
+    const tell = async (kind: string, id = session) => {
+      const res = await fetch(`http://${base}/api/notify`, { method: "POST", headers: { Authorization: "Bearer chave-de-aviso-marca-abcdef", "Content-Type": "application/json" }, body: JSON.stringify({ kind, session: id, agent: "claude" }) });
+      assert.ok(res.ok, `${kind}: ${res.status}`);
+    };
+    const sent = ptys[0]!.written.length;
+    await tell("start");
+    await tell("waiting");
+    const open = await post(mark({ session }));
+    assert.deepEqual([open.status, await open.json()], [409, { error: "question_open" }]);
+    assert.equal(ptys[0]!.written.length, sent);
+    const idle = await tab();
+    await tell("start", idle);
+    await tell("stop", idle);
+    await tell("waiting", idle);
+    assert.deepEqual(await (await post(mark({ session: idle }))).json(), { started: true });
   } finally {
-    ws.close();
+    for (const ws of sockets) ws.close();
     await srv.close();
   }
 });

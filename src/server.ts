@@ -1119,7 +1119,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
           const id = mark.session;
           const r = await sendMark(sessions.get(id), mark, {
             uploadDir,
-            questionOpen: () => approvals.pendingFor(id).length > 0 || agents.view(id)?.state === "permission",
+            questionOpen: () => {
+              const s = agents.get(id);
+              // "waiting" depois de terminar é só a IA parada, pronta para um pedido novo.
+              return approvals.pendingFor(id).length > 0 || s?.state === "permission" || (s?.state === "waiting" && !s.finished);
+            },
           });
           if (r.ok) sendJson(res, 200, { started: r.started });
           else sendJson(res, r.error === "no_session" || r.error === "no_image" ? 404 : 409, { error: r.error });

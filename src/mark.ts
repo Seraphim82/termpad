@@ -97,7 +97,7 @@ export async function sendMark(session: Session | undefined, m: MarkRequest, o: 
   } catch {
     return { ok: false, error: "no_image" };
   }
-  if (!session.agentInFront) return { ok: false, error: "no_agent" };
+  if (!(await session.agentInFront())) return { ok: false, error: "no_agent" };
   if (o.questionOpen()) return { ok: false, error: "question_open" };
   if (sending.has(session)) return { ok: false, error: "busy" };
   sending.add(session);
@@ -116,7 +116,7 @@ export async function sendMark(session: Session | undefined, m: MarkRequest, o: 
     }
     await pause(o.settleMs ?? 200);
     // Texto que a pessoa já tinha escrito, tecla dela no meio ou pergunta nova: o Enter fica com ela.
-    if (draft || session.inputs !== mine || session.closed || !session.agentInFront || o.questionOpen()) return { ok: true, started: false };
+    if (draft || session.inputs !== mine || !(await session.agentInFront()) || session.closed || o.questionOpen()) return { ok: true, started: false };
     session.write("\r");
     return { ok: true, started: true };
   } finally {

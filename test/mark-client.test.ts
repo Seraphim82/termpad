@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 // @ts-expect-error módulo JS puro do navegador, sem tipos
-import { MARK_MAX_BYTES, markDone, markError, markImage } from "../public/mark.js";
+import { createMarkSender, MARK_MAX_BYTES, markDone, markError, markImage } from "../public/mark.js";
 import { ROUTES } from "../src/static.ts";
 
 const read = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), "utf8");
@@ -40,4 +40,38 @@ test("o site em teste não recebe ponte nem dados do TermPad, e o canal é remov
   const handler = webView.slice(webView.indexOf('if message.name == "termpadPreview"'), webView.indexOf('if message.name == "termpadCopy"'));
   assert.match(handler, /isMainFrame: message\.frameInfo\.isMainFrame/);
   assert.match(handler, /baseURL: loaded\.baseURL/);
+});
+
+test("desfazer tira só o último traço, e outro site não joga fora uma marcação não enviada", () => {
+  assert.match(preview, /canvas\.drawing\.strokes\.removeLast\(\)/);
+  assert.doesNotMatch(preview, /undoManager/);
+  const change = preview.slice(preview.indexOf(".onChange(of: request.url)"), preview.indexOf(".onChange(of: bridge.previewShown)"));
+  assert.match(change, /if hasWork \{ message = [^\n]+\}\s*else \{ reset\(\) \}/);
+});
+
+test("recusa guarda a marcação, e tentar de novo não sobe a mesma imagem outra vez", async () => {
+  const calls: string[] = [];
+  const answers = [[201, { filename: "marcacao.jpg" }], [409, { error: "no_agent" }], [200, { started: true }], [201, { filename: "marcacao-2.jpg" }], [404, { error: "no_image" }], [201, { filename: "marcacao-3.jpg" }], [200, { started: false }]] as const;
+  const bodies: string[] = [];
+  const send = createMarkSender(async (path: string, init: RequestInit) => {
+    const [status, body] = answers[calls.push(path) - 1]!;
+    if (path === "/api/mark") bodies.push(JSON.parse(String(init.body)).image);
+    return new Response(JSON.stringify(body), { status });
+  });
+  const image = Buffer.from([0xff, 0xd8, 9]).toString("base64");
+  const info = { session: "s", note: "n", mode: "fix" };
+  assert.equal((await send(image, info)).ok, false);
+  assert.deepEqual(await send(image, info), { ok: true, message: markDone(true, "fix") });
+  assert.deepEqual(calls, ["/api/upload", "/api/mark", "/api/mark"]);
+  assert.equal((await send(image, info)).ok, false);
+  assert.deepEqual(await send(image, info), { ok: true, message: markDone(false, "fix") });
+  assert.deepEqual(bodies, ["marcacao.jpg", "marcacao.jpg", "marcacao-2.jpg", "marcacao-3.jpg"]);
+  const offline = createMarkSender(async () => { throw new Error("rede"); });
+  assert.deepEqual(await offline(image, info), { ok: false, message: markError(0) });
+});
+
+test("marcação não enviada segura o fechamento da página por outro sistema", () => {
+  assert.match(read("ios/Termpad/ContentView.swift"), /hasUnsaved: confirmed \? false : \(victim\.markPending \? true : latestRisk\)/);
+  assert.match(preview, /\.onChange\(of: hasWork\) \{ _, pending in bridge\.markPending = pending \}/);
+  assert.match(preview, /"page": \(model\.frozenURL/);
 });

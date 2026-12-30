@@ -105,7 +105,7 @@ import {
 import { bindUsage } from "./usage.js?v=__VERSION__";
 import { MAX_LINK_ROWS, doubtIfCut, isLocalLogin, linksOnRow, rowText } from "./links.js?v=__VERSION__";
 import { groupPorts, portDetail, portLink, portsErrorMessage, shareNotice } from "./ports.js?v=__VERSION__";
-import { markDone, markError, markImage } from "./mark.js?v=__VERSION__";
+import { createMarkSender, markError } from "./mark.js?v=__VERSION__";
 import { awayDetail, awayRows, leaveMark, MIN_AWAY_MS, parseMark as parseAwayMark } from "./away.js?v=__VERSION__";
 import { badgeCount, dotClass, needsYou, parseAgentRows, parseSeen, pruneSeen, rowDetail, sortAgentRows } from "./agents.js?v=__VERSION__";
 import { AWAKE_IDLE_MS, AWAKE_TICK_MS, awakeMode, awakeNote, awakeReason, createScreenKeeper } from "./awake.js?v=__VERSION__";
@@ -3350,33 +3350,14 @@ function openPreview(url) {
   return true;
 }
 
-/**
- * O app entrega a imagem marcada. Nunca lança: o app mostra `message` e, sem `ok`, guarda a marcação.
- * @param {unknown} image @param {Record<string, unknown>} info
- */
+const markSender = createMarkSender((path, init) => apiFetch(path, init));
+
+/** O app entrega a imagem marcada. @param {unknown} image @param {Record<string, unknown>} info */
 async function sendMark(image, info) {
-  const bytes = markImage(image);
-  if (!bytes) return { ok: false, message: "A imagem não pôde ser lida." };
   if (!token) return { ok: false, message: markError(401) };
   systemTransfers++;
   try {
-    const up = await apiFetch("/api/upload", {
-      method: "POST",
-      headers: { "Content-Type": "application/octet-stream", "X-Filename": "marcacao.jpg" },
-      body: new Blob([bytes]),
-    });
-    if (!up.ok) return { ok: false, message: markError(up.status) };
-    const saved = await up.json();
-    const res = await apiFetch("/api/mark", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ ...info, image: saved?.filename }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) return { ok: false, message: markError(res.status, data?.error) };
-    return { ok: true, message: markDone(data?.started === true, String(info.mode)) };
-  } catch {
-    return { ok: false, message: markError(0) };
+    return await markSender(image, info);
   } finally {
     systemTransfers--;
   }

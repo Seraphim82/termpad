@@ -336,9 +336,16 @@ export class Session {
     return this.exited;
   }
 
-  /** Há uma IA em primeiro plano nesta aba? */
-  get agentInFront(): boolean {
-    return !this.exited && isAgentProgram(this.program());
+  /** Há com certeza uma IA em primeiro plano nesta aba? Na dúvida, não. */
+  async agentInFront(): Promise<boolean> {
+    if (this.exited) return false;
+    const name = this.program();
+    if (this.marks) return this.marks.single && isAgentProgram(name);
+    if (isAgentProgram(name)) return true;
+    if (name?.split("/").at(-1) !== "node") return false;
+    // IA instalada pelo npm aparece como "node /caminho/codex".
+    const args = await (this.opts.frontArgs ?? frontArgs)(this.pty.pid);
+    return !this.exited && isAgentProgram(args.split(/\s+/)[1]);
   }
 
   /** Pode haver texto da pessoa ainda não enviado. */

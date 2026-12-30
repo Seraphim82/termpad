@@ -37,3 +37,42 @@ export function markImage(base64) {
     return null;
   }
 }
+
+/**
+ * Sobe a imagem e entrega o pedido. Nunca lança: o app mostra `message` e, sem `ok`, guarda a marcação.
+ * Tentar de novo com a mesma imagem aproveita a que já subiu.
+ * @param {(path: string, init: RequestInit) => Promise<Response>} request
+ */
+export function createMarkSender(request) {
+  /** @type {{ image: unknown, filename: string } | null} */ let sent = null;
+  /** @param {unknown} image @param {Record<string, unknown>} info @returns {Promise<{ ok: boolean, message: string }>} */
+  return async (image, info) => {
+    const bytes = markImage(image);
+    if (!bytes) return { ok: false, message: "A imagem não pôde ser lida." };
+    try {
+      if (sent?.image !== image) {
+        const up = await request("/api/upload", {
+          method: "POST",
+          headers: { "Content-Type": "application/octet-stream", "X-Filename": "marcacao.jpg" },
+          body: new Blob([bytes]),
+        });
+        if (!up.ok) return { ok: false, message: markError(up.status) };
+        sent = { image, filename: String((await up.json())?.filename) };
+      }
+      const res = await request("/api/mark", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...info, image: sent?.filename }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        if (data?.error === "no_image") sent = null;
+        return { ok: false, message: markError(res.status, data?.error) };
+      }
+      sent = null;
+      return { ok: true, message: markDone(data?.started === true, String(info.mode)) };
+    } catch {
+      return { ok: false, message: markError(0) };
+    }
+  };
+}

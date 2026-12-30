@@ -51,6 +51,8 @@ export class ShellMarks {
   cwd: string | null = null;
   /** Comando em andamento, já sem caminho nem ".exe". Pode conter o pedido da pessoa: nunca registrar. */
   command = "";
+  /** A linha tem um comando só. Em `claude; cmd`, a IA pode já ter dado lugar a outro terminal sem o PowerShell contar. */
+  single = true;
 
   constructor(key: string, isAgent: (name: string) => boolean) {
     this.isAgent = isAgent;
@@ -66,6 +68,7 @@ export class ShellMarks {
       if (m.kind === "C") {
         this.idle = false;
         this.command = normalizeCommand(m.cmd, this.isAgent);
+        this.single = !/&&|\|\||[;|\r\n]/.test(m.cmd.trim());
       } else {
         this.idle = m.ready;
         this.cwd = m.cwd;
