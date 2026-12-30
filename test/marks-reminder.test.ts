@@ -140,7 +140,8 @@ test("hook de verdade: lembra uma vez por conversa, não repete o que a aba acab
     process = "claude";
     override write(d: string) { this.written.push(d); if (d.startsWith("\x1b[200~")) this.emit(d.slice(6, -6)); }
   })();
-  const srv = createServer({ token, notifyKey: key, uploadDir: dir, sessionTtlMs: 60_000, scrollbackChars: 20_000, spawn: () => pty });
+  let nonce: string | undefined;
+  const srv = createServer({ token, notifyKey: key, uploadDir: dir, sessionTtlMs: 60_000, scrollbackChars: 20_000, spawn: (_cols, _rows, _id, key) => { nonce = key; return pty; } });
   await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
   const url = `http://127.0.0.1:${(srv.http.address() as AddressInfo).port}`;
   const ws = new WebSocket(`${url.replace("http", "ws")}/ws?token=${token}`);
@@ -164,6 +165,7 @@ test("hook de verdade: lembra uma vez por conversa, não repete o que a aba acab
     assert.match(JSON.parse(await hook(["remind", "agy"], { conversationId: "c3" })).injectSteps[0].systemMessage.systemMessage, /aaaaaaaa-1/);
     assert.equal(await hook(["remind", "agy"], { conversationId: "c3" }), "{}");
     assert.equal(await hook(["start"], { prompt: "IA antiga" }), "", "sem a conversa, não lembra");
+    pty.emit(`\x1b]133;C;k=${nonce};cmd=claude\x07`); // no Windows, é a aba que diz qual programa abriu
     const sent = await fetch(`${url}/api/marks`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify({ action: "resend", id: "aaaaaaaa", session }) });
     assert.deepEqual(await sent.json(), { started: true });
     assert.equal(await hook(["start"], { session_id: "c4", prompt: pty.written[0] }), "", "a IA já está com essa tela na mão");
