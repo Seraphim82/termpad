@@ -258,6 +258,16 @@ test("falha ao gravar não perde a decisão: ela vale quando der certo", async (
   assert.deepEqual(store.list(), []);
 });
 
+test("tela vencida espera a decisão que ainda não foi aplicada", () => {
+  const { store, add } = setup();
+  add("aaaaaaaa");
+  const later = Date.now() + 6 * DAY;
+  writeFileSync(join(store.root, `decisao-${"a".repeat(16)}.json`), JSON.stringify({ action: "continuar", id: "aaaaaaaa", version: 1 }));
+  assert.equal(store.expire(later), 0);
+  assert.equal(store.applyRequests(), 1);
+  assert.equal(store.expire(later), 1, "sem decisão à espera, o prazo volta a valer");
+});
+
 test("o comando não limpa nem lê a lista: isso é só do servidor", async () => {
   const { dir, store, add } = setup();
   add("aaaaaaaa");

@@ -363,12 +363,28 @@ export class MarkStore {
     return done;
   }
 
+  /** Telas com decisão da pessoa ainda por aplicar: o prazo não passa na frente dela. */
+  private undecided(): Set<string> {
+    const ids = new Set<string>();
+    if (!isRealDir(this.root)) return ids;
+    for (const name of readdirSync(this.root)) {
+      const file = join(this.root, name);
+      if (!/^decisao-[0-9a-f]{16}\.json$/.test(name) || !isFile(file) || lstatSync(file).size > 1_000) continue;
+      try {
+        const r = parseMarkDecision(JSON.parse(readFileSync(file, "utf8")));
+        if (r) ids.add(r.id);
+      } catch { /* pedido estragado: applyRequests descarta */ }
+    }
+    return ids;
+  }
+
   /** Telas de que ninguém falou por 5 dias. A IA avisa antes; se a pessoa também esqueceu, saem sozinhas. */
   expire(now = Date.now()): number {
+    const waiting = this.undecided();
     let gone = 0;
     for (const project of this.list()) {
       for (const m of project.marks) {
-        if (m.approved || this.sending.has(m.id) || now - (m.last ?? m.at) <= EXPIRE_MS) continue;
+        if (m.approved || this.sending.has(m.id) || waiting.has(m.id) || now - (m.last ?? m.at) <= EXPIRE_MS) continue;
         try {
           this.drop(join(this.root, project.key), project, m, `apagada depois de ${MARK_EXPIRE_DAYS} dias parada`);
           gone++;
