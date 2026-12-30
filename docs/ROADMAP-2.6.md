@@ -153,6 +153,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   Sem versão nova no Linux, a espera entre pedidos cai de 60 para 10 s.
 
 ### 8. Acertos pequenos — 🟨
+- **Versão 2.6.0 preparada (30/12):** número, notas (`docs/NOTAS-2.6.0.md` e `.en.md`), READMEs e PDFs nos dois idiomas. `docs/build-pdfs.sh` roda os testes a partir da raiz
+  (falhava, porque testes mais novos leem `public/` por caminho relativo). Falta: merge do PR, tag, publicação, app do iPad e servidores.
 - Teste do instalador publicado: falhou nas duas tentativas da 2.5.0 ao preparar a conta, antes de instalar (faltava `sudo` para ver o barramento).
   Corrigido no arquivo; falta rodar no GitHub (`workflow_dispatch`) depois do merge.
 - CI: ao enviar um ajuste para um PR, cancelar as checagens antigas dele, para não ocuparem a fila das máquinas Mac. **Feito** (só PR; main e tag nunca).

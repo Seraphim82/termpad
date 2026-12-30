@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>termpad v2.5.0 — Technical Manual: Architecture &amp; Engineering</title>
+<title>termpad v2.6.0 — Technical Manual: Architecture &amp; Engineering</title>
 <link rel="stylesheet" href="pdf.css">
 <style>
   td:first-child { white-space: nowrap; }
@@ -15,7 +15,7 @@
 
 <!-- PAGE 1 -->
 <section class="page dense">
-  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">TECHNICAL MANUAL · v2.5.0</span></div>
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">TECHNICAL MANUAL · v2.6.0</span></div>
 
   <h1>Architecture &amp; Engineering</h1>
   <p class="lead">Technical specification of the Node/TypeScript server (zero-build), the <code>xterm.js</code> web client, the native SwiftUI app for iPadOS, the WebSocket/REST protocol, the threat model and the testing strategy.</p>
@@ -23,7 +23,7 @@
     <div class="card kv"><div class="k">Runtime</div><div class="v">Node.js ≥ 23.6</div></div>
     <div class="card kv"><div class="k">TypeScript</div><div class="v">Zero-Build ESM</div></div>
     <div class="card kv"><div class="k">iPadOS App</div><div class="v">SwiftUI + WebKit</div></div>
-    <div class="card kv"><div class="k">Verification</div><div class="v">1103 Tests + CI</div></div>
+    <div class="card kv"><div class="k">Verification</div><div class="v">1301 Tests + CI</div></div>
   </div>
 
   <h2 class="mt">1. Design Principles</h2>
@@ -52,7 +52,7 @@
     <tr><td><code>ios/Termpad/*</code></td><td>SwiftUI app: <code>TermpadWKWebView</code>, <code>KeychainStore</code>, <code>ServerVault</code>, <code>QRScannerView</code>, <code>NotificationManager</code>.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v2.5.0 · Technical Manual · <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">install</a></span><span>Page 1 of 5</span></div>
+  <div class="footer"><span>termpad v2.6.0 · Technical Manual · <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">install</a></span><span>Page 1 of 6</span></div>
 </section>
 
 <!-- PAGE 2 -->
@@ -102,7 +102,7 @@
       <li>Sets <code>TERM=xterm-256color</code>, <code>COLORTERM=truecolor</code>, <code>TERMPAD=1</code> and a login shell.</li></ul></div>
   </div>
 
-  <div class="footer"><span>termpad v2.5.0 · Protocol &amp; API</span><span>Page 2 of 5</span></div>
+  <div class="footer"><span>termpad v2.6.0 · Protocol &amp; API</span><span>Page 2 of 6</span></div>
 </section>
 
 <!-- PAGE 3 -->
@@ -142,7 +142,7 @@
 
   <div class="card mt-s"><h3>Keychain, ATS &amp; Navigation</h3><p><code>KeychainStore</code> uses <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>; the QR scanner asks for confirmation with <code>HostClassification</code> (tells <code>100.64/10</code> from <code>*.ts.net</code>/Funnel); <code>decidePolicyFor</code> keeps the WebView on the active host and sends outside links to Safari; <code>dismantleUIView</code> removes the message handler, avoiding a retain cycle.</p></div>
 
-  <div class="footer"><span>termpad v2.5.0 · Web Client &amp; iPadOS</span><span>Page 3 of 5</span></div>
+  <div class="footer"><span>termpad v2.6.0 · Web Client &amp; iPadOS</span><span>Page 3 of 6</span></div>
 </section>
 
 <!-- PAGE 4 -->
@@ -176,15 +176,15 @@
       <li><code>AGENTS.md</code>: never commit a personal <code>DEVELOPMENT_TEAM</code> or bundle ID.</li></ul></div>
   </div>
 
-  <h2 class="mt">10. Test Discipline (1103/1103 Green)</h2>
+  <h2 class="mt">10. Test Discipline (1301/1301 Green)</h2>
   <p class="lead" style="margin-bottom:2.5mm">The <code>AGENTS.md</code> rule: the code passes the test, never the test the code. Every fix comes with a test that fails before and passes after.</p>
 <div class="code-block">$ npm run verify        <span class="cm"># all below + e2e with a real zsh + Swift in 3 time zones + iOS build (as in CI)</span>
 $ npm run check
   1. tsc --noEmit                   <span class="cm"># strict in src/ and test/</span>
   2. node --check public/*.js       <span class="cm"># syntax of the client's ESM modules</span>
-  3. node --test test/*.test.ts     <span class="cm"># 121 suites · 1103 tests (HTTP/WS, security, E2E and Swift logic)</span></div>
+  3. node --test test/*.test.ts     <span class="cm"># 146 suites · 1301 tests (HTTP/WS, security, E2E and Swift logic)</span></div>
 
-  <div class="footer"><span>termpad v2.5.0 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">install</a> · MIT</span><span>Page 4 of 5</span></div>
+  <div class="footer"><span>termpad v2.6.0 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">install</a> · MIT</span><span>Page 4 of 6</span></div>
 </section>
 
 <!-- PAGE 5 -->
@@ -203,9 +203,19 @@ $ npm run check
     <tr><td><code>src/systemd.ts</code> · <code>service-linux.ts</code></td><td>systemd service of your own account on Linux, without sudo.</td></tr>
     <tr><td><code>src/pacote.ts</code> · <code>package-update.ts</code> · <code>cli.ts</code></td><td>Package with the official Node.js (SHA-256 checked) and <code>node-pty</code> ready; an update that goes back to the previous version if the new one does not start; <code>termpad</code> command.</td></tr>
     <tr><td><code>src/setup-janelas.ts</code> · <code>instalador/mac</code></td><td>Installer in SwiftUI windows, which talk to Node through lines of JSON.</td></tr>
+    <tr><td><code>src/usage.ts</code> · <code>usage-claude.ts</code></td><td>AI usage, numbers only: Codex sessions, <code>agy usage</code> and Claude's <code>/usage</code>, with a time limit and cache.</td></tr>
+    <tr><td><code>src/update-all.ts</code> · <code>git-update.ts</code> · <code>maintenance.ts</code></td><td>Update requested from the iPad, outside the service, with a lock on disk and a way back to the previous version.</td></tr>
+    <tr><td><code>src/start-options.ts</code> · <code>avisos.ts</code></td><td>Installed AIs (closed list); TP Avisos with its own key, which does not open the terminal.</td></tr>
   </table>
 
-  <h2 class="mt">12. New Routes and Messages</h2>
+  <div class="footer"><span>termpad v2.6.0 · New in version 2</span><span>Page 5 of 6</span></div>
+</section>
+
+<!-- PAGE 6 -->
+<section class="page dense">
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="section">What version 2 added</span></div>
+
+  <h2>12. New Routes and Messages</h2>
   <table>
     <tr><th>Route (always with Bearer, unless noted)</th><th>Purpose</th></tr>
     <tr><td><code>POST /api/approval</code> · <code>/api/agent-prompt</code></td><td>Only for the hooks, with the tab's alerts key. That key does not open the terminal or decide anything.</td></tr>
@@ -214,6 +224,7 @@ $ npm run check
     <tr><td><code>/api/git/status</code> · <code>diff</code> · <code>stage</code> · <code>unstage</code> · <code>commit</code> · <code>push</code></td><td>The commit only goes through if what is staged is what was reviewed.</td></tr>
     <tr><td><code>/api/ports</code> · <code>share</code> · <code>unshare</code></td><td>List ports, open and close the temporary HTTPS.</td></tr>
     <tr><td><code>/api/workspaces</code></td><td>List, save and delete workspaces.</td></tr>
+    <tr><td><code>GET /api/usage</code> · <code>/api/start</code> · <code>POST /api/update-all</code></td><td>AI usage, options when a terminal opens, and updating (fixed command, one request at a time).</td></tr>
   </table>
 <div class="code-block mt-s"><span class="cm">// WebSocket: iPad → server</span>
 { <span class="b">"t"</span>: <span class="g">"d"</span>, <span class="b">"id"</span>: <span class="g">"&lt;32 hex&gt;"</span>, <span class="b">"decision"</span>: <span class="g">"allow"</span> }     <span class="cm">// answers a request (allow or deny)</span>
@@ -232,7 +243,7 @@ $ npm run check
     <tr><td>Tampered package</td><td>SHA-256 checked when downloading Node.js, installing and updating.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v2.5.0 · New in version 2</span><span>Page 5 of 5</span></div>
+  <div class="footer"><span>termpad v2.6.0 · New in version 2</span><span>Page 6 of 6</span></div>
 </section>
 
 </body>
