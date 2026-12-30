@@ -1,4 +1,8 @@
-# TermPad 3.1.0 (rascunho)
+# Notas da versão 3.1.0
+
+**Português** · [English](./NOTAS-3.1.0.en.md)
+
+> O que mudou desde a **3.0.0**.
 
 ## Marque na tela e mande para a IA
 - No 🔌, **Abrir** mostra o seu site dentro do app do iPad.
@@ -16,3 +20,8 @@
 - Arquivos que você guardou dentro da pasta `termpad` não são mais apagados pela atualização por pacote.
 - Vale a partir da atualização seguinte à 3.1.0: a troca da 3.0.0 para a 3.1.0 ainda usa o atualizador antigo. Antes dela, tire da pasta `termpad` o que for seu.
 - O serviço para antes da troca e volta depois; se a versão nova não ligar, a anterior retorna.
+
+## Limites conhecidos
+
+- **Marcar:** funciona com sites abertos pelo 🔌, no app do iPad. PDF e imagem ainda não.
+- **Windows:** se a energia cair no instante exato em que a tela está sendo gravada, ela pode se perder.

@@ -1,4 +1,8 @@
-# TermPad 3.1.0 (draft)
+# Release notes for 3.1.0
+
+[Português](./NOTAS-3.1.0.md) · **English**
+
+> What changed since **3.0.0**.
 
 ## Mark the screen and send it to the AI
 - In 🔌, **Abrir** (Open) shows your site inside the iPad app.
@@ -16,3 +20,8 @@ Both the iPad app and the server need the update. In a browser, **Abrir** still 
 - Files you saved inside the `termpad` folder are no longer deleted by package updates.
 - This applies from the update after 3.1.0: going from 3.0.0 to 3.1.0 still uses the old updater. Before it, move your own files out of the `termpad` folder.
 - The service stops before the swap and starts afterwards; if the new version does not start, the previous one returns.
+
+## Known limits
+
+- **Marcar (mark):** works with sites opened from 🔌, in the iPad app. Not with PDFs or pictures yet.
+- **Windows:** if the power fails at the exact moment a screen is being written, it can be lost.
