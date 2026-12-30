@@ -181,7 +181,21 @@ try {
   await cdp("Page.reload"); await until("window.__x === undefined && document.querySelectorAll('.tab').length === 4"); await shown();
   assert.equal(await run("document.querySelectorAll('.start').length"), 1);
   await esc();
-  step("app aberto numa aba parada: pergunta sozinha");
+  // As outras abas paradas perguntam na primeira vez em que são mostradas, e só nela.
+  const go = async (i: number) => { await tap(`document.querySelectorAll('.tab')[${i}]`); await pause(1_000); };
+  await go(1); assert.equal(await cards(), 1, "aba parada pergunta ao ser tocada"); await esc();
+  await go(2); assert.equal(await cards(), 1); await esc();
+  await go(1); assert.equal(await cards(), 0, "ir e voltar não repete");
+  await go(0); assert.equal(await cards(), 0, "a aba com texto na linha não pergunta");
+  // Passou depressa por uma aba: a pergunta não se perde nem aparece na errada.
+  await run("Object.assign(window, { __x: 1 })");
+  await cdp("Page.reload"); await until("window.__x === undefined && document.querySelectorAll('.tab').length === 4"); await pause(1_200);
+  assert.equal(await cards(), 0, "aberto na aba com texto");
+  await tap("document.querySelectorAll('.tab')[1]"); await tap("document.querySelectorAll('.tab')[2]"); await pause(1_000);
+  assert.equal(await cards(), 1); await esc();
+  await go(1); assert.equal(await cards(), 1); await esc();
+  await go(3); await esc();
+  step("app aberto: cada aba parada pergunta uma vez, ao ser mostrada");
 
   // ⌘R de um app já instalado: só troca a âncora, com o mesmo token. Fora do app, nada muda.
   const anchor = `Object.assign(window, { __x: 1 }); location.hash = "#t=${TOKEN}"`;

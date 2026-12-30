@@ -59,6 +59,8 @@ export interface Viewer {
   history?(): void;
   /** A pessoa saiu de uma IA e a aba voltou para o terminal. */
   agentLeft?(): void;
+  /** true = há uma IA aberta e ninguém pediu nada a ela ainda; false = já pediram, ou ela fechou. */
+  agentFresh?(on: boolean): void;
   approval?(req: ApprovalView): void;
   /** O pedido terminou (decidido, expirou, cancelado): o app esconde os botões. */
   approvalDone?(id: string, outcome: ApprovalOutcome): void;
@@ -187,6 +189,7 @@ export class Session {
   onAgyStatus?: (status: AgyStatus) => void;
   private readonly oscStatus = createOscStatusReader();
   private readonly foreground: ForegroundWatch;
+  private agentIsFresh = false;
   private _typed = false;
 
   constructor(
@@ -207,7 +210,11 @@ export class Session {
     this.foreground = new ForegroundWatch({
       program: () => pty.process,
       idle: () => (opts.shellIdle ?? shellIdle)(pty.pid),
-      onLeft: () => { for (const v of this.viewers) v.agentLeft?.(); },
+      onEnter: () => this.setAgentFresh(true),
+      onLeft: () => {
+        this.setAgentFresh(false);
+        for (const v of this.viewers) v.agentLeft?.();
+      },
     });
     pty.onData((data) => {
       this._lastActivityAt = Date.now();
@@ -274,11 +281,18 @@ export class Session {
     this.viewers.add(viewer);
     const { plan, data } = this.scrollback.since(from);
     viewer.resumed?.(plan);
+    if (this.agentIsFresh) viewer.agentFresh?.(true);
     if (data) {
       viewer.history?.();
       viewer.output(data, this.scrollback.end);
     }
     return plan;
+  }
+
+  private setAgentFresh(on: boolean): void {
+    if (this.agentIsFresh === on) return;
+    this.agentIsFresh = on;
+    for (const v of this.viewers) v.agentFresh?.(on);
   }
 
   detach(viewer: Viewer): void {
@@ -290,7 +304,10 @@ export class Session {
     if (!this.exited) {
       this._lastActivityAt = Date.now();
       // Enter, Ctrl+C, Ctrl+D e Ctrl+U deixam a linha vazia; qualquer outra tecla pode ter escrito nela.
-      if (isUserKeystroke(data)) this._typed = !/[\r\n\x03\x04\x15]$/.test(data);
+      if (isUserKeystroke(data)) {
+        this._typed = !/[\r\n\x03\x04\x15]$/.test(data);
+        if (/[\r\n]/.test(data)) this.setAgentFresh(false);
+      }
       this.pty.write(data);
     }
   }

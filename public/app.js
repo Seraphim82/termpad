@@ -397,7 +397,8 @@ function applyFontSize(nextSize, announce = false) {
  * @property {string | null} startCwd pasta pedida para a aba nova (workspace); some no 1º { t: "s" }
  * @property {string | null} pendingName nome do workspace a dar à aba quando o Mac disser o id dela
  * @property {StartState | null} start cartão "Como você quer trabalhar?" (só aba nova; null = resolvido)
- * @property {boolean} [askOnShow] perguntar assim que a tela aparecer (a página carregou escondida)
+ * @property {boolean} [askOnShow] perguntar assim que a aba for mostrada (app aberto agora, ou página carregada escondida)
+ * @property {boolean} [agentFresh] há uma IA aberta sem nenhum pedido: a tela de abertura não é tarefa terminada
  * @property {boolean} [askOnOpen] perguntar assim que a aba conectar (app aberto agora)
  * @property {number} idleWarmUntil até quando a saída não conta para o palpite de "tarefa concluída"
  */
@@ -980,6 +981,8 @@ function connectTab(tab) {
         tab.unread = true;
         renderTabs();
       }
+    } else if (msg.t === "f") {
+      tab.agentFresh = msg.on === true;
     } else if (msg.t === "q") {
       askAgain(tab); // saiu de uma IA
     } else if (msg.t === "pv") {
@@ -990,6 +993,7 @@ function connectTab(tab) {
       const start = resumeStart(msg, requestedId);
       if (start.reset) resetScreen(tab);
       tab.sessionId = msg.id;
+      tab.agentFresh = false; // se ainda valer, o servidor diz logo em seguida
       if (typeof msg.name === "string" && msg.name) tab.name = msg.name;
       const lost = lostSessionNotice(msg);
       if (lost) tab.term.write(lost);
@@ -1009,7 +1013,7 @@ function connectTab(tab) {
       if (tab.start?.phase === "wait") void loadStart(tab);
       if (tab.askOnOpen) {
         tab.askOnOpen = false;
-        askAgain(tab);
+        askOnce(tab);
       }
       if (tab.pendingName) {
         const wanted = tab.pendingName;
@@ -1290,7 +1294,7 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
     idleNotifier: createIdleNotifier({
       // Com os hooks do Claude instalados o aviso real chega pelo servidor; o palpite fica quieto.
       onNotify: () => {
-        if (!tab.claudeHooks) notifyTaskFinished(tab);
+        if (!tab.claudeHooks && !tab.agentFresh) notifyTaskFinished(tab);
       },
     }),
     holdTimer: undefined,
@@ -1484,15 +1488,30 @@ const START_AGAIN_MS = 600;
 /** Esperas entre as tentativas de buscar a pergunta quando a rede falha. */
 const START_RETRY_MS = [500, 1500, 4000];
 
-/** Pergunta de novo numa aba que já existia: só se ela estiver parada no terminal. @param {Tab} tab */
-function askAgain(tab) {
+/** Pergunta de novo numa aba que já existia: só se ela estiver parada no terminal. @param {Tab} tab @param {boolean} [opened] o app abriu agora */
+function askAgain(tab, opened = false) {
   setTimeout(() => {
-    if (tab.start || tab.closing || tab.exited || !tab.sessionId || tab !== activeTab) return;
+    if (tab.start || tab.closing || tab.exited || !tab.sessionId) return;
+    if (tab !== activeTab) {
+      tab.askOnShow ||= opened; // trocou de aba antes de a pergunta sair: fica para quando ela voltar à tela
+      return;
+    }
     tab.askOnShow = document.hidden; // tela escondida (o app carrega o outro computador antes): pergunta quando ela aparecer
     if (tab.askOnShow) return;
     tab.start = { phase: "wait", again: true, items: [], selected: 0, el: null };
     void loadStart(tab);
   }, START_AGAIN_MS);
+}
+
+/**
+ * O app acabou de abrir: a aba pergunta agora, se estiver na tela, ou na primeira vez em que for mostrada.
+ * @param {Tab} tab
+ */
+function askOnce(tab) {
+  tab.askOnShow = tab !== activeTab || document.hidden;
+  if (tab.askOnShow) return;
+  if (tab.ws?.readyState === WebSocket.OPEN && tab.sessionId) askAgain(tab, true);
+  else tab.askOnOpen = true;
 }
 
 /** Quando o app saiu da tela (0 = está nela). */
@@ -1505,10 +1524,8 @@ document.addEventListener("visibilitychange", () => {
   // Voltou depois de um tempo fora: para a pessoa, é abrir o app de novo.
   const back = hiddenAt > 0 && Date.now() - hiddenAt >= MIN_AWAY_MS;
   hiddenAt = 0;
-  if (!activeTab || !(back || activeTab.askOnShow)) return;
-  activeTab.askOnShow = false;
-  if (activeTab.ws?.readyState === WebSocket.OPEN) askAgain(activeTab);
-  else activeTab.askOnOpen = true;
+  if (back) for (const t of tabs) t.askOnShow = true;
+  if (activeTab?.askOnShow) askOnce(activeTab);
 });
 
 /** @param {Tab} tab */
@@ -1789,6 +1806,7 @@ function activateTab(tab) {
     tab.attempt = 0;
     connectTab(tab);
   }
+  if (tab.askOnShow && !document.hidden) askOnce(tab);
 }
 
 /** @param {Tab} tab */
@@ -5132,7 +5150,7 @@ async function initSessions() {
           createTab(s.id, s.name, s.id === savedActive);
         }
         if (!activeTab && tabs[0]) activateTab(tabs[0]);
-        if (activeTab) activeTab.askOnOpen = true;
+        for (const t of tabs) t.askOnOpen = true;
         // Os pares voltam como estavam (só os das sessões que ainda existem no Mac).
         pairs = restorePairs(savedPairs, (id) => tabs.find((t) => t.sessionId === id));
         syncSplitPanes();

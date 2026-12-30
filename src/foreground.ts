@@ -22,6 +22,8 @@ export interface ForegroundOptions {
   program: () => string | undefined;
   idle: () => Promise<boolean>;
   onLeft: () => void;
+  /** Uma IA acabou de ficar em primeiro plano. */
+  onEnter?: () => void;
   /** Espera depois da saída do terminal antes de olhar (ms). */
   delayMs?: number;
   /** A IA precisa ter ficado aberta este tempo (`claude --version` não conta). */
@@ -63,7 +65,10 @@ export class ForegroundWatch {
       name = this.o.program();
     } catch { /* o terminal fechou agora */ }
     if (name && AGENT_PROGRAMS.has(name.split("/").at(-1)!)) {
-      this.since ??= Date.now();
+      if (this.since === null) {
+        this.since = Date.now();
+        this.o.onEnter?.();
+      }
       this.tries = 0;
     } else if (this.since !== null) {
       if (Date.now() - this.since < (this.o.minRunMs ?? 3_000)) this.since = null;

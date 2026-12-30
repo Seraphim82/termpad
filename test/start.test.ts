@@ -275,6 +275,47 @@ test("o prompt que demora a assentar ainda avisa; aba fechada não avisa", async
   assert.equal(closed.left(), 0);
 });
 
+test("IA recém-aberta: avisa a página até o primeiro pedido, também a quem conecta depois", async () => {
+  let pty!: FakePty & { process: string };
+  const srv = createServer({
+    token: TOKEN, sessionTtlMs: 60_000, scrollbackChars: 1_000, shellIdle: async () => pty.process === "zsh",
+    spawn: (c, r) => (pty = Object.assign(new FakePty(c, r), { pid: 4243, process: "zsh" })),
+  });
+  await new Promise<void>((r) => srv.http.listen(0, "127.0.0.1", r));
+  after(() => srv.close());
+  const base = `ws://127.0.0.1:${(srv.http.address() as AddressInfo).port}/ws?token=${TOKEN}&cols=80&rows=24`;
+  const open = (extra = "") => {
+    const ws = new WebSocket(base + extra);
+    after(() => ws.close());
+    const seen: any[] = [];
+    ws.on("message", (m) => seen.push(JSON.parse(String(m))));
+    return { seen, fresh: () => seen.filter((m) => m.t === "f").map((m) => m.on) };
+  };
+  const wait = async (f: () => boolean) => { for (let i = 0; i < 100 && !f(); i++) await pause(50); assert.ok(f()); };
+  const a = open();
+  await wait(() => a.seen.some((m) => m.t === "ag"));
+  const id = a.seen.find((m) => m.t === "s").id;
+  const session = srv.sessions.get(id)!;
+  assert.deepEqual(a.fresh(), []);
+  session.write("codex\r");
+  pty.process = "codex"; pty.emit("tela de abertura");
+  await wait(() => a.fresh().length === 1);
+  const b = open(`&session=${id}`);
+  await wait(() => b.seen.some((m) => m.t === "ag"));
+  assert.deepEqual(b.fresh(), [true], "quem conecta depois também fica sabendo");
+  assert.ok(b.seen.findIndex((m) => m.t === "s") < b.seen.findIndex((m) => m.t === "f"));
+  session.write("oi"); await pause(50);
+  assert.deepEqual(a.fresh(), [true], "escrever ainda não é pedir");
+  session.write("\r");
+  await wait(() => a.fresh().length === 2);
+  assert.deepEqual([a.fresh(), b.fresh()], [[true, false], [true, false]]);
+});
+
+test("a página cala o palpite de 'tarefa concluída' enquanto a IA não recebeu pedido", () => {
+  const app = readFileSync(new URL("../public/app.js", import.meta.url), "utf8");
+  assert.match(app, /if \(!tab\.claudeHooks && !tab\.agentFresh\) notifyTaskFinished\(tab\);/);
+});
+
 test("idle: só com o shell parado e a linha vazia; e o aviso de saída da IA chega ao app", async () => {
   let idle = true;
   let pty!: FakePty & { process: string };
