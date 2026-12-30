@@ -19,8 +19,8 @@ O app nativo mantém **uma página viva por sistema**. Cada página continua fal
 nenhum token passa de um sistema para outro, e a conferência de origem não é afrouxada.
 
 ## O que fecha a 2.6 (decidido pelo usuário, 2026-12-29)
-- **Código pronto em 2026-12-29:** itens 5, 7 e os acertos do 8. **Falta:** testar no iPad (uma reinstalação do app), a medida da
-  bateria com dois sistemas e a publicação (só com o ok dele).
+- **Código pronto em 2026-12-29:** itens 5, 7 e os acertos do 8. Vistos no iPad na mesma noite. **Falta:** a troca real de versão
+  do "Atualizar tudo", a medida da bateria com dois sistemas e a publicação (só com o ok dele).
 - **Fica para depois do Windows (3.0),** para nascer já com os três sistemas e não dar retrabalho: itens 2 (tela dividida entre sistemas), 3 (painel 🤖 único)
   e 4 (arquivo de um sistema para o outro), e o condutor leve (ideia B).
 
@@ -129,7 +129,7 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
   No iPad (app nativo, Mac de teste): toque na segunda linha, **Copiar inteiro** e colar no Notas, link completo. Repetido e aprovado com o Linux. Falta um login real.
   Limite: a mais de 200 linhas do começo de um link, o toque não o encontra. Só a página e o servidor mudam; não precisa reinstalar o app.
 
-### 7. "Atualizar tudo" pelo app — 🟨 código pronto, falta o iPad (aprovado pelo usuário, 2026-12-27)
+### 7. "Atualizar tudo" pelo app — 🟨 visto no iPad, falta a troca real de versão (aprovado pelo usuário, 2026-12-27)
 - No menu Ajuda: atualiza o TermPad do Mac e depois reinstala o app do iPad, sem precisar ir até o Mac. Avisa antes que as abas vão fechar.
 - Hoje **Reinstalar app agora** usa o código que já está no Mac (`POST /api/redeploy` roda `ios-deploy`); não atualiza o Mac antes.
 - A atualização precisa rodar fora do serviço e das abas: numa cópia do GitHub, `src/update.ts` reinicia o serviço de dentro do próprio processo,
@@ -139,7 +139,8 @@ nenhum token passa de um sistema para outro, e a conferência de origem não é 
 - **Feito (2026-12-29) pelo Codex, revisado e corrigido pelo Claude:** menu Ajuda e paleta. Baixa e prova o `npm ci` numa cópia ao lado; troca no lugar (`src/git-update.ts`),
   preservando stash, ramos e arquivos da pessoa; se o serviço não responder, volta. `npm run update` usa o mesmo caminho. O bloqueio em disco (`src/maintenance.ts`) vale também
   para o "Reinstalar app" e se recupera se o Mac desligar no meio. Servidor aberto à mão recusa, para não instalar um serviço por cima de outro.
-  Provas: `test/update-all*.test.ts`, `test/update-8b.test.ts`, `test/update-all-browser.ts`. **Não provado:** troca com o serviço de verdade no Mac e no Linux, e o iPad.
+  Provas: `test/update-all*.test.ts`, `test/update-8b.test.ts`, `test/update-all-browser.ts`. **No iPad com o Linux de teste (2026-12-29, 23:26):** menu Ajuda, pergunta e resultado certos com o
+  servidor já na versão publicada; o serviço não reiniciou. **Não provado:** a troca real de versão, com o serviço reiniciando e a volta, no Mac e no Linux.
 
 ### 8. Acertos pequenos — 🟨
 - Teste do instalador publicado: falhou nas duas tentativas da 2.5.0 ao preparar a conta, antes de instalar (faltava `sudo` para ver o barramento).
