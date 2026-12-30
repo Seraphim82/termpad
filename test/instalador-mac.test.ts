@@ -157,7 +157,8 @@ test("pacote do Mac: arquivo adulterado para tudo, sem cair na reserva", () => {
 test("instalador do Mac: o pacote vem antes do git e do Node, e nunca passa por cima de uma cópia do GitHub, atalho ou outra coisa", () => {
   const body = script.slice(script.indexOf("\nmain() {"));
   const at = (text: string) => { const i = body.indexOf(text); assert.ok(i > 0, text); return i; };
-  assert.ok(at('update_package "$dir" || install_package "$dir"') < at("xcode-select -p"));
+  assert.ok(at('if update_package "$dir"') < at('elif install_package "$dir"') && at('elif install_package "$dir"') < at("xcode-select -p"));
   assert.ok(at("ask_yes \"Baixar e instalar") < at('install_package "$dir"'), "pergunta antes");
+  assert.match(body, /if update_package "\$dir"; then\n\s+if \[ -n "\$\{TERMPAD:-\}" \]; then return 0; fi[^\n]*\n\s+ready=1\n\s+elif install_package/, "numa aba, só a atualização dispensa a configuração; instalar em outra pasta não");
   assert.match(body, /if \[ ! -L "\$dir" \] && \[ ! -e "\$dir\/\.git" \] && \{ \[ -f "\$dir\/pacote\.json" \] \|\| \[ -z "\$\(ls -A "\$dir" 2>\/dev\/null\)" \]; \} && has_keyboard; then/);
 });

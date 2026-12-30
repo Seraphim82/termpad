@@ -177,8 +177,14 @@ main() {
   # Pacote pronto: só com alguém no teclado para aceitar, e nunca por cima de uma cópia do GitHub ou de outra coisa.
   if [ ! -L "$dir" ] && [ ! -e "$dir/.git" ] && { [ -f "$dir/pacote.json" ] || [ -z "$(ls -A "$dir" 2>/dev/null)" ]; } && has_keyboard; then
     ask_yes "Baixar e instalar o termpad em ${dir}?" "Download and install termpad in ${dir}?" || fail "Nada foi instalado." "Nothing was installed."
-    if update_package "$dir" || install_package "$dir"; then
+    local ready=""
+    if update_package "$dir"; then
       if [ -n "${TERMPAD:-}" ]; then return 0; fi # numa aba do termpad: a troca continua por fora e fecha a aba
+      ready=1
+    elif install_package "$dir"; then
+      ready=1
+    fi
+    if [ -n "$ready" ]; then
       "$dir/termpad" link >/dev/null 2>&1 || true # atalho em ~/.local/bin, para usar só "termpad"
       say ""
       (cd "$dir" && ./runtime/bin/node src/setup.ts </dev/tty)

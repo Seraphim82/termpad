@@ -212,6 +212,9 @@ O que fazer:
 - ✅ **Fim de linha:** o pacote montado no Windows do GitHub levava CRLF; o `.gitattributes` fixa LF (menos em `*.cmd`).
 - ✅ **`install.sh` sobre um pacote que já existe (revisão do Codex):** quem troca é o `termpad update`; se a instalação estiver
   quebrada, a pasta de antes fica guardada ao lado, nunca apagada.
+- ⬜ **`termpad update` e arquivos da pessoa em subpastas (revisão do Codex):** hoje ele guarda a pasta antiga só se houver algo
+  novo no primeiro nível; `~/termpad/docs/minhas-notas.txt` iria embora. Já era assim nas versões publicadas.
+- ⬜ **`termpad update` troca a pasta com o serviço ainda ligado** e reinicia logo depois. Avaliar parar antes (as abas fecham igual).
 - ⬜ **O mesmo no `install-linux.sh` e no `postinstall` do `.pkg`:** já era assim antes da 3.0. Reinstalar por cima apaga arquivos
   que a pessoa tenha guardado em `~/termpad`. Usar o mesmo caminho do Mac.
 
