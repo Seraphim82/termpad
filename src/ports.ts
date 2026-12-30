@@ -15,6 +15,8 @@ const LSOF_MAX_BUFFER = 4 * 1024 * 1024;
 export type PortReach = "loopback" | "network" | "other";
 
 export interface PortEntry {
+  /** Programa confirmado como da própria conta mesmo sem pasta (Windows). */
+  owned?: true;
   /** Identidade opaca: porta + programa + pasta. Muda se outro programa tomar a porta. */
   id: string;
   port: number;

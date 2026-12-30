@@ -102,7 +102,7 @@ export function readServeState(run: typeof execFile = execFile): Promise<ServeSt
   const cli = findTailscaleCli();
   if (!cli) return Promise.resolve(null);
   return new Promise((resolve) => {
-    run(cli, ["serve", "status", "--json"], { timeout: 3_000, env: cliEnv() }, (err, stdout) => {
+    run(cli, ["serve", "status", "--json"], { timeout: 3_000, env: cliEnv(), windowsHide: true }, (err, stdout) => {
       resolve(err ? null : parseServeState(String(stdout)));
     });
   });
@@ -135,9 +135,10 @@ export function probeHttp(port: number, localHost: "127.0.0.1" | "[::1]", timeou
  * TAILSCALE_BE_CLI: sem isso, fora de um terminal (launchd) o binário do app do Mac tenta abrir a
  * janela em vez de rodar o comando, e ainda sai com 0.
  */
-function cliEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function cliEnv(env: NodeJS.ProcessEnv = process.env, platform: string = process.platform): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = { TAILSCALE_BE_CLI: "1" };
-  for (const k of ["HOME", "PATH", "USER", "LOGNAME", "TMPDIR", "LANG"]) if (env[k] !== undefined) out[k] = env[k];
+  const windows = platform === "win32" ? ["SystemRoot", "SystemDrive", "ProgramData", "ProgramFiles", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "USERNAME", "TEMP", "TMP"] : [];
+  for (const k of ["HOME", "PATH", "USER", "LOGNAME", "TMPDIR", "LANG", ...windows]) if (env[k] !== undefined) out[k] = env[k];
   return out;
 }
 
@@ -148,6 +149,7 @@ function spawnGuard(port: number, localHost: string): ChildProcess | null {
   return spawn(process.execPath, [guard, cli, String(port), localHost], {
     stdio: ["pipe", "pipe", "pipe"],
     env: cliEnv(),
+    windowsHide: true,
   });
 }
 
@@ -159,6 +161,7 @@ export interface PortShareDeps {
   now: () => number;
   watchMs: number;
   readyTimeoutMs: number;
+  platform: string;
 }
 
 export interface PortView {
@@ -208,6 +211,7 @@ export class PortShares {
       now: Date.now,
       watchMs: WATCH_MS,
       readyTimeoutMs: READY_TIMEOUT_MS,
+      platform: process.platform,
       ...deps,
     };
   }
@@ -265,7 +269,7 @@ export class PortShares {
     const { same, intruder } = PortShares.pick(await this.deps.list(), port, id);
     if (!same || intruder) return fail(409, "port_changed");
     if (same.pids.includes(process.pid)) return fail(403, "own_port");
-    if (same.cwd === null) return fail(403, "unknown_process");
+    if (same.cwd === null && !same.owned) return fail(403, "unknown_process");
     if (same.reach !== "loopback" || !same.localHost) return fail(409, "share_not_needed");
     const localHost = same.localHost;
 
@@ -335,7 +339,8 @@ export class PortShares {
       });
     });
     child.stdin?.end();
-    child.kill("SIGTERM");
+    // No Windows, kill() encerra o guarda na hora, sem deixá-lo fechar o `tailscale`: lá basta o stdin.
+    if (this.deps.platform !== "win32") child.kill("SIGTERM");
     return done;
   }
 

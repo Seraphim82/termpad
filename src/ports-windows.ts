@@ -3,11 +3,13 @@
  *
  * O `netstat` diz porta e PID; o PowerShell confirma quais desses programas são da própria conta. Os dois rodam por caminho fixo e
  * com argumentos separados. O estado não é lido pelo nome, porque o Windows traduz ("LISTENING", "OUVINDO"): quem escuta é
- * quem não tem o outro lado (endereço remoto zerado, porta 0). A pasta do programa o Windows não informa.
+ * quem não tem o outro lado (endereço remoto zerado, porta 0). A pasta do programa o Windows não informa: a linha de
+ * comando entra no `id`, só como resumo, para outro programa na mesma porta não passar pelo primeiro.
  */
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import { win32 } from "node:path";
-import { cleanCommand, groupListeners, type PortEntry, type RawListener } from "./ports.ts";
+import { cleanCommand, groupListeners, portId, type PortEntry, type RawListener } from "./ports.ts";
 
 const TIMEOUT_MS = 10_000;
 
@@ -42,7 +44,7 @@ export const OWN_PROCESSES = [
   "$me = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; $list = @();",
   "foreach ($id in ([Console]::In.ReadToEnd() -split ',')) { try {",
   "$p = Get-CimInstance Win32_Process -Filter ('ProcessId=' + [int]$id);",
-  "if ($p -and (Invoke-CimMethod -InputObject $p -MethodName GetOwnerSid).Sid -eq $me) { $list += @{ pid = [int]$p.ProcessId; name = [string]$p.Name } } } catch { } }",
+  "if ($p -and (Invoke-CimMethod -InputObject $p -MethodName GetOwnerSid).Sid -eq $me) { $list += @{ pid = [int]$p.ProcessId; name = [string]$p.Name; line = [string]$p.CommandLine } } } catch { } }",
   "ConvertTo-Json -Compress -InputObject @($list)",
 ].join(" ");
 
@@ -55,9 +57,16 @@ export async function listPortsWindows(run: RunTool = runTool, root = process.en
   const own: unknown = JSON.parse(raw.trim());
   if (!Array.isArray(own)) throw new Error("não deu para listar as portas");
   const names = new Map<number, string>();
-  for (const p of own as Array<{ pid?: unknown; name?: unknown }>) {
-    if (typeof p?.pid === "number" && typeof p.name === "string") names.set(p.pid, cleanCommand(p.name.replace(/\.exe$/i, "")));
+  const lines = new Map<number, string>();
+  for (const p of own as Array<{ pid?: unknown; name?: unknown; line?: unknown }>) {
+    if (typeof p?.pid !== "number" || typeof p.name !== "string") continue;
+    names.set(p.pid, cleanCommand(p.name.replace(/\.exe$/i, "")));
+    if (typeof p.line === "string" && p.line) lines.set(p.pid, p.line);
   }
   const listeners: RawListener[] = sockets.flatMap((s) => (names.has(s.pid) ? [{ ...s, command: names.get(s.pid)! }] : []));
-  return groupListeners(listeners, new Map());
+  return groupListeners(listeners, new Map()).map((e) => {
+    if (!e.pids.every((pid) => lines.has(pid))) return e; // sem a linha de comando, aparece na lista mas não dá para liberar
+    const key = createHash("sha256").update(JSON.stringify([...new Set(e.pids.map((pid) => lines.get(pid)))].sort())).digest("hex");
+    return { ...e, id: portId(e.port, e.command, key), owned: true };
+  });
 }
