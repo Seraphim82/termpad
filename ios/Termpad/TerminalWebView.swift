@@ -49,6 +49,17 @@ final class TerminalBridge: ObservableObject {
         guard !isLoading, !switching, displayedURL != nil, displayedURL == currentURL, let data = try? JSONEncoder().encode(switchStates),
               let json = String(data: data, encoding: .utf8) else { return }
         webView?.evaluateJavaScript("window.termpadSystems?.update(\(json))", completionHandler: nil)
+        publishWindowControls()
+    }
+
+    /// Espaço que os controles de janela do iPadOS (•••) ocupam à esquerda, em pontos. Em tela cheia é zero.
+    var windowControls: CGFloat = 0 {
+        didSet { if windowControls != oldValue { publishWindowControls() } }
+    }
+
+    private func publishWindowControls() {
+        guard !isLoading, displayedURL != nil else { return }
+        webView?.evaluateJavaScript("document.documentElement.style.setProperty('--window-controls', '\(Int(windowControls.rounded(.up)))px')", completionHandler: nil)
     }
 
     /// Congela os envios na página antes de decidir, sem transferir seu conteúdo.
@@ -369,6 +380,19 @@ final class PageHostView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         if webView.frame != bounds { webView.frame = bounds }
+        updateWindowControls()
+    }
+
+    override func safeAreaInsetsDidChange() {
+        super.safeAreaInsetsDidChange()
+        setNeedsLayout()
+    }
+
+    /// O iPadOS diz quanto a borda precisa recuar para não ficar debaixo dos controles da janela.
+    private func updateWindowControls() {
+        guard #available(iOS 26.0, *), window != nil else { return }
+        let inset = edgeInsets(for: .safeArea(cornerAdaptation: .horizontal)).left - safeAreaInsets.left
+        webView.bridge?.windowControls = max(0, inset)
     }
 
     func setFront(_ front: Bool) {

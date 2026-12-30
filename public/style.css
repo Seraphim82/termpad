@@ -31,6 +31,7 @@ body {
   display: flex;
   align-items: stretch;
   height: 38px;
+  padding-left: var(--window-controls, 0px); /* o app informa: espaço dos controles de janela do iPadOS */
   background: var(--chrome-bg);
   border-bottom: 1px solid var(--chrome-border);
   font: 13px -apple-system, system-ui, sans-serif;
