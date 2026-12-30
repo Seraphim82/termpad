@@ -237,13 +237,37 @@ test("servidor desligado: a decisão fica guardada e vale quando ele liga, mesmo
   const { dir, store, add, history } = setup();
   add("aaaaaaaa");
   const r = await run(null, process.execPath, [src("marks-cli.ts"), dir, "concluir", "aaaaaaaa-1"], { TERMPAD_MARKS_WAIT_MS: "200" });
-  assert.deepEqual([r.status, /assim que estiver ligado/.test(r.stdout)], [0, true]);
+  assert.deepEqual([r.status, /assim que puder/.test(r.stdout)], [0, true]);
   assert.equal(store.list().length, 1, "o comando não mexe nas telas");
   assert.equal(new MarkStore(dir).applyRequests(), 1);
   assert.deepEqual(store.list(), []);
   assert.match(history()[0]!, /concluída/);
   assert.equal(store.applyRequests(Date.now() + 2 * 60_000), 0);
   assert.deepEqual(readdirSync(store.root), [MARK_HISTORY], "a resposta que ninguém leu também sai");
+});
+
+test("falha ao gravar não perde a decisão: ela vale quando der certo", async () => {
+  const { dir, store, add } = setup();
+  add("aaaaaaaa");
+  mkdirSync(join(store.root, MARK_HISTORY)); // gravar o histórico falha
+  const r = await run(store, process.execPath, [src("marks-cli.ts"), dir, "concluir", "aaaaaaaa-1"], { TERMPAD_MARKS_WAIT_MS: "400" });
+  assert.match(r.stdout, /assim que puder/);
+  assert.equal(store.list().length, 1);
+  rmSync(join(store.root, MARK_HISTORY), { recursive: true });
+  assert.equal(store.applyRequests(Date.now() + 11_000), 1);
+  assert.deepEqual(store.list(), []);
+});
+
+test("o comando não limpa nem lê a lista: isso é só do servidor", async () => {
+  const { dir, store, add } = setup();
+  add("aaaaaaaa");
+  const folder = join(store.root, store.list()[0]!.key);
+  const file = join(folder, "marcacao-aaaaaaaa.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), approved: true })); // limpeza que ficou pela metade
+  await run(null, process.execPath, [src("marks-cli.ts"), dir, "concluir", "aaaaaaaa-1"], { TERMPAD_MARKS_WAIT_MS: "100" });
+  assert.equal(existsSync(file), true);
+  new MarkStore(dir);
+  assert.equal(existsSync(folder), false, "o servidor termina a limpeza ao ligar");
 });
 
 test("decisão espera o envio que está em andamento, e arquivo estranho não muda nada", () => {

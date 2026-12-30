@@ -65,7 +65,7 @@ function isRealDir(path: string): boolean {
 }
 
 /** Grava inteiro ou não grava: uma queda de energia no meio não deixa arquivo pela metade. */
-function writeWhole(file: string, text: string): void {
+export function writeWhole(file: string, text: string): void {
   const tmp = `${file}.${randomBytes(4).toString("hex")}.tmp`;
   const fd = openSync(tmp, "wx", 0o600);
   try {
@@ -104,6 +104,9 @@ const when = (at: number) => new Date(at).toLocaleString("pt-BR", { day: "2-digi
 const kind = (m: Mark) => (m.mode === "review" ? "Pedido de revisão" : "Pedido de correção");
 /** Tela e envio que a pessoa está vendo: se chegar um envio novo no meio, a decisão antiga não vale para ele. */
 export const markCode = (m: Mark) => `${m.id}-${m.sends}`;
+
+/** Pasta das telas guardadas, dentro da pasta de envios. */
+export const MARKS_DIR = "marcacoes";
 
 export type MarkAction = "continuar" | "concluir" | "descartar";
 
@@ -192,7 +195,7 @@ export class MarkStore {
 
   constructor(uploadDir: string) {
     this.uploadDir = resolve(uploadDir);
-    this.root = join(this.uploadDir, "marcacoes");
+    this.root = join(this.uploadDir, MARKS_DIR);
     // A energia pode ter caído entre a última aprovação e a limpeza.
     try {
       for (const key of this.keys()) if (this.read(key).length > 0) this.finish(key);
@@ -317,6 +320,8 @@ export class MarkStore {
     return "ok";
   }
 
+  private readonly retryAt = new Map<string, number>();
+
   /**
    * Decisões que a IA deixou com o `marks-cli.ts`. Só o servidor mexe nas telas: o comando deixa um pedido em arquivo e espera a resposta.
    * Com o servidor desligado, o pedido fica e vale quando ele ligar.
@@ -332,17 +337,25 @@ export class MarkStore {
         if (now - lstatSync(file).mtimeMs > 60_000) rmSync(file, { force: true }); // quem perguntou já desistiu
         continue;
       }
+      if (now < (this.retryAt.get(name) ?? 0)) continue;
+      let r: MarkDecision | null = null;
+      try {
+        if (lstatSync(file).size <= 1_000) r = parseMarkDecision(JSON.parse(readFileSync(file, "utf8")));
+      } catch (e) {
+        if (!(e instanceof SyntaxError)) continue; // não deu para ler agora
+      }
       let answer: MarkAnswer = { error: "invalid" };
       try {
-        const r = lstatSync(file).size <= 1_000 ? parseMarkDecision(JSON.parse(readFileSync(file, "utf8"))) : null;
         if (r) {
           const result = r.action === "continuar" ? this.resume(r.id, r.version) : this[r.action === "concluir" ? "approve" : "discard"](r.id, r.version);
           if (result === "busy") continue; // envio em andamento: tenta na próxima volta
           answer = typeof result === "object" ? { doc: result.doc } : result === "ok" ? { ok: true } : { error: result };
         }
       } catch {
-        answer = { error: "failed" };
+        this.retryAt.set(name, now + 10_000); // disco cheio, por exemplo: a decisão da pessoa fica guardada até dar certo
+        continue;
       }
+      this.retryAt.delete(name);
       writeWhole(join(this.root, `resposta-${m[2]}.json`), JSON.stringify(answer));
       rmSync(file, { force: true });
       done++;
