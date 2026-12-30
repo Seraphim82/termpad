@@ -18,7 +18,7 @@ export class PowerShell {
   }
   json<T = unknown>(script: string, data: unknown): T {
     const r = this.execute(this.executable, ['-NoLogo', '-NoProfile', '-NonInteractive', '-EncodedCommand', encoded(PS_PREFIX + script)], {
-      encoding: 'utf8', input: JSON.stringify(data), windowsHide: true, shell: false, timeout: 120_000, maxBuffer: 4 * 1024 * 1024,
+      encoding: 'utf8', input: JSON.stringify(data), windowsHide: true, shell: false, timeout: 6000, maxBuffer: 4 * 1024 * 1024,
     });
     // Do not expose stderr: it may include PowerShell input (including private paths/data).
     if (r.status !== 0) throw new Error(tr('O Windows não concluiu a operação do serviço.', 'Windows could not complete the service operation.'));
@@ -32,11 +32,6 @@ export function windowsQuote(value: string): string {
 }
 export function taskNameForSid(sid: string): string {
   return 'TermPad-' + createHash('sha256').update(sid).digest('hex').slice(0, 24);
-}
-/** WScript has no console; Run(...,0,True) hides PowerShell before process creation. */
-export function buildHiddenLauncher(powershell: string, command: string): string {
-  const cmd = `${windowsQuote(powershell)} -NoLogo -NoProfile -NonInteractive -EncodedCommand ${command}`;
-  return `Option Explicit\r\nDim s, result\r\nSet s = CreateObject("WScript.Shell")\r\nresult = s.Run("${cmd.replace(/"/g, '""')}", 0, True)\r\nWScript.Quit result\r\n`;
 }
 export function matchesIdentity(expected: Identity, actual: Identity | null): boolean {
   return !!actual && Number.isSafeInteger(expected.pid) && expected.pid > 0 && expected.pid === actual.pid &&
@@ -66,33 +61,45 @@ export const CURRENT_SID = `[Security.Principal.WindowsIdentity]::GetCurrent().U
 /** A new DACL, protected against inheritance, grants only the current account. No translated names. */
 export const ACL_SCRIPT = `
 $sid=[Security.Principal.WindowsIdentity]::GetCurrent().User
+$allowed=@($sid.Value,'S-1-5-18','S-1-5-32-544')
 foreach ($path in $d.paths) {
-  $item=Get-Item -LiteralPath $path -Force
-  if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Refusing reparse point' }
+ if (!(Test-Path -LiteralPath $path)) { New-Item -ItemType Directory -Path $path -Force | Out-Null }
+ $item=Get-Item -LiteralPath $path -Force
+ if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Reparse point' }
+ $acl=Get-Acl -LiteralPath $path
+ $unsafe=@($acl.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier]) | Where-Object { $_.AccessControlType -eq 'Allow' -and $_.IdentityReference.Value -notin $allowed })
+ if ($unsafe.Count -gt 0) {
   if ($item.PSIsContainer) {
-    $acl=[Security.AccessControl.DirectorySecurity]::new()
-    $rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
+   $acl=[Security.AccessControl.DirectorySecurity]::new()
+   $rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','ContainerInherit,ObjectInherit','None','Allow')
   } else {
-    $acl=[Security.AccessControl.FileSecurity]::new()
-    $rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','Allow')
+   $acl=[Security.AccessControl.FileSecurity]::new()
+   $rule=[Security.AccessControl.FileSystemAccessRule]::new($sid,'FullControl','Allow')
   }
-  $acl.SetOwner($sid); $acl.SetAccessRuleProtection($true, $false); $acl.AddAccessRule($rule)
-  Set-Acl -LiteralPath $path -AclObject $acl
-  $check=Get-Acl -LiteralPath $path
-  if (!$check.AreAccessRulesProtected) { throw 'ACL is not private' }
-  foreach ($r in $check.GetAccessRules($true,$true,[Security.Principal.SecurityIdentifier])) {
-    if ($r.IdentityReference -ne $sid -or $r.AccessControlType -ne 'Allow') { throw 'Unexpected ACL' }
-  }
+  $acl.SetAccessRuleProtection($true,$false); $acl.AddAccessRule($rule); Set-Acl -LiteralPath $path -AclObject $acl
+ }
 }
-$true | ConvertTo-Json
 `;
 export const TASK_REGISTER = `
-if (!(Test-Path -LiteralPath $d.wscript -PathType Leaf)) { throw 'WScript unavailable' }
-$a=New-ScheduledTaskAction -Execute $d.wscript -Argument $d.arguments -WorkingDirectory $d.cwd
-$t=New-ScheduledTaskTrigger -AtLogOn -User $d.sid
-$p=New-ScheduledTaskPrincipal -UserId $d.sid -LogonType Interactive -RunLevel Limited
-$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-Register-ScheduledTask -TaskName $d.name -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null
+$sid=[Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+$sha=[Security.Cryptography.SHA256]::Create()
+$name='TermPad-'+([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($sid))).Replace('-','').ToLower().Substring(0,24))
+$d.config.taskName=$name; $d.config.sid=$sid
+$old=Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\\' -and $_.TaskName -eq $name }
+if ($old) {
+ $uid=$old.Principal.UserId
+ if ($uid -notmatch '^S-1-') { $uid=([Security.Principal.NTAccount]::new($uid)).Translate([Security.Principal.SecurityIdentifier]).Value }
+ $current=$old.Actions[0].Execute -ieq $d.conhost -and $old.Actions[0].Arguments -ceq $d.arguments
+ $legacy=$old.Actions[0].Execute -ieq ($env:SystemRoot+'\\System32\\wscript.exe') -and $old.Actions[0].Arguments -ceq $d.legacyArgs
+ if ($uid -ne $sid -or (!$current -and !$legacy)) { throw 'Task collision' }
+}
+[IO.File]::WriteAllText($d.configPath,($d.config | ConvertTo-Json -Depth 8),[Text.UTF8Encoding]::new($false))
+$a=New-ScheduledTaskAction -Execute $d.conhost -Argument $d.arguments -WorkingDirectory $d.config.cwd
+$t=New-ScheduledTaskTrigger -AtLogOn -User $sid
+$p=New-ScheduledTaskPrincipal -UserId $sid -LogonType Interactive -RunLevel Limited
+$s=New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+Register-ScheduledTask -TaskName $name -Action $a -Trigger $t -Principal $p -Settings $s -Force | Out-Null
+Start-ScheduledTask -TaskName $name
 $true | ConvertTo-Json
 `;
 /** Absence is distinct from access/provider failures. Never SilentlyContinue for queries. */

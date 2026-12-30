@@ -10,11 +10,12 @@ import { collectServiceEnv } from './launchd.ts';
 import { pairingFileFor } from './pairing.ts';
 import { localAddresses, printConnectionInfo } from './qr.ts';
 import { detectActiveTailscaleHttpsUrl } from './tailscale-serve.ts';
-import { jobCommand } from './windows-job.ts';
+import { randomBytes, createHash } from 'node:crypto';
+import { controlRequest } from './windows-control.ts';
 import { readJson, type Runtime, type WindowsServiceConfig } from './windows-supervisor.ts';
 import {
-  ACL_SCRIPT, buildHiddenLauncher, CURRENT_SID, matchesIdentity, PowerShell, QUERY_PROCESS, QUERY_LISTENER, STOP_TREE,
-  TASK_DELETE, TASK_DISABLE, TASK_QUERY, TASK_REGISTER, TASK_START, taskNameForSid, windowsQuote, type Identity,
+  ACL_SCRIPT, CURRENT_SID, matchesIdentity, PowerShell, QUERY_PROCESS, QUERY_LISTENER, STOP_TREE,
+  IDENTITY_FUNCTION, TASK_DELETE, TASK_DISABLE, TASK_QUERY, TASK_REGISTER, TASK_START, taskNameForSid, windowsQuote, type Identity,
 } from './windows-service-tools.ts';
 
 export function windowsServiceDir(home = homedir()): string { return join(home, '.termpad', 'windows-service'); }
@@ -33,120 +34,85 @@ export class WindowsService {
   }
   identity(pid: number): Identity | null { return this.ps.json(QUERY_PROCESS, { pid }); }
   config(): WindowsServiceConfig | null { return existsSync(this.configPath) ? readJson(this.configPath) : null; }
-  private(paths: string[]): void { this.ps.json(ACL_SCRIPT, { paths }); }
+  private(paths: string[]): void { this.ps.json(ACL_SCRIPT+'$true | ConvertTo-Json', { paths }); }
   preparePrivateState(): void {
-    const state = join(this.home, '.termpad');
-    mkdirSync(state, { recursive: true }); this.private([state]);
-    mkdirSync(this.dir, { recursive: true }); this.private([this.dir]);
-    // Existing token may predate Windows ACL support; inheritance alone cannot fix it.
-    const token = join(state, 'token');
-    if (existsSync(token)) this.private([token]);
-    const existing = [
-      ...['config.json', 'launch.vbs', 'runtime.json', 'runtime.json.tmp', 'bootstrap.json', 'server.json', 'stop'].map(f => join(this.dir, f)),
-      ...['server.log', 'server.err.log', 'supervisor.log', 'server.log.1', 'server.err.log.1', 'supervisor.log.1'].map(f => join(state, f)),
-    ].filter(p => existsSync(p));
-    if (existing.length) this.private(existing);
+    const paths = [join(this.home,'.termpad'), this.dir];
+    for (const file of [this.configPath,join(this.home,'.termpad','token')]) if (existsSync(file)) paths.push(file);
+    this.ps.json(ACL_SCRIPT + '$true | ConvertTo-Json', {paths});
   }
-  async task(): Promise<{ name: string; info: TaskInfo | null }> {
-    const sid = this.ps.json<string>(CURRENT_SID, {});
-    if (!/^S-1-\d+(?:-\d+)+$/.test(sid)) throw new Error('Invalid account SID');
-    const name = taskNameForSid(sid);
-    const info = this.ps.json<TaskInfo | null>(TASK_QUERY, { name });
-    if (info) {
-      const wscript = win32.join(win32.dirname(win32.dirname(win32.dirname(this.ps.executable))), 'wscript.exe');
-      if (info.execute.toLowerCase() !== wscript.toLowerCase() || info.arguments !== windowsQuote(join(this.dir, 'launch.vbs')) || info.user !== sid) {
-        throw new Error(tr('Já existe uma tarefa com esse nome que pertence a outra instalação.', 'A task with this name already exists and belongs to another installation.'));
-      }
-    }
-    return { name, info };
+  async task(): Promise<{name: string; info: TaskInfo | null}> {
+    const c=this.config();
+    if (!c) return {name:'',info:null};
+    return {name:c.taskName, info:this.ps.json(TASK_QUERY,{name:c.taskName})};
   }
   runtime(): Runtime | null {
-    const path = join(this.dir, 'runtime.json');
-    return existsSync(path) ? readJson<Runtime>(path) : null;
+    const file=join(this.dir,'runtime.json'); return existsSync(file) ? readJson(file) : null;
   }
-  owns(id: Identity | null, c: WindowsServiceConfig): boolean {
-    return !!id && id.executable?.toLowerCase() === c.node.toLowerCase() && matchesIdentity(id, this.identity(id.pid));
+  async status(): Promise<{installed:boolean; running:boolean; state:string; pid?:number; supervisorPid?:number}> {
+    const c=this.config();
+    if (!c) return {installed:false,running:false,state:'not-installed'};
+    try { return await controlRequest(c.pipe,c.secret,'status'); }
+    catch { return {installed:true,running:false,state:'unavailable'}; }
   }
-  async status(): Promise<{ installed: boolean; running: boolean; state: string; pid?: number }> {
-    const { info } = await this.task();
-    const c = this.config();
-    const r = this.runtime();
-    const expected = c ?? { node: this.node } as WindowsServiceConfig;
-    const alive = !!r && this.owns(r.supervisor, expected);
-    const serverAlive = alive && r?.state === 'running' && this.owns(r.server, expected);
-    const running = serverAlive && this.ps.json<boolean>(QUERY_LISTENER, { pid: r!.server!.pid, port: loadConfig(c?.env ?? {}, { addresses: [] }).port }) === true;
-    return { installed: !!info && !!c, running, state: running ? 'running' : serverAlive ? 'starting' : alive ? r!.state : c || info ? 'stopped' : 'not-installed', pid: running ? r!.server!.pid : undefined };
-  }
-  /** Stop only identities recorded by our private guard. Disabled first; config stays if stop fails. */
-  async stop(remove: boolean): Promise<void> {
-    const { name, info } = await this.task();
-    const c = this.config();
-    if (existsSync(this.dir)) { this.preparePrivateState(); writeFileSync(join(this.dir, 'stop'), 'stop'); }
-    if (info) this.ps.json(TASK_DISABLE, { name });
-    const identities: Identity[] = [];
-    const runtime = this.runtime();
-    if (runtime) identities.push(runtime.supervisor, ...(runtime.server ? [runtime.server] : []));
-    for (const file of ['bootstrap.json', 'server.json']) {
-      const path = join(this.dir, file);
-      if (existsSync(path)) identities.push(readJson<Identity>(path));
-    }
-    for (const id of identities) {
-      if (!matchesIdentity(id, this.identity(id.pid))) continue;
-      if (id.executable.toLowerCase() !== (c?.node ?? this.node).toLowerCase()) {
-        throw new Error(tr('Não pude confirmar o executável do serviço; nada foi apagado.', 'Could not verify the service executable; nothing was deleted.'));
+  async stop(remove:boolean): Promise<void> {
+    const c=this.config(); if (!c) return;
+    let stopped=false;
+    try {
+      const reply=await controlRequest<{pid:number}>(c.pipe,c.secret,'stop');
+      for (let i=0;i<15;i++) {
+        await this.sleep(100);
+        try { process.kill(reply.pid,0); } catch (e) { if ((e as NodeJS.ErrnoException).code==='ESRCH') { stopped=true; break; } }
       }
-      this.ps.json(STOP_TREE, id);
+    } catch { /* authenticated control unavailable: use verified emergency identities */ }
+    const r=this.runtime();
+    const ids=r ? [r.supervisor,...(r.server?[r.server]:[])] : [];
+    let script='';
+    if (!stopped) {
+      if (!r) throw new Error(tr('Parada: identidade indisponível; arquivos mantidos.', 'Stop: identity unavailable; files kept.'));
+      for (const id of ids) {
+        if (id.executable.toLowerCase()!==c.node.toLowerCase()) throw new Error('Stop: executable mismatch');
+        script += `& { $d=($payload.ids[${ids.indexOf(id)}]); ${STOP_TREE} } | Out-Null\n`;
+      }
     }
-    for (const id of identities) {
-      if (matchesIdentity(id, this.identity(id.pid))) throw new Error(tr('O serviço ainda está rodando; os arquivos foram mantidos.', 'The service is still running; its files were kept.'));
+    const verify=IDENTITY_FUNCTION + `foreach ($id in $payload.ids) { $p=Identity $id.pid; if ($p -and $p.executable -ieq $id.executable -and $p.started -ceq $id.started) { throw 'Still running' } }`;
+    this.ps.json('$payload=$d;\n'+script+'\n'+verify+ (remove ? `
+$t=Get-ScheduledTask | Where-Object { $_.TaskPath -eq '\\' -and $_.TaskName -eq $payload.name }
+if ($t) { Stop-ScheduledTask -TaskName $payload.name; Unregister-ScheduledTask -TaskName $payload.name -Confirm:$false }
+` : '')+'\n$true | ConvertTo-Json',{name:c.taskName,ids});
+    if (remove) for (const f of ['config.json','runtime.json','launch.vbs','bootstrap.json','server.json','stop']) rmSync(join(this.dir,f),{force:true});
+  }
+  deadline = Infinity;
+  async waitStarted(): Promise<void> {
+    const deadline=Math.min(this.deadline,Date.now()+12000);
+    while (Date.now()<deadline) {
+      const s=await this.status(); if(s.running) return;
+      if(s.state==='failed') break;
+      await this.sleep(100);
     }
-    if (info) {
-      // WScript remains alive only while waiting for the guard. Stop it after the owned tree.
-      this.ps.json(`Stop-ScheduledTask -TaskName $d.name; $true | ConvertTo-Json`, { name });
-      if (remove) this.ps.json(TASK_DELETE, { name });
-    }
-    if (remove) {
-      // A delayed guard also checks config existence before resuming its suspended child.
-      for (const file of ['config.json', 'launch.vbs', 'runtime.json', 'bootstrap.json', 'server.json', 'runtime.json.tmp']) rmSync(join(this.dir, file), { force: true });
-    }
+    throw new Error(tr('Início: servidor indisponível. Veja ~/.termpad/server.err.log e supervisor.log.', 'Start: server unavailable. See ~/.termpad/server.err.log and supervisor.log.'));
   }
   async start(): Promise<void> {
-    const { name, info } = await this.task();
-    if (!info || !this.config()) throw new Error(tr('O serviço não está instalado.', 'The service is not installed.'));
-    rmSync(join(this.dir, 'stop'), { force: true });
-    this.ps.json(`Enable-ScheduledTask -TaskName $d.name | Out-Null; $true | ConvertTo-Json`, { name });
-    this.ps.json(TASK_START, { name });
-    for (let i = 0; i < 40; i++) {
-      await this.sleep(500);
-      const st = await this.status();
-      if (st.running) return;
-      if (st.state === 'failed') break;
-    }
-    throw new Error(tr('O serviço não ficou de pé. Confira os logs em ~/.termpad.', 'The service did not stay up. Check the logs in ~/.termpad.'));
+    const c=this.config(); if(!c) throw new Error('Start: not installed');
+    this.ps.json(TASK_START,{name:c.taskName}); await this.waitStarted();
   }
-  async restart(): Promise<void> { await this.stop(false); await this.start(); }
-  async install(serviceEnv: Record<string, string>): Promise<void> {
-    // Validate collision before writing any private material or stopping anything.
-    const { name } = await this.task();
-    this.preparePrivateState();
-    await this.stop(false);
-    const sid = this.ps.json<string>(CURRENT_SID, {});
-    const c: WindowsServiceConfig = {
-      version: 1, taskName: name, sid, node: this.node, supervisor: join(this.project, 'src', 'windows-supervisor.ts'),
-      entry: join(this.project, 'src', 'main.ts'), cwd: this.project, dir: this.dir, logDir: join(this.home, '.termpad'),
-      path: process.env.PATH ?? process.env.Path ?? '', env: serviceEnv,
-    };
-    // The directory is already private before the first byte of TERMPAD_TOKEN is written.
-    writeFileSync(this.configPath, JSON.stringify(c), { mode: 0o600 }); this.private([this.configPath]);
-    const command = jobCommand({ executable: c.node, commandLine: [c.node, c.supervisor, this.configPath].map(windowsQuote).join(' '), cwd: c.cwd,
-      pipe: false, record: join(this.dir, 'bootstrap.json'), stop: join(this.dir, 'stop'), config: this.configPath });
-    const launcher = join(this.dir, 'launch.vbs');
-    writeFileSync(launcher, Buffer.from('\uFEFF' + buildHiddenLauncher(this.ps.executable, command), 'utf16le'));
-    this.private([launcher]);
-    const wscript = win32.join(win32.dirname(win32.dirname(win32.dirname(this.ps.executable))), 'wscript.exe');
-    this.ps.json(TASK_REGISTER, { name, sid, wscript, arguments: windowsQuote(launcher), cwd: this.project });
-    await this.start();
+  async restart():Promise<void> { await this.stop(false); await this.start(); }
+  async install(serviceEnv:Record<string,string>):Promise<void> {
+    this.deadline=Date.now()+18000;
+    if(this.config()) await this.stop(false);
+    const c:WindowsServiceConfig={version:1,taskName:'',sid:'',secret:randomBytes(32).toString('hex'),
+      pipe:'\\\\.\\pipe\\TermPad-'+createHash('sha256').update(this.home.toLowerCase()).digest('hex').slice(0,24),
+      node:this.node,supervisor:join(this.project,'src','windows-supervisor.ts'),entry:join(this.project,'src','main.ts'),
+      cwd:this.project,dir:this.dir,logDir:join(this.home,'.termpad'),path:process.env.PATH??'',env:serviceEnv};
+    const paths=[c.logDir,c.dir];
+    for(const file of [this.configPath,join(c.logDir,'token')]) if(existsSync(file)) paths.push(file);
+    const conhost=win32.join(win32.dirname(win32.dirname(win32.dirname(this.ps.executable))),'conhost.exe');
+    const args='--headless '+[c.node,c.supervisor,this.configPath].map(windowsQuote).join(' ');
+    try { this.ps.json(ACL_SCRIPT+TASK_REGISTER,{paths,config:c,configPath:this.configPath,conhost,arguments:args,legacyArgs:windowsQuote(join(this.dir,'launch.vbs'))}); }
+    catch { throw new Error(tr('Instalação: falha ao preparar permissões ou registrar tarefa.', 'Install: failed to prepare permissions or register task.')); }
+    for (const file of ['launch.vbs','bootstrap.json','server.json','stop']) rmSync(join(this.dir,file),{force:true});
+    await this.waitStarted();
   }
+
 }
 
 /** Stop the verified tree before invalidating the token; no QR is returned if restart fails. */
@@ -170,11 +136,9 @@ export async function installWindows(): Promise<void> {
   const port = loadConfig({ ...process.env }, { addresses }).port;
   const explicit = Boolean(process.env.TERMPAD_HOST?.trim() || process.env.TERMPAD_PUBLIC_URL?.trim());
   const env = collectServiceEnv(process.env, addresses, explicit ? null : detectActiveTailscaleHttpsUrl(port), service.config()?.env);
-  service.preparePrivateState();
-  const config = loadConfig({ ...process.env, ...env, HOME: service.home }, { addresses });
-  const token = config.token ?? loadOrCreateToken(config.tokenFile);
-  if (existsSync(config.tokenFile)) service.private([config.tokenFile]);
+  const config = loadConfig({ ...process.env, ...env, USERPROFILE: service.home }, { addresses });
   await service.install(env);
+  const token = config.token ?? loadOrCreateToken(config.tokenFile);
   console.log(tr('Serviço instalado. O TermPad liga ao entrar nesta conta do Windows.', 'Service installed. TermPad starts when you sign into this Windows account.'));
   console.log(tr('Logs em ~/.termpad. Não liga antes de entrar na conta.', 'Logs are in ~/.termpad. It does not start before sign-in.'));
   await printConnectionInfo({ host: config.host, port: config.port, token, publicUrl: config.publicUrl, pairingFile: pairingFileFor(config.tokenFile) });
@@ -193,6 +157,7 @@ export async function statusWindows(service: Pick<WindowsService, 'status'> = ne
     failed: tr('parado após muitas quedas', 'stopped after repeated crashes'),
     stopping: tr('encerrando', 'stopping'),
   } as Record<string, string>)[st.state] ?? tr('estado desconhecido', 'unknown state');
+  if (st.state === 'unavailable') { console.log(tr('Estado: supervisor não respondeu; execução não confirmada.', 'Status: supervisor did not respond; execution not confirmed.')); process.exitCode=1; return; }
   console.log(st.running ? tr(`Serviço do TermPad rodando (PID ${st.pid}).`, `TermPad service running (PID ${st.pid}).`) : tr(`Serviço do TermPad não está rodando (${state}).`, `TermPad service is not running (${state}).`));
   if (!st.running) process.exitCode = 1;
 }

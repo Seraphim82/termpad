@@ -17,7 +17,7 @@ import { SYSTEMCTL, SYSTEMD_UNIT, unitHasFixedToken, unitPathForHome } from "./s
 
 const windows = process.platform === "win32" ? new WindowsService() : null;
 const windowsConfig = windows?.config();
-const config = loadConfig(windows ? { ...process.env, ...windowsConfig?.env, HOME: windows.home } : process.env);
+const config = loadConfig(windows ? { ...process.env, ...windowsConfig?.env, USERPROFILE: windows.home } : process.env);
 const plistPath = process.platform === "darwin" ? plistPathForHome(homedir()) : null;
 const hasPlist = plistPath !== null && existsSync(plistPath);
 const say = (pt: string, en: string) => windows ? tr(pt, en) : pt;

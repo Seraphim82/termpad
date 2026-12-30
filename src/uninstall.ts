@@ -156,7 +156,7 @@ async function main(yes: boolean): Promise<void> {
   const port = loadConfig({ ...process.env }).port;
   const isLinux = process.platform === "linux";
   const isWindows = process.platform === "win32";
-  const windowsTask = isWindows ? await new WindowsService().task() : null;
+  const windowsTask = isWindows && existsSync(windowsConfigPath(home)) ? { info: true } : null;
   const httpsOwnership = isMac || isLinux || isWindows ? tailscaleOwnership(port) : "none";
 
   const plan = buildUninstallPlan({
