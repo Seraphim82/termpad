@@ -199,17 +199,18 @@ export class MarkStore {
     if (isFile(uploaded)) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       if (!isRealDir(this.root) || !isRealDir(dir)) throw new Error("A pasta das marcações é um atalho");
-      const before = image;
       image = `marcacao-${id}${/\.png$/i.test(uploaded) ? ".png" : ".jpg"}`;
       const fd = openSync(uploaded, "r+");
       try { fsyncSync(fd); } finally { closeSync(fd); }
       renameSync(uploaded, join(dir, image));
       settle(join(dir, image));
       if (process.platform !== "win32") for (const d of [dir, this.root]) settle(d); // pastas recém-criadas
-      if (before && before !== image) rmSync(join(dir, before), { force: true });
     } else if (!image || !isFile(join(dir, image))) return null;
     const mark: Mark = { id, mode: m.mode, note: m.note, page: m.page, screen: m.screen, image, cwd: old?.mark.cwd ?? cwd, at: old?.mark.at ?? Date.now(), sends: old?.mark.sends ?? 0, approved: false };
-    return { mark, doc: this.nextDoc(mark, dir) };
+    const doc = this.nextDoc(mark, dir);
+    // Só depois de a ficha apontar para a imagem nova.
+    if (old && old.mark.image !== image) rmSync(join(dir, old.mark.image), { force: true });
+    return { mark, doc };
   }
 
   /** Mandar de novo uma que já está guardada. */

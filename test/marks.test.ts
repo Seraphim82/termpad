@@ -151,3 +151,21 @@ test("atalho com nome de projeto não leva a limpeza nem a gravação para fora"
   assert.throws(() => add("bbbbbbbb"), /atalho/);
   assert.ok(existsSync(join(outside, "marcacao-aaaaaaaa.jpg")) && existsSync(join(dir, "foto.jpg")));
 });
+
+test("trocar a imagem por outra de outro tipo: a antiga só sai depois de a ficha apontar para a nova", () => {
+  const { dir, store, add } = setup();
+  add("aaaaaaaa");
+  const old = store.imagePath("aaaaaaaa")!;
+  const again = (image: string) => {
+    writeFileSync(join(dir, image), "nova");
+    return store.save({ session: "s", id: "aaaaaaaa", image, note: "", page: "", screen: "", mode: "fix" }, join(dir, image), "/projetos/Loja Ação");
+  };
+  const meta = store as unknown as { writeMeta: () => void };
+  meta.writeMeta = () => { throw new Error("energia caiu"); };
+  assert.throws(() => again("nova.png"), /energia caiu/);
+  assert.equal(readFileSync(new MarkStore(dir).imagePath("aaaaaaaa")!, "utf8"), "imagem aaaaaaaa");
+  delete (store as unknown as { writeMeta?: () => void }).writeMeta;
+  again("outra.png");
+  assert.equal(readFileSync(store.imagePath("aaaaaaaa")!, "utf8"), "nova");
+  assert.equal(existsSync(old), false);
+});

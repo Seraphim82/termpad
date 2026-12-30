@@ -48,6 +48,7 @@ Se a energia cair, a IA reinicia sem saber o que faltava. Por isso:
 **Feito (30/12), falta o iPad:** `src/marks.ts`, `test/marks.test.ts`, `test/marks-browser.ts` (Chrome).
 - Simulador: app encerrado à força no meio da marcação; ao reabrir, voltaram o traço, o texto e o código. Sem IA: recusa e guarda. Depois de enviar: site recarregado.
 - Testes passaram no Mac, no Linux e no Windows. Revisão do Codex: seis achados corrigidos.
+- Limite no Windows: o Node não garante, no instante da queda, o nome de um arquivo recém-gravado; o conteúdo é garantido.
 - Limite: site aberto pelo 🔌; PDF e imagem não entram.
 
 ## 2. ✅ Atualizar sem apagar arquivos da pessoa (achado do Codex na 3.0)
