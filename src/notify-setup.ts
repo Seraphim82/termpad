@@ -10,6 +10,7 @@
  * a mudança é mostrada antes e um backup é salvo ao lado.
  */
 import { tr } from "./idioma.ts";
+import { ENCODED_HOOK_NOTE, ENCODED_HOOK_TAG } from "./windows-shell.ts";
 import { chmodSync, constants as fsConstants, copyFileSync, existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, posix, win32 } from "node:path";
@@ -166,7 +167,6 @@ function psWinQuote(s: string): string {
 
 /** Caminho sem nada que o PowerShell ou o `cmd` interpretem, mesmo se as aspas caírem no meio do caminho. */
 const PLAIN_WIN_PATH = /^[\p{L}\p{M}\p{N}\\/:._ -]+$/u;
-const ENCODED_FLAG = "-EncodedCommand";
 
 /**
  * Comando que a IA roda:
@@ -198,8 +198,8 @@ export function hookCommand(
     const system = win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32");
     if (![nodePath, hookPath].every((p) => PLAIN_WIN_PATH.test(normalizeWinPath(p)))) {
       // `$`, crase, `%`, `&`… teriam significado no PowerShell ou no `cmd`: o caminho vai como dado, dentro do comando codificado.
-      const script = `& ${psWinQuote(nodePath)} ${psWinQuote(hookPath)} ${arg}; exit $LASTEXITCODE`;
-      return `${win32.join(system, "WindowsPowerShell", "v1.0", "powershell.exe")} -NoLogo -NoProfile -NonInteractive ${ENCODED_FLAG} ${Buffer.from(script, "utf16le").toString("base64")}`;
+      const script = `${ENCODED_HOOK_NOTE}& ${psWinQuote(nodePath)} ${psWinQuote(hookPath)} ${arg}; exit $LASTEXITCODE`;
+      return `${win32.join(system, "WindowsPowerShell", "v1.0", "powershell.exe")} -NoLogo -NoProfile -NonInteractive -EncodedCommand ${Buffer.from(script, "utf16le").toString("base64")}`;
     }
     const cmd = win32.join(system, "cmd.exe");
     return `${cmd} /d /c call ${cmdWinQuote(nodePath)} ${cmdWinQuote(hookPath)} ${arg}`;
@@ -212,9 +212,7 @@ type HookGroup = { matcher?: unknown; hooks?: unknown };
 
 function isTermpadItem(item: unknown): boolean {
   const command = typeof item === "object" && item !== null ? (item as HookItem).command : undefined;
-  if (typeof command !== "string") return false;
-  const code = new RegExp(`${ENCODED_FLAG} ([A-Za-z0-9+/=]+)$`).exec(command)?.[1];
-  return command.includes(HOOK_MARKER) || Boolean(code && Buffer.from(code, "base64").toString("utf16le").includes(HOOK_MARKER));
+  return typeof command === "string" && (command.includes(HOOK_MARKER) || command.includes(ENCODED_HOOK_TAG));
 }
 
 /** Erro de formato: o arquivo de configuração existe mas não tem a forma esperada (não mexemos nele). */

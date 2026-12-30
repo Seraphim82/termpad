@@ -67,6 +67,10 @@ export const SHELL_MARKS = [
   "} catch { } }; Remove-Variable __tpKey -Scope Global -ErrorAction SilentlyContinue",
 ].join(" ");
 
+/** Começo fixo do comando codificado do aviso (`hookCommand`): 18 letras, para o base64 dele ser sempre o mesmo e dar para reconhecer. */
+export const ENCODED_HOOK_NOTE = "<#claude-hook.ts#>";
+export const ENCODED_HOOK_TAG = Buffer.from(ENCODED_HOOK_NOTE, "utf16le").toString("base64");
+
 /**
  * O mesmo ajuste de shell/termpad-codex.sh (lá está o porquê): `--no-daemon` e `approvals_reviewer=user`, para o cartão chegar à aba certa
  * e quem responde ser a pessoa. Só age quando os avisos do Codex estão ligados. Um `codex` que a pessoa definiu no perfil continua dela.
@@ -79,7 +83,7 @@ export const CODEX_TAB = [
   "$tpHome = if ($env:CODEX_HOME) { $env:CODEX_HOME } else { Join-Path $HOME '.codex' };",
   "$tpAdd = @(); $tpSub = 'agents','app','app-server','archive','completion','debug','delete','doctor','e','exec','exec-server','features','help','login','logout','mcp','plugin','queue','remote-control','review','sandbox','unarchive','update','-h','--help','-V','--version';",
   "$tpOn = { param($f, $re) (Test-Path -LiteralPath $f -PathType Leaf) -and [bool](Select-String -LiteralPath $f -Pattern $re -Quiet) };",
-  "if (($tpSub -cnotcontains [string]$args[0]) -and ([string]$args[0] -notlike 'migrate-*') -and (& $tpOn (Join-Path $tpHome 'hooks.json') 'claude-hook\\.ts') -and ((& $tpExe --help 2>$null | Out-String) -match '--no-daemon')) {",
+  "if (($tpSub -cnotcontains [string]$args[0]) -and ([string]$args[0] -notlike 'migrate-*') -and (& $tpOn (Join-Path $tpHome 'hooks.json') 'claude-hook\\.ts|" + ENCODED_HOOK_TAG + "') -and ((& $tpExe --help 2>$null | Out-String) -match '--no-daemon')) {",
   "$tpAll = $args -join [char]10;",
   "if ($tpAll -notmatch '(?m)^--(no-daemon|remote)(=|$)') { $tpAdd += '--no-daemon' };",
   "if (($tpAll -notmatch '(?m)approvals_reviewer|^--approve-for-me$|^--dangerously-bypass-approvals-and-sandbox$') -and -not (& $tpOn (Join-Path $tpHome 'config.toml') '^\\s*approvals_reviewer\\s*=')) { $tpAdd += '-c', 'approvals_reviewer=user' } };",

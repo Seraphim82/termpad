@@ -13,6 +13,7 @@ import { fixSpawnHelpers } from "../src/postinstall.ts";
 import { shellEnv } from "../src/pty.ts";
 import { isBlockedRelative, isUnsafeWindowsPath } from "../src/safe-path.ts";
 import { applyHostName } from "../src/static.ts";
+import { hookCommand } from "../src/notify-setup.ts";
 import { CODEX_TAB, isPowerShell, LOAD_PROFILE, REFRESH_PATH, SHELL_MARKS, TAKE_KEY, windowsShell, windowsShellArgs } from "../src/windows-shell.ts";
 
 const PS5 = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
@@ -136,6 +137,8 @@ test("PowerShell de verdade: o codex da aba leva --no-daemon e approvals_reviewe
     assert.match(run("codex -m x 'a b'"), /RECEBI\[--no-daemon -c approvals_reviewer=user -m x "a b"\]\s+codigo=0/);
     assert.match(run("codex exec oi"), /RECEBI\[exec oi\]\s+codigo=5/);
     assert.match(run("codex -c approvals_reviewer=auto_review"), /RECEBI\[--no-daemon -c approvals_reviewer=auto_review\]/);
+    writeFileSync(join(dir, "hooks.json"), JSON.stringify({ command: hookCommand("C:\\n\\node.exe", "C:\\Ana$Silva\\claude-hook.ts", "approve codex", "win32") }));
+    assert.match(run("codex"), /RECEBI\[--no-daemon -c approvals_reviewer=user\]/, "aviso codificado também conta");
     writeFileSync(join(dir, "config.toml"), 'approvals_reviewer = "auto_review"\n');
     assert.match(run("codex"), /RECEBI\[--no-daemon\]/);
   } finally {

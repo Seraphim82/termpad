@@ -37,10 +37,15 @@ export interface PrivateStateOptions {
   /** Conferência de reserva, se o Windows não avisar da mudança. */
   everyMs?: number;
   settleMs?: number;
+  /** Quanto `ready` espera, no máximo (ms). */
+  readyMs?: number;
 }
 
-/** Confere ao ligar, quando a permissão da chave muda e de tempos em tempos. Devolve como parar. */
-export function keepStatePrivate(o: PrivateStateOptions): () => void {
+/**
+ * Confere ao ligar, quando a permissão da chave muda e de tempos em tempos. `ready`: a primeira conferência acabou, e o servidor já pode
+ * aceitar conexões. Se ela falhar ou demorar, o servidor liga assim mesmo e o log avisa: um PowerShell lento não pode deixar a pessoa sem acesso.
+ */
+export function keepStatePrivate(o: PrivateStateOptions): { stop: () => void; ready: Promise<void> } {
   const close = o.close ?? closePrivatePaths;
   let stopped = false;
   let running = false;
@@ -74,11 +79,13 @@ export function keepStatePrivate(o: PrivateStateOptions): () => void {
   } catch { /* fica a conferência de tempos em tempos */ }
   const timer = setInterval(() => void check(), o.everyMs ?? 5 * 60_000);
   timer.unref();
-  void check();
-  return () => {
+  let limit: NodeJS.Timeout | undefined;
+  const ready = Promise.race([check(), new Promise<void>((r) => { limit = setTimeout(r, o.readyMs ?? 8_000); })]).finally(() => clearTimeout(limit));
+  const stop = () => {
     stopped = true;
     clearInterval(timer);
     clearTimeout(settle);
     watcher?.close();
   };
+  return { stop, ready };
 }

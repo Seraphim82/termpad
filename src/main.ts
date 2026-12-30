@@ -38,13 +38,14 @@ if (process.env.TERMPAD_DAEMON === "1") {
   hardenLogPermissions(logDir);
 }
 const token = config.token ?? loadOrCreateToken(config.tokenFile);
+let keyFolderReady: Promise<void> | undefined;
 if (process.platform === "win32") {
-  keepStatePrivate({
+  keyFolderReady = keepStatePrivate({
     dir: dirname(config.tokenFile),
     tokenFile: config.tokenFile,
     extra: [windowsServiceDir(homedir()), windowsConfigPath(homedir())],
     log: (line) => console.log(`${new Date().toISOString()} ${line}`),
-  });
+  }).ready;
 }
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 const maintenance = new Maintenance(dirname(config.tokenFile));
@@ -146,7 +147,9 @@ process.on("unhandledRejection", (reason) => {
   console.error("[termpad] unhandledRejection:", reason);
 });
 
-startListening();
+// Windows: a pasta da chave é fechada antes de o servidor aceitar conexões.
+if (keyFolderReady) void keyFolderReady.then(startListening);
+else startListening();
 
 for (const sig of ["SIGINT", "SIGTERM"] as const) {
   process.on(sig, () => server.close().then(() => process.exit(0)));

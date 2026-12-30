@@ -550,7 +550,7 @@ test("Codex no Windows: caminho com $, crase, % e & vai codificado, é reconheci
   const command = hookCommand("C:\\n\\node.exe", `C:\\${ODD}\\src\\claude-hook.ts`, "approve codex", "win32");
   assert.match(command, /powershell\.exe -NoLogo -NoProfile -NonInteractive -EncodedCommand [A-Za-z0-9+/=]+$/);
   assert.equal(Buffer.from(command.split(" ").at(-1)!, "base64").toString("utf16le"),
-    `& 'C:\\n\\node.exe' 'C:\\${ODD.replaceAll("'", "''")}\\src\\claude-hook.ts' approve codex; exit $LASTEXITCODE`);
+    `<#claude-hook.ts#>& 'C:\\n\\node.exe' 'C:\\${ODD.replaceAll("'", "''")}\\src\\claude-hook.ts' approve codex; exit $LASTEXITCODE`);
   const once = addTermpadHooks({}, () => command, { PermissionRequest: "approve codex" });
   assert.equal(addTermpadHooks(once.settings, () => command, { PermissionRequest: "approve codex" }).changed, false, "não duplica");
   assert.ok(!JSON.stringify(removeTermpadHooks(once.settings).settings).includes("EncodedCommand"));
