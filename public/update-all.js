@@ -14,7 +14,7 @@ export function updatePrompt(platform) {
 }
 /** @param {number} status @param {{ retryAfterSec?: number } | null} body */
 export function updateStartMessage(status, body) {
-  if (status === 202) return 'Atualização iniciada. Não precisa recarregar: o resultado aparece aqui.';
+  if (status === 202) return 'Atualizando. Não precisa recarregar.';
   if (status === 404 || status === 503) return 'Este servidor ainda não tem Atualizar tudo. Atualize pelo computador primeiro.';
   if (status === 409) return 'Já há uma atualização ou reinstalação em andamento.';
   if (status === 429) return `Você acabou de pedir uma atualização. Espere ${Number(body?.retryAfterSec) > 0 ? Math.ceil(Number(body.retryAfterSec)) + ' s' : 'um pouco'} para pedir de novo.`;
@@ -23,8 +23,8 @@ export function updateStartMessage(status, body) {
 }
 /** Enquanto atualiza, o botão fica apagado este tempo; depois a pessoa pode fechar e seguir. */
 export const PROGRESS_LOCK_MS = 20_000;
-/** Sem nada novo, o resultado chega em meio segundo: sem este mínimo o cartão só pisca e ninguém lê (5 s: pedido do usuário). */
-export const PROGRESS_MIN_MS = 5_000;
+/** Tempo para ler uma mensagem antes de trocá-la: 3 palavras por segundo, no mínimo 2 s (regra do usuário). @param {string} text */
+export const readMs = (text) => Math.max(2000, Math.ceil(text.trim().split(/\s+/).length / 3 * 1000));
 
 /** @param {(path: string, init?: RequestInit) => Promise<Response>} api */
 export function createUpdateAllUI(api) {
@@ -98,7 +98,7 @@ export function createUpdateAllUI(api) {
         const body = await res.json();
         if (typeof body?.result?.message === 'string') {
           setPending(false);
-          const left = progress ? progressAt + PROGRESS_MIN_MS - Date.now() : 0;
+          const left = progress ? progressAt + readMs(updateStartMessage(202, null)) - Date.now() : 0;
           if (left > 0) await new Promise((r) => setTimeout(r, left));
           progress?.close();
           void dialog(body.result.message);

@@ -134,3 +134,10 @@ test("Linux sem versão nova: a próxima tentativa espera menos; com troca feita
     assert.match(message, work ? /Servidor atualizado/ : /já está na versão mais nova/);
   }
 });
+
+test("card de espera: 3 palavras por segundo, no mínimo 2 s", async () => {
+  // @ts-expect-error módulo web sem tipos
+  const { readMs, updateStartMessage } = await import("../public/update-all.js");
+  assert.deepEqual([readMs("Atualizando"), readMs("uma duas três quatro cinco seis"), readMs("a b c d e f g h i")], [2000, 2000, 3000]);
+  assert.equal(readMs(updateStartMessage(202, null)), 2000);
+});

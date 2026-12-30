@@ -78,7 +78,7 @@ try {
   await run(`window.termpadBridge.updateAll()`);
   await until(`!!document.querySelector(".update-all-dialog")`);
   await tap("Atualizar agora");
-  await until(`${text}.includes("Atualização iniciada")`);
+  await until(`${text}.includes("Atualizando")`);
   assert.equal(starts, 1);
   const waiting1 = `(() => { const b = document.querySelectorAll(".update-all-dialog button"); return b.length === 1 && b[0].disabled && b[0].textContent === "Carregando…"; })()`;
   assert.ok(await run(waiting1), "botão apagado enquanto atualiza");
@@ -92,7 +92,7 @@ try {
   await until(`window.__antes === undefined && ${waiting1}`);
   step("recarregar no meio volta para a espera");
   result = { message: "Servidor atualizado, na mesma tela.", finishedAt: Date.now() };
-  await pause(4_000);
+  await pause(1_300);
   assert.ok(await run(waiting1), "resultado rápido não faz o cartão piscar");
   await until(`${text}.includes("na mesma tela")`);
   assert.equal(await run(`document.querySelectorAll(".update-all-dialog").length`), 1);
