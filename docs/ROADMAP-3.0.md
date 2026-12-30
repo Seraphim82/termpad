@@ -174,6 +174,9 @@ O que fazer:
 - ⏸ **Tocar no aviso do ntfy abre o ntfy, não o TermPad:** não será corrigido agora. Decisão do usuário em 2026-12-30: não vai usar o ntfy; o
   caminho é o "TP Avisos", que já abre o TermPad no computador certo e no Windows depende do HTTPS do Tailscale. Se voltar: campo `click` do ntfy
   com `termpad://abrir`.
+- ✅ **Reinício de verdade do Windows** (2026-12-30): o TermPad voltou sozinho, em cerca de 50 s desde o início do Windows. Achado: em "Reiniciar", o
+  Windows 11 pode abrir a sessão da pessoa sozinho e deixá-la bloqueada; o TermPad ligou aí, 1 min antes de ela entrar. Conferir se os guias
+  dizem isso; depois de "Desligar" ou queda de energia, o esperado é só ligar quando a pessoa entrar (não provado).
 - ✅ "Novo projeto" com o Claude de verdade e aviso do ntfy com o iPad bloqueado: conferidos no iPad com o Windows.
 - iPad com o Windows, 2026-12-30: aprovados a troca pela linha única, a pergunta na aba nova, os blocos 📦 e o cartão de aprovação do Claude.
 - ✅ **Cartão do Codex não aparecia no Windows** ("hook exited with code 1", visto no iPad): o Codex 0.180 roda os avisos no PowerShell, e o
