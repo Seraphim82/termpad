@@ -109,7 +109,7 @@ export function isWorkDir(work: string, projectDir: string): boolean {
  * Troca a pasta e reinicia. `restart` devolve se o servidor voltou.
  * Arquivo que a pessoa guardou na pasta não vai embora com a versão antiga: ela fica guardada ao lado.
  */
-export async function applyUpdate(projectDir: string, work: string, restart: () => Promise<boolean>, log: (l: string) => void, failureReason: () => string | null = () => null): Promise<boolean> {
+export async function applyUpdate(projectDir: string, work: string, restart: () => Promise<boolean>, log: (l: string) => void, failureReason: () => string | null = () => null, preservePrevious = false): Promise<boolean> {
   const next = join(work, "termpad");
   const previous = join(work, "anterior");
   const signing = join("ios", "Config", "Local.xcconfig");
@@ -122,22 +122,24 @@ export async function applyUpdate(projectDir: string, work: string, restart: () 
     renameSync(previous, projectDir);
     throw err;
   }
-  if (!(await restart())) {
+  const safelyRestart = async () => { try { return await restart(); } catch { return false; } };
+  if (!(await safelyRestart())) {
     log(tr("A versão nova não ligou. Voltando para a anterior…", "The new version did not start. Going back to the previous one…"));
     renameSync(projectDir, next);
     renameSync(previous, projectDir);
-    const back = await restart();
+    const back = await safelyRestart();
     rmSync(work, { recursive: true, force: true });
     const reason = failureReason();
     log((back ? tr("❌ Não deu para atualizar. A versão anterior voltou e está funcionando.", "❌ The update did not work. The previous version is back and running.") : tr("❌ Não deu para atualizar. A versão anterior voltou, mas não ligou: rode ~/termpad/termpad service:install", "❌ The update did not work. The previous version is back but did not start: run ~/termpad/termpad service:install")) + (reason ? ` ${reason}` : ""));
     return false;
   }
   const extras = readdirSync(previous).filter((n) => n !== ".DS_Store" && !existsSync(join(projectDir, n)));
-  if (extras.length > 0) {
+  if (preservePrevious || extras.length > 0) {
     let kept = `${projectDir}-anterior`;
     for (let i = 2; existsSync(kept); i++) kept = `${projectDir}-anterior-${i}`;
     renameSync(previous, kept);
-    log(tr(`Havia arquivos seus na pasta (${extras.slice(0, 3).join(", ")}). Guardei a pasta antiga em ${kept}`, `Your own files were in the folder (${extras.slice(0, 3).join(", ")}). I kept the old folder at ${kept}`));
+    if (preservePrevious) log(tr(`Guardei a pasta anterior em ${kept}`, `I kept the previous folder at ${kept}`));
+    else log(tr(`Havia arquivos seus na pasta (${extras.slice(0, 3).join(", ")}). Guardei a pasta antiga em ${kept}`, `Your own files were in the folder (${extras.slice(0, 3).join(", ")}). I kept the old folder at ${kept}`));
   }
   rmSync(work, { recursive: true, force: true });
   return true;

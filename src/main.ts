@@ -17,6 +17,8 @@ import { codexHooksFile } from "./notify-setup.ts";
 import { PortShares } from "./port-share.ts";
 import { createSpawner, notifyUrlFor } from "./pty.ts";
 import { printConnectionInfo } from "./qr.ts";
+import { Maintenance } from "./maintenance.ts";
+import { createUpdateAllRunner } from "./update-all.ts";
 import { createRedeployRunner } from "./redeploy.ts";
 import { createServer } from "./server.ts";
 import { createProject } from "./new-project.ts";
@@ -33,10 +35,13 @@ if (process.env.TERMPAD_DAEMON === "1") {
 }
 const token = config.token ?? loadOrCreateToken(config.tokenFile);
 const projectDir = join(dirname(fileURLToPath(import.meta.url)), "..");
+const maintenance = new Maintenance(dirname(config.tokenFile));
+const updateAll = createUpdateAllRunner(projectDir, dirname(config.tokenFile), maintenance);
 // Botão "Reinstalar agora" do app: roda `node src/ios-deploy.ts` (só faz sentido no Mac com Xcode).
 const redeploy =
   process.platform === "darwin"
     ? createRedeployRunner({
+        maintenance,
         command: process.execPath,
         args: [join(projectDir, "src", "ios-deploy.ts")],
         cwd: projectDir,
@@ -59,6 +64,7 @@ const channels = createPushChannels({
 const avisos = createAvisos({ stateDir: dirname(config.tokenFile), name: systemMark(), channels });
 const server = createServer({
   redeploy,
+  updateAll,
   token,
   notifyKey,
   pairingFile: pairingFileFor(config.tokenFile),

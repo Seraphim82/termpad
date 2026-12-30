@@ -39,6 +39,7 @@ export interface RedeployRunner {
 }
 
 export interface RedeployOptions {
+  maintenance?: { acquire(): RedeployStartResult; finish(): void };
   command: string;
   args: string[];
   cwd: string;
@@ -125,9 +126,18 @@ export function createRedeployRunner(opts: RedeployOptions): RedeployRunner {
         return { started: false, reason: "cooldown", retryAfterSec };
       }
 
+      const shared = opts.maintenance?.acquire();
+      if (shared && !shared.started) return shared;
+
       const isoStart = new Date(now).toISOString();
       const cleanRequester = requester.replace(/[\r\n]/g, " ").trim() || "desconhecido";
-      const fd = openSync(opts.logPath, "w", 0o600);
+      let fd: number;
+      try {
+        fd = openSync(opts.logPath, "w", 0o600);
+      } catch {
+        opts.maintenance?.finish();
+        return { started: false, reason: "spawn_failed" };
+      }
       try {
         chmodSync(opts.logPath, 0o600);
         writeSync(fd, `[${isoStart}] redeploy solicitado por ${cleanRequester}\n`);
@@ -148,6 +158,7 @@ export function createRedeployRunner(opts: RedeployOptions): RedeployRunner {
           exitCode = 1;
           requestedBy = cleanRequester;
           lastFinishedMs = endMs;
+          opts.maintenance?.finish();
           return { started: false, reason: "spawn_failed" };
         }
         state = "running";
@@ -165,6 +176,7 @@ export function createRedeployRunner(opts: RedeployOptions): RedeployRunner {
           finishedAt = new Date(endMs).toISOString();
           exitCode = code;
           state = code === 0 ? "succeeded" : "failed";
+          opts.maintenance?.finish();
         };
         child.once("exit", (code) => finish(typeof code === "number" ? code : 1));
         child.once("error", () => finish(1));

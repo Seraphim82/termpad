@@ -54,6 +54,7 @@ import {
   feedsIdleGuess,
   IDLE_WARMUP_MS,
 } from "./keys.js?v=__VERSION__";
+import { createUpdateAllUI } from "./update-all.js?v=__VERSION__";
 import { REDEPLOY_GIVE_UP_MS, REDEPLOY_POLL_MS, REDEPLOY_PROMPT, redeployDone, redeployStartMessage } from "./redeploy.js?v=__VERSION__";
 import { DEFAULT_FONT_SIZE, THEMES, clampFontSize, nextTheme, resolveTheme, themeSwatch } from "./themes.js?v=__VERSION__";
 import { projectCommand, projectError, startCard, startKey, startRoom } from "./start.js?v=__VERSION__";
@@ -949,6 +950,7 @@ function connectTab(tab) {
   tab.historyNext = false; // a conexão anterior pode ter caído entre o `h` e o histórico
 
   sock.onopen = () => {
+    void updateAllUI.checkResult();
     if (tab.ws !== sock) return;
     opened = true;
     tab.attempt = 0;
@@ -4158,6 +4160,8 @@ let paletteSel = -1;
 let paletteMode = null;
 let paletteBusy = false;
 let redeployBusy = false;
+const updateAllUI = createUpdateAllUI(apiFetch);
+setInterval(() => { if (token && loginForm.hidden) void updateAllUI.checkResult(); }, 5000);
 /** Linhas da pergunta/caixinhas na tela agora (Enter roda a selecionada). @type {Array<{ run: () => void }>} */
 let saveChoiceRows = [];
 
@@ -4351,6 +4355,11 @@ function syncPaletteSelection() {
 async function runPaletteItem(id) {
   if (id === "action:ws-save") {
     setPaletteMode({ kind: "save", units: saveUnits(tabs.map((t) => t.name), pairsToIndices(pairs, tabs, 9)), pick: null });
+    return;
+  }
+  if (id === "action:update-all") {
+    closePalette();
+    void updateAllUI.request();
     return;
   }
   if (id === "action:redeploy") {
