@@ -207,6 +207,14 @@ O que fazer:
   Causa provada com servidor e zsh de verdade: sem nenhuma sessão viva, a página recriava a última aba por um caminho que nunca pedia a pergunta.
   A causa suposta antes (terminal ainda abrindo) estava errada. Prova em `test/start-browser.ts`; falta conferir no iPad.
 
+- ✅ **PowerShell 7 (CI do Windows, 2026-12-30):** aberto a partir dele, o termpad herdava `PSModulePath`, e o PowerShell 5.1 do
+  Windows não conseguia fechar a pasta da chave. A variável não passa mais para ele nem para as abas.
+- ✅ **Fim de linha:** o pacote montado no Windows do GitHub levava CRLF; o `.gitattributes` fixa LF (menos em `*.cmd`).
+- ✅ **`install.sh` sobre um pacote que já existe (revisão do Codex):** quem troca é o `termpad update`; se a instalação estiver
+  quebrada, a pasta de antes fica guardada ao lado, nunca apagada.
+- ⬜ **O mesmo no `install-linux.sh` e no `postinstall` do `.pkg`:** já era assim antes da 3.0. Reinstalar por cima apaga arquivos
+  que a pessoa tenha guardado em `~/termpad`. Usar o mesmo caminho do Mac.
+
 ## Fora do plano (e por quê)
 
 | Ideia | Motivo |

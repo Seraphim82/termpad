@@ -1,2 +1,4 @@
+# O Git do Windows trocaria o fim de linha do que vai no pacote.
+* text=auto eol=lf
 # O cmd.exe pode errar os saltos (goto) num arquivo com fim de linha só LF.
 *.cmd text eol=crlf

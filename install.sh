@@ -7,6 +7,7 @@
 #   1. confere que é um Mac e que você NÃO está como administrador (root);
 #   2. se você aceitar, baixa o pacote pronto da última versão (já traz o Node.js), confere o SHA-256,
 #      instala em ~/termpad e abre o instalador guiado, que pergunta cada passo. Fim.
+#      Se ~/termpad já for um pacote, usa o `termpad update`, que guarda os seus arquivos e volta atrás se falhar.
 #
 # Sem pacote pronto para este Mac, ou se ~/termpad já for uma cópia do GitHub, o caminho é este:
 #   2. garante git (Ferramentas de Linha de Comando da Apple) e Node.js 23.6+ (via Homebrew, se você aceitar);
@@ -126,14 +127,37 @@ install_package() {
       fail "Não consegui guardar a sua assinatura do app do iPad. Nada foi alterado." "Could not keep your iPad app signing settings. Nothing was changed."
     fi
   fi
-  if [ -d "$dir" ]; then mv "$dir" "$work/anterior" || fail "Não consegui trocar a pasta $dir. Nada foi alterado." "Could not replace the folder $dir. Nothing was changed."; fi
+  # A pasta de antes pode ter arquivos da pessoa: fica ao lado, nunca é apagada aqui.
+  local kept="" n=2
+  if [ -d "$dir" ] && [ -n "$(ls -A "$dir" 2>/dev/null)" ]; then
+    kept="${dir}-anterior"
+    while [ -e "$kept" ] || [ -L "$kept" ]; do kept="${dir}-anterior-${n}"; n=$((n + 1)); done
+    if ! mv "$dir" "$kept"; then
+      rm -rf "$work"
+      fail "Não consegui trocar a pasta $dir. Nada foi alterado." "Could not replace the folder $dir. Nothing was changed."
+    fi
+  elif [ -d "$dir" ]; then
+    rmdir "$dir" || fail "Não consegui trocar a pasta $dir." "Could not replace the folder $dir."
+  fi
   if ! mv "$work/termpad" "$dir"; then
-    if [ -d "$work/anterior" ]; then mv "$work/anterior" "$dir"; fi
     rm -rf "$work"
-    fail "Não consegui criar $dir." "Could not create $dir."
+    if [ -n "$kept" ] && ! mv "$kept" "$dir"; then
+      fail "Não consegui criar $dir. A instalação de antes está inteira em $kept" "Could not create $dir. The previous installation is intact in $kept"
+    fi
+    fail "Não consegui criar $dir. Nada foi alterado." "Could not create $dir. Nothing was changed."
   fi
   rm -rf "$work"
+  if [ -n "$kept" ]; then say "A pasta de antes ficou guardada em $kept" "The previous folder was kept in $kept"; fi
   say "✅ Instalado em $dir" "✅ Installed in $dir"
+}
+
+# Já existe um pacote que abre? Quem troca é o `termpad update`: para o serviço, guarda os arquivos da pessoa e volta
+# atrás se a versão nova não ligar. Devolve 1 se a instalação estiver quebrada (aí vale instalar de novo).
+update_package() {
+  local dir="$1"
+  [ -f "$dir/pacote.json" ] && [ -x "$dir/termpad" ] || return 1
+  (cd "$dir" && ./runtime/bin/node -e 'require("node-pty")' >/dev/null 2>&1 </dev/null) || return 1
+  "$dir/termpad" update </dev/null || fail "Não consegui atualizar o termpad que já está em $dir. Veja o motivo acima." "Could not update the termpad already in $dir. See the reason above."
 }
 
 main() {
@@ -153,7 +177,8 @@ main() {
   # Pacote pronto: só com alguém no teclado para aceitar, e nunca por cima de uma cópia do GitHub ou de outra coisa.
   if [ ! -L "$dir" ] && [ ! -e "$dir/.git" ] && { [ -f "$dir/pacote.json" ] || [ -z "$(ls -A "$dir" 2>/dev/null)" ]; } && has_keyboard; then
     ask_yes "Baixar e instalar o termpad em ${dir}?" "Download and install termpad in ${dir}?" || fail "Nada foi instalado." "Nothing was installed."
-    if install_package "$dir"; then
+    if update_package "$dir" || install_package "$dir"; then
+      if [ -n "${TERMPAD:-}" ]; then return 0; fi # numa aba do termpad: a troca continua por fora e fecha a aba
       "$dir/termpad" link >/dev/null 2>&1 || true # atalho em ~/.local/bin, para usar só "termpad"
       say ""
       (cd "$dir" && ./runtime/bin/node src/setup.ts </dev/tty)

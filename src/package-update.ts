@@ -15,7 +15,7 @@ import { basename, dirname, join } from "node:path";
 import { plistEnv, plistPathForHome } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses } from "./qr.ts";
-import { PowerShell } from "./windows-service-tools.ts";
+import { PowerShell, windowsPowerShellEnv } from "./windows-service-tools.ts";
 import { windowsConfigPath } from "./service-windows.ts";
 import { unitEnv, unitPathForHome } from "./systemd.ts";
 
@@ -120,7 +120,7 @@ const p = require('node-pty').spawn(path.join(process.env.SystemRoot || 'C:\\\\W
 let output=''; p.onData(d => output+=d);
 p.onExit(({exitCode}) => process.exit(exitCode===0 && output.includes('termpad-probe-ok') ? 0 : 1));
 setTimeout(() => {p.kill();process.exit(1);},10000);
-` : 'require("node-pty")'], { cwd: next, stdio: "ignore", windowsHide:true, timeout: 30_000 });
+` : 'require("node-pty")'], { cwd: next, stdio: "ignore", windowsHide:true, timeout: 30_000, env: windows ? windowsPowerShellEnv() : process.env });
     return work;
   } catch {
     rmSync(work, { recursive: true, force: true });

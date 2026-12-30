@@ -6,13 +6,13 @@
 import { spawn } from "node:child_process";
 import { existsSync, watch } from "node:fs";
 import { basename } from "node:path";
-import { ACL_SCRIPT, encoded, POWERSHELL_TIMEOUT_MS, PowerShell, PS_PREFIX } from "./windows-service-tools.ts";
+import { ACL_SCRIPT, encoded, POWERSHELL_TIMEOUT_MS, PowerShell, PS_PREFIX, windowsPowerShellEnv } from "./windows-service-tools.ts";
 
 /** Fecha as pastas e os arquivos sem travar o servidor. Devolve quantos estavam abertos; null = não deu para conferir. */
 export function closePrivatePaths(paths: string[], executable = new PowerShell().executable): Promise<number | null> {
   return new Promise((resolve) => {
     const child = spawn(executable, ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded(`${PS_PREFIX}${ACL_SCRIPT}$closed | ConvertTo-Json`)], {
-      windowsHide: true, shell: false, stdio: ["pipe", "pipe", "ignore"], timeout: POWERSHELL_TIMEOUT_MS,
+      windowsHide: true, shell: false, stdio: ["pipe", "pipe", "ignore"], timeout: POWERSHELL_TIMEOUT_MS, env: windowsPowerShellEnv(),
     });
     let out = "";
     child.stdout.setEncoding("utf8");

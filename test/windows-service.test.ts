@@ -5,8 +5,9 @@ import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
 import { validRequest, readFrame, controlRequest, portAccepts, MAX_CONTROL_BYTES } from '../src/windows-control.ts';
-import { windowsQuote, matchesIdentity, PowerShell, TASK_REGISTER, ACL_SCRIPT, STOP_TREE } from '../src/windows-service-tools.ts';
+import { windowsQuote, matchesIdentity, PowerShell, TASK_REGISTER, ACL_SCRIPT, STOP_TREE, windowsPowerShellEnv } from '../src/windows-service-tools.ts';
 import { restartDelay, servicePlatform } from '../src/windows-supervisor.ts';
+import { shellEnv } from '../src/pty.ts';
 import { buildUninstallPlan } from '../src/uninstall.ts';
 
 test('control authenticates exact secrets and rejects malformed requests',()=>{
@@ -26,7 +27,7 @@ test('bounded protocol tolerates invalid clients and handles next authenticated 
  } finally { server.close(); }
 });
 test('authenticated client receives status using real local socket',async()=>{
- const path=process.platform==='win32'?'\\\\.\\pipe\\termpad-test-'+process.pid:'/private/tmp/termpad-control-'+process.pid;
+ const path=process.platform==='win32'?'\\\\.\\pipe\\termpad-test-'+process.pid:join(tmpdir(),'termpad-control-'+process.pid);
  const server=createServer(socket=>readFrame(socket,r=>socket.end(JSON.stringify({ok:validRequest(r,'fixture')})+'\n')));
  server.listen(path);await once(server,'listening');
  try {assert.deepEqual(await controlRequest(path,'fixture','status'),{ok:true});}finally{server.close();}
@@ -86,6 +87,16 @@ test('Windows real: tira da pasta e dos arquivos a conta que não é da pessoa',
   assert.ok(!who().includes('S-1-5-32-545'));assert.ok(who().length>=2);
  } finally { rmSync(dir,{recursive:true,force:true}); }
 });
+test('PowerShell 7: os módulos dele não chegam ao PowerShell do Windows nem às abas; o resto do ambiente fica',()=>{
+ const env={Path:'C:\\x',PSMODULEPATH:'C:\\Program Files\\PowerShell\\7\\Modules'};
+ assert.deepEqual(windowsPowerShellEnv(env),{Path:'C:\\x'});assert.ok(env.PSMODULEPATH,'não mexe no original');
+ assert.equal(shellEnv(env,undefined,'win32').PSMODULEPATH,undefined);
+ assert.ok(shellEnv(env,undefined,'darwin').PSMODULEPATH,'Mac e Linux não mudam');
+ const before=process.env.PSModulePath;process.env.PSModulePath='C:\\Program Files\\PowerShell\\7\\Modules';
+ try { let seen:NodeJS.ProcessEnv={};new PowerShell('C:\\Windows',(_f,_a,o)=>{seen=o.env;return {status:0,stdout:'true',stderr:''};}).json('',{});
+  assert.ok(!Object.keys(seen).some(k=>k.toLowerCase()==='psmodulepath'));
+ } finally { if(before===undefined) delete process.env.PSModulePath; else process.env.PSModulePath=before; }
+});
 test('PowerShell de verdade: o motivo chega ao texto do erro',{skip:process.platform!=='win32'},()=>{
  const ps=new PowerShell();
  assert.throws(()=>ps.json("throw 'Task collision'",{}),/Task collision, /);
@@ -102,7 +113,7 @@ test('Mac/Linux dispatch and uninstall remain unchanged',()=>{
 
 import { WindowsService } from '../src/service-windows.ts';
 test('status over authenticated pipe performs zero PowerShell calls',async()=>{
- const path=process.platform==='win32'?'\\\\.\\pipe\\termpad-status-'+process.pid:'/private/tmp/termpad-status-'+process.pid;
+ const path=process.platform==='win32'?'\\\\.\\pipe\\termpad-status-'+process.pid:join(tmpdir(),'termpad-status-'+process.pid);
  const server=createServer(socket=>readFrame(socket,r=>{assert.ok(validRequest(r,'fixture'));socket.end(JSON.stringify({installed:true,running:true,state:'running',pid:123})+'\n');}));
  server.listen(path);await once(server,'listening');
  try {

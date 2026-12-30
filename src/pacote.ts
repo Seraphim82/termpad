@@ -15,7 +15,7 @@ import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rea
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { PowerShell } from "./windows-service-tools.ts";
+import { PowerShell, windowsPowerShellEnv } from "./windows-service-tools.ts";
 import { COMMANDS } from "./cli.ts";
 
 export const NODE_VERSION = "24.24.0";
@@ -239,7 +239,7 @@ function smokeTest(app: string): void {
     p.onData((d) => (out += d));
     p.onExit(({ exitCode }) => process.exit(exitCode === 0 && out.includes("pacote-42") ? 0 : 1));
     setTimeout(() => process.exit(2), 10000);`;
-  run(windows ? join(app, "runtime", "node.exe") : join(app, "runtime", "bin", "node"), ["--input-type=module", "-e", code], app, windows ? process.env : { PATH: "/usr/bin:/bin" });
+  run(windows ? join(app, "runtime", "node.exe") : join(app, "runtime", "bin", "node"), ["--input-type=module", "-e", code], app, windows ? windowsPowerShellEnv() : { PATH: "/usr/bin:/bin" });
 }
 
 export async function buildPackage(projectDir: string, alvo: Alvo, outDir: string): Promise<string> {

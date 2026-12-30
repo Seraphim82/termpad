@@ -11,6 +11,7 @@ import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
 import { win32 } from "node:path";
 import { cleanCommand, groupListeners, portId, type PortEntry, type RawListener } from "./ports.ts";
+import { windowsPowerShellEnv } from "./windows-service-tools.ts";
 
 const TIMEOUT_MS = 10_000;
 
@@ -19,7 +20,7 @@ export type RunTool = (file: string, args: string[], input?: string) => Promise<
 
 export const runTool: RunTool = (file, args, input) =>
   new Promise((resolve, reject) => {
-    const child = execFile(file, args, { timeout: TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024, windowsHide: true }, (err, out) =>
+    const child = execFile(file, args, { timeout: TIMEOUT_MS, maxBuffer: 4 * 1024 * 1024, windowsHide: true, env: windowsPowerShellEnv() }, (err, out) =>
       err ? reject(new Error("não deu para listar as portas")) : resolve(String(out)));
     child.stdin?.on("error", () => {});
     child.stdin?.end(input ?? "");

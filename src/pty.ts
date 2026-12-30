@@ -5,6 +5,7 @@
 import { spawn } from "node-pty";
 import type { Config } from "./config.ts";
 import type { SpawnPty } from "./sessions.ts";
+import { windowsPowerShellEnv } from "./windows-service-tools.ts";
 
 /**
  * Variáveis que não devem vazar para o shell:
@@ -52,7 +53,7 @@ export function shellEnv(
   platform: NodeJS.Platform = process.platform,
 ): Record<string, string> {
   const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(base)) {
+  for (const [k, v] of Object.entries(platform === "win32" ? windowsPowerShellEnv(base) : base)) {
     if (v !== undefined && !HIDDEN_ENV.includes(k)) env[k] = v;
   }
   env.TERM = "xterm-256color";

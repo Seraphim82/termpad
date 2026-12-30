@@ -82,6 +82,56 @@ test("pacote do Mac: instalar de novo troca a versão, sem sobras da antiga e co
   });
 });
 
+test("pacote do Mac: a pasta de antes fica guardada, com os arquivos da pessoa, sem passar por cima de outra cópia", () => {
+  pack({ before: (d) => { old(d); put(join(d, "meu.txt"), "MEU"); put(join(`${d}-anterior`, "x"), "outra"); } }, (r) => {
+    assert.match(r.out, /ficou guardada em .*termpad-anterior-2/);
+    assert.equal(readFileSync(join(`${r.dir}-anterior-2`, "meu.txt"), "utf8"), "MEU");
+    assert.equal(readFileSync(join(`${r.dir}-anterior`, "x"), "utf8"), "outra");
+  });
+});
+
+test("pacote do Mac: se a troca falhar, a versão anterior volta; se nem isso der, ela fica inteira e o caminho aparece", () => {
+  for (const both of [false, true]) {
+    pack({ before: (d) => {
+      old(d);
+      const stop = both ? '*/termpad) exit 1' : '*/.termpad-instalando.*/termpad) exit 1';
+      const which = both ? '$2' : '$1';
+      put(join(dirname(dirname(d)), "bin", "mv"), `#!/bin/bash\ncase "${which}" in ${stop} ;; esac\nexec /bin/mv "$@"\n`, 0o755);
+    } }, (r) => {
+      assert.equal(r.code, 1);
+      assert.doesNotMatch(r.out, /PRONTO|RESERVA/);
+      assert.equal(arch(both ? `${r.dir}-anterior` : r.dir), "velho");
+      if (both) assert.match(r.out, /está inteira em .*termpad-anterior/);
+    });
+  }
+});
+
+test("instalador do Mac: sobre um pacote que abre, quem troca é o termpad update; quebrado, instala de novo", () => {
+  const box = mkdtempSync(join(tmpdir(), "termpad-pacote-mac-"));
+  try {
+    const run = (dir: string) => {
+      const input = script.replace(/\nmain "\$@"\n$/, `\nif update_package "${dir}"; then echo ATUALIZOU; else echo INSTALAR; fi\n`);
+      const r = spawnSync("/bin/bash", [], { input, encoding: "utf8", env: { PATH: "/usr/bin:/bin", HOME: box } });
+      return { code: r.status, out: r.stdout + r.stderr };
+    };
+    const make = (name: string, node: number, update: number) => {
+      const dir = join(box, name);
+      old(dir);
+      put(join(dir, "runtime", "bin", "node"), `#!/bin/bash\nexit ${node}\n`, 0o755);
+      put(join(dir, "termpad"), `#!/bin/bash\necho "chamou $1"\nexit ${update}\n`, 0o755);
+      return dir;
+    };
+    assert.match(run(make("bom", 0, 0)).out, /chamou update\nATUALIZOU/);
+    assert.match(run(make("quebrado", 1, 0)).out, /^INSTALAR/);
+    const failed = run(make("falhou", 0, 1));
+    assert.equal(failed.code, 1);
+    assert.doesNotMatch(failed.out, /INSTALAR|ATUALIZOU/, "não instala por cima de uma atualização que falhou");
+    assert.match(run(join(box, "nada")).out, /^INSTALAR/);
+  } finally {
+    rmSync(box, { recursive: true, force: true });
+  }
+});
+
 test("pacote do Mac: sem pacote publicado, processador sem pacote ou sistema antigo, vai para a reserva", () => {
   for (const o of [{ published: false }, { nodeOk: false }]) {
     pack({ ...o, before: old }, (r) => {
@@ -107,7 +157,7 @@ test("pacote do Mac: arquivo adulterado para tudo, sem cair na reserva", () => {
 test("instalador do Mac: o pacote vem antes do git e do Node, e nunca passa por cima de uma cópia do GitHub, atalho ou outra coisa", () => {
   const body = script.slice(script.indexOf("\nmain() {"));
   const at = (text: string) => { const i = body.indexOf(text); assert.ok(i > 0, text); return i; };
-  assert.ok(at('install_package "$dir"') < at("xcode-select -p"));
+  assert.ok(at('update_package "$dir" || install_package "$dir"') < at("xcode-select -p"));
   assert.ok(at("ask_yes \"Baixar e instalar") < at('install_package "$dir"'), "pergunta antes");
   assert.match(body, /if \[ ! -L "\$dir" \] && \[ ! -e "\$dir\/\.git" \] && \{ \[ -f "\$dir\/pacote\.json" \] \|\| \[ -z "\$\(ls -A "\$dir" 2>\/dev\/null\)" \]; \} && has_keyboard; then/);
 });
