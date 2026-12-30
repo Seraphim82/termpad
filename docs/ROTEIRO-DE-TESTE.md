@@ -30,13 +30,13 @@ Há dois jeitos. Escolha um e diga no relatório qual usou.
    curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install.sh | bash
    ```
 3. Siga as perguntas. Na dúvida, aperte **Enter**: a resposta já marcada é a recomendada.
-   - Se ele pedir as Ferramentas da Apple: conclua a janela que abriu e cole o comando de novo.
+   - Só se não houver pacote pronto, ele pode pedir as Ferramentas da Apple: conclua a janela que abriu e cole o comando de novo.
    - Se faltar o Homebrew: instale pelo site que ele mostra e cole o comando de novo.
    - **Tailscale:** instale, faça login e deixe conectado. No passo do **HTTPS**, responda **Sim**. Se aparecer um link, abra e aprove.
    - **Importante:** no ícone do Tailscale (barra de cima do Mac) → **Settings** → marque **Launch at login**. Sem isso, depois de reiniciar o Mac o Tailscale fica desligado e o iPad não conecta.
    - **Avisos do Claude Code:** responda **Sim**, se tiver o Claude Code.
    - **Serviço automático:** responda **Sim**.
-4. No fim aparece um **QR Code** no Terminal e, numa **janela do navegador**, o mesmo QR **grande e nítido** (aponte a câmera para esse, é mais fácil). Ele vale **3 minutos** e **um aparelho só**. Se demorar, rode `npm run qr` dentro da pasta `~/termpad` para ganhar um novo.
+4. No fim aparece um **QR Code** no Terminal e, numa **janela do navegador**, o mesmo QR **grande e nítido** (aponte a câmera para esse, é mais fácil). Ele vale **3 minutos** e **um aparelho só**. Se demorar, rode `~/termpad/termpad qr` para ganhar um novo.
 
 ✅ **Deu certo se:** o instalador disse que o serviço está instalado e rodando, e o QR Code apareceu.
 

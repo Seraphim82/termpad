@@ -34,10 +34,10 @@
 ---
 
 ```text
-iPad (native SwiftUI app or PWA) ──WebSocket + Bearer Token (Tailscale)──▶ Mac or Linux (termpad) ──▶ zsh / bash
+iPad (native SwiftUI app or PWA) ──WebSocket + Bearer Token (Tailscale)──▶ Mac, Linux or Windows (termpad) ──▶ zsh / bash / PowerShell
 ```
 
-iPadOS keeps apps in a sandbox and cannot run Node, Docker, Claude Code or Antigravity locally. With **termpad**, the work happens on your Mac or Linux computer and the iPad becomes a fast, responsive screen with real keyboard shortcuts.
+iPadOS keeps apps in a sandbox and cannot run Node, Docker, Claude Code or Antigravity locally. With **termpad**, the work happens on your Mac, Linux or Windows computer and the iPad becomes a fast, responsive screen with real keyboard shortcuts.
 
 > **Language:** the installer speaks English and Portuguese, but the iPad app is still in Portuguese only. Buttons are quoted here by their Portuguese name, with the meaning next to it.
 
@@ -45,7 +45,7 @@ iPadOS keeps apps in a sandbox and cannot run Node, Docker, Claude Code or Antig
 
 - **Persistent tabs/sessions:** sessions stay alive on the Mac when you lock the iPad or switch apps, with a dot for background activity and renaming by double tap.
 - **Native iPadOS app (`ios/`) + PWA:** works right in Safari (*Add to Home Screen*, never expires) or as a native SwiftUI app with real Magic Keyboard shortcuts (`Cmd+T`, `Cmd+W`, `Cmd+1..9`, `Cmd+K`, `Cmd+F` search, `Cmd+\` Split View, `Cmd+Shift+P` palette, `Cmd+`/`Cmd-`/`Cmd+0`, `Cmd+,`), a native QR scanner that confirms the host, several servers in the Keychain and local notifications.
-- **Mac and Linux at the same time (native app):** buttons with each system's icon switch computers right away, with both pages alive. Green dot = in use; dimmed = offline.
+- **Mac, Linux and Windows at the same time (native app):** buttons with each system's icon switch computers right away, with the pages kept alive. Green dot = in use; dimmed = offline.
 - **"Como você quer trabalhar?" (how do you want to work?):** when you open a terminal, choose between the AIs installed on that computer or **Só terminal** (just the terminal), with a tap, the arrow keys or the number. **Novo projeto** (new project) creates the folder in `~/Projetos/`, and Claude Code interviews you and builds the plan; nothing is installed before you say "aprovo" (approved).
 - **AI usage:** three rings next to "online" show how much of Claude, Codex and Antigravity has been used; open them to see what is left and when it renews. Only numbers reach the page, and checking does not spend quota.
 - **Atualizar tudo (update everything):** from the app's **Ajuda** (Help) menu or the palette, updates the connected computer and goes back to the previous version by itself if the new one does not start. On a Mac, it also reinstalls the iPad app. Tabs close.
@@ -79,13 +79,13 @@ iPadOS keeps apps in a sandbox and cannot run Node, Docker, Claude Code or Antig
 
 It already includes everything it needs, Node.js too, and speaks English or Portuguese, following the Mac's language. Afterwards, use the `~/termpad/termpad` command (`qr`, `update`, `status`, `uninstall`, `help`).
 
-**On the Mac, in 1 line, with the code from GitHub** (for programmers; paste it in the Terminal, no sudo needed):
+**On the Mac, in 1 line** (paste it in the Terminal, no sudo needed):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install.sh | bash
 ```
 
-It checks the Mac, installs Node.js with Homebrew if missing (it asks first), downloads termpad to `~/termpad` (or updates it), runs `npm ci` and opens the guided setup. Prefer to read it before running? Open [install.sh](./install.sh): it is short, commented and uses no sudo. Or do it by hand:
+It asks first, downloads the ready-made package (Node.js included), checks its SHA-256, installs it in `~/termpad` and opens the guided setup. Only when there is no package for your Mac, or when `~/termpad` is already a copy from GitHub, it uses the GitHub code, which needs git and Node.js. Prefer to read it before running? Open [install.sh](./install.sh): it is commented and uses no sudo. To work on termpad itself, use the code:
 
 ```bash
 git clone https://github.com/Seraphim82/termpad.git

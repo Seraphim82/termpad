@@ -48,7 +48,7 @@ It asks whether it can install in `%LOCALAPPDATA%\TermPad`: press **Enter** to a
 
 At the end, a **QR code** appears.
 
-> Termpad starts when you **sign in to your Windows account**. If the computer restarts by itself, it only comes back after someone signs in.
+> Termpad starts when you **sign in to your Windows account**. After the computer is shut down, it only comes back when someone signs in.
 
 ---
 

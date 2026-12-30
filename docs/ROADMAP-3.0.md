@@ -195,6 +195,9 @@ O que fazer:
   Na conferência, o Codex deu 1 a 3 como resolvidos e apontou mais dois pontos, também corrigidos: o servidor do Windows agora espera a pasta da
   chave ser fechada antes de aceitar conexões (até 8 s; se a conferência falhar, liga assim mesmo e avisa no log, para a pessoa não ficar sem
   acesso), e o ajuste do `codex` na aba reconhece também o aviso codificado.
+- **Versão 3.0.0 preparada (2026-12-30):** número, notas (`docs/NOTAS-3.0.0.md` e `.en.md`), READMEs, guias e PDFs nos dois idiomas; `npm run verify`
+  verde no Mac. Instalada no Windows de teste a e7c11e8, com o cartão do agy repetido no iPad. Falta: push, PR, CI (a primeira do Windows), merge,
+  tag, publicação, app do iPad e servidores.
 - iPad com o Windows, 2026-12-30: aprovados a troca pela linha única, a pergunta na aba nova, os blocos 📦 e o cartão de aprovação do Claude.
 - ✅ **Cartão do Codex não aparecia no Windows** ("hook exited with code 1", visto no iPad): o Codex 0.180 roda os avisos no PowerShell, e o
   comando começava com aspas, que ali é erro. Agora começa pelo `cmd.exe`, que vale no PowerShell e no `cmd`. O ajuste do `codex:setup` também

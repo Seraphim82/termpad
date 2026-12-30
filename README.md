@@ -34,16 +34,16 @@
 ---
 
 ```text
-iPad (App Nativo SwiftUI ou PWA) ──WebSocket + Bearer Token (Tailscale)──▶ Mac ou Linux (termpad) ──▶ zsh / bash
+iPad (App Nativo SwiftUI ou PWA) ──WebSocket + Bearer Token (Tailscale)──▶ Mac, Linux ou Windows (termpad) ──▶ zsh / bash / PowerShell
 ```
 
-O iPadOS isola aplicativos em sandbox e não permite rodar Node, Docker, Claude Code ou Antigravity localmente. No **termpad**, o processamento fica no seu Mac ou Linux e o iPad vira uma tela rápida, responsiva e com atalhos reais de teclado.
+O iPadOS isola aplicativos em sandbox e não permite rodar Node, Docker, Claude Code ou Antigravity localmente. No **termpad**, o processamento fica no seu Mac, Linux ou Windows e o iPad vira uma tela rápida, responsiva e com atalhos reais de teclado.
 
 ## Recursos
 
 - **Múltiplas abas/sessões persistentes:** sessões continuam vivas no Mac quando você bloqueia o iPad ou troca de app, com ponto indicador de atividade em segundo plano e renomeação por duplo toque.
 - **App Nativo iPadOS (`ios/`) + PWA:** funciona direto no Safari (*Adicionar à Tela de Início*, sem expirar) ou como app nativo SwiftUI com atalhos reais do Magic Keyboard (`Cmd+T`, `Cmd+W`, `Cmd+1..9`, `Cmd+K`, `Cmd+F` busca, `Cmd+\` Split View, `Cmd+Shift+P` paleta, `Cmd+`/`Cmd-`/`Cmd+0`, `Cmd+,`), scanner nativo de QR Code com confirmação de host, múltiplos servidores no Keychain e notificações locais.
-- **Mac e Linux ao mesmo tempo (app nativo):** botões com o ícone de cada sistema trocam de computador na hora, com as duas páginas vivas. Bolinha verde = em uso; apagado = fora do ar.
+- **Mac, Linux e Windows ao mesmo tempo (app nativo):** botões com o ícone de cada sistema trocam de computador na hora, com as páginas vivas. Bolinha verde = em uso; apagado = fora do ar.
 - **"Como você quer trabalhar?":** ao abrir um terminal, escolha entre as IAs instaladas naquele computador ou **Só terminal**, com um toque, setas ou número. **Novo projeto** cria a pasta em `~/Projetos/`, e o Claude Code entrevista você e monta o plano; nada é instalado antes do seu "aprovo".
 - **Uso das IAs:** três anéis ao lado do "online" mostram quanto já foi usado do Claude, do Codex e do Antigravity; abra para ver quanto falta e quando renova. Só números chegam à página, e a consulta não gasta cota.
 - **Atualizar tudo:** pelo menu **Ajuda** do app ou pela paleta, atualiza o computador conectado e volta sozinho à versão anterior se a nova não ligar. No Mac, também reinstala o app do iPad. As abas fecham.
@@ -77,13 +77,13 @@ O iPadOS isola aplicativos em sandbox e não permite rodar Node, Docker, Claude 
 
 Ele já traz tudo o que precisa, inclusive o Node.js, e fala português ou inglês, conforme o idioma do Mac. Depois, use o comando `~/termpad/termpad` (`qr`, `update`, `status`, `uninstall`, `help`).
 
-**No Mac, em 1 linha, com o código do GitHub** (para quem programa; cole no Terminal, não precisa de sudo):
+**No Mac, em 1 linha** (cole no Terminal, não precisa de sudo):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/Seraphim82/termpad/main/install.sh | bash
 ```
 
-Ele confere o Mac, instala o Node.js pelo Homebrew se faltar (pergunta antes), baixa o termpad em `~/termpad` (ou atualiza), roda `npm ci` e abre o instalador guiado. Prefere ler antes de rodar? Abra o [install.sh](./install.sh): são ~140 linhas comentadas, sem sudo. Ou faça na mão:
+Ele pergunta antes, baixa o pacote pronto (com o Node.js incluído), confere o SHA-256, instala em `~/termpad` e abre o instalador guiado. Só se não houver pacote para o seu Mac, ou se `~/termpad` já for uma cópia do GitHub, ele usa o código do GitHub, que precisa de git e Node.js. Prefere ler antes de rodar? Abra o [install.sh](./install.sh): é comentado e sem sudo. Para programar no termpad, use o código:
 
 ```bash
 git clone https://github.com/Seraphim82/termpad.git

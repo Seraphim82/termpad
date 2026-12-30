@@ -48,7 +48,7 @@ Ele pergunta se pode instalar em `%LOCALAPPDATA%\TermPad`: aperte **Enter** para
 
 No fim aparece um **QR Code**.
 
-> O Termpad liga quando você **entra na sua conta** do Windows. Se o computador reiniciar sozinho, ele só volta depois que alguém entrar.
+> O Termpad liga quando você **entra na sua conta** do Windows. Depois de desligar o computador, ele só volta quando alguém entrar.
 
 ---
 
