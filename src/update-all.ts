@@ -102,7 +102,10 @@ export interface UpdateAllRunner {
   start(): Promise<RedeployStartResult>;
   takeResult(): { message: string; finishedAt: number } | null;
 }
-export function createUpdateAllRunner(project: string, state: string, maintenance = new Maintenance(state)): UpdateAllRunner {
+export function createUpdateAllRunner(project: string, state: string, maintenance = new Maintenance(state), deps: {
+  platform?: NodeJS.Platform;
+  launchWindows?: typeof import('./package-windows.ts').launchWindowsUpdate;
+} = {}): UpdateAllRunner {
   return {
     takeResult: () => maintenance.takeResult(),
     async start() {
@@ -111,6 +114,11 @@ export function createUpdateAllRunner(project: string, state: string, maintenanc
       maintenance.takeResult(); // resultado de um pedido anterior que ninguém leu: não responde a este
       let worker: string | undefined;
       try {
+        if ((deps.platform ?? process.platform) === 'win32' && installedMarker(project)) {
+          const launch = deps.launchWindows ?? (await import('./package-windows.ts')).launchWindowsUpdate;
+          launch(project,{state,owner:maintenance.owner});
+          return {started:true};
+        }
         // Os módulos do trabalhador ficam fora da pasta que será trocada/removida.
         worker = mkdtempSync(join(state, 'update-worker-'));
         cpSync(join(project, 'src'), join(worker, 'src'), { recursive: true });
