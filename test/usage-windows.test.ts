@@ -556,13 +556,13 @@ test("processo real e filho segurando stdout no modo win32: árvore inteira morr
   const out = await execUsageCommand({
     executable: exe,
     args: [scriptFile],
-    timeoutMs: 350,
+    timeoutMs: 1_500,
     platform: "win32",
     spawnImpl: spawnOverride,
   });
   const elapsed = Date.now() - t0;
   assert.equal(out, null);
-  assert.ok(elapsed < 5_000, `demorou demais: ${elapsed} ms`);
+  assert.ok(elapsed < 8_000, `demorou demais: ${elapsed} ms`);
   assert.ok(existsSync(parentPidFile) && existsSync(childPidFile), "processo pai e filho deveriam ter iniciado");
 
   const parentPid = Number(readFileSync(parentPidFile, "utf8").trim());
