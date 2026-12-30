@@ -3467,11 +3467,11 @@ function marksProject(project) {
     what.append(title, small);
     const approve = portsButton("Aprovar", () => {
       // A última aprovação apaga as imagens do projeto: pede um segundo toque.
-      const run = () => void changeMark({ action: "approve", id: m.id });
+      const run = () => void changeMark({ action: "approve", id: m.id, version: m.version });
       if (pending.length > 1) run();
       else armMark(approve, "Aprovar e limpar", run);
     });
-    const discard = portsButton("Descartar", () => armMark(discard, "Descartar mesmo", () => void changeMark({ action: "discard", id: m.id })));
+    const discard = portsButton("Descartar", () => armMark(discard, "Descartar mesmo", () => void changeMark({ action: "discard", id: m.id, version: m.version })));
     li.append(img, what, portsButton("Mandar de novo", () => void changeMark({ action: "resend", id: m.id }, m.mode)), approve, discard);
     ul.append(li);
   }
@@ -3503,7 +3503,7 @@ function armMark(b, label, run) {
   }, 5000);
 }
 
-/** @param {Record<string, string>} body @param {string} [mode] preenchido quando o pedido vai para a IA da aba atual */
+/** @param {Record<string, string | number>} body @param {string} [mode] preenchido quando o pedido vai para a IA da aba atual */
 async function changeMark(body, mode) {
   if (marksState.busy) return;
   const tab = activeTab;
@@ -3519,7 +3519,7 @@ async function changeMark(body, mode) {
       body: JSON.stringify(mode ? { ...body, session: tab?.sessionId } : body),
     });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) note = data?.error === "no_mark" ? "Essa marcação já saiu da lista." : markError(res.status, data?.error);
+    if (!res.ok) note = markError(res.status, data?.error);
     else if (mode) note = markDone(data?.started === true, mode);
     else note = body.action === "approve" ? "Aprovada." : "Descartada.";
   } catch {

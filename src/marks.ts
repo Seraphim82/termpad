@@ -5,7 +5,7 @@
  */
 import { createHash, randomBytes } from "node:crypto";
 import { closeSync, fsyncSync, lstatSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmdirSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import type { MarkMode, MarkRequest } from "./mark.ts";
 
 export const MARK_INDEX = "marcacoes-pendentes.md";
@@ -29,10 +29,31 @@ export interface Mark {
   approved: boolean;
 }
 
+export type MarkRefusal = "no_mark" | "mark_changed" | "busy";
+
 export interface MarkProject {
   key: string;
   name: string;
   marks: Mark[];
+}
+
+/** Leva ao disco o nome do arquivo, e não só o conteúdo. O Windows não abre pastas: lá, quem garante é o próprio arquivo já renomeado. */
+function settle(file: string): void {
+  const fd = process.platform === "win32" ? openSync(file, "r+") : openSync(dirname(file), "r");
+  try {
+    fsyncSync(fd);
+  } finally {
+    closeSync(fd);
+  }
+}
+
+/** Pasta de verdade: um atalho com o nome certo levaria a limpeza para fora daqui. */
+function isRealDir(path: string): boolean {
+  try {
+    return lstatSync(path).isDirectory();
+  } catch {
+    return false;
+  }
 }
 
 /** Grava inteiro ou não grava: uma queda de energia no meio não deixa arquivo pela metade. */
@@ -46,6 +67,7 @@ function writeWhole(file: string, text: string): void {
     closeSync(fd);
   }
   renameSync(tmp, file);
+  settle(file);
 }
 
 function isFile(path: string): boolean {
@@ -59,7 +81,7 @@ function isFile(path: string): boolean {
 function parseMark(raw: unknown, id: string): Mark | null {
   const m = raw as Partial<Mark> | null;
   if (!m || typeof m !== "object" || m.id !== id || (m.mode !== "fix" && m.mode !== "review")) return null;
-  if (typeof m.image !== "string" || !OURS.test(m.image) || !Number.isSafeInteger(m.sends) || !Number.isFinite(m.at)) return null;
+  if (typeof m.image !== "string" || !OURS.test(m.image) || !Number.isSafeInteger(m.sends) || m.sends! < 0 || m.sends! > 10_000 || !m.image.startsWith(`marcacao-${id}.`) || !Number.isFinite(m.at)) return null;
   for (const k of ["note", "page", "screen", "cwd"] as const) if (typeof m[k] !== "string") return null;
   return { id, mode: m.mode, note: m.note!, page: m.page!, screen: m.screen!, image: m.image, cwd: m.cwd!, at: m.at!, sends: m.sends!, approved: m.approved === true };
 }
@@ -122,19 +144,32 @@ export class MarkStore {
     this.root = join(resolve(uploadDir), "marcacoes");
     // A energia pode ter caído entre a última aprovação e a limpeza.
     try {
-      for (const key of readdirSync(this.root)) if (DIR.test(key) && this.read(key).length > 0) this.finish(key);
+      for (const key of this.keys()) if (this.read(key).length > 0) this.finish(key);
     } catch { /* sem pasta ainda, ou sem acesso: a limpeza fica para depois */ }
+  }
+
+  private keys(): string[] {
+    if (!isRealDir(this.root)) return [];
+    return readdirSync(this.root, { withFileTypes: true }).filter((e) => e.isDirectory() && DIR.test(e.name)).map((e) => e.name);
+  }
+
+  /** Telas com envio em andamento: aprovar agora apagaria o que a IA vai ler. */
+  private readonly sending = new Map<string, number>();
+
+  hold(ids: string[]): () => void {
+    for (const id of ids) this.sending.set(id, (this.sending.get(id) ?? 0) + 1);
+    return () => {
+      for (const id of ids) {
+        const n = (this.sending.get(id) ?? 1) - 1;
+        if (n > 0) this.sending.set(id, n);
+        else this.sending.delete(id);
+      }
+    };
   }
 
   /** Mais antigas primeiro: é a ordem em que a pessoa pediu. */
   list(): MarkProject[] {
-    let dirs: string[];
-    try {
-      dirs = readdirSync(this.root, { withFileTypes: true }).filter((e) => e.isDirectory() && DIR.test(e.name)).map((e) => e.name);
-    } catch {
-      return [];
-    }
-    return dirs.map((key) => {
+    return this.keys().map((key) => {
       const marks = this.read(key);
       return { key, name: marks[0]?.cwd ? basename(marks[0].cwd.replaceAll("\\", "/")) : "Sem projeto", marks };
     }).filter((p) => p.marks.some((m) => !m.approved)).sort((a, b) => a.marks[0]!.at - b.marks[0]!.at);
@@ -163,10 +198,15 @@ export class MarkStore {
     let image = old?.mark.image ?? "";
     if (isFile(uploaded)) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
+      if (!isRealDir(this.root) || !isRealDir(dir)) throw new Error("A pasta das marcações é um atalho");
+      const before = image;
       image = `marcacao-${id}${/\.png$/i.test(uploaded) ? ".png" : ".jpg"}`;
       const fd = openSync(uploaded, "r+");
       try { fsyncSync(fd); } finally { closeSync(fd); }
       renameSync(uploaded, join(dir, image));
+      settle(join(dir, image));
+      if (process.platform !== "win32") for (const d of [dir, this.root]) settle(d); // pastas recém-criadas
+      if (before && before !== image) rmSync(join(dir, before), { force: true });
     } else if (!image || !isFile(join(dir, image))) return null;
     const mark: Mark = { id, mode: m.mode, note: m.note, page: m.page, screen: m.screen, image, cwd: old?.mark.cwd ?? cwd, at: old?.mark.at ?? Date.now(), sends: old?.mark.sends ?? 0, approved: false };
     return { mark, doc: this.nextDoc(mark, dir) };
@@ -189,20 +229,34 @@ export class MarkStore {
     return join(dir, MARK_INDEX);
   }
 
-  approve(id: string): boolean {
+  /** `version` é a que a pessoa viu na lista: se outro aparelho mandou algo novo, ela confere antes. */
+  private decide(id: string, version: number): { mark: Mark; project: MarkProject; dir: string } | MarkRefusal {
     const f = this.find(id);
-    if (!f) return false;
-    this.writeMeta(f.dir, { ...f.mark, approved: true });
-    this.finish(f.project.key);
-    return true;
+    if (!f || f.mark.approved) return "no_mark";
+    if (this.sending.has(id)) return "busy";
+    return f.mark.sends === version ? f : "mark_changed";
   }
 
-  discard(id: string): boolean {
-    const f = this.find(id);
-    if (!f) return false;
-    for (const n of readdirSync(f.dir)) if (OURS.test(n) && n.startsWith(`marcacao-${id}`)) rmSync(join(f.dir, n), { force: true });
+  approve(id: string, version: number): "ok" | MarkRefusal {
+    const f = this.decide(id, version);
+    if (typeof f === "string") return f;
+    this.writeMeta(f.dir, { ...f.mark, approved: true });
     this.finish(f.project.key);
-    return true;
+    return "ok";
+  }
+
+  discard(id: string, version: number): "ok" | MarkRefusal {
+    const f = this.decide(id, version);
+    if (typeof f === "string") return f;
+    this.erase(f.dir, f.mark);
+    this.finish(f.project.key);
+    return "ok";
+  }
+
+  /** Só os arquivos que a ficha desta tela conhece; a ficha sai por último. */
+  private erase(dir: string, m: Mark): void {
+    const docs = Array.from({ length: m.sends }, (_, i) => docName({ ...m, sends: i + 1 }));
+    for (const n of [m.image, ...docs, `marcacao-${m.id}.json`]) rmSync(join(dir, n), { force: true });
   }
 
   private keyFor(cwd: string): string {
@@ -244,11 +298,13 @@ export class MarkStore {
 
   /** Sem pendentes, limpa o que é nosso. Arquivo de outra origem na pasta fica, e a pasta também. */
   private finish(key: string): void {
-    if (this.read(key).some((m) => !m.approved)) return this.writeIndex(key);
+    const marks = this.read(key);
+    if (marks.some((m) => !m.approved)) return this.writeIndex(key);
     const dir = join(this.root, key);
     // Uma ficha que não deu para ler pode ser um pedido ainda aberto: não apaga nada.
-    if (readdirSync(dir).filter((n) => /^marcacao-[0-9a-f]{8}\.json$/.test(n)).length !== this.read(key).length) return this.writeIndex(key);
-    for (const n of readdirSync(dir)) if (OURS.test(n) || n === MARK_INDEX) rmSync(join(dir, n), { force: true });
+    if (readdirSync(dir).filter((n) => /^marcacao-[0-9a-f]{8}\.json$/.test(n)).length !== marks.length) return this.writeIndex(key);
+    for (const m of marks) this.erase(dir, m);
+    rmSync(join(dir, MARK_INDEX), { force: true });
     try { rmdirSync(dir); } catch { /* sobrou algo que não é nosso */ }
   }
 }

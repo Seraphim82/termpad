@@ -1,7 +1,7 @@
 /** Telas marcadas (3.1, item 3): nada se perde numa queda de energia, e só a pessoa manda limpar. */
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -44,13 +44,13 @@ test("aprovar risca a linha; os arquivos só saem quando não resta pendente", (
   add("aaaaaaaa");
   add("bbbbbbbb");
   const folder = join(store.root, store.list()[0]!.key);
-  assert.ok(store.approve("aaaaaaaa"));
+  assert.equal(store.approve("aaaaaaaa", 1), "ok");
   assert.ok(existsSync(join(folder, "marcacao-aaaaaaaa.jpg")));
   assert.match(readFileSync(join(folder, MARK_INDEX), "utf8"), /- \[x\].*aaaaaaaa/);
-  assert.ok(store.approve("bbbbbbbb"));
+  assert.equal(store.approve("bbbbbbbb", 1), "ok");
   assert.equal(existsSync(folder), false);
   assert.deepEqual(store.list(), []);
-  assert.equal(store.approve("bbbbbbbb"), false);
+  assert.equal(store.approve("bbbbbbbb", 1), "no_mark");
 });
 
 test("descartar tira só aquela tela; outro projeto não é tocado", () => {
@@ -58,9 +58,9 @@ test("descartar tira só aquela tela; outro projeto não é tocado", () => {
   add("aaaaaaaa");
   add("bbbbbbbb");
   add("cccccccc", {}, "/outro/site");
-  assert.ok(store.discard("aaaaaaaa"));
+  assert.equal(store.discard("aaaaaaaa", 1), "ok");
   assert.deepEqual(store.list().map((p) => p.marks.map((m) => m.id)), [["bbbbbbbb"], ["cccccccc"]]);
-  assert.ok(store.discard("bbbbbbbb"));
+  assert.equal(store.discard("bbbbbbbb", 1), "ok");
   assert.deepEqual(store.list().map((p) => p.name), ["site"]);
 });
 
@@ -69,12 +69,13 @@ test("a limpeza não apaga arquivo de outra origem nem projeto com ficha ilegív
   add("aaaaaaaa");
   const folder = join(store.root, store.list()[0]!.key);
   writeFileSync(join(folder, "anotacoes.txt"), "minhas");
-  store.approve("aaaaaaaa");
-  assert.deepEqual(readdirSync(folder), ["anotacoes.txt"]);
+  writeFileSync(join(folder, "marcacao-deadbeef.png"), "nome parecido");
+  assert.equal(store.approve("aaaaaaaa", 1), "ok");
+  assert.deepEqual(readdirSync(folder).sort(), ["anotacoes.txt", "marcacao-deadbeef.png"]);
   add("bbbbbbbb");
   writeFileSync(join(folder, "marcacao-dddddddd.json"), "{ pela metade");
   writeFileSync(join(folder, "marcacao-dddddddd.jpg"), "imagem");
-  store.approve("bbbbbbbb");
+  assert.equal(store.approve("bbbbbbbb", 1), "ok");
   assert.ok(existsSync(join(folder, "marcacao-dddddddd.jpg")) && existsSync(join(folder, "marcacao-bbbbbbbb.jpg")));
 });
 
@@ -107,7 +108,7 @@ test("rotas: exigem a chave, listam sem caminhos do computador e só mudam o que
     method: body ? "POST" : "GET", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) });
   try {
     for (const path of ["/api/marks", "/api/marks/image?id=aaaaaaaa"]) assert.equal((await call(path, undefined, "errado")).status, 401);
-    assert.equal((await call("/api/marks", { action: "discard", id: "aaaaaaaa" }, "errado")).status, 401);
+    assert.equal((await call("/api/marks", { action: "discard", id: "aaaaaaaa", version: 1 }, "errado")).status, 401);
     const text = await (await call("/api/marks")).text();
     assert.ok(text.includes("preço apagado") && !text.includes("/projetos/") && !text.includes(dir));
     const img = await call("/api/marks/image?id=aaaaaaaa");
@@ -115,10 +116,38 @@ test("rotas: exigem a chave, listam sem caminhos do computador e só mudam o que
     for (const id of ["../aaaaaa", "bbbbbbbb", ""]) assert.equal((await call(`/api/marks/image?id=${encodeURIComponent(id)}`)).status, 404);
     assert.equal((await call("/api/marks", { action: "apagar-tudo", id: "aaaaaaaa" })).status, 400);
     assert.equal((await call("/api/marks", { action: "resend", id: "aaaaaaaa", session: "nenhuma" })).status, 404);
-    assert.equal((await call("/api/marks", { action: "approve", id: "bbbbbbbb" })).status, 404);
-    assert.equal((await call("/api/marks", { action: "approve", id: "aaaaaaaa" })).status, 200);
+    assert.equal((await call("/api/marks", { action: "approve", id: "bbbbbbbb", version: 1 })).status, 404);
+    assert.equal((await call("/api/marks", { action: "approve", id: "aaaaaaaa", version: 1 })).status, 200);
     assert.deepEqual(await (await call("/api/marks")).json(), { projects: [] });
   } finally {
     await srv.close();
   }
+});
+
+test("decidir vale para a tela que a pessoa viu, e nunca no meio de um envio", () => {
+  const { store, add } = setup();
+  add("aaaaaaaa");
+  add("aaaaaaaa", { note: "texto novo, de outro aparelho" });
+  for (const act of ["approve", "discard"] as const) assert.equal(store[act]("aaaaaaaa", 1), "mark_changed");
+  const release = store.hold(["aaaaaaaa"]);
+  const second = store.hold(["aaaaaaaa"]);
+  release();
+  assert.equal(store.approve("aaaaaaaa", 2), "busy");
+  second();
+  assert.equal(store.approve("aaaaaaaa", 2), "ok");
+});
+
+test("atalho com nome de projeto não leva a limpeza nem a gravação para fora", () => {
+  const { dir, store, add } = setup();
+  add("aaaaaaaa");
+  const key = store.list()[0]!.key;
+  const outside = join(dir, "fora");
+  renameSync(join(store.root, key), outside);
+  const file = join(outside, "marcacao-aaaaaaaa.json");
+  writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), approved: true }));
+  symlinkSync(outside, join(store.root, key), "junction");
+  const again = new MarkStore(dir);
+  assert.deepEqual(again.list(), []);
+  assert.throws(() => add("bbbbbbbb"), /atalho/);
+  assert.ok(existsSync(join(outside, "marcacao-aaaaaaaa.jpg")) && existsSync(join(dir, "foto.jpg")));
 });

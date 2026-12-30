@@ -1124,7 +1124,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       }
       if (pathname === "/api/marks" && req.method === "GET") {
         // Sem caminhos: a página só precisa saber o que mostrar.
-        sendJson(res, 200, { projects: store.list().map((p) => ({ key: p.key, name: p.name, marks: p.marks.map(({ id, mode, note, page, at, approved }) => ({ id, mode, note, page, at, approved })) })) });
+        sendJson(res, 200, { projects: store.list().map((p) => ({ key: p.key, name: p.name, marks: p.marks.map(({ id, mode, note, page, at, approved, sends }) => ({ id, mode, note, page, at, approved, version: sends })) })) });
         return;
       }
       if (pathname === "/api/marks/image" || req.method !== "POST") return sendJson(res, 405, { error: "method_not_allowed" });
@@ -1147,9 +1147,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
             r = await sendMark(sessions.get(mark.session), mark, { ...delivery(mark.session), uploadDir, cwd });
           } else {
             const b = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
-            const { action, id, project, session } = b;
+            const { action, id, project, session, version } = b;
             if ((action === "approve" || action === "discard") && typeof id === "string") {
-              return store[action](id) ? sendJson(res, 200, { ok: true }) : sendJson(res, 404, { error: "no_mark" });
+              if (typeof version !== "number") return sendJson(res, 400, { error: "invalid_request" });
+              const done = store[action](id, version);
+              return done === "ok" ? sendJson(res, 200, { ok: true }) : sendJson(res, done === "no_mark" ? 404 : 409, { error: done });
             }
             if (typeof session !== "string") return sendJson(res, 400, { error: "invalid_request" });
             if (action === "resend" && typeof id === "string") r = await resendMark(sessions.get(session), id, delivery(session));

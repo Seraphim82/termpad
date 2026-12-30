@@ -9,6 +9,8 @@ const ERRORS = /** @type {Record<string, string>} */ ({
   question_open: "A IA está esperando uma resposta sua. Responda no terminal e envie de novo.",
   not_shown: "O pedido não apareceu na tela da IA, então não apertei Enter. Veja no terminal se ela está ocupada ou perguntando algo antes de enviar de novo.",
   busy: "Outro envio para essa aba ainda está em andamento. Espere um instante.",
+  no_mark: "Essa marcação já saiu da lista.",
+  mark_changed: "Essa marcação mudou desde que a lista abriu. Confira a tela de novo antes de decidir.",
   no_image: "A imagem não chegou ao computador. Tente de novo.",
   uploads_disabled: "O envio de arquivos está desligado neste computador.",
 });
@@ -28,7 +30,10 @@ export function markDone(started, mode) {
   return mode === "review" ? "Enviado. A IA vai dar a opinião dela no terminal." : "Enviado. A IA já começou.";
 }
 
-/** @typedef {{ id: string, mode: string, note: string, page: string, at: number, approved: boolean }} MarkRow */
+/** @param {number} bytes */
+const hex = (bytes) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+/** @typedef {{ version: number, id: string, mode: string, note: string, page: string, at: number, approved: boolean }} MarkRow */
 
 /** Só o que ainda espera a pessoa. @param {MarkRow[]} marks */
 export function pendingMarks(marks) {
@@ -57,22 +62,23 @@ export function markImage(base64) {
  * @param {(path: string, init: RequestInit) => Promise<Response>} request
  */
 export function createMarkSender(request) {
-  /** @type {{ image: unknown, filename: string, id: string } | null} */ let sent = null;
+  /** @type {{ image: unknown, filename: string, id: string, own: unknown } | null} */ let sent = null;
   /** @param {unknown} image @param {Record<string, unknown>} info @returns {Promise<{ ok: boolean, message: string }>} */
   return async (image, info) => {
     const bytes = markImage(image);
     if (!bytes) return { ok: false, message: "A imagem não pôde ser lida." };
     try {
-      if (sent?.image !== image) {
+      // Outra marcação pode ter a mesma foto: o código também conta.
+      if (sent?.image !== image || sent.own !== info.id) {
         const up = await request("/api/upload", {
           method: "POST",
-          headers: { "Content-Type": "application/octet-stream", "X-Filename": "marcacao.jpg" },
+          headers: { "Content-Type": "application/octet-stream", "X-Filename": `marcacao-envio-${hex(8)}.jpg` },
           body: new Blob([bytes]),
         });
         if (!up.ok) return { ok: false, message: markError(up.status) };
         // O app dá o código da marcação; sem ele (app antigo), um por imagem: tentar de novo não cria outra pendência.
-        const id = typeof info.id === "string" ? info.id : Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, "0")).join("");
-        sent = { image, filename: String((await up.json())?.filename), id };
+        const id = typeof info.id === "string" ? info.id : hex(4);
+        sent = { image, filename: String((await up.json())?.filename), id, own: info.id };
       }
       const res = await request("/api/mark", {
         method: "POST",

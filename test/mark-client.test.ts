@@ -117,3 +117,21 @@ test("o mesmo desenho reenviado leva o mesmo código, com ou sem o do app", asyn
   assert.match(ids[0]!, /^[0-9a-f]{8}$/);
   assert.deepEqual([ids[1], ids[2]], [ids[0], "ab12cd34"]);
 });
+
+test("a mesma foto em outra marcação não reaproveita o envio recusado da anterior, e cada envio tem nome próprio", async () => {
+  const names: string[] = [];
+  const ids: string[] = [];
+  const send = createMarkSender(async (path: string, init: RequestInit) => {
+    if (path === "/api/upload") {
+      names.push(new Headers(init.headers).get("X-Filename")!);
+      return new Response(JSON.stringify({ filename: names.at(-1) }), { status: 201 });
+    }
+    ids.push(JSON.parse(String(init.body)).id);
+    return new Response(JSON.stringify({ error: "not_shown" }), { status: 409 });
+  });
+  const image = Buffer.from([0xff, 0xd8, 7]).toString("base64");
+  for (const id of ["aaaaaaaa", "aaaaaaaa", "bbbbbbbb"]) await send(image, { mode: "fix", id });
+  assert.deepEqual(ids, ["aaaaaaaa", "aaaaaaaa", "bbbbbbbb"]);
+  assert.equal(new Set(names).size, 2);
+  for (const n of names) assert.match(n, /^marcacao-envio-[0-9a-f]{16}\.jpg$/);
+});

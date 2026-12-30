@@ -228,7 +228,7 @@ test("mandar de novo usa a tela guardada; continuar manda a lista do projeto; ap
   const line = pty.written.at(-2)!;
   assert.ok(line.includes(MARK_INDEX) && !/[\r\n]/.test(line));
   assert.match(readFileSync(/"(.*)"/.exec(line)![1]!, "utf8"), /- \[ \] Pedido de revisão · botão torto/);
-  own.store.approve("aaaaaaaa");
+  assert.equal(own.store.approve("aaaaaaaa", 2), "ok");
   for (const id of ["aaaaaaaa", "cccccccc", "../x"]) assert.deepEqual(await resendMark(session, id, own), { ok: false, error: "no_image" });
   assert.deepEqual(await continueMarks(session, "../..", own), { ok: false, error: "no_image" });
 });

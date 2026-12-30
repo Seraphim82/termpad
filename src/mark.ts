@@ -66,17 +66,20 @@ export interface DeliverOptions {
   settleMs?: number;
 }
 
+interface Ready { line: string; code: string; release: () => void }
+
 const sending = new WeakSet<Session>();
 
 /** Cola uma linha para a IA da aba e só aperta Enter se tiver certeza. `prepare` grava os arquivos; null = a imagem sumiu. */
-async function deliver(session: Session | undefined, prepare: () => { line: string; code: string } | null, o: DeliverOptions): Promise<MarkResult> {
+async function deliver(session: Session | undefined, prepare: () => Ready | null, o: DeliverOptions): Promise<MarkResult> {
   if (!session || session.closed) return { ok: false, error: "no_session" };
   if (!(await session.agentInFront())) return { ok: false, error: "no_agent" };
   if (o.questionOpen()) return { ok: false, error: "question_open" };
   if (sending.has(session)) return { ok: false, error: "busy" };
   sending.add(session);
+  let ready: Ready | null = null;
   try {
-    const ready = prepare();
+    ready = prepare();
     if (!ready) return { ok: false, error: "no_image" };
     const draft = session.hasDraft;
     const from = session.outputEnd;
@@ -98,6 +101,7 @@ async function deliver(session: Session | undefined, prepare: () => { line: stri
     session.write("\r");
     return { ok: true, started: true };
   } finally {
+    ready?.release();
     sending.delete(session);
   }
 }
@@ -107,7 +111,7 @@ const FILE_CODE = (path: string) => basename(path).replace(/\.md$/, "").replace(
 export function sendMark(session: Session | undefined, m: MarkRequest, o: DeliverOptions & { uploadDir: string; store: MarkStore; cwd: string }): Promise<MarkResult> {
   return deliver(session, () => {
     const saved = o.store.save(m, join(resolve(o.uploadDir), m.image), o.cwd);
-    return saved && requestLine(m.mode, saved.doc);
+    return saved && { ...requestLine(m.mode, saved.doc), release: o.store.hold([saved.mark.id]) };
   }, o);
 }
 
@@ -115,7 +119,7 @@ export function sendMark(session: Session | undefined, m: MarkRequest, o: Delive
 export function resendMark(session: Session | undefined, id: string, o: DeliverOptions & { store: MarkStore }): Promise<MarkResult> {
   return deliver(session, () => {
     const saved = o.store.resend(id);
-    return saved && requestLine(saved.mark.mode, saved.doc);
+    return saved && { ...requestLine(saved.mark.mode, saved.doc), release: o.store.hold([saved.mark.id]) };
   }, o);
 }
 
@@ -125,7 +129,8 @@ export function continueMarks(session: Session | undefined, key: string, o: Deli
     const file = o.store.index(key);
     if (!file) return null;
     const code = randomBytes(4).toString("hex");
-    return { line: `Continue as telas marcadas que ainda não foram aprovadas. Leia a lista em "${file}" (pedido ${code})`, code };
+    const ids = o.store.list().find((p) => p.key === key)?.marks.map((m) => m.id) ?? [];
+    return { release: o.store.hold(ids), line: `Continue as telas marcadas que ainda não foram aprovadas. Leia a lista em "${file}" (pedido ${code})`, code };
   }, o);
 }
 
