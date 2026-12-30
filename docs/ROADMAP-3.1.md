@@ -23,6 +23,9 @@ Regras:
 - Revisado também pelo Codex; corrigidos: destino que mudava ao abrir outro site, tecla no instante do Enter, envio não confirmado que aparecia como feito,
   marcação perdida com a página do terminal encerrada e toque duplo em Marcar. Prova no simulador repetida depois disso.
 
+- iPad do usuário, 30/12: aprovados abrir, dedo e Pencil, girar, guardar a marcação, Enviar (corrigiu em 20 s só o que foi marcado) e Revisar (nenhum arquivo mudou).
+  Corrigidos no caminho: terminal por cima da barra ao voltar (`test/bar-fit-browser.ts`) e site que voltava com a página antiga (falta conferir no iPad).
+
 **Teste no iPad**
 1. No Mac de teste, abrir uma IA na pasta de um site e deixar o site rodando.
 2. 🔌 → Abrir: o site aparece dentro do app, inteiro e rolando.
