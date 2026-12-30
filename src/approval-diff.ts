@@ -202,7 +202,7 @@ export function isSensitivePath(path: string, home: string): boolean {
       const rel = relative(root, p);
       if (rel && !rel.startsWith("..") && !isAbsolute(rel)) return isBlockedRelative(rel);
     }
-    return isBlockedRelative(p.replace(/^\/+/, ""));
+    return isBlockedRelative(process.platform === "win32" ? p.replace(/^[a-z]:/i, "").replace(/^[\\/]+/, "") : p.replace(/^\/+/, ""));
   });
 }
 

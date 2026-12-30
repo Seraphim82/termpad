@@ -7,6 +7,7 @@ import { test } from "node:test";
 // @ts-expect-error módulo JS puro do navegador, sem tipos
 import { restoredTabName } from "../public/workspaces.js";
 import { loadConfig, shellTabName } from "../src/config.ts";
+import { isProtectedFile } from "../src/git-check.ts";
 import { fixSpawnHelpers } from "../src/postinstall.ts";
 import { shellEnv } from "../src/pty.ts";
 import { isBlockedRelative, isUnsafeWindowsPath } from "../src/safe-path.ts";
@@ -73,6 +74,12 @@ test("pastas com segredo são barradas com qualquer barra, caixa e ponto no fim"
   // Mac e Linux: "AppData" é uma pasta qualquer.
   assert.equal(isBlockedRelative("AppData/x", "darwin"), false);
   assert.equal(isBlockedRelative(".ssh/id", "linux"), true);
+});
+
+test("chave privada é reconhecida com as barras do Windows", () => {
+  for (const p of ["C:\\Users\\Ana\\id_rsa", "proj\\id_ed25519", "C:\\x\\id_rsa.", "proj/id_rsa", "proj\\.env"]) assert.equal(isProtectedFile(p, "win32"), true, p);
+  assert.equal(isProtectedFile("proj\\main.ts", "win32"), false);
+  assert.equal(isProtectedFile("/casa/id_rsa", "darwin"), true);
 });
 
 test("a tela fala em servidor, e não em Mac, também no Windows", () => {
