@@ -137,7 +137,10 @@ Escopo: Windows 10/11 de 64 bits (x64). Shell da aba: PowerShell 7 (`pwsh`) se e
 - Não entra: Windows arm64 (sem máquina para testar; fica PENDENTE) e WSL (o objetivo é o Windows de verdade; quem usa
   WSL pode tentar o caminho do Linux, sem garantia).
 
-### 2. Instalação de uma linha nos três sistemas — ⬜
+### 2. Instalação de uma linha nos três sistemas — 🟨 falta a CI contra a Release 3.0.0
+**Feito (30/12/2026):** Windows pela linha do PowerShell; no Mac, o `install.sh` usa o pacote pronto (só `curl`), confere o SHA-256, guarda a assinatura
+do app do iPad e deixa git e Homebrew de reserva. Provado no Mac com o pacote publicado da 2.6.0, até antes do setup; a conta limpa fica PENDENTE.
+
 Um comando só, colado no terminal, instala o termpad e termina no QR, sem administrador, sem git e sem npm.
 Lido no código em 2026-12-27:
 - **Linux:** o comando já existe (`curl ... install-linux.sh | bash`) e baixa o pacote pronto da Release com conferência do

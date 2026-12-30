@@ -80,7 +80,12 @@ export function keepStatePrivate(o: PrivateStateOptions): { stop: () => void; re
   const timer = setInterval(() => void check(), o.everyMs ?? 5 * 60_000);
   timer.unref();
   let limit: NodeJS.Timeout | undefined;
-  const ready = Promise.race([check(), new Promise<void>((r) => { limit = setTimeout(r, o.readyMs ?? 8_000); })]).finally(() => clearTimeout(limit));
+  const ready = Promise.race([check(), new Promise<void>((r) => {
+    limit = setTimeout(() => {
+      o.log("pasta da chave: a conferência está demorando; o termpad liga enquanto ela termina");
+      r();
+    }, o.readyMs ?? 8_000);
+  })]).finally(() => clearTimeout(limit));
   const stop = () => {
     stopped = true;
     clearInterval(timer);

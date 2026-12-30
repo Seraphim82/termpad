@@ -42,10 +42,12 @@ test("vigia da chave: duas conferências nunca ao mesmo tempo", async () => {
 test("vigia da chave: `ready` espera a primeira conferência, mas não para sempre", async () => {
   const f = folder(); let finish = () => {}; let ready = false;
   const a = keepStatePrivate({ ...f, log: () => {}, close: () => new Promise((r) => { finish = () => r(0); }) });
-  const b = keepStatePrivate({ ...f, readyMs: 30, log: () => {}, close: () => new Promise(() => {}) });
+  const lines: string[] = [];
+  const b = keepStatePrivate({ ...f, readyMs: 30, log: (l) => lines.push(l), close: () => new Promise(() => {}) });
   try {
     void a.ready.then(() => { ready = true; });
     await b.ready;
+    assert.match(lines.join("\n"), /está demorando/);
     assert.equal(ready, false);
     finish(); await a.ready;
   } finally { a.stop(); b.stop(); f.done(); }
