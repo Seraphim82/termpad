@@ -160,6 +160,17 @@ O que fazer:
   `termpad uninstall` deixa a conta como estava.
 - Depende da fase E do item 1 (pacote do Windows).
 
+## Defeitos achados no caminho (corrigir antes de publicar)
+
+- ⬜ **A primeira aba volta sem a pergunta** (relatado pelo usuário em 2026-12-30, nos três sistemas): depois de atualizar ou reiniciar
+  o servidor e dar ⌘R, a aba que está na tela não mostra "Como você quer trabalhar?".
+  - Como reproduzir: duas abas abertas, reiniciar o servidor, ⌘R, olhar a aba que aparece primeiro.
+  - Causa provável, lida no código e ainda não provada: o servidor novo abre outro shell para a aba; `askAgain` espera só
+    `START_AGAIN_MS` e `loadStart` consulta `idle` uma vez. Se o prompt ainda não chegou, a pergunta é descartada, sem nova tentativa
+    (`START_RETRY_MS` só vale para falha de rede). As outras abas perguntam ao serem mostradas, quando o shell já está parado.
+  - Correção: repetir por alguns segundos quando a aba reaberta ainda não está parada, sem cobrir uma IA ou um programa aberto, com
+    teste em `test/start-browser.ts`.
+
 ## Fora do plano (e por quê)
 
 | Ideia | Motivo |
