@@ -55,6 +55,7 @@ import {
 import { createNotifyThrottle, type HookKind, type NotifyAgent, type NotifyKind, parseNotifyRequest, PERMISSION_REPEAT_MS, type PushResult, shouldPush, systemMark } from "./notify.ts";
 import { AgentBoard, type AgentEvent } from "./agent-state.ts";
 import type { AgentsRow } from "./protocol.ts";
+import { emptyUsageReport, type UsageReport } from "./usage.ts";
 
 export interface ServerOptions {
   token: string;
@@ -85,6 +86,8 @@ export interface ServerOptions {
   processCwd?: (pid: number | undefined) => Promise<string | null>;
   /** IAs deste computador, para o cartão da aba nova. Ausente = GET /api/start dá 503 (sem cartão). */
   startOptions?: () => Promise<StartOption[]>;
+  /** Uso de cota das IAs (item 5 da 2.6). Ausente = todas "sem informação". */
+  usage?: () => Promise<UsageReport>;
   /** Cria a pasta do "Novo projeto". Ausente = a opção não aparece e POST /api/projects dá 503. */
   newProject?: (name: unknown) => NewProject;
   /** O shell da aba está parado no prompt? Padrão: pergunta ao sistema (os testes trocam). */
@@ -989,6 +992,18 @@ export function createServer(opts: ServerOptions): TermpadServer {
       const rows = agentRows();
       void Promise.all(rows.map((r) => sessionCwd(r.id).then((cwd) => folderName(cwd))))
         .then((folders) => sendJson(res, 200, { agents: rows.map((r, i) => ({ ...r, folder: folders[i] })) }))
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
+      return;
+    }
+
+    // Relógio de uso de cada IA (item 5 da 2.6): só números, rótulos curtos e horários.
+    if (pathname === "/api/usage" && req.method === "GET") {
+      if (!checkHttpAuth(req, res)) return;
+      req.resume();
+      void (opts.usage ? opts.usage() : Promise.resolve(emptyUsageReport()))
+        .then((report) => sendJson(res, 200, report))
         .catch(() => {
           if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
         });
