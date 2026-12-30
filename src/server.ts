@@ -1143,7 +1143,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       ...(file.connect ? { "Content-Security-Policy": csp.replace("connect-src 'self' ws: wss:", `connect-src 'self' ${file.connect}`) } : {}),
       "Content-Type": file.type,
     });
-    if (file.template || (process.platform === "linux" && hasHostTexts(file))) {
+    if (file.template || (process.platform !== "darwin" && hasHostTexts(file))) {
       const text = applyHostName(readFileSync(file.path, "utf8"));
       res.end(file.template ? applyHostMark(applyVersion(text, (opts.pageVersion ?? assetVersion)()), systemMark(opts.platform)) : text);
       return;

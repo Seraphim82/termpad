@@ -1,0 +1,95 @@
+/** Base do Windows (roteiro 3.0, item 1, fase A): shell, PATH, caminhos e textos. Roda em qualquer sistema. */
+import assert from "node:assert/strict";
+import { mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+// @ts-expect-error módulo JS puro do navegador, sem tipos
+import { restoredTabName } from "../public/workspaces.js";
+import { loadConfig, shellTabName } from "../src/config.ts";
+import { fixSpawnHelpers } from "../src/postinstall.ts";
+import { shellEnv } from "../src/pty.ts";
+import { isBlockedRelative, isUnsafeWindowsPath } from "../src/safe-path.ts";
+import { applyHostName } from "../src/static.ts";
+import { isPowerShell, REFRESH_PATH, windowsShell, windowsShellArgs } from "../src/windows-shell.ts";
+
+const PS5 = "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe";
+const PS7 = "C:\\Program Files\\PowerShell\\7\\pwsh.exe";
+const ENV = { SystemRoot: "C:\\Windows", ProgramFiles: "C:\\Program Files", USERPROFILE: "C:\\Users\\Ana Lu", HOME: "/c/Users/Ana Lu", SHELL: "/usr/bin/bash" };
+
+test("shell do Windows: PowerShell 7 se existir, senão o que vem no sistema", () => {
+  assert.equal(windowsShell(ENV, () => false), PS5);
+  assert.equal(windowsShell(ENV, (p) => p === PS7), PS7);
+  for (const s of [PS5, PS7, "pwsh", "PowerShell.EXE"]) assert.equal(isPowerShell(s), true, s);
+  for (const s of ["cmd.exe", "C:\\pwsh\\bash.exe", "/bin/zsh", ""]) assert.equal(isPowerShell(s), false, s);
+});
+
+test("configuração no Windows ignora HOME e SHELL do Git Bash; no Mac e no Linux nada muda", () => {
+  const w = loadConfig(ENV, { addresses: [], platform: "win32" });
+  assert.match(w.shell, /powershell\.exe$|pwsh\.exe$/);
+  assert.equal(w.cwd, ENV.USERPROFILE);
+  assert.deepEqual(w.shellArgs.slice(0, 3), ["-NoLogo", "-NoExit", "-Command"]);
+  assert.deepEqual(loadConfig({ ...ENV, TERMPAD_SHELL: "C:\\Windows\\System32\\cmd.exe" }, { addresses: [], platform: "win32" }).shellArgs, []);
+  for (const platform of ["darwin", "linux"] as const) {
+    const c = loadConfig({ HOME: "/casa", SHELL: "/bin/zsh", USERPROFILE: "x" }, { addresses: [], platform });
+    assert.deepEqual([c.shell, c.shellArgs, c.cwd], ["/bin/zsh", ["-l"], "/casa"]);
+  }
+});
+
+test("texto passado ao PowerShell é fixo, sem aspas duplas nem quebra de linha", () => {
+  assert.doesNotMatch(REFRESH_PATH, /["\r\n`]/);
+  assert.equal(windowsShellArgs(PS5).at(-1), REFRESH_PATH);
+});
+
+test("nome da aba: PowerShell 1, tratado como automático ao reabrir", () => {
+  for (const s of [PS5, PS7]) {
+    assert.equal(shellTabName(s), "PowerShell");
+    assert.equal(restoredTabName(`${shellTabName(s)} 3`), null);
+  }
+  assert.equal(restoredTabName("PowerShell do trabalho"), "PowerShell do trabalho");
+});
+
+test("idioma do shell só é definido no Mac e no Linux", () => {
+  assert.equal(shellEnv({}, undefined, "win32").LANG, undefined);
+  assert.equal(shellEnv({}, undefined, "darwin").LANG, "pt_BR.UTF-8");
+  assert.equal(shellEnv({}, undefined, "linux").LANG, "C.UTF-8");
+});
+
+test("caminho do Windows com sentido escondido é recusado", () => {
+  for (const p of ["\\\\servidor\\pasta", "//servidor/pasta", "\\\\?\\C:\\x", "\\\\.\\PhysicalDrive0", "\\Windows", "C:segredo.txt", "nota.txt:escondido", "a\\b.txt::$DATA",
+    "NUL", "con.txt", "pasta/aux", "COM1", "lpt9.log", "CONIN$", ".ssh.", ".ssh \\id", "a./b", "x\\y ", "a|b", "a*", "NUL .txt"]) {
+    assert.equal(isUnsafeWindowsPath(p), true, p);
+  }
+  for (const p of ["C:\\Users\\Ana Lu\\nota.txt", "c:/Users/x", "pasta\\sub\\a.txt", "~/x.txt", "~\\x.txt", "..\\fora", ".", "console.log", "nulo.txt", "com10.txt", "ação & cia.md", "C:\\"]) {
+    assert.equal(isUnsafeWindowsPath(p), false, p);
+  }
+});
+
+test("pastas com segredo são barradas com qualquer barra, caixa e ponto no fim", () => {
+  for (const p of [".ssh\\id", ".SSH/id", ".ssh.\\id", ".termpad \\token", "sub\\.env", ".env.local", "AppData\\Roaming\\x", "appdata/local/y", ".config\\gh\\hosts.yml"]) {
+    assert.equal(isBlockedRelative(p, "win32"), true, p);
+  }
+  for (const p of ["projetos\\a.txt", "docs/AppData.md", "x\\appdata\\y"]) assert.equal(isBlockedRelative(p, "win32"), false, p);
+  // Mac e Linux: "AppData" é uma pasta qualquer.
+  assert.equal(isBlockedRelative("AppData/x", "darwin"), false);
+  assert.equal(isBlockedRelative(".ssh/id", "linux"), true);
+});
+
+test("a tela fala em servidor, e não em Mac, também no Windows", () => {
+  assert.equal(applyHostName('"Mac desligado" no Mac', "win32"), applyHostName('"Mac desligado" no Mac', "linux"));
+});
+
+test("postinstall devolve a permissão ao ajudante e nunca derruba a instalação", () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-post-"));
+  try {
+    assert.equal(fixSpawnHelpers(dir), 0);
+    const pre = join(dir, "node_modules", "node-pty", "prebuilds");
+    mkdirSync(join(pre, "darwin-arm64"), { recursive: true });
+    mkdirSync(join(pre, "win32-x64"));
+    writeFileSync(join(pre, "darwin-arm64", "spawn-helper"), "", { mode: 0o644 });
+    assert.equal(fixSpawnHelpers(dir), 1);
+    if (process.platform !== "win32") assert.ok(statSync(join(pre, "darwin-arm64", "spawn-helper")).mode & 0o100);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

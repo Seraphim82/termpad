@@ -2,6 +2,7 @@
  * Configuração do termpad, lida de variáveis de ambiente.
  * Tudo tem um padrão seguro; nada é obrigatório.
  */
+import { isPowerShell, windowsShell, windowsShellArgs } from "./windows-shell.ts";
 import { homedir, userInfo } from "node:os";
 import { basename, join } from "node:path";
 import { findTailscaleIp } from "./net.ts";
@@ -76,6 +77,7 @@ export function parseFilesDir(value: string | undefined, home: string): string |
 
 /** Shell quando nada foi informado: o do cadastro do usuário no Linux (o /bin/zsh pode nem existir). */
 export function defaultShell(platform: NodeJS.Platform = process.platform, loginShell: () => string | null = () => userInfo().shell): string {
+  if (platform === "win32") return windowsShell();
   if (platform !== "linux") return "/bin/zsh";
   try {
     const shell = loginShell();
@@ -88,13 +90,17 @@ export function defaultShell(platform: NodeJS.Platform = process.platform, login
 
 /** Nome do shell para o nome automático da aba ("bash 1"). A mesma lista está em `restoredTabName` (public/workspaces.js). */
 export function shellTabName(shell: string): string {
+  if (isPowerShell(shell)) return "PowerShell";
   const name = basename(shell);
   return ["zsh", "bash", "fish", "sh", "dash", "ksh"].includes(name) ? name : "shell";
 }
 
 /** Monta a configuração a partir do ambiente. Função pura quando `addresses` é fornecido. */
-export function loadConfig(env: Env = process.env, opts?: { addresses?: string[] }): Config {
-  const home = env.HOME ?? homedir();
+export function loadConfig(env: Env = process.env, opts?: { addresses?: string[]; platform?: NodeJS.Platform }): Config {
+  const windows = (opts?.platform ?? process.platform) === "win32";
+  // No Windows, HOME e SHELL só existem quando o Git Bash os cria, no formato dele ("/c/Users/...").
+  const home = (windows ? env.USERPROFILE : env.HOME) ?? homedir();
+  const shell = env.TERMPAD_SHELL ?? (windows ? windowsShell(env) : env.SHELL ?? defaultShell());
   const port = parsePositiveInt(env.TERMPAD_PORT, 7681);
   if (port > 65535) throw new Error(`TERMPAD_PORT inválida: ${port}`);
 
@@ -109,8 +115,8 @@ export function loadConfig(env: Env = process.env, opts?: { addresses?: string[]
   return {
     host: explicitHost || defaultHost,
     port,
-    shell: env.TERMPAD_SHELL ?? env.SHELL ?? defaultShell(),
-    shellArgs: ["-l"],
+    shell,
+    shellArgs: windows ? windowsShellArgs(shell) : ["-l"],
     cwd: env.TERMPAD_CWD ?? home,
     token: env.TERMPAD_TOKEN || undefined,
     tokenFile: join(home, ".termpad", "token"),

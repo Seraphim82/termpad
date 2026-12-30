@@ -58,7 +58,8 @@ export function shellEnv(
   env.TERM = "xterm-256color";
   env.COLORTERM = "truecolor";
   // No Linux o pt_BR pode não estar instalado, e aí os acentos quebram; o C.UTF-8 sempre existe.
-  env.LANG ??= platform === "linux" ? "C.UTF-8" : "pt_BR.UTF-8";
+  // No Windows quem manda no idioma é o próprio sistema.
+  if (platform !== "win32") env.LANG ??= platform === "linux" ? "C.UTF-8" : "pt_BR.UTF-8";
   env.TERMPAD = "1";
   // Painel dos agentes (item 9): o agy informa o estado pelo terminal (OSC 7501) sem precisar perguntar,
   // e só o estado, sem o texto (comando pendente, pergunta). Quem já definiu as variáveis manda.
@@ -89,6 +90,8 @@ export function createSpawner(config: Config, notify?: NotifyEndpoint): SpawnPty
       cols,
       rows,
       cwd: cwd ?? config.cwd,
+      // O ConPTY que vem no node-pty: o do Windows engole ou reescreve cor, link e mouse (medido no 11).
+      ...(process.platform === "win32" ? { useConptyDll: true } : {}),
       env: shellEnv(process.env, { sessionId, notify, blocksNonce }),
     });
 }
