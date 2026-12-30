@@ -47,20 +47,24 @@ test("Claude trabalhando com o iPad dormindo: a saída renova o prazo e a sessã
   assert.equal(mgr.has(s.id), false);
 });
 
-test("o histórico produzido enquanto o iPad dormia volta ao reconectar", async () => {
+test("o histórico produzido enquanto o iPad dormia volta ao reconectar", (t) => {
+  // Relógio simulado: numa máquina lenta, uma espera real de 40 ms já levou 88 e passou do prazo de 60.
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const { mgr, ptys } = setup(60);
   const s = mgr.getOrCreate(null, 80, 24);
   const v = viewer();
   s.attach(v);
   s.detach(v);
-  await sleep(40);
+  t.mock.timers.tick(40);
   ptys[0]!.emit("resposta do Claude");
-  await sleep(40); // 80 ms desde o detach > prazo, mas só 40 ms desde a última saída
+  t.mock.timers.tick(40); // 80 ms desde o detach > prazo, mas só 40 ms desde a última saída
   const again = mgr.getOrCreate(s.id, 80, 24);
   assert.equal(again, s);
   const out: string[] = [];
   again.attach({ output: (d) => out.push(d), exit() {} });
   assert.match(out.join(""), /resposta do Claude/);
+  assert.equal(ptys.length, 1, "é a mesma aba, não uma nova");
+  assert.equal(ptys[0]!.killed, false);
   mgr.disposeAll();
 });
 
