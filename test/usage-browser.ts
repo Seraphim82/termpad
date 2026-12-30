@@ -108,6 +108,8 @@ try {
   assert.deepEqual(await run(`[...${ISLE}.querySelectorAll('.usage-group')].map((e) => e.textContent)`), ["Usando modelos Gemini", "Usando modelos Claude e GPT"]);
   assert.ok(await run(`[...${ISLE}.querySelectorAll('.usage-window')].every((e) => e.getBoundingClientRect().height < 22)`), "cada janela numa linha só");
   await shot("antigravity");
+  await run(`${ISLE}.querySelectorAll('.usage-window').forEach((e) => { e.lastChild.textContent = "99% usado · falta 100% · renova amanhã às 23:59"; })`);
+  assert.ok(await run(`[...${ISLE}.querySelectorAll('.usage-window')].every((e) => { const r = document.createRange(); r.selectNodeContents(e); return e.getBoundingClientRect().height < 22 && r.getBoundingClientRect().width < e.closest('.usage-row').clientWidth - 90 - 40; })`), "o texto mais comprido cabe, com folga para a fonte do iPad");
   step("Antigravity: duas cotas com título, sem quebrar linha");
 
   await run("window.__status = 404"); await cdp("Page.addScriptToEvaluateOnNewDocument", { source: "window.__status = 404" });

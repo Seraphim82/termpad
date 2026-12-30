@@ -158,7 +158,7 @@ export function bindUsage({ button, island, load, onPress }) {
   /** Cresce a partir da pílula, sem sair da tela. */
   function place() {
     const b = button.getBoundingClientRect();
-    const width = Math.min(440, window.innerWidth - 16);
+    const width = Math.min(500, window.innerWidth - 16);
     const left = Math.min(Math.max(8, b.right - width), window.innerWidth - width - 8);
     island.style.width = `${width}px`;
     island.style.left = `${left}px`;
