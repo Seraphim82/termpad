@@ -164,7 +164,7 @@ O que fazer:
 
 - ✅ **Cartão do agy não abria no modo `auto`** (visto no iPad com o Windows; a regra é a mesma nos três sistemas): ele avalia o comando por
   uns 6 s antes de perguntar, e o TermPad guardava o comando por 3 s. Agora guarda por até 60 s, e depois dos 3 s o cartão só abre se a pergunta
-  na tela for exatamente a do comando guardado; senão, só o aviso "esperando você". Falta conferir no iPad.
+  na tela for exatamente a do comando guardado; senão, só o aviso "esperando você". Conferido no iPad com o Windows.
 - ✅ **Atualização que voltava atrás no Windows depois de usar o Codex** ("falha ao registrar tarefa", 2026-12-30): a volta automática funcionou.
   Causa provada: a proteção do Codex no Windows dá às contas dela (`CodexSandboxUsers`) permissão na pasta onde ele roda; aberto na pasta da
   pessoa, isso inclui `~/.termpad`, onde fica a chave. A instalação tentava fechar a pasta com `Set-Acl`, que sem administrador falha. Agora usa
@@ -174,8 +174,8 @@ O que fazer:
 - iPad com o Windows, 2026-12-30: aprovados a troca pela linha única, a pergunta na aba nova, os blocos 📦 e o cartão de aprovação do Claude.
 - ✅ **Cartão do Codex não aparecia no Windows** ("hook exited with code 1", visto no iPad): o Codex 0.180 roda os avisos no PowerShell, e o
   comando começava com aspas, que ali é erro. Agora começa pelo `cmd.exe`, que vale no PowerShell e no `cmd`. O ajuste do `codex:setup` também
-  não existia no Windows: as abas já abrem com ele quando os avisos do Codex estão ligados. Provado no Windows com um Codex de mentira; falta
-  com o de verdade, no iPad.
+  não existia no Windows: as abas já abrem com ele quando os avisos do Codex estão ligados. Conferido no iPad com o Codex
+  de verdade.
 - ⬜ **A primeira aba volta sem a pergunta** (relatado pelo usuário em 2026-12-30, nos três sistemas): depois de atualizar ou reiniciar
   o servidor e dar ⌘R, a aba que está na tela não mostra "Como você quer trabalhar?".
   - Como reproduzir: duas abas abertas, reiniciar o servidor, ⌘R, olhar a aba que aparece primeiro.
