@@ -383,7 +383,6 @@ body {
   padding: 6px 6px calc(6px + env(safe-area-inset-bottom));
   background: var(--chrome-bg);
   border-top: 1px solid var(--chrome-border);
-  overflow-x: auto;
 }
 
 #keys button {
@@ -1468,7 +1467,6 @@ body.approval-open #away { top: calc(var(--approval-bottom, 0px) + 8px); }
 #away-list ul { list-style: none; margin: 0; padding: 0; }
 #away-list li:last-child .agents-row { border-bottom: 0; }
 
-/* === Painel dos agentes (item 9) === */
 /* Lista de temas (item 19): não cobre o terminal, para ver o resultado na hora. */
 #themes {
   position: fixed;
@@ -1583,6 +1581,8 @@ body.neon-glow .xterm-rows span,
 @keyframes start-write { from { -webkit-mask-size: 0% 100%; mask-size: 0% 100%; } to { -webkit-mask-size: 100% 100%; mask-size: 100% 100%; } }
 @keyframes start-shine { from { background-position: 100% 0; } to { background-position: 0 0; } }
 @media (prefers-reduced-motion: reduce) { .start-item, .start-item.on .start-name { animation: none; } }
+
+/* === Painel dos agentes (item 9) === */
 #agents {
   position: fixed;
   inset: 0;

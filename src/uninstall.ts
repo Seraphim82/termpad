@@ -14,7 +14,7 @@
  * NÃO apaga: seus arquivos enviados (~/termpad-uploads), os atalhos de drives
  * (~/termpad-drives) e a própria pasta do projeto (o comando para isso é mostrado no fim).
  */
-import { WindowsService, windowsConfigPath } from "./service-windows.ts";
+import { windowsConfigPath } from "./service-windows.ts";
 import { pathWeAdded, removeFromPath } from "./windows-path.ts";
 import { tr } from "./idioma.ts";
 import { execFileSync } from "node:child_process";

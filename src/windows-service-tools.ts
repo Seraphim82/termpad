@@ -1,6 +1,5 @@
 /** Windows service primitives. No localized command output is interpreted. */
 import { spawnSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
 import { win32 } from 'node:path';
 import { tr } from './idioma.ts';
 
@@ -48,9 +47,6 @@ export class PowerShell {
 export function windowsQuote(value: string): string {
   if (/[\0\r\n]/.test(value)) throw new Error('Invalid Windows argument');
   return '"' + value.replace(/(\\*)"/g, '$1$1\\"').replace(/(\\+)$/, '$1$1') + '"';
-}
-export function taskNameForSid(sid: string): string {
-  return 'TermPad-' + createHash('sha256').update(sid).digest('hex').slice(0, 24);
 }
 export function matchesIdentity(expected: Identity, actual: Identity | null): boolean {
   return !!actual && Number.isSafeInteger(expected.pid) && expected.pid > 0 && expected.pid === actual.pid &&

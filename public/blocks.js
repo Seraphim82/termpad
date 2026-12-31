@@ -2,7 +2,7 @@
 /**
  * Blocos de comando (TermPad 2.0, item 7): lógica pura, testada no Node. A tela fica em app.js.
  *
- * O shell (shell/termpad-blocks.zsh) manda OSC 133 com a chave da sessão:
+ * O shell da sessão (zsh, bash ou PowerShell) manda OSC 133 com a chave da sessão:
  *   A;k=…            começa o prompt
  *   B;k=…            termina o prompt
  *   C;k=…;cmd=…      começa a saída (cmd com %XX no lugar de `%`, `;` e caracteres de controle)
@@ -208,9 +208,9 @@ export function textBetween(buffer, start, end) {
 }
 
 /**
- * Como copiar: a API da área de transferência só existe em página segura (https). Pelo endereço
- * http do Tailscale (o padrão do termpad) ela não existe, e o jeito é o campo temporário +
- * execCommand("copy"), que precisa rodar ainda dentro do toque.
+ * Como copiar: a API da área de transferência só existe em página segura (https), que é o padrão
+ * do termpad (tailscale serve). No acesso HTTP sem TLS (fallback/rede local) ela não existe, e o
+ * jeito é o campo temporário + execCommand("copy"), que precisa rodar ainda dentro do toque.
  * @param {{ secure: boolean, hasClipboardApi: boolean }} env
  * @returns {"api" | "fallback"}
  */

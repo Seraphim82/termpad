@@ -126,9 +126,6 @@ export function hashTokenChange(hash, current) {
 /**
  * Monta a URL do WebSocket.
  * @param {{protocol: string, host: string}} loc
- * `from` = última posição de saída recebida desta sessão (reconexão sem perda); só vai junto
- * com a sessão e se for um inteiro válido.
- * @param {{protocol: string, host: string}} loc
  * @param {{token: string, session: string | null, cols: number, rows: number, from?: number | null}} p
  * @returns {string}
  */
