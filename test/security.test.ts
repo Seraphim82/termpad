@@ -5,7 +5,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import { WebSocket } from "ws";
-import { createServer, isAllowedHost, isAllowedOrigin, resolveClientKey } from "../src/server.ts";
+import { createServer, isAllowedHost, isAllowedOrigin, isSecureTransport, resolveClientKey } from "../src/server.ts";
 import { sanitizeSessionName } from "../src/sessions.ts";
 import { FakePty } from "./helpers.ts";
 
@@ -339,6 +339,45 @@ test("anti-Slowloris: servidor HTTP configura headersTimeout, requestTimeout e m
     assert.ok(srv.http.headersTimeout > 0 && srv.http.headersTimeout <= 15_000);
     assert.ok(srv.http.requestTimeout > 0 && srv.http.requestTimeout <= 60_000);
     assert.ok(srv.http.maxHeadersCount !== null && srv.http.maxHeadersCount > 0 && srv.http.maxHeadersCount <= 100);
+  } finally {
+    await srv.close();
+  }
+});
+
+test("isSecureTransport: só confia em loopback, Tailscale ou *.ts.net atrás do proxy", () => {
+  const req = (remoteAddress: string | undefined, host?: string) =>
+    ({ socket: { remoteAddress }, headers: host ? { host } : {} }) as Parameters<typeof isSecureTransport>[0];
+  // Seguros
+  assert.equal(isSecureTransport(req("127.0.0.1")), true);
+  assert.equal(isSecureTransport(req("::1")), true);
+  assert.equal(isSecureTransport(req("::ffff:127.0.0.1")), true);
+  assert.equal(isSecureTransport(req("100.64.0.9")), true, "Tailscale CGNAT");
+  assert.equal(isSecureTransport(req("100.127.255.255")), true);
+  assert.equal(isSecureTransport(req("::ffff:100.100.1.2")), true, "Tailscale mapeado em IPv6");
+  assert.equal(isSecureTransport(req("fd7a:115c:a1e0::1")), true, "Tailscale IPv6");
+  assert.equal(isSecureTransport(req("127.0.0.1", "mac.minha-tailnet.ts.net"), true), true);
+  // Inseguros: rede local comum em HTTP puro
+  assert.equal(isSecureTransport(req("192.168.0.50")), false, "LAN comum não é segura");
+  assert.equal(isSecureTransport(req("10.0.0.5")), false);
+  assert.equal(isSecureTransport(req("100.200.0.1")), false, "100.x fora da faixa CGNAT");
+  assert.equal(isSecureTransport(req(undefined)), false);
+  // *.ts.net só vale atrás do proxy confiável (senão o Host é forjável)
+  assert.equal(isSecureTransport(req("192.168.0.50", "mac.ts.net"), false), false);
+});
+
+test("acerto limpa as falhas do IP: quem erra algumas vezes e acerta não fica preso (achado 31/12/2026)", async () => {
+  const { srv, base } = await startTestServer({ maxAuthFailuresPerMin: 3 });
+  try {
+    const tryAuth = (tok: string) =>
+      fetch(`http://${base}/auth`, { method: "POST", headers: { Authorization: `Bearer ${tok}` } }).then((r) => r.status);
+    // Dois erros (abaixo do limite de 3), depois um acerto que zera a conta.
+    assert.equal(await tryAuth("errado-1"), 401);
+    assert.equal(await tryAuth("errado-2"), 401);
+    assert.equal(await tryAuth(TOKEN), 204);
+    // Como foi zerado, dá para errar de novo sem cair direto no 429 (sem o clear, o 3º erro travaria).
+    assert.equal(await tryAuth("errado-3"), 401);
+    assert.equal(await tryAuth("errado-4"), 401);
+    assert.equal(await tryAuth(TOKEN), 204, "o aparelho certo continua entrando");
   } finally {
     await srv.close();
   }

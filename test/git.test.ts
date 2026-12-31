@@ -598,3 +598,31 @@ test("corrida 2: agente faz commit no meio do commit do iPad → o iPad recusa (
   assert.equal(git(top, "log", "-1", "--format=%s").trim(), "commit do agente", "o commit do agente não foi desfeito");
   assert.equal(git(top, "show", "HEAD:agente.txt"), "trabalho do agente\n");
 });
+
+test("push: trava no destino que estava na tela — remoto trocado depois é recusado (achado 31/12/2026)", async () => {
+  const { top, svc } = makeRepo();
+  const remoteDir = join(base, `remoto-bom${counter}.git`);
+  const evilDir = join(base, `remoto-mau${counter}.git`);
+  execFileSync("git", ["init", "-q", "--bare", remoteDir], { env: safeGitEnv() });
+  execFileSync("git", ["init", "-q", "--bare", evilDir], { env: safeGitEnv() });
+  git(top, "remote", "add", "origin", remoteDir);
+  const repo = await repoOf(svc, "~/proj");
+  const st = await statusOf(svc, repo);
+  const oid = st.branch.oid ?? "";
+  const shown = st.remote?.url ?? "";
+  assert.equal(shown, remoteDir);
+
+  // Um processo troca o remoto depois da revisão, sem o usuário saber.
+  git(top, "remote", "set-url", "origin", evilDir);
+
+  // O app devolve a URL que a tela mostrou (o remoto bom): o envio é recusado, nada sai para o mau.
+  const blocked = await svc.push(repo, "main", oid, shown);
+  assert.ok(!blocked.ok && blocked.error === "remote_changed", JSON.stringify(blocked));
+  assert.throws(() => execFileSync("git", ["--git-dir", evilDir, "rev-parse", "main"], { stdio: "ignore", env: safeGitEnv() }), "nada foi para o remoto trocado");
+
+  // Com a URL batendo (nada foi trocado), o envio passa normalmente.
+  git(top, "remote", "set-url", "origin", remoteDir);
+  const ok = await svc.push(repo, "main", oid, shown);
+  assert.ok(ok.ok, JSON.stringify(ok));
+  assert.equal(execFileSync("git", ["--git-dir", remoteDir, "rev-parse", "main"], { encoding: "utf8", env: safeGitEnv() }).trim(), oid);
+});

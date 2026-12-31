@@ -40,6 +40,7 @@ import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
 import { type Avisos, type AvisosResult, HERE, isAvisosOrigin } from "./avisos.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
+import { isTailscaleIp } from "./net.ts";
 import type { ApprovalDiff } from "./approval-diff.ts";
 import {
   AGENT_PROMPT_CANDIDATE_MS,
@@ -203,6 +204,11 @@ class AuthRateLimiter {
     list.push(now);
     this.hits.set(ip, list);
   }
+
+  /** Acertou a chave: zera as falhas deste IP, para um erro de digitação anterior não atrapalhar. */
+  clear(ip: string): void {
+    this.hits.delete(ip);
+  }
 }
 
 /** Extrai o hostname (sem porta) de um header Host. */
@@ -260,6 +266,36 @@ export function requestUrl(raw: string | undefined): URL | null {
 
 function isLoopbackAddress(addr: string | undefined): boolean {
   return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+}
+
+/** Faixa IPv6 do Tailscale (fd7a:115c:a1e0::/48): o túnel WireGuard também cifra por aqui. */
+function isTailscaleIpv6(addr: string): boolean {
+  return addr.toLowerCase().startsWith("fd7a:115c:a1e0:");
+}
+
+/**
+ * O transporte está protegido contra escuta na rede? É seguro quando a conexão vem do próprio
+ * computador (loopback — mesma máquina, ou o proxy HTTPS do Tailscale, que termina o TLS em
+ * 127.0.0.1), de um endereço do Tailscale (o túnel WireGuard cifra tudo, mesmo em "HTTP"), ou
+ * do Host `*.ts.net` atrás do proxy confiável. Uma conexão HTTP direta numa rede local comum
+ * (ex.: 192.168.x) NÃO é segura: ali a chave viajaria aberta. Serve para recusar o pareamento
+ * nesse caso — defesa a mais, sem atrapalhar o uso normal por Tailscale ou localhost.
+ */
+export function isSecureTransport(
+  req: Pick<IncomingMessage, "headers" | "socket">,
+  trustLoopbackProxy = false,
+): boolean {
+  const remote = req.socket.remoteAddress;
+  if (isLoopbackAddress(remote)) return true;
+  if (remote) {
+    const v4 = remote.replace(/^::ffff:/i, "");
+    if (isTailscaleIp(v4) || isTailscaleIpv6(remote)) return true;
+  }
+  if (trustLoopbackProxy) {
+    const host = extractHostname(req.headers.host);
+    if (host && host.endsWith(".ts.net")) return true;
+  }
+  return false;
 }
 
 /**
@@ -558,6 +594,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       res.writeHead(401, SECURITY_HEADERS).end();
       return false;
     }
+    authLimiter.clear(ip);
     return true;
   }
 
@@ -803,6 +840,12 @@ export function createServer(opts: ServerOptions): TermpadServer {
     // (AuthRateLimiter) e o código tem 128 bits, vale uma vez e expira.
     if (pathname === "/api/pair" && req.method === "POST") {
       const ip = clientIp(req);
+      // A chave não pode sair por um transporte que alguém na rede consiga escutar.
+      if (!isSecureTransport(req, trustLoopbackProxy)) {
+        req.resume();
+        sendJson(res, 403, { error: "insecure_transport" });
+        return;
+      }
       if (authLimiter.isBlocked(ip)) {
         req.resume();
         res.writeHead(429, SECURITY_HEADERS).end();
@@ -828,6 +871,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
             sendJson(res, 401, { error: "pairing_invalid" });
             return;
           }
+          authLimiter.clear(ip);
           sendJson(res, 200, { token: opts.token });
         })
         .catch(() => {
@@ -841,6 +885,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (pathname === "/api/pair/new" && req.method === "POST") {
       if (!checkHttpAuth(req, res)) return;
       req.resume();
+      // O código gerado leva ao token: não sai por um transporte que a rede consiga escutar.
+      if (!isSecureTransport(req, trustLoopbackProxy)) {
+        sendJson(res, 403, { error: "insecure_transport" });
+        return;
+      }
       if (!opts.pairingFile) {
         sendJson(res, 503, { error: "pairing_unavailable" });
         return;
@@ -1669,7 +1718,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
           const r = await svc.commit(repo, b.message, b.expect);
           return r.ok ? sendJson(res, 200, { oid: r.oid, summary: r.summary }) : sendGitError(res, r);
         }
-        const r = await svc.push(repo, b.branch, b.oid);
+        const r = await svc.push(repo, b.branch, b.oid, b.remoteUrl);
         return r.ok ? sendJson(res, 200, { remote: r.remote, ref: r.ref, output: r.output }) : sendGitError(res, r);
       });
       return;
@@ -1723,6 +1772,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
       return;
     }
+    authLimiter.clear(ip);
     const requestedId = url.searchParams.get("session");
     const isExisting = requestedId ? sessions.has(requestedId) : false;
     if (!isExisting && sessions.size >= maxSessions) {
