@@ -1846,6 +1846,17 @@ export function createServer(opts: ServerOptions): TermpadServer {
       send(encode({ t: "pv", v: (opts.pageVersion ?? assetVersion)() }));
     } catch {} // arquivo sendo trocado agora: a próxima conexão avisa
 
+    // Sem este tratador, um quadro de WebSocket malformado ou uma mensagem acima do limite faz o
+    // `ws` emitir 'error' sem ouvinte — e aí o Node encerra o processo inteiro, fechando todas as
+    // abas. Com ele, a conexão ruim cai sozinha e o servidor continua de pé (achado 31/12/2026).
+    ws.on("error", () => {
+      try {
+        ws.terminate();
+      } catch {
+        // já estava sendo fechada
+      }
+    });
+
     let alive = true;
     ws.on("pong", () => (alive = true));
     const heartbeat = setInterval(() => {

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawn, type ChildProcess } from "node:child_process";
 import { connect } from "node:net";
 import { fileURLToPath } from "node:url";
+import { WebSocket } from "ws";
 import { requestUrl } from "../src/server.ts";
 
 const from = (p: string) => JSON.stringify(new URL(p, import.meta.url).href);
@@ -51,6 +52,20 @@ test("quem corta a conexão no meio da recusa não derruba o servidor", async ()
   for (const path of ["/ws", "/outra", "/ws?token=errado", "//"]) for (let i = 0; i < 5; i++) await send(`GET ${path} HTTP/1.1\r\nHost: localhost\r\n${up}\r\n`, true);
   await new Promise((r) => setTimeout(r, 200));
   await alive("conexão cortada");
+});
+
+test("mensagem de WebSocket acima do limite não derruba o servidor", async () => {
+  // Conexão autenticada de verdade; depois uma mensagem maior que o maxPayload (~6 MB).
+  // Sem o tratador de 'error', o `ws` encerraria o processo inteiro (achado 31/12/2026).
+  const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?token=${"t".repeat(32)}`);
+  await new Promise<void>((resolve, reject) => {
+    ws.on("open", resolve);
+    ws.on("error", reject);
+  });
+  ws.send(Buffer.alloc(8_000_000, 0x5a)); // 8 MB > maxPayload
+  await new Promise((r) => setTimeout(r, 300));
+  try { ws.terminate(); } catch {}
+  await alive("mensagem gigante no WebSocket");
 });
 
 test("endereços comuns continuam valendo", () => {
