@@ -221,6 +221,8 @@ Privacy and security:
 - **Paste never runs by itself:** pasted text with a line break only reaches the shell through a button in the editor; *bracketed paste* markers hidden in the text (`ESC[201~`, a trick to escape the block and run commands) are removed; a disconnected tab never receives half of it.
 - **Network and HTTPS:** by default, the server only listens on the **Tailscale** IP (WireGuard encryption) or on `127.0.0.1`, never on `0.0.0.0` without an explicit option (`TERMPAD_HOST=0.0.0.0`). For HTTPS/WSS with a valid certificate on your tailnet, use `tailscale serve --https=443 http://127.0.0.1:7681`. If you suspect the token leaked, run `npm run token:rotate`.
 
+- **Audit and policy:** the full security report is in [`docs/RELATORIO-SEGURANCA.md`](./docs/RELATORIO-SEGURANCA.md) (method, fixed findings with tests, and recommendations). To report a vulnerability, see [`SECURITY.md`](./SECURITY.md). Every PR runs CodeQL and `npm audit`.
+
 ## Project structure
 
 ```text
