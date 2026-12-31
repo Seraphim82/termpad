@@ -82,6 +82,13 @@ test("notas da 3.1.0 em PT e EN têm os mesmos títulos e itens", () => {
   for (const mark of [/^#+ /gm, /^- /gm]) assert.equal([...pt.matchAll(mark)].length, [...en.matchAll(mark)].length);
 });
 
+test("notas da 3.2.0 em PT e EN têm os mesmos títulos e itens", () => {
+  const pt = read("docs/NOTAS-3.2.0.md");
+  const en = read("docs/NOTAS-3.2.0.en.md");
+  assert.ok(pt.includes("(./NOTAS-3.2.0.en.md)") && en.includes("(./NOTAS-3.2.0.md)"));
+  for (const mark of [/^#+ /gm, /^- /gm]) assert.equal([...pt.matchAll(mark)].length, [...en.matchAll(mark)].length);
+});
+
 test("versão igual no pacote, no app do iPad e nos guias em PDF, com notas próprias", () => {
   const { version } = JSON.parse(read("package.json")) as { version: string };
   const lock = JSON.parse(read("package-lock.json"));

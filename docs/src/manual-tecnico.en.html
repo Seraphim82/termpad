@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>termpad v3.1.0 — Technical Manual: Architecture &amp; Engineering</title>
+<title>termpad v3.2.0 — Technical Manual: Architecture &amp; Engineering</title>
 <link rel="stylesheet" href="pdf.css">
 <style>
   td:first-child { white-space: nowrap; }
@@ -15,7 +15,7 @@
 
 <!-- PAGE 1 -->
 <section class="page dense">
-  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">TECHNICAL MANUAL · v3.1.0</span></div>
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">TECHNICAL MANUAL · v3.2.0</span></div>
 
   <h1>Architecture &amp; Engineering</h1>
   <p class="lead">Technical specification of the Node/TypeScript server (zero-build), the <code>xterm.js</code> web client, the native SwiftUI app for iPadOS, the WebSocket/REST protocol, the threat model and the testing strategy.</p>
@@ -52,7 +52,7 @@
     <tr><td><code>ios/Termpad/*</code></td><td>SwiftUI app: <code>TermpadWKWebView</code>, <code>KeychainStore</code>, <code>ServerVault</code>, <code>QRScannerView</code>, <code>NotificationManager</code>.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v3.1.0 · Technical Manual · <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">install</a></span><span>Page 1 of 6</span></div>
+  <div class="footer"><span>termpad v3.2.0 · Technical Manual · <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">install</a></span><span>Page 1 of 6</span></div>
 </section>
 
 <!-- PAGE 2 -->
@@ -102,7 +102,7 @@
       <li>Sets <code>TERM=xterm-256color</code>, <code>COLORTERM=truecolor</code>, <code>TERMPAD=1</code> and a login shell.</li></ul></div>
   </div>
 
-  <div class="footer"><span>termpad v3.1.0 · Protocol &amp; API</span><span>Page 2 of 6</span></div>
+  <div class="footer"><span>termpad v3.2.0 · Protocol &amp; API</span><span>Page 2 of 6</span></div>
 </section>
 
 <!-- PAGE 3 -->
@@ -142,7 +142,7 @@
 
   <div class="card mt-s"><h3>Keychain, ATS &amp; Navigation</h3><p><code>KeychainStore</code> uses <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>; the QR scanner asks for confirmation with <code>HostClassification</code> (tells <code>100.64/10</code> from <code>*.ts.net</code>/Funnel); <code>decidePolicyFor</code> keeps the WebView on the active host and sends outside links to Safari; <code>dismantleUIView</code> removes the message handler, avoiding a retain cycle.</p></div>
 
-  <div class="footer"><span>termpad v3.1.0 · Web Client &amp; iPadOS</span><span>Page 3 of 6</span></div>
+  <div class="footer"><span>termpad v3.2.0 · Web Client &amp; iPadOS</span><span>Page 3 of 6</span></div>
 </section>
 
 <!-- PAGE 4 -->
@@ -184,7 +184,7 @@ $ npm run check
   2. node --check public/*.js       <span class="cm"># syntax of the client's ESM modules</span>
   3. node --test test/*.test.ts     <span class="cm"># 163 suites · 1504 tests (HTTP/WS, security, E2E and Swift logic)</span></div>
 
-  <div class="footer"><span>termpad v3.1.0 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">install</a> · MIT</span><span>Page 4 of 6</span></div>
+  <div class="footer"><span>termpad v3.2.0 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad/blob/main/README.en.md#quick-start">install</a> · MIT</span><span>Page 4 of 6</span></div>
 </section>
 
 <!-- PAGE 5 -->
@@ -209,7 +209,7 @@ $ npm run check
     <tr><td><code>src/start-options.ts</code> · <code>avisos.ts</code></td><td>Installed AIs (closed list); TP Avisos with its own key, which does not open the terminal.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v3.1.0 · New in version 2</span><span>Page 5 of 6</span></div>
+  <div class="footer"><span>termpad v3.2.0 · New in version 2</span><span>Page 5 of 6</span></div>
 </section>
 
 <!-- PAGE 6 -->
@@ -244,7 +244,7 @@ $ npm run check
     <tr><td>Tampered package</td><td>SHA-256 checked when downloading Node.js, installing and updating.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v3.1.0 · New in version 2</span><span>Page 6 of 6</span></div>
+  <div class="footer"><span>termpad v3.2.0 · New in version 2</span><span>Page 6 of 6</span></div>
 </section>
 
 </body>
