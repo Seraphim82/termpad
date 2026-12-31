@@ -1,0 +1,22 @@
+# Configuração do gitleaks (varredura de segredos) para o TermPad.
+# Mantém todas as regras padrão e só ignora valores que são FALSOS, de teste —
+# chaves de fixture e chaves públicas de web-push, nunca um segredo real.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Valores falsos de teste do TermPad (fixtures), não são segredos reais"
+# Chave de teste óbvia usada nos testes de blocos e de PTY.
+regexes = [
+  '''0123456789abcdef0123456789abcdef''',
+]
+# Arquivos que só contêm fixtures: chaves de teste e chaves PÚBLICAS de web-push (VAPID/p256dh).
+paths = [
+  '''test/blocks-bash\.test\.ts''',
+  '''test/blocks-zsh\.test\.ts''',
+  '''test/pty\.test\.ts''',
+  '''test/qr\.test\.ts''',
+  '''test/webpush\.test\.ts''',
+  '''test/windows-base\.test\.ts''',
+  '''prototipos/web-push/.*''',
+]
