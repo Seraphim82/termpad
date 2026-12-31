@@ -146,11 +146,34 @@ install_package() {
     return 1
   fi
 
+  # New payload owns the transaction; an old installed updater may still delete personal files.
+  [ ! -L "$dir" ] && [ ! -L "$work/termpad" ] || fail "Pasta é um atalho. Nada foi alterado." "Folder is a symbolic link. Nothing was changed."
+  if [ -f "$work/termpad/src/package-install.ts" ]; then
+    if ! "$work/termpad/runtime/bin/node" "$work/termpad/src/package-install.ts" "$dir" "$work"; then
+      fail "A instalação falhou. Consulte as pastas preservadas acima." "Installation failed. Check the preserved folders above."
+    fi
+    rm -rf "$work"
+    say "✅ Instalado em $dir" "✅ Installed in $dir"
+    return 0
+  fi
+  # Legacy payload: only swap offline; retain the COMPLETE old tree, including edited shipped files.
+  if [ -e "$HOME/Library/LaunchAgents/com.termpad.server.plist" ] || [ -e "$HOME/.config/systemd/user/termpad.service" ]; then
+    rm -rf "$work"
+    fail "Pacote antigo sem troca segura de serviço. Nada foi alterado." "Old package lacks safe service replacement. Nothing was changed."
+  fi
   if [ -d "$dir" ]; then mv "$dir" "$work/anterior" || fail "Não consegui trocar a pasta $dir. Nada foi alterado." "Could not replace the folder $dir. Nothing was changed."; fi
   if ! mv "$work/termpad" "$dir"; then
-    if [ -d "$work/anterior" ]; then mv "$work/anterior" "$dir"; fi
+    if [ -d "$work/anterior" ]; then
+      mv "$work/anterior" "$dir" || fail "A pasta anterior está inteira em $work/anterior. Mantenha essa pasta." "The previous folder is intact at $work/anterior. Keep this folder."
+    fi
     rm -rf "$work"
     fail "Não consegui criar $dir." "Could not create $dir."
+  fi
+  if [ -d "$work/anterior" ]; then
+    local kept="${dir}-anterior" n=2
+    while [ -e "$kept" ] || [ -L "$kept" ]; do kept="${dir}-anterior-${n}"; n=$((n + 1)); done
+    mv "$work/anterior" "$kept" || fail "Pasta anterior preservada em $work/anterior" "Previous folder preserved at $work/anterior"
+    say "A pasta de antes ficou guardada em $kept" "The previous folder was kept in $kept"
   fi
   rm -rf "$work"
   say "✅ Instalado em $dir" "✅ Installed in $dir"

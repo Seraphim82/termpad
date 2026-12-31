@@ -28,21 +28,23 @@ function setup(ttlMs: number) {
   return { mgr, ptys };
 }
 
-test("Claude trabalhando com o iPad dormindo: a saída renova o prazo e a sessão não morre", async () => {
+test("Claude trabalhando com o iPad dormindo: a saída renova o prazo e a sessão não morre", (t) => {
+  // Relógio simulado: com a máquina ocupada, uma espera real de 20 ms passava do prazo de 60.
+  t.mock.timers.enable({ apis: ["setTimeout", "Date"] });
   const { mgr, ptys } = setup(60);
   const s = mgr.getOrCreate(null, 80, 24);
   const v = viewer();
   s.attach(v);
   s.detach(v); // iPad dormiu
   for (let i = 0; i < 10; i++) {
-    await sleep(20);
+    t.mock.timers.tick(20);
     ptys[0]!.emit(`passo ${i}\n`); // Claude ainda escrevendo
   }
   // 200 ms se passaram (> 3x o prazo), mas sempre com atividade recente
   assert.equal(ptys[0]!.killed, false, "não pode matar o shell que está trabalhando");
   assert.equal(mgr.has(s.id), true);
   // Parou de trabalhar: aí sim expira depois do prazo
-  await sleep(150);
+  t.mock.timers.tick(150);
   assert.equal(ptys[0]!.killed, true, "parada e sem ninguém: expira");
   assert.equal(mgr.has(s.id), false);
 });

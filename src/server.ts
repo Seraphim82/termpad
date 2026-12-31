@@ -60,6 +60,8 @@ import { createNotifyThrottle, type HookKind, type NotifyAgent, type NotifyKind,
 import { AgentBoard, type AgentEvent } from "./agent-state.ts";
 import type { AgentsRow } from "./protocol.ts";
 import { emptyUsageReport, type UsageReport } from "./usage.ts";
+import { continueMarks, parseMarkRequest, resendMark, sendMark } from "./mark.ts";
+import { MarkStore } from "./marks.ts";
 
 export interface ServerOptions {
   token: string;
@@ -320,6 +322,12 @@ function readJsonBody(req: IncomingMessage, maxBytes = MAX_API_BODY_BYTES): Prom
   });
 }
 
+/** Pedido feito neste computador, sem passar por proxy (o HTTPS do Tailscale acrescenta X-Forwarded-For). */
+export function isSameMachine(req: Pick<IncomingMessage, "headers" | "socket">): boolean {
+  const { remoteAddress, localAddress } = req.socket;
+  return remoteAddress !== undefined && remoteAddress === localAddress && req.headers["x-forwarded-for"] === undefined;
+}
+
 export function createServer(opts: ServerOptions): TermpadServer {
   const maxSessions = opts.maxSessions ?? DEFAULT_MAX_SESSIONS;
   const maxUploadBytes = opts.maxUploadBytes ?? MAX_UPLOAD_BYTES;
@@ -329,6 +337,48 @@ export function createServer(opts: ServerOptions): TermpadServer {
   const clientIp = (req: IncomingMessage): string =>
     resolveClientKey(req.socket.remoteAddress, req.headers, trustLoopbackProxy);
   let activeUploads = 0;
+  const markStore = opts.uploadDir ? new MarkStore(opts.uploadDir) : null;
+  // Telas marcadas (3.1): o que cada conversa de IA de cada aba já conhece, por tela e envio. `sent` espera a conversa se identificar.
+  const markTold = new Map<string, { runs: Map<string, { known: Set<string>; offered: string[] }>; sent: Set<string> }>();
+  const toldIn = (session: string) => {
+    for (const id of markTold.keys()) if (!sessions.has(id)) markTold.delete(id);
+    const t = markTold.get(session) ?? { runs: new Map<string, { known: Set<string>; offered: string[] }>(), sent: new Set<string>() };
+    markTold.set(session, t);
+    return t;
+  };
+  const markReminder = (session: string, run: string): string | null => {
+    if (!markStore) return null;
+    try {
+      const t = toldIn(session);
+      const open = markStore.codes(); // o que já saiu da lista não precisa ser lembrado
+      const known = new Set([...(t.runs.get(run)?.known ?? []), ...t.sent].filter((c) => open.has(c)));
+      t.sent.clear();
+      const r = markStore.reminder(known);
+      t.runs.delete(run); // volta para o fim: a mais antiga é a que sai
+      t.runs.set(run, { known, offered: r?.codes ?? [] });
+      if (t.runs.size > 10) t.runs.delete(t.runs.keys().next().value!);
+      return r?.text ?? null;
+    } catch {
+      return null; // lembrete é ajuda: nunca atrapalha o pedido da pessoa
+    }
+  };
+  /** O hook entregou o lembrete à IA. Sem esta confirmação, a próxima mensagem lembra de novo. */
+  const confirmMarks = (session: string, run: string) => {
+    const r = markTold.get(session)?.runs.get(run);
+    for (const code of r?.offered.splice(0) ?? []) r!.known.add(code);
+  };
+  const expireMarks = () => {
+    try { markStore?.expire(); } catch { /* sem acesso à pasta agora: tenta na próxima */ }
+  };
+  const markTimer = setInterval(expireMarks, 6 * 60 * 60 * 1000);
+  markTimer.unref();
+  const applyMarks = () => {
+    try { markStore?.applyRequests(); } catch { /* sem acesso à pasta agora: tenta na próxima */ }
+  };
+  applyMarks(); // antes de apagar por prazo: a pessoa pode ter decidido com o servidor desligado
+  expireMarks();
+  const decisionTimer = setInterval(applyMarks, 500);
+  decisionTimer.unref();
   const notifyThrottle = createNotifyThrottle();
   const approvals = new ApprovalStore();
   const approvalWaitMs = opts.approvalWaitMs ?? APPROVAL_WAIT_MS;
@@ -578,8 +628,16 @@ export function createServer(opts: ServerOptions): TermpadServer {
           const session = parsed.session ? sessions.get(parsed.session) : undefined;
           // "start" (você mandou um pedido à IA): só muda o painel dos agentes. Nunca aviso nem push.
           if (parsed.kind === "start") {
-            if (session) agents.apply(session.id, hookEvent("start", parsed.agent));
-            sendJson(res, 202, { delivered: 0, push: false });
+            if (parsed.told) {
+              if (session && parsed.run && isSameMachine(req)) confirmMarks(session.id, parsed.run);
+              sendJson(res, 202, { delivered: 0, push: false });
+              return;
+            }
+            // O agy já conta o próprio estado pelo terminal; dele, aqui só vem a consulta das telas marcadas.
+            if (session && parsed.agent !== "agy") agents.apply(session.id, hookEvent("start", parsed.agent));
+            // O lembrete traz anotações e caminhos: só para o hook deste computador, não para quem tem a chave de avisos na rede.
+            const context = session && parsed.run && isSameMachine(req) ? markReminder(session.id, parsed.run) : null;
+            sendJson(res, 202, { delivered: 0, push: false, ...(context ? { context } : {}) });
             return;
           }
           // Terminou ou está esperando você: nenhuma pergunta daquela aba continua aberta.
@@ -1102,6 +1160,66 @@ export function createServer(opts: ServerOptions): TermpadServer {
       if (!checkHttpAuth(req, res)) return;
       const rows = agentRows().map((r) => (agents.get(r.id)?.finished ? { ...r, finished: true } : r));
       sendJson(res, 200, { agents: rows, events: agents.history() });
+      return;
+    }
+
+    // "Marcar na tela" (3.1): a imagem já subiu por /api/upload; aqui a anotação vira um pedido para a IA da aba.
+    // /api/marks: as telas guardadas até a pessoa aprovar.
+    if (pathname === "/api/mark" || pathname === "/api/marks" || pathname === "/api/marks/image") {
+      if (!checkHttpAuth(req, res)) return;
+      const { uploadDir } = opts;
+      if (!uploadDir || !markStore) return sendJson(res, 503, { error: "uploads_disabled" });
+      const store = markStore;
+      if (pathname === "/api/marks/image" && req.method === "GET") {
+        const file = store.imagePath(new URL(req.url ?? "/", "http://x").searchParams.get("id") ?? "");
+        if (!file) return sendJson(res, 404, { error: "no_image" });
+        res.writeHead(200, { ...SECURITY_HEADERS, "Content-Type": file.endsWith(".png") ? "image/png" : "image/jpeg", "Cache-Control": "no-store" });
+        res.end(readFileSync(file));
+        return;
+      }
+      if (pathname === "/api/marks" && req.method === "GET") {
+        // Sem caminhos: a página só precisa saber o que mostrar.
+        sendJson(res, 200, { projects: store.list().map((p) => ({ key: p.key, name: p.name, marks: p.marks.map(({ id, mode, note, page, at, approved, sends }) => ({ id, mode, note, page, at, approved, version: sends })) })) });
+        return;
+      }
+      if (pathname === "/api/marks/image" || req.method !== "POST") return sendJson(res, 405, { error: "method_not_allowed" });
+      const delivery = (id: string) => ({
+        store,
+        onSent: (codes: string[]) => { const t = toldIn(id); const open = store.codes(); t.sent = new Set([...t.sent, ...codes].filter((c) => open.has(c))); },
+        questionOpen: () => {
+          const s = agents.get(id);
+          // "waiting" depois de terminar é só a IA parada, pronta para um pedido novo.
+          return approvals.pendingFor(id).length > 0 || s?.state === "permission" || (s?.state === "waiting" && !s.finished);
+        },
+      });
+      void readJsonBody(req, 32 * 1024)
+        .then(async (body) => {
+          if (res.destroyed) return;
+          let r;
+          if (pathname === "/api/mark") {
+            const mark = parseMarkRequest(body);
+            if (!mark) return sendJson(res, 400, { error: "invalid_request" });
+            const cwd = (await sessionCwd(mark.session)) ?? "";
+            r = await sendMark(sessions.get(mark.session), mark, { ...delivery(mark.session), uploadDir, cwd });
+          } else {
+            const b = (typeof body === "object" && body !== null ? body : {}) as Record<string, unknown>;
+            const { action, id, project, session, version } = b;
+            if ((action === "approve" || action === "discard") && typeof id === "string") {
+              if (typeof version !== "number") return sendJson(res, 400, { error: "invalid_request" });
+              const done = store[action](id, version);
+              return done === "ok" ? sendJson(res, 200, { ok: true }) : sendJson(res, done === "no_mark" ? 404 : 409, { error: done });
+            }
+            if (typeof session !== "string") return sendJson(res, 400, { error: "invalid_request" });
+            if (action === "resend" && typeof id === "string") r = await resendMark(sessions.get(session), id, delivery(session));
+            else if (action === "continue" && typeof project === "string") r = await continueMarks(sessions.get(session), project, delivery(session));
+            else return sendJson(res, 400, { error: "invalid_request" });
+          }
+          if (r.ok) sendJson(res, 200, { started: r.started });
+          else sendJson(res, r.error === "no_session" || r.error === "no_image" ? 404 : 409, { error: r.error });
+        })
+        .catch(() => {
+          if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+        });
       return;
     }
 
@@ -1666,6 +1784,8 @@ export function createServer(opts: ServerOptions): TermpadServer {
       const portsClosed = opts.ports?.close();
       await new Promise<void>((resolve) => {
         clearTimeout(agentsTimer);
+        clearInterval(markTimer);
+        clearInterval(decisionTimer);
         approvals.cancelAll();
         for (const client of wss.clients) client.terminate();
         sessions.disposeAll();

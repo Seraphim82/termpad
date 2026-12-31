@@ -37,17 +37,26 @@ main() {
     fail "o TermPad não abriu neste Mac. Nada foi alterado."
   fi
 
-  if [ -d "$destino" ]; then
-    # Assinatura pessoal do app do iPad: é da pessoa, passa para a pasta nova.
-    if [ -f "$destino/ios/Config/Local.xcconfig" ]; then
+  # Use the checked NEW package, never the updater from the installed version.
+  if [ -f "$obra/termpad/src/package-install.ts" ]; then
+    "$obra/termpad/runtime/bin/node" "$obra/termpad/src/package-install.ts" "$destino" "$obra" || fail "a troca falhou; as pastas foram preservadas para recuperação."
+  else
+    # Legacy payload has no service transaction: fail closed when a service is configured.
+    [ ! -e "$HOME/Library/LaunchAgents/com.termpad.server.plist" ] || fail "pacote antigo sem troca segura de serviço. Nada foi alterado."
+    # Keep signing active for legacy payloads, but never dereference a personal link.
+    if [ ! -L "$destino/ios" ] && [ ! -L "$destino/ios/Config" ] && [ ! -L "$destino/ios/Config/Local.xcconfig" ] && [ -f "$destino/ios/Config/Local.xcconfig" ]; then
+      [ ! -L "$obra/termpad/ios" ] && [ ! -L "$obra/termpad/ios/Config" ] && [ ! -L "$obra/termpad/ios/Config/Local.xcconfig" ] || fail "assinatura aponta para fora da pasta. Nada foi alterado."
       mkdir -p "$obra/termpad/ios/Config"
       cp -p "$destino/ios/Config/Local.xcconfig" "$obra/termpad/ios/Config/Local.xcconfig"
     fi
-    mv "$destino" "$obra/anterior"
-  fi
-  if ! mv "$obra/termpad" "$destino"; then
-    if [ -d "$obra/anterior" ]; then mv "$obra/anterior" "$destino"; fi
-    fail "não consegui criar a pasta termpad."
+    local kept="${destino}-anterior" n=2
+    while [ -e "$kept" ] || [ -L "$kept" ]; do kept="${destino}-anterior-${n}"; n=$((n + 1)); done
+    if [ -d "$destino" ]; then mv "$destino" "$kept"; fi
+    if ! mv "$obra/termpad" "$destino"; then
+      if [ -d "$kept" ]; then mv "$kept" "$destino"; fi
+      fail "não consegui criar a pasta termpad."
+    fi
+    if [ -d "$kept" ]; then printf 'TermPad: pasta anterior preservada em %s\n' "$kept"; fi
   fi
   rm -rf "$obra" "$origem"
 

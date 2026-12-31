@@ -11,12 +11,14 @@
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { PowerShell, windowsPowerShellEnv } from "./windows-service-tools.ts";
 import { COMMANDS } from "./cli.ts";
+
+import { writeInventory } from "./package-inventory.ts";
 
 export const NODE_VERSION = "24.24.0";
 
@@ -185,7 +187,7 @@ async function assemble(projectDir: string, alvo: Alvo, work: string): Promise<s
   run("tar", ["-xf", source, "-C", app], work);
 
   for (const f of files) {
-    if (!/^(src|public|shell|ios)\/.*\.(ts|js|html|swift|sh|bash|zsh)$/.test(f)) continue;
+    if (!/^(src|public|shell|ios)\/.*\.(ts|js|html|swift|sh|bash|zsh)$/.test(f) || lstatSync(join(app,f)).isSymbolicLink()) continue;
     const before = readFileSync(join(app, f), "utf8");
     const after = packageText(before, alvo === "win32-x64");
     if (after !== before) writeFileSync(join(app, f), after);
@@ -260,13 +262,14 @@ export async function buildPackage(projectDir: string, alvo: Alvo, outDir: strin
       if (warning) console.log(`⚠️ ${warning}`);
     }
     if (alvo === "win32-x64") writeFileSync(join(app, PACKAGE_LIST), JSON.stringify([...filesUnder(app), PACKAGE_LIST].map((f) => f.replaceAll("\\", "/")).sort()));
+    writeInventory(app);
     mkdirSync(outDir, { recursive: true });
     const name = `termpad-${alvo}.${alvo === "win32-x64" ? "zip" : "tar.gz"}`;
     const out = join(outDir, name);
     // COPYFILE_DISABLE: sem os arquivos "._" que o tar do Mac cria.
     if (alvo === "win32-x64") {
       if (process.platform === "win32") new PowerShell().json(`Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::CreateFromDirectory($d.app,$d.zip,[IO.Compression.CompressionLevel]::Optimal,$true); $true | ConvertTo-Json`, { app, zip: out }, 120000);
-      else run("/usr/bin/zip", ["-qr", out, "termpad"], work);
+      else run("/usr/bin/zip", ["-qry", out, "termpad"], work);
     } else run("tar", ["-czf", out, "-C", work, "termpad"], work, { ...process.env, COPYFILE_DISABLE: "1" });
     writeFileSync(`${out}.sha256`, `${createHash("sha256").update(readFileSync(out)).digest("hex")}  ${name}\n`);
     // Lido pelo `termpad update` antes de baixar o resto.

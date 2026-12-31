@@ -10,9 +10,11 @@ import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { closeSync, cpSync, existsSync, fstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
-import { homedir } from "node:os";
+import { homedir, userInfo } from "node:os";
 import { basename, dirname, join } from "node:path";
-import { plistEnv, plistPathForHome } from "./launchd.ts";
+import { readInventory } from "./package-inventory.ts";
+import { assertRealPath, restorePrevious } from "./package-preserve.ts";
+import { plistEnv, plistPathForHome, SERVICE_LABEL } from "./launchd.ts";
 import { findTailscaleIp } from "./net.ts";
 import { localAddresses } from "./qr.ts";
 import { PowerShell, windowsPowerShellEnv } from "./windows-service-tools.ts";
@@ -41,6 +43,7 @@ export function readMarker(text: string): Marker | null {
 
 export function installedMarker(projectDir: string): Marker | null {
   const file = join(projectDir, "pacote.json");
+  assertRealPath(file, projectDir);
   return existsSync(join(projectDir, ".git")) || !existsSync(file) ? null : readMarker(readFileSync(file, "utf8"));
 }
 
@@ -137,37 +140,45 @@ export function isWorkDir(work: string, projectDir: string): boolean {
  * Troca a pasta e reinicia. `restart` devolve se o servidor voltou.
  * Arquivo que a pessoa guardou na pasta não vai embora com a versão antiga: ela fica guardada ao lado.
  */
-export async function applyUpdate(projectDir: string, work: string, restart: () => Promise<boolean>, log: (l: string) => void, failureReason: () => string | null = () => null): Promise<boolean> {
+export async function applyUpdate(projectDir: string, work: string, restart: () => Promise<boolean>, log: (l: string) => void, failureReason: () => string | null = () => null, stop: () => Promise<void> = async () => {}): Promise<boolean> {
+  assertRealPath(projectDir);
+  assertRealPath(work);
+  assertRealPath(join(work, "termpad"));
   const next = join(work, "termpad");
   const previous = join(work, "anterior");
   const signing = join("ios", "Config", "Local.xcconfig");
-  if (existsSync(join(projectDir, signing)) && existsSync(join(next, "ios", "Config"))) cpSync(join(projectDir, signing), join(next, signing));
-
-  renameSync(projectDir, previous);
-  try {
-    renameSync(next, projectDir);
-  } catch (err) {
-    renameSync(previous, projectDir);
-    throw err;
-  }
   const safelyRestart = async () => { try { return await restart(); } catch { return false; } };
-  if (!(await safelyRestart())) {
-    log(tr("A versão nova não ligou. Voltando para a anterior…", "The new version did not start. Going back to the previous one…"));
-    renameSync(projectDir, next);
-    renameSync(previous, projectDir);
+  let moved = false, switched = false;
+  try {
+    await stop();
+    // Legacy packages keep the complete tree; retain their signing setting at its active path.
+    // With an inventory, all personal files return only after the service answers.
+    let inventoried = false;
+    try { readInventory(projectDir); inventoried = true; } catch { /* full preservation fallback */ }
+    if (!inventoried && existsSync(join(projectDir, signing))) {
+      assertRealPath(join(projectDir, signing), projectDir);
+      assertRealPath(join(next, signing), next);
+      mkdirSync(dirname(join(next, signing)), {recursive:true});
+      cpSync(join(projectDir, signing), join(next, signing));
+    }
+    renameSync(projectDir, previous); moved = true;
+    renameSync(next, projectDir); switched = true;
+    if (!(await safelyRestart())) throw new Error("new service failed");
+  } catch {
+    // A failed start may have left processes alive. Do not move their files until stopped.
+    if (switched) await stop();
+    if (switched) renameSync(projectDir, next);
+    if (moved) renameSync(previous, projectDir);
     const back = await safelyRestart();
-    rmSync(work, { recursive: true, force: true });
+    log(back ? "❌ A versão anterior voltou e está funcionando." : "❌ A versão anterior voltou, mas não ligou.");
     const reason = failureReason();
-    log((back ? tr("❌ Não deu para atualizar. A versão anterior voltou e está funcionando.", "❌ The update did not work. The previous version is back and running.") : tr("❌ Não deu para atualizar. A versão anterior voltou, mas não ligou: rode ~/termpad/termpad service:install", "❌ The update did not work. The previous version is back but did not start: run ~/termpad/termpad service:install")) + (reason ? ` ${reason}` : ""));
+    if (reason) log(reason);
+    if (back && switched) rmSync(work, { recursive: true, force: true });
     return false;
   }
   const extras = readdirSync(previous).filter((n) => n !== ".DS_Store" && !existsSync(join(projectDir, n)));
-  if (extras.length > 0) {
-    let kept = `${projectDir}-anterior`;
-    for (let i = 2; existsSync(kept); i++) kept = `${projectDir}-anterior-${i}`;
-    renameSync(previous, kept);
-    log(tr(`Havia arquivos seus na pasta (${extras.slice(0, 3).join(", ")}). Guardei a pasta antiga em ${kept}`, `Your own files were in the folder (${extras.slice(0, 3).join(", ")}). I kept the old folder at ${kept}`));
-  }
+  const restored = restorePrevious(projectDir, previous, extras.length > 0, log);
+  if (!restored && extras.length) log(tr(`Seus arquivos estão nessa pasta: ${extras.slice(0, 3).join(", ")}${extras.length > 3 ? "…" : ""}`, `Your files are in that folder: ${extras.slice(0, 3).join(", ")}${extras.length > 3 ? "…" : ""}`));
   rmSync(work, { recursive: true, force: true });
   return true;
 }
@@ -266,6 +277,32 @@ export async function restartService(projectDir: string, deps: {
   return (await (deps.answers ?? serverAnswers)(port, [probeHost])) || failed();
 }
 
+/** Stop without removing the service configuration; verify it is no longer running. */
+export async function stopPackageService(deps: { platform?: NodeJS.Platform; run?: typeof execFileSync; uid?: number } = {}): Promise<void> {
+  const run = deps.run ?? execFileSync;
+  const platform = deps.platform ?? process.platform;
+  const options = {stdio: "pipe" as const, timeout: 30_000};
+  if (platform === "darwin") {
+    const target = `gui/${deps.uid ?? userInfo().uid}/${SERVICE_LABEL}`;
+    let unloaded = false;
+    try { run("/bin/launchctl", ["bootout", target], options); unloaded = true; } catch { /* already unloaded? verify below */ }
+    for (let i = 0; i < 100; i++) {
+      try { run("/bin/launchctl", ["print", target], options); }
+      catch (e) {
+        const error = e as {stderr?: Buffer | string; message?: string};
+        if (unloaded || /could not find (?:specified )?service|not loaded|no such process/i.test(String(error.stderr ?? error.message))) return;
+        throw new Error("Não foi possível confirmar a parada do serviço.");
+      }
+      await new Promise(r => setTimeout(r, 100));
+    }
+  } else if (platform === "linux") {
+    run("systemctl", ["--user", "stop", "termpad.service"], options);
+    const state = String(run("systemctl", ["--user", "show", "termpad.service", "-p", "ActiveState", "--value"], options)).trim();
+    if (state === "inactive" || state === "failed") return;
+  }
+  throw new Error("Não foi possível confirmar a parada do serviço. Pastas mantidas.");
+}
+
 /** Troca a versão agora, neste processo. */
 export async function finishUpdate(projectDir: string, work: string, log: (l: string) => void): Promise<boolean> {
   if (!isWorkDir(work, projectDir)) throw new UpdateError(tr("Pasta de atualização inválida. Nada foi alterado.", "Invalid update folder. Nothing was changed."));
@@ -273,7 +310,7 @@ export async function finishUpdate(projectDir: string, work: string, log: (l: st
   const previousEnv = serviceEnv(projectDir);
   const hasService = previousEnv !== null;
   let reason: string | null = null;
-  if (!(await applyUpdate(projectDir, work, hasService ? () => restartService(projectDir, { previousEnv, onFailure: (r) => { reason = r ?? reason; } }) : async () => true, log, () => reason))) return false;
+  if (!(await applyUpdate(projectDir, work, hasService ? () => restartService(projectDir, { previousEnv, onFailure: (r) => { reason = r ?? reason; } }) : async () => true, log, () => reason, hasService ? () => stopPackageService() : async () => {}))) return false;
   log(tr(`✅ termpad atualizado para a versão ${installedMarker(projectDir)?.version ?? "nova"}!`, `✅ termpad updated to version ${installedMarker(projectDir)?.version ?? "new"}!`));
   if (!hasService) log(tr("   (Se o termpad estiver aberto em outra janela, feche e abra de novo.)", "   (If termpad is open in another window, close it and open it again.)"));
   return true;

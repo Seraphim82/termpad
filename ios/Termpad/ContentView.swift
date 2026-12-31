@@ -48,7 +48,16 @@ struct ContentView: View {
                     if let page = pages.bridge(id), let url = vault.profiles.first(where: { $0.id == id })?.launchURL {
                         TerminalWebView(url: url, bridge: page, isFront: id == pages.live.shown)
                             .ignoresSafeArea()
-                            .allowsHitTesting(id == pages.live.shown)
+                            .allowsHitTesting(id == pages.live.shown && !page.previewShown)
+                            .accessibilityHidden(page.previewShown)
+                        if let request = page.preview {
+                            let visible = page.previewShown && id == pages.live.shown
+                            PreviewView(request: request, serverBaseURL: url.absoluteString, bridge: page)
+                                .opacity(visible ? 1 : 0)
+                                .allowsHitTesting(visible)
+                                .accessibilityHidden(!visible)
+                                .zIndex(1)
+                        }
                     }
                 }
 
@@ -386,7 +395,14 @@ struct ContentView: View {
 
     private func switchPage(to target: ServerProfile, confirmed: Bool, source: UUID?, epoch: UUID,
                             valid: () -> Bool, ask: () -> Void) async {
-        if let victim = pages.victim(target.id, sameSystem: vault.sameSystem(as: target.id)), !victim.needsRevival {
+        let victim = pages.victim(target.id, sameSystem: vault.sameSystem(as: target.id))
+        // A marcação é do app: continua viva mesmo se a página do terminal dela já morreu.
+        if let victim, victim.markPending, !confirmed {
+            switchSource = source
+            ask()
+            return
+        }
+        if let victim, !victim.needsRevival {
             let latestRisk = await victim.prepareSystemSwitch(confirmed: confirmed)
             guard !Task.isCancelled, contextIsCurrent(source: source, epoch: epoch),
                   valid() else {

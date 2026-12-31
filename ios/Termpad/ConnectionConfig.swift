@@ -340,6 +340,36 @@ struct ConnectionConfig: Codable, Equatable {
         return text
     }
 
+    /// Endereço que a tela "Marcar" pode mostrar: site da pessoa (Tailscale ou rede privada), nunca o próprio TermPad.
+    static func canPreview(_ url: URL, serverBaseURL: String) -> Bool {
+        guard let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https",
+              let host = url.host, !host.isEmpty, url.user == nil, url.password == nil else { return false }
+        let port = url.port ?? (scheme == "https" ? 443 : 80)
+        if isSameOrigin(scheme: scheme, host: host, port: port, baseURL: serverBaseURL) { return false }
+        if let server = URL(string: serverBaseURL)?.host, server.lowercased() == host.lowercased() { return true }
+        return classifyHost(host) != .publicHost
+    }
+
+    /// 3.1: a página pede para abrir um site na tela "Marcar" (`termpadPreview`). Só do frame principal do servidor ativo.
+    static func previewFromPageMessage(
+        _ body: Any,
+        isMainFrame: Bool,
+        originScheme: String,
+        originHost: String,
+        originPort: Int,
+        baseURL: String
+    ) -> PreviewRequest? {
+        guard isMainFrame,
+              isSameOrigin(scheme: originScheme, host: originHost, port: originPort, baseURL: baseURL),
+              let dict = body as? [String: Any],
+              let raw = dict["url"] as? String, raw.count <= 2_048, let url = URL(string: raw),
+              canPreview(url, serverBaseURL: baseURL),
+              let session = dict["session"] as? String, !session.isEmpty, session.count <= 100,
+              let target = dict["target"] as? String
+        else { return nil }
+        return PreviewRequest(url: url, session: session, target: String(target.prefix(80)))
+    }
+
     /// Item 18: por quanto tempo vale um "manter a tela ligada" da página. Ela renova a cada 15 s; se
     /// travar ou sumir sem avisar, o iPad volta a bloquear sozinho.
     static let pageAwakeSeconds: UInt64 = 60
@@ -1009,4 +1039,11 @@ extension ServerVault {
         return SwitchSystem.allCases.filter { $0 != current }.compactMap { target(for: $0) }
             .first { online.contains($0.id) }
     }
+}
+
+/// 3.1: site aberto pela página para marcar, e a aba do terminal que vai receber o pedido.
+struct PreviewRequest: Equatable {
+    let url: URL
+    let session: String
+    let target: String
 }

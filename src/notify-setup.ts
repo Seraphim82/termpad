@@ -78,6 +78,9 @@ export function geminiSettingsFile(home: string): string {
 export const AGY_HOOK_GROUP = "termpad-approval";
 export const AGY_HOOK_ARG = "candidate agy";
 export const AGY_HOOK_TIMEOUT_S = 5;
+/** Lembrete das telas marcadas (3.1): roda antes de chamar o modelo e só acrescenta texto uma vez por conversa. */
+export const AGY_MARKS_GROUP = "termpad-marks";
+export const AGY_MARKS_ARG = "remind agy";
 
 /** Arquivo de hooks do agy do usuário. */
 export function agyHooksFile(home: string): string {
@@ -96,18 +99,19 @@ export function addAgyHooks(settings: unknown, commandFor: (arg: string) => stri
     enabled: true,
     PreToolUse: [{ matcher: "*", hooks: [{ type: "command", command: commandFor(AGY_HOOK_ARG), timeout: AGY_HOOK_TIMEOUT_S }] }],
   };
-  const changed = JSON.stringify(out[AGY_HOOK_GROUP]) !== JSON.stringify(want);
+  const marks = { enabled: true, PreInvocation: [{ type: "command", command: commandFor(AGY_MARKS_ARG), timeout: AGY_HOOK_TIMEOUT_S }] };
+  const changed = JSON.stringify([out[AGY_HOOK_GROUP], out[AGY_MARKS_GROUP]]) !== JSON.stringify([want, marks]);
   out[AGY_HOOK_GROUP] = want;
+  out[AGY_MARKS_GROUP] = marks;
   return { settings: out, changed };
 }
 
-/** Tira só o grupo do termpad do hooks.json do agy (e só se for mesmo nosso: tem o hook do termpad). */
+/** Tira só os grupos do termpad do hooks.json do agy (e só se for mesmo nosso: tem o hook do termpad). */
 export function removeAgyHooks(settings: unknown): { settings: Record<string, unknown>; changed: boolean } {
   const out = asSettingsObject(settings);
-  const group = out[AGY_HOOK_GROUP];
-  if (group === undefined || !JSON.stringify(group).includes(HOOK_MARKER)) return { settings: out, changed: false };
-  delete out[AGY_HOOK_GROUP];
-  return { settings: out, changed: true };
+  const ours = [AGY_HOOK_GROUP, AGY_MARKS_GROUP].filter((g) => out[g] !== undefined && JSON.stringify(out[g]).includes(HOOK_MARKER));
+  for (const g of ours) delete out[g];
+  return { settings: out, changed: ours.length > 0 };
 }
 
 /** Pasta do Codex (CODEX_HOME ou ~/.codex). */
@@ -505,6 +509,7 @@ export async function setupNotify(opts: NotifyCliOptions): Promise<void> {
     } else {
       log(`\nVou acrescentar (ou atualizar) o grupo "${AGY_HOOK_GROUP}" em ${agyFile}:`);
       log(`  PreToolUse (todas as ferramentas) → ${commandFor(AGY_HOOK_ARG)}`);
+      log(`  PreInvocation (grupo "${AGY_MARKS_GROUP}") → ${commandFor(AGY_MARKS_ARG)}  (só lembra das telas marcadas sem conclusão)`);
       log("Ele só conta ao termpad qual ferramenta vem a seguir e devolve {} na hora: nunca aprova nem nega.");
       log('Quando o agy perguntar no terminal, o iPad mostra o cartão; "Permitir uma vez" digita 1 e "Negar" digita Esc na aba.');
       log("Os outros grupos do arquivo ficam como estão, e um backup é salvo antes.");

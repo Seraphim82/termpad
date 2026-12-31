@@ -11,6 +11,7 @@
 		B10000000000000000000002 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000002 /* ContentView.swift */; };
 		B10000000000000000000003 /* TerminalWebView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000003 /* TerminalWebView.swift */; };
 		B10000000000000000000004 /* KeychainStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000004 /* KeychainStore.swift */; };
+		B10000000000000000000031 /* PreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000031 /* PreviewView.swift */; };
 		B10000000000000000000005 /* ConnectionConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000005 /* ConnectionConfig.swift */; };
 		B10000000000000000000006 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000006 /* Assets.xcassets */; };
 		B10000000000000000000007 /* QRScannerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F10000000000000000000008 /* QRScannerView.swift */; };
@@ -23,6 +24,7 @@
 		F10000000000000000000002 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		F10000000000000000000003 /* TerminalWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalWebView.swift; sourceTree = "<group>"; };
 		F10000000000000000000004 /* KeychainStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainStore.swift; sourceTree = "<group>"; };
+		F10000000000000000000031 /* PreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewView.swift; sourceTree = "<group>"; };
 		F10000000000000000000005 /* ConnectionConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionConfig.swift; sourceTree = "<group>"; };
 		F10000000000000000000006 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		F10000000000000000000007 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -61,6 +63,7 @@
 				F10000000000000000000005 /* ConnectionConfig.swift */,
 				F10000000000000000000008 /* QRScannerView.swift */,
 				F10000000000000000000009 /* NotificationManager.swift */,
+				F10000000000000000000031 /* PreviewView.swift */,
 				F10000000000000000000006 /* Assets.xcassets */,
 				F10000000000000000000007 /* Info.plist */,
 			);
@@ -160,6 +163,7 @@
 				B10000000000000000000005 /* ConnectionConfig.swift in Sources */,
 				B10000000000000000000007 /* QRScannerView.swift in Sources */,
 				B10000000000000000000008 /* NotificationManager.swift in Sources */,
+				B10000000000000000000031 /* PreviewView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

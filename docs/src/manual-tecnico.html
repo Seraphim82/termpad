@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>termpad v3.0.0 — Manual Técnico de Arquitetura &amp; Engenharia</title>
+<title>termpad v3.1.0 — Manual Técnico de Arquitetura &amp; Engenharia</title>
 <link rel="stylesheet" href="pdf.css">
 <style>
   td:first-child { white-space: nowrap; }
@@ -15,7 +15,7 @@
 
 <!-- PÁGINA 1 -->
 <section class="page dense">
-  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v3.0.0</span></div>
+  <div class="topbar"><span class="brand"><span class="p">&gt;_</span>termpad</span><span class="badge-mono">MANUAL TÉCNICO · v3.1.0</span></div>
 
   <h1>Arquitetura &amp; Engenharia</h1>
   <p class="lead">Especificação técnica do servidor Node/TypeScript (zero-build), cliente web <code>xterm.js</code>, app nativo SwiftUI para iPadOS, protocolo WebSocket/REST, modelo de ameaças e estratégia de testes.</p>
@@ -23,7 +23,7 @@
     <div class="card kv"><div class="k">Runtime</div><div class="v">Node.js ≥ 23.6</div></div>
     <div class="card kv"><div class="k">TypeScript</div><div class="v">Zero-Build ESM</div></div>
     <div class="card kv"><div class="k">iPadOS App</div><div class="v">SwiftUI + WebKit</div></div>
-    <div class="card kv"><div class="k">Verificação</div><div class="v">1404 Testes + CI</div></div>
+    <div class="card kv"><div class="k">Verificação</div><div class="v">1504 Testes + CI</div></div>
   </div>
 
   <h2 class="mt">1. Princípios de Design</h2>
@@ -52,7 +52,7 @@
     <tr><td><code>ios/Termpad/*</code></td><td>App SwiftUI: <code>TermpadWKWebView</code>, <code>KeychainStore</code>, <code>ServerVault</code>, <code>QRScannerView</code>, <code>NotificationManager</code>.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v3.0.0 · Manual Técnico · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar em 1 linha</a></span><span>Página 1 de 6</span></div>
+  <div class="footer"><span>termpad v3.1.0 · Manual Técnico · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar em 1 linha</a></span><span>Página 1 de 6</span></div>
 </section>
 
 <!-- PÁGINA 2 -->
@@ -102,7 +102,7 @@
       <li>Define <code>TERM=xterm-256color</code>, <code>COLORTERM=truecolor</code>, <code>TERMPAD=1</code> e shell de login.</li></ul></div>
   </div>
 
-  <div class="footer"><span>termpad v3.0.0 · Protocolo &amp; API</span><span>Página 2 de 6</span></div>
+  <div class="footer"><span>termpad v3.1.0 · Protocolo &amp; API</span><span>Página 2 de 6</span></div>
 </section>
 
 <!-- PÁGINA 3 -->
@@ -142,7 +142,7 @@
 
   <div class="card mt-s"><h3>Keychain, ATS &amp; Navegação</h3><p><code>KeychainStore</code> usa <code>kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly</code>; o scanner QR exige confirmação com <code>HostClassification</code> (distingue <code>100.64/10</code> de <code>*.ts.net</code>/Funnel); <code>decidePolicyFor</code> restringe o WebView ao host ativo e manda links externos ao Safari; <code>dismantleUIView</code> remove o message handler evitando retain cycle.</p></div>
 
-  <div class="footer"><span>termpad v3.0.0 · Cliente Web &amp; iPadOS</span><span>Página 3 de 6</span></div>
+  <div class="footer"><span>termpad v3.1.0 · Cliente Web &amp; iPadOS</span><span>Página 3 de 6</span></div>
 </section>
 
 <!-- PÁGINA 4 -->
@@ -176,15 +176,15 @@
       <li><code>AGENTS.md</code>: nunca commitar <code>DEVELOPMENT_TEAM</code> ou bundle ID pessoal.</li></ul></div>
   </div>
 
-  <h2 class="mt">10. Disciplina de Testes (1404/1404 Verdes)</h2>
+  <h2 class="mt">10. Disciplina de Testes (1504/1504 Verdes)</h2>
   <p class="lead" style="margin-bottom:2.5mm">Regra do <code>AGENTS.md</code>: o código passa no teste — nunca o teste no código. Toda correção vem com teste que falha antes e passa depois.</p>
 <div class="code-block">$ npm run verify        <span class="cm"># tudo abaixo + e2e com zsh real + Swift em 3 fusos + build do iOS (igual à CI)</span>
 $ npm run check
   1. tsc --noEmit                   <span class="cm"># strict em src/ e test/</span>
   2. node --check public/*.js       <span class="cm"># sintaxe dos módulos ESM do cliente</span>
-  3. node --test test/*.test.ts     <span class="cm"># 157 suítes · 1404 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
+  3. node --test test/*.test.ts     <span class="cm"># 163 suítes · 1504 testes (HTTP/WS, segurança, E2E e lógica Swift)</span></div>
 
-  <div class="footer"><span>termpad v3.0.0 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar</a> · MIT</span><span>Página 4 de 6</span></div>
+  <div class="footer"><span>termpad v3.1.0 · <a href="https://github.com/Seraphim82/termpad">github.com/Seraphim82/termpad</a> · <a href="https://github.com/Seraphim82/termpad#in%C3%ADcio-r%C3%A1pido">instalar</a> · MIT</span><span>Página 4 de 6</span></div>
 </section>
 
 <!-- PÁGINA 5 -->
@@ -209,7 +209,7 @@ $ npm run check
     <tr><td><code>src/start-options.ts</code> · <code>avisos.ts</code></td><td>IAs instaladas (lista fechada); TP Avisos com chave própria, que não abre o terminal.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v3.0.0 · Novidades da versão 2</span><span>Página 5 de 6</span></div>
+  <div class="footer"><span>termpad v3.1.0 · Novidades da versão 2</span><span>Página 5 de 6</span></div>
 </section>
 
 <!-- PÁGINA 6 -->
@@ -223,7 +223,7 @@ $ npm run check
     <tr><td><code>GET /api/agents</code> · <code>/api/agents/history</code></td><td>Estado das abas e o que mudou enquanto o iPad estava fora (memória, até 24 h).</td></tr>
     <tr><td><code>/api/files/list</code> · <code>read</code> · <code>write</code> · <code>undo</code></td><td>Listar, ler, salvar (com conferência de mudança no disco) e desfazer.</td></tr>
     <tr><td><code>/api/git/status</code> · <code>diff</code> · <code>stage</code> · <code>unstage</code> · <code>commit</code> · <code>push</code></td><td>O commit só sai se o que está preparado for o que foi revisado.</td></tr>
-    <tr><td><code>/api/ports</code> · <code>share</code> · <code>unshare</code></td><td>Listar portas, abrir e fechar o HTTPS temporário.</td></tr>
+    <tr><td><code>/api/ports</code> · <code>share</code> · <code>unshare</code> · <code>/api/mark</code> · <code>/api/marks</code></td><td>Portas e HTTPS temporário; telas marcadas: enviar à IA, reenviar, concluir e descartar.</td></tr>
     <tr><td><code>/api/workspaces</code></td><td>Listar, salvar e apagar workspaces.</td></tr>
     <tr><td><code>GET /api/usage</code> · <code>/api/start</code> · <code>POST /api/update-all</code></td><td>Uso das IAs, opções ao abrir um terminal e atualização (comando fixo, um pedido por vez).</td></tr>
   </table>
@@ -244,7 +244,7 @@ $ npm run check
     <tr><td>Pacote adulterado</td><td>SHA-256 conferido ao baixar o Node.js, ao instalar e ao atualizar.</td></tr>
   </table>
 
-  <div class="footer"><span>termpad v3.0.0 · Novidades da versão 2</span><span>Página 6 de 6</span></div>
+  <div class="footer"><span>termpad v3.1.0 · Novidades da versão 2</span><span>Página 6 de 6</span></div>
 </section>
 
 </body>
