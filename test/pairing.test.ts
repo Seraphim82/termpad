@@ -2,7 +2,7 @@
 import { test, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -149,5 +149,44 @@ test("npm run qr real: o QR leva #p= (nunca #t=) e o código gerado funciona", a
     assert.equal(redeemPairingCode(join(home, ".termpad", "pairing.json"), link[1]), true, "o código do QR troca pelo token");
   } finally {
     rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test("fecha fechado: se o arquivo não puder ser removido, NÃO diz que pareou (achado 31/12/2026)", () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-pair-ro-"));
+  try {
+    const file = join(dir, "pairing.json");
+    const { code } = createPairingCode(file, 0);
+    // Pasta sem escrita: o unlink/rename do arquivo falha.
+    chmodSync(dir, 0o500);
+    try {
+      const ok = redeemPairingCode(file, code, 1_000);
+      assert.equal(ok, false, "código não pode valer se não foi possível consumi-lo");
+    } finally {
+      chmodSync(dir, 0o700); // para o teste conseguir apagar depois
+    }
+    // E o código continua lá, mas agora que dá para remover, ele é consumido e vale uma vez só.
+    assert.equal(existsSync(file), true);
+    assert.equal(redeemPairingCode(file, code, 1_000), true);
+    assert.equal(redeemPairingCode(file, code, 1_000), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("corrida: dois resgates do código certo ao mesmo tempo, só um vence", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "termpad-pair-race-"));
+  try {
+    const file = join(dir, "pairing.json");
+    const { code } = createPairingCode(file, 0);
+    // renameSync é síncrono; para simular a corrida, dispara os dois no mesmo tick.
+    const results = await Promise.all([
+      Promise.resolve().then(() => redeemPairingCode(file, code, 1_000)),
+      Promise.resolve().then(() => redeemPairingCode(file, code, 1_000)),
+    ]);
+    assert.equal(results.filter(Boolean).length, 1, "exatamente um resgate pode vencer");
+    assert.equal(existsSync(file), false);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

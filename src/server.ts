@@ -816,6 +816,12 @@ export function createServer(opts: ServerOptions): TermpadServer {
       const pairingFile = opts.pairingFile;
       void readJsonBody(req)
         .then((body) => {
+          // Reconfere o limite depois de ler o corpo: uma rajada de pedidos simultâneos passa
+          // pela primeira conferência antes de qualquer falha ser contada; aqui cada um reconta.
+          if (authLimiter.isBlocked(ip)) {
+            res.writeHead(429, SECURITY_HEADERS).end();
+            return;
+          }
           const code = typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
           if (!redeemPairingCode(pairingFile, code)) {
             authLimiter.recordFailure(ip);

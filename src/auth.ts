@@ -20,7 +20,16 @@ export function generateToken(): string {
 export function loadOrCreateToken(file: string): string {
   if (existsSync(file)) {
     const saved = readFileSync(file, "utf8").trim();
-    if (saved.length >= 16) return saved;
+    if (saved.length >= 16) {
+      // Reaperta a permissão a cada ligada: se o arquivo acabou legível por outra conta
+      // (cópia, backup, criação por outra ferramenta), volta a 0600 em vez de confiar no passado.
+      try {
+        chmodSync(file, 0o600);
+      } catch {
+        // sem dono do arquivo não dá para apertar; o token ainda vale, seguimos
+      }
+      return saved;
+    }
   }
   return rotateToken(file);
 }

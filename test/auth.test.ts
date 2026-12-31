@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { generateToken, loadOrCreateToken, rotateToken, verifyToken } from "../src/auth.ts";
@@ -44,4 +44,16 @@ test("verifyToken", () => {
   assert.equal(verifyToken("", "x"), false);
   assert.equal(verifyToken(null, "x"), false);
   assert.equal(verifyToken(undefined, "x"), false);
+});
+
+test("reusar um token frouxo reaperta para 0600 (achado 31/12/2026)", () => {
+  const dir = tmp();
+  const file = join(dir, "token");
+  const token = loadOrCreateToken(file);
+  // Simula um arquivo que ficou legível por outras contas (cópia, backup, outra ferramenta).
+  chmodSync(file, 0o644);
+  assert.equal(statSync(file).mode & 0o777, 0o644);
+  // Ao ligar de novo, o mesmo token volta, mas a permissão é apertada.
+  assert.equal(loadOrCreateToken(file), token);
+  assert.equal(statSync(file).mode & 0o777, 0o600);
 });
