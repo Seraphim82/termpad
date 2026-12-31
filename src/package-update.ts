@@ -236,7 +236,7 @@ export function serviceFailure(cursor: ReturnType<typeof serviceLogCursor>, port
   return null;
 }
 
-/** O servidor responde em algum dos endereços? Espera até 10 s. */
+/** O servidor responde em algum dos endereços? Tenta até 40 vezes (cada uma espera até 1 s por resposta, com 250 ms entre elas). */
 export async function serverAnswers(port: number, hosts: (string | null | undefined)[]): Promise<boolean> {
   for (let i = 0; i < 40; i++) {
     for (const host of hosts) {

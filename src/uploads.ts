@@ -4,7 +4,7 @@
  */
 import { randomBytes } from "node:crypto";
 import { constants, createWriteStream, linkSync, mkdirSync, openSync, unlinkSync, writeFileSync } from "node:fs";
-import { basename, extname, join, resolve, sep } from "node:path";
+import { basename, extname, resolve, sep } from "node:path";
 import type { Readable } from "node:stream";
 
 /** Limite padrão por arquivo enviado do iPad (20 MB). */

@@ -299,7 +299,14 @@ export async function sendWebPush(opts: {
   const subs = loadSubscriptions(opts.subscriptionsFile).filter((s) => opts.only === undefined || s.endpoint === opts.only);
   const result = { sent: 0, removed: 0, failed: 0 };
   if (subs.length === 0) return result;
-  const keys = loadOrCreateVapidKeys(opts.keysFile);
+  let keys: VapidKeys;
+  try {
+    keys = loadOrCreateVapidKeys(opts.keysFile);
+  } catch {
+    opts.onError?.("não foi possível preparar as chaves de aviso.");
+    result.failed += subs.length;
+    return result;
+  }
   const fetchImpl = opts.fetchImpl ?? fetch;
   const gone: string[] = [];
   await Promise.all(
@@ -326,7 +333,9 @@ export async function sendWebPush(opts: {
     }),
   );
   for (const endpoint of gone) {
-    if (removeSubscription(opts.subscriptionsFile, endpoint)) result.removed++;
+    try {
+      if (removeSubscription(opts.subscriptionsFile, endpoint)) result.removed++;
+    } catch { /* não deu para salvar a lista agora: tenta de novo no próximo aviso */ }
   }
   return result;
 }

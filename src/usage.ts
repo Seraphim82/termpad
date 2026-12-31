@@ -20,7 +20,6 @@ import {
   statSync,
 } from "node:fs";
 import { isAbsolute, join, sep, win32 } from "node:path";
-import { codexHome } from "./notify-setup.ts";
 import { shellEnv } from "./pty.ts";
 import { realpathNative } from "./safe-path.ts";
 
@@ -1076,9 +1075,4 @@ export function createUsageReader(opts: CreateUsageReaderOptions = {}): () => Pr
     ]);
     return { agents: [claude, codex, agy] };
   };
-}
-
-/** Atalho para saber a pasta padrão de sessões do Codex de uma conta. */
-export function codexSessionsDirFor(env: Record<string, string | undefined>, home: string): string {
-  return join(codexHome(env, home), "sessions");
 }

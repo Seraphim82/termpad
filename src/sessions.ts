@@ -55,13 +55,13 @@ export interface Viewer {
   exit(code: number): void;
   /** Aviso do Claude Code ou do Codex nesta sessão (terminou / pede aprovação / esperando). */
   notify?(kind: NotifyKind, agent: NotifyAgent, pushed: boolean): void;
-  /** Pedido de aprovação desta sessão esperando a decisão do iPad. */
   /** O próximo `output` é histórico reenviado, não saída de agora. */
   history?(): void;
   /** A pessoa saiu de uma IA e a aba voltou para o terminal. */
   agentLeft?(): void;
   /** true = há uma IA aberta e ninguém pediu nada a ela ainda; false = já pediram, ou ela fechou. */
   agentFresh?(on: boolean): void;
+  /** Pedido de aprovação desta sessão esperando a decisão do iPad. */
   approval?(req: ApprovalView): void;
   /** O pedido terminou (decidido, expirou, cancelado): o app esconde os botões. */
   approvalDone?(id: string, outcome: ApprovalOutcome): void;

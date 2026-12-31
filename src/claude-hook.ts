@@ -10,8 +10,9 @@
  *
  * - Só funciona dentro de um shell do termpad (lá existem TERMPAD_NOTIFY_URL/KEY e
  *   TERMPAD_SESSION). Fora dele, sai em silêncio: a IA no Terminal do Mac não é afetada.
- * - Do evento, só lê o TIPO (terminou / aprovação / esperando). O texto da mensagem, o
- *   comando, o transcript e qualquer outro dado da IA nunca são enviados.
+ * - Nos avisos (terminou / esperando), só lê o TIPO: o texto da mensagem, o transcript e
+ *   qualquer outro dado da IA nunca são enviados. Só no pedido de APROVAÇÃO vão o comando/arquivo
+ *   e o diff da edição, para o app poder mostrar e você decidir (ver abaixo).
  * - Nunca quebra a IA: sempre exit 0 e nada na tela além da decisão.
  *
  * `permission` (hooks instalados antes do item 2): só avisa, nunca decide.

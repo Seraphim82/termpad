@@ -277,7 +277,6 @@ window.addEventListener("hashchange", () => {
 });
 
 let ctrlArmed = false;
-let tabSeq = 1;
 let currentTheme = resolveTheme(store.get(STORE.theme));
 let currentFontSize = clampFontSize(store.get(STORE.fontSize));
 let snippets = parseSnippets(store.get(STORE.snippets));
@@ -370,7 +369,6 @@ function applyFontSize(nextSize, announce = false) {
  */
 /**
  * @typedef {object} Tab
- * @property {string} localId
  * @property {string | null} sessionId
  * @property {number | null} outSeq última posição de saída recebida (pede "continue daqui" ao reconectar)
  * @property {string} name
@@ -396,7 +394,7 @@ function applyFontSize(nextSize, announce = false) {
  * @property {boolean} [claudeHooks] já recebeu aviso de verdade do Claude (desliga o "palpite" de fim de tarefa)
  * @property {ReturnType<typeof createBlockTracker<any>>} blocks blocos de comando da aba (item 7)
  * @property {string | null} blocksKey chave dos marcadores desta sessão (vem no { t: "s" })
- * @property {boolean} blocksSeen já chegou algum marcador válido (os blocos estão ligados no zsh)
+ * @property {boolean} blocksSeen já chegou algum marcador válido (os blocos estão ligados no shell da sessão)
  * @property {string | null} startCwd pasta pedida para a aba nova (workspace); some no 1º { t: "s" }
  * @property {string | null} pendingName nome do workspace a dar à aba quando o Mac disser o id dela
  * @property {StartState | null} start cartão "Como você quer trabalhar?" (só aba nova; null = resolvido)
@@ -662,7 +660,7 @@ async function checkToken(t) {
   }
 }
 
-// ---- Avisos do Claude Code (hooks → servidor → esta aba) ----
+// ---- Avisos das IAs (hooks → servidor → esta aba) ----
 const noticeEl = /** @type {HTMLElement} */ (document.getElementById("notice"));
 const noticeTextEl = /** @type {HTMLButtonElement} */ (document.getElementById("notice-text"));
 const noticeCloseBtn = /** @type {HTMLButtonElement} */ (document.getElementById("notice-close"));
@@ -681,7 +679,7 @@ function hideNotice() {
 }
 
 /**
- * Mostra o aviso da IA (Claude ou Codex) no topo e, se o app não estiver olhando para essa
+ * Mostra o aviso da IA no topo e, se o app não estiver olhando para essa
  * aba, notificação local. `quiet`: o ntfy ou o TP Avisos deste iPad já mostra este aviso, então sem notificação local.
  * @param {Tab} tab @param {boolean} quiet @param {string} kind @param {unknown} [agent]
  */
@@ -1320,7 +1318,6 @@ function createTab(sessionId = null, name = null, activate = true, extra = {}) {
 
   /** @type {Tab} */
   const tab = {
-    localId: `tab-${tabSeq++}`,
     sessionId,
     outSeq: null, // terminal novo, vazio: não tem nada para continuar
     name: name ?? `zsh ${tabs.length + 1}`,
@@ -5206,6 +5203,7 @@ for (const btn of document.querySelectorAll("#keys button[data-key]")) {
 
 // Atalhos globais de teclado físico (quando o foco não estiver em um input de formulário).
 window.addEventListener("keydown", (ev) => {
+  if (isOwnFormField(ev.target)) return; // digitando num campo (git, busca, renomear…): não dispara atalho de aba
   if (!loginForm.hidden || !renameForm.hidden || !downloadModal.hidden || !composerEl.hidden || !filesEl.hidden) return;
   if (!paletteEl.hidden) return; // a paleta cuida das próprias teclas
   const tabShortcut = tabShortcutFromKeyEvent(ev, allowMetaShortcuts);
@@ -5426,7 +5424,7 @@ g.termpadBridge = Object.freeze({
   },
 });
 
-// ---- Botão 🔔: avisos do Claude com o iPad bloqueado (Web Push no PWA, ntfy no app nativo) ----
+// ---- Botão 🔔: avisos das IAs com o iPad bloqueado (Web Push no PWA, ntfy no app nativo) ----
 const notifyBtn = /** @type {HTMLButtonElement} */ (document.getElementById("notify-btn"));
 const pushPanel = /** @type {HTMLElement} */ (document.getElementById("push-panel"));
 const pushPanelText = /** @type {HTMLElement} */ (document.getElementById("push-panel-text"));
@@ -5528,9 +5526,11 @@ function hidePushPanel() {
 }
 
 /** @param {string} text */
+/** @type {ReturnType<typeof setTimeout> | undefined} */ let flashTimer;
 function flashStatus(text, ms = 4000) {
   setStatus(text, true);
-  setTimeout(syncStatus, ms);
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(syncStatus, ms);
 }
 
 /** @param {string} path @param {string} method @param {unknown} [body] @param {AbortSignal} [signal] */
