@@ -526,10 +526,28 @@ export function approvalButtons(agent) {
  * positiva: qualquer outra sequência de escape não conta. Mesma regra de `src/approvals.ts`.
  * @param {string} data
  */
+const KEY_SEQ = /^\x1b(?:\[[ABCD]|O[ABCD]|\[[1-6]~)/;
 export function isUserKeystroke(data) {
   if (!data) return false;
   if (data === "\x1b") return true; // Esc sozinho
-  return /^(?:[^\x1b]|\x1b\[[ABCD]|\x1bO[ABCD]|\x1b\[[1-6]~|\x1b\[200~[\s\S]*?\x1b\[201~)+$/.test(data);
+  // Varredura linear (não regex com quantificador aninhado, que travava com `\x1b[200~…\x1b[201~`
+  // repetido — ReDoS, achado 31/12/2026). Mesma regra de `src/approvals.ts`.
+  let i = 0;
+  const n = data.length;
+  while (i < n) {
+    if (data[i] !== "\x1b") { i++; continue; }
+    const rest = data.slice(i);
+    const seq = KEY_SEQ.exec(rest);
+    if (seq) { i += seq[0].length; continue; }
+    if (rest.startsWith("\x1b[200~")) {
+      const end = data.indexOf("\x1b[201~", i + 6);
+      if (end < 0) return false;
+      i = end + 6;
+      continue;
+    }
+    return false;
+  }
+  return true;
 }
 
 /** Tamanho máximo do trecho do pedido mostrado no iPad (igual ao do servidor). */

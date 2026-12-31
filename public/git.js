@@ -242,6 +242,8 @@ export function gitErrorMessage(status, error = "", extra = {}) {
       return "HEAD destacado: troque para um branch no terminal antes de enviar.";
     case "no_remote":
       return "Este branch não tem remoto para enviar.";
+    case "remote_changed":
+      return "O destino do envio mudou desde que a tela foi carregada (outro programa trocou o remoto?). Nada foi enviado: toque em ↻ e confira para onde vai.";
     case "push_rejected":
       return "O remoto tem commits que você não tem. Nada foi forçado: puxe as mudanças no terminal (git pull) e tente de novo.";
     case "push_failed":

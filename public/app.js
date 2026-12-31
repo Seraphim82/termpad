@@ -3172,7 +3172,7 @@ async function gitPush(b) {
     const res = await apiFetch("/api/git/push", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ repo: gitState.repo, branch: b.head, oid: b.oid }),
+      body: JSON.stringify({ repo: gitState.repo, branch: b.head, oid: b.oid, remoteUrl: gitState.remote?.url ?? "" }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) gitFail(res, data);

@@ -474,7 +474,7 @@ export class GitService {
    * Envia exatamente o commit `expectedOid` do branch `expectedBranch` (o que estava na tela) para o
    * remoto do branch. Sem `--force`: se o remoto andou, o git recusa e o erro aparece no iPad.
    */
-  push(repo: Repo, expectedBranch: unknown, expectedOid: unknown): Promise<{ ok: true; remote: string; ref: string; output: string } | GitError> {
+  push(repo: Repo, expectedBranch: unknown, expectedOid: unknown, expectedRemoteUrl?: unknown): Promise<{ ok: true; remote: string; ref: string; output: string } | GitError> {
     return this.locked(repo, async () => {
       if (typeof expectedBranch !== "string" || typeof expectedOid !== "string" || !/^[0-9a-f]{40,64}$/.test(expectedOid)) {
         return { ok: false as const, status: 400 as const, error: "invalid_request" };
@@ -487,6 +487,11 @@ export class GitService {
       if (branch !== expectedBranch || oid !== expectedOid) return { ok: false as const, status: 409 as const, error: "head_changed" };
       const target = await this.pushTarget(repo, branch);
       if (!target) return { ok: false as const, status: 409 as const, error: "no_remote" };
+      // Trava no destino que estava na tela: se o remoto foi trocado depois da revisão (por outro
+      // processo ou agente mexendo no .git/config), o commit NÃO sai para um lugar diferente.
+      if (typeof expectedRemoteUrl === "string" && expectedRemoteUrl && expectedRemoteUrl !== target.url) {
+        return { ok: false as const, status: 409 as const, error: "remote_changed" };
+      }
       const r = await this.run(repo.top, ["push", "--porcelain", "--", target.remote, `${oid}:${target.ref}`], {
         timeoutMs: PUSH_TIMEOUT_MS,
       });

@@ -390,6 +390,14 @@ test("agyAsksFor: só o comando inteiro da pergunta vale", () => {
   assert.equal(agyAsksFor(AGY_QUESTION, ""), false);
 });
 
+test("agyAsksFor: saída preparada não trava (ReDoS)", () => {
+  // Saída que travava o servidor: cabeçalho, uma linha e muitos espaços/quebras sem o fim esperado.
+  const veneno = "Requesting permission for:\r\n   ls\r\n" + " \r\n".repeat(20000);
+  const t0 = performance.now();
+  assert.equal(agyAsksFor(veneno, "ls"), false, "sem 'Run this command?' no fim, não casa");
+  assert.ok(performance.now() - t0 < 100, "tem de responder em milissegundos, não travar");
+});
+
 test("agy no modo auto: demorou mais de 3 s para perguntar; o cartão abre se a pergunta é a do comando", async () => {
   const [same, other, answered] = [await openTab(), await openTab(), await openTab()];
   await postPrompt({ session: same.id, agent: "agy", tool: "run_command", detail: AGY_COMMAND });

@@ -40,6 +40,7 @@ import type { RedeployRunner } from "./redeploy.ts";
 import type { PushChannels } from "./push-channels.ts";
 import { type Avisos, type AvisosResult, HERE, isAvisosOrigin } from "./avisos.ts";
 import { createPairingCode, PAIRING_TTL_MS, redeemPairingCode } from "./pairing.ts";
+import { isTailscaleIp } from "./net.ts";
 import type { ApprovalDiff } from "./approval-diff.ts";
 import {
   AGENT_PROMPT_CANDIDATE_MS,
@@ -203,6 +204,11 @@ class AuthRateLimiter {
     list.push(now);
     this.hits.set(ip, list);
   }
+
+  /** Acertou a chave: zera as falhas deste IP, para um erro de digitação anterior não atrapalhar. */
+  clear(ip: string): void {
+    this.hits.delete(ip);
+  }
 }
 
 /** Extrai o hostname (sem porta) de um header Host. */
@@ -245,8 +251,51 @@ export function isAllowedOrigin(origin: string | undefined, host: string | undef
   }
 }
 
+/**
+ * Endereço do pedido, ou null se não for um caminho comum. `//x:99999` e `http://[` fazem `new URL` lançar erro, e isso
+ * acontecia antes de conferir a chave: um pedido só, sem acesso nenhum, encerrava o servidor e fechava as abas.
+ */
+export function requestUrl(raw: string | undefined): URL | null {
+  if (!raw || raw[0] !== "/" || raw[1] === "/" || raw[1] === "\\") return null;
+  try {
+    return new URL(raw, "http://x");
+  } catch {
+    return null;
+  }
+}
+
 function isLoopbackAddress(addr: string | undefined): boolean {
   return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
+}
+
+/** Faixa IPv6 do Tailscale (fd7a:115c:a1e0::/48): o túnel WireGuard também cifra por aqui. */
+function isTailscaleIpv6(addr: string): boolean {
+  return addr.toLowerCase().startsWith("fd7a:115c:a1e0:");
+}
+
+/**
+ * O transporte está protegido contra escuta na rede? É seguro quando a conexão vem do próprio
+ * computador (loopback — mesma máquina, ou o proxy HTTPS do Tailscale, que termina o TLS em
+ * 127.0.0.1), de um endereço do Tailscale (o túnel WireGuard cifra tudo, mesmo em "HTTP"), ou
+ * do Host `*.ts.net` atrás do proxy confiável. Uma conexão HTTP direta numa rede local comum
+ * (ex.: 192.168.x) NÃO é segura: ali a chave viajaria aberta. Serve para recusar o pareamento
+ * nesse caso — defesa a mais, sem atrapalhar o uso normal por Tailscale ou localhost.
+ */
+export function isSecureTransport(
+  req: Pick<IncomingMessage, "headers" | "socket">,
+  trustLoopbackProxy = false,
+): boolean {
+  const remote = req.socket.remoteAddress;
+  if (isLoopbackAddress(remote)) return true;
+  if (remote) {
+    const v4 = remote.replace(/^::ffff:/i, "");
+    if (isTailscaleIp(v4) || isTailscaleIpv6(remote)) return true;
+  }
+  if (trustLoopbackProxy) {
+    const host = extractHostname(req.headers.host);
+    if (host && host.endsWith(".ts.net")) return true;
+  }
+  return false;
 }
 
 /**
@@ -545,6 +594,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       res.writeHead(401, SECURITY_HEADERS).end();
       return false;
     }
+    authLimiter.clear(ip);
     return true;
   }
 
@@ -553,12 +603,29 @@ export function createServer(opts: ServerOptions): TermpadServer {
     return isAllowedHost(req.headers.host, [...extraAllowedHosts, ...localAddresses()]);
   }
 
+  // Nenhum pedido pode encerrar o servidor: ele leva junto todas as abas abertas.
   const http = createHttpServer((req, res) => {
+    try {
+      handleRequest(req, res);
+    } catch (err) {
+      console.error("[termpad] erro ao atender um pedido:", err instanceof Error ? err.message : "desconhecido");
+      if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+      else res.destroy();
+    }
+  });
+
+  function handleRequest(req: IncomingMessage, res: ServerResponse): void {
     if (!checkAllowedHost(req)) {
       res.writeHead(403, SECURITY_HEADERS).end("forbidden");
       return;
     }
-    const pathname = new URL(req.url ?? "/", "http://x").pathname;
+    const parsedUrl = requestUrl(req.url);
+    if (!parsedUrl) {
+      req.resume();
+      res.writeHead(400, SECURITY_HEADERS).end();
+      return;
+    }
+    const pathname = parsedUrl.pathname;
 
     // O app pergunta "meu token vale?" para distinguir token errado de Mac fora do ar.
     if (req.method === "POST" && pathname === "/auth") {
@@ -773,6 +840,12 @@ export function createServer(opts: ServerOptions): TermpadServer {
     // (AuthRateLimiter) e o código tem 128 bits, vale uma vez e expira.
     if (pathname === "/api/pair" && req.method === "POST") {
       const ip = clientIp(req);
+      // A chave não pode sair por um transporte que alguém na rede consiga escutar.
+      if (!isSecureTransport(req, trustLoopbackProxy)) {
+        req.resume();
+        sendJson(res, 403, { error: "insecure_transport" });
+        return;
+      }
       if (authLimiter.isBlocked(ip)) {
         req.resume();
         res.writeHead(429, SECURITY_HEADERS).end();
@@ -786,12 +859,19 @@ export function createServer(opts: ServerOptions): TermpadServer {
       const pairingFile = opts.pairingFile;
       void readJsonBody(req)
         .then((body) => {
+          // Reconfere o limite depois de ler o corpo: uma rajada de pedidos simultâneos passa
+          // pela primeira conferência antes de qualquer falha ser contada; aqui cada um reconta.
+          if (authLimiter.isBlocked(ip)) {
+            res.writeHead(429, SECURITY_HEADERS).end();
+            return;
+          }
           const code = typeof body === "object" && body !== null ? (body as { code?: unknown }).code : undefined;
           if (!redeemPairingCode(pairingFile, code)) {
             authLimiter.recordFailure(ip);
             sendJson(res, 401, { error: "pairing_invalid" });
             return;
           }
+          authLimiter.clear(ip);
           sendJson(res, 200, { token: opts.token });
         })
         .catch(() => {
@@ -805,6 +885,11 @@ export function createServer(opts: ServerOptions): TermpadServer {
     if (pathname === "/api/pair/new" && req.method === "POST") {
       if (!checkHttpAuth(req, res)) return;
       req.resume();
+      // O código gerado leva ao token: não sai por um transporte que a rede consiga escutar.
+      if (!isSecureTransport(req, trustLoopbackProxy)) {
+        sendJson(res, 403, { error: "insecure_transport" });
+        return;
+      }
       if (!opts.pairingFile) {
         sendJson(res, 503, { error: "pairing_unavailable" });
         return;
@@ -1294,7 +1379,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
     createReadStream(file.path)
       .on("error", () => res.destroy())
       .pipe(res);
-  });
+  }
 
   const findCwd = opts.processCwd ?? ((pid: number | undefined) => processCwd(pid));
 
@@ -1633,7 +1718,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
           const r = await svc.commit(repo, b.message, b.expect);
           return r.ok ? sendJson(res, 200, { oid: r.oid, summary: r.summary }) : sendGitError(res, r);
         }
-        const r = await svc.push(repo, b.branch, b.oid);
+        const r = await svc.push(repo, b.branch, b.oid, b.remoteUrl);
         return r.ok ? sendJson(res, 200, { remote: r.remote, ref: r.ref, output: r.output }) : sendGitError(res, r);
       });
       return;
@@ -1652,8 +1737,24 @@ export function createServer(opts: ServerOptions): TermpadServer {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_INPUT_CHARS * 6 + 1024 });
 
   http.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    // Quem desliga no meio da resposta gera um erro no socket; sem ouvinte, ele encerraria o servidor.
+    const drop = () => socket.destroy();
+    socket.on("error", drop);
+    try {
+      handleUpgrade(req, socket, head);
+    } catch (err) {
+      console.error("[termpad] erro ao abrir uma conexão:", err instanceof Error ? err.message : "desconhecido");
+      drop();
+    }
+  });
+
+  function handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
     const ip = clientIp(req);
-    const url = new URL(req.url ?? "/", "http://x");
+    const url = requestUrl(req.url);
+    if (!url) {
+      socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+      return;
+    }
     if (url.pathname !== "/ws") {
       socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
       return;
@@ -1671,6 +1772,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       socket.end("HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n");
       return;
     }
+    authLimiter.clear(ip);
     const requestedId = url.searchParams.get("session");
     const isExisting = requestedId ? sessions.has(requestedId) : false;
     if (!isExisting && sessions.size >= maxSessions) {
@@ -1678,7 +1780,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, url));
-  });
+  }
 
   function onConnection(ws: WebSocket, url: URL): void {
     const requested = url.searchParams.get("session");
@@ -1743,6 +1845,17 @@ export function createServer(opts: ServerOptions): TermpadServer {
     try {
       send(encode({ t: "pv", v: (opts.pageVersion ?? assetVersion)() }));
     } catch {} // arquivo sendo trocado agora: a próxima conexão avisa
+
+    // Sem este tratador, um quadro de WebSocket malformado ou uma mensagem acima do limite faz o
+    // `ws` emitir 'error' sem ouvinte — e aí o Node encerra o processo inteiro, fechando todas as
+    // abas. Com ele, a conexão ruim cai sozinha e o servidor continua de pé (achado 31/12/2026).
+    ws.on("error", () => {
+      try {
+        ws.terminate();
+      } catch {
+        // já estava sendo fechada
+      }
+    });
 
     let alive = true;
     ws.on("pong", () => (alive = true));

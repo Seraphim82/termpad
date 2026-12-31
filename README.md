@@ -235,6 +235,8 @@ Privacidade e segurança:
 - **Colagem nunca executa sozinha:** texto colado com quebra de linha só chega ao shell por um botão do editor; marcadores de *bracketed paste* embutidos no texto (`ESC[201~`, truque para escapar do bloco e rodar comandos) são removidos; aba desconectada não recebe nada pela metade.
 - **Rede e HTTPS:** por padrão, o servidor escuta apenas no IP do **Tailscale** (criptografia WireGuard) ou em `127.0.0.1` — nunca em `0.0.0.0` sem opção explícita (`TERMPAD_HOST=0.0.0.0`). Para HTTPS/WSS com certificado válido na sua tailnet, use `tailscale serve --https=443 http://127.0.0.1:7681`. Se suspeitar de vazamento de token, rode `npm run token:rotate`.
 
+- **Auditoria e política:** o relatório completo de segurança está em [`docs/RELATORIO-SEGURANCA.md`](./docs/RELATORIO-SEGURANCA.md) (método, achados corrigidos com teste e recomendações). Para avisar sobre uma falha, veja [`SECURITY.md`](./SECURITY.md). Todo PR roda CodeQL e `npm audit`.
+
 ## Estrutura do projeto
 
 ```text

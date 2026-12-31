@@ -526,6 +526,20 @@ test("isUserKeystroke do servidor = mesma regra do iPad", async () => {
   for (const s of [...AUTOMATIC, ...KEYS]) assert.equal(isUserKeystroke(s), ui.isUserKeystroke(s), JSON.stringify(s));
 });
 
+test("isUserKeystroke: colagem repetida com fim falso não trava (ReDoS)", async () => {
+  // Carga que travava o servidor por horas: "\x1b[200~a\x1b[201~" repetido e um \x1b solto no fim.
+  const veneno = "\x1b[200~a\x1b[201~".repeat(2000) + "\x1b";
+  const t0 = performance.now();
+  assert.equal(isUserKeystroke(veneno), false); // o \x1b solto no fim invalida
+  assert.ok(performance.now() - t0 < 100, "tem de responder em milissegundos, não travar");
+  // E a mesma regra continua no navegador.
+  // @ts-ignore: módulo JS do navegador.
+  const ui = await import("../public/keys.js");
+  assert.equal(ui.isUserKeystroke(veneno), false);
+  // Uma colagem de verdade (bem fechada) continua valendo como tecla.
+  assert.equal(isUserKeystroke("\x1b[200~oi\x1b[201~"), true);
+});
+
 // ---------------------------------------------------------------- item 11: log dos pedidos
 
 test("approvalLogLine: agente, ferramenta, resultado, espera, aparelhos e push; nada mais", () => {

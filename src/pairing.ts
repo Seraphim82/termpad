@@ -55,6 +55,28 @@ function remove(file: string): void {
 }
 
 /**
+ * Consome o código de forma atômica: renomeia o arquivo e só então diz que conseguiu.
+ * renameSync é atômico, então de dois pedidos simultâneos com o código certo só um vence
+ * (o outro pega ENOENT e falha). E se a remoção não der (arquivo ou pasta sem permissão de
+ * escrita), retorna false em vez de true — FECHA fechado, nunca deixa o mesmo código valer
+ * duas vezes por um erro ao apagar.
+ */
+function consume(file: string): boolean {
+  const used = `${file}.used-${process.pid}-${randomBytes(4).toString("hex")}`;
+  try {
+    renameSync(file, used);
+  } catch {
+    return false; // outro pedido já consumiu, ou não dá para remover: nega
+  }
+  try {
+    unlinkSync(used);
+  } catch {
+    // o código já não vale (saiu do lugar); limpar o resto é só arrumação
+  }
+  return true;
+}
+
+/**
  * Troca o código pelo acesso. true = código certo, dentro do prazo, e agora consumido.
  * Código errado NÃO apaga o ativo (senão qualquer um derrubaria o pareamento de quem está
  * escaneando); o limite de tentativas fica com quem chama (AuthRateLimiter do servidor).
@@ -68,7 +90,6 @@ export function redeemPairingCode(file: string, code: unknown, now = Date.now())
     return false;
   }
   if (!timingSafeEqual(sha256(code), active.hash)) return false;
-  // Consome ANTES de responder: o mesmo código nunca serve duas vezes.
-  remove(file);
-  return true;
+  // Consome de forma atômica: só responde sucesso se o código saiu mesmo do lugar.
+  return consume(file);
 }

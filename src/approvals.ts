@@ -148,10 +148,37 @@ export function describeToolInput(input: unknown): string {
  * respondido nada. Lista positiva: qualquer outra sequência de escape não conta. Mesma regra
  * de `public/keys.js`.
  */
+/** Uma sequência de controle de tecla, âncorada no começo e de tamanho fixo (sem risco de ReDoS). */
+const KEY_SEQ = /^\x1b(?:\[[ABCD]|O[ABCD]|\[[1-6]~)/;
+
 export function isUserKeystroke(data: string): boolean {
   if (!data) return false;
   if (data === "\x1b") return true; // Esc sozinho
-  return /^(?:[^\x1b]|\x1b\[[ABCD]|\x1bO[ABCD]|\x1b\[[1-6]~|\x1b\[200~[\s\S]*?\x1b\[201~)+$/.test(data);
+  // Varredura linear: antes isto era uma regex com quantificadores aninhados que travava o
+  // servidor por horas com uma mensagem de ~700 bytes de `\x1b[200~…\x1b[201~` repetido (ReDoS,
+  // achado 31/12/2026). Agora cada token é consumido uma vez só, e o bloco de colagem usa indexOf.
+  let i = 0;
+  const n = data.length;
+  while (i < n) {
+    if (data[i] !== "\x1b") {
+      i++; // caractere comum (não-ESC)
+      continue;
+    }
+    const rest = data.slice(i);
+    const seq = KEY_SEQ.exec(rest);
+    if (seq) {
+      i += seq[0].length;
+      continue;
+    }
+    if (rest.startsWith("\x1b[200~")) {
+      const end = data.indexOf("\x1b[201~", i + 6);
+      if (end < 0) return false; // colagem sem fim: não é só tecla
+      i = end + 6;
+      continue;
+    }
+    return false; // ESC solto ou sequência desconhecida
+  }
+  return true;
 }
 
 export interface ApprovalRequestBody {
@@ -218,8 +245,21 @@ export function agyAsksFor(output: string, detail: string): boolean {
     .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "\0");
   const from = plain.lastIndexOf("Requesting permission for:");
   if (from < 0) return false;
-  const asked = /^Requesting permission for:[ \0]*\r?\n[ \0]*([^\r\n]*?)[ \0]*(?:\r?\n[ \0]*)+Run this command\?/.exec(plain.slice(from));
-  return asked?.[1] === detail.trim();
+  // Antes isto era uma regex só, com `([^\r\n]*?)[ \0]*` seguido de `(?:\r?\n[ \0]*)+`, cujas
+  // classes se sobrepõem e davam backtracking O(n³) — uma saída preparada travava o servidor
+  // (ReDoS, achado 31/12/2026). Agora é separado em passos lineares, cada `+` ancorado por `\n`.
+  const seg = plain.slice(from);
+  const header = /^Requesting permission for:[ \0]*\r?\n/.exec(seg);
+  if (!header) return false;
+  const afterHeader = seg.slice(header[0].length);
+  const nl = afterHeader.search(/\r?\n/);
+  if (nl < 0) return false;
+  // O comando é a primeira linha depois do cabeçalho; só os espaços/`\0` das pontas saem (os do meio ficam).
+  const command = afterHeader.slice(0, nl).replace(/^[ \0]+/, "").replace(/[ \0]+$/, "");
+  // Depois, uma ou mais linhas (em branco ou não) e então "Run this command?". Cada volta do `+`
+  // começa obrigatoriamente por `\n`, então não há sobreposição entre as voltas.
+  if (!/^(?:\r?\n[ \0]*)+Run this command\?/.test(afterHeader.slice(nl))) return false;
+  return command === detail.trim();
 }
 
 /** Valida o corpo de `POST /api/agent-prompt` (só agy e Gemini). null = inválido (400). */
