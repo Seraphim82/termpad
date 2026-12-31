@@ -387,12 +387,14 @@ function start() {
     await Promise.all(invites.map(async ({ origin, code }) => {
       let c = state.computers.find((x) => x.origin === origin);
       if (!c) state.computers.push((c = { origin, key: null, name: "", ready: false }));
+      let failed = false;
       try {
         const { key } = await api({ ...c, key: null }, "pair", { code });
         c.key = String(key);
         c.ready = false;
-      } catch {}
+      } catch { failed = true; }
       await check(c);
+      if (failed && !c.key) seen.set(c.origin, { text: "Código vencido ou sem conexão: cole um link novo", on: false, online: false });
     }));
     save();
     startGuide();

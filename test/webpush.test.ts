@@ -398,3 +398,24 @@ test("VAPID: privada curta que não bate com a pública não é aceita (gera cha
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("envio: falha ao preparar as chaves não derruba (nunca lança)", async () => {
+  const dir = tmp();
+  try {
+    const keysFile = join(dir, "chaves-dir"); // é uma PASTA: gravar a chave VAPID lança
+    mkdirSync(keysFile);
+    const subsFile = join(dir, "push-subscriptions.json");
+    addSubscription(subsFile, fakeSub("https://web.push.apple.com/a"));
+    const errors: string[] = [];
+    /** @type {{ sent: number; removed: number; failed: number } | undefined} */
+    let r: { sent: number; removed: number; failed: number } | undefined;
+    const fakeFetch = (async () => new Response("", { status: 201 })) as unknown as typeof fetch;
+    await assert.doesNotReject(async () => {
+      r = await sendWebPush({ kind: "permission", keysFile, subscriptionsFile: subsFile, fetchImpl: fakeFetch, onError: (m) => errors.push(m) });
+    });
+    assert.deepEqual(r, { sent: 0, removed: 0, failed: 1 });
+    assert.ok(errors.some((e) => e.includes("chaves")), "avisa que não preparou as chaves");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

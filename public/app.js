@@ -5203,6 +5203,7 @@ for (const btn of document.querySelectorAll("#keys button[data-key]")) {
 
 // Atalhos globais de teclado físico (quando o foco não estiver em um input de formulário).
 window.addEventListener("keydown", (ev) => {
+  if (isOwnFormField(ev.target)) return; // digitando num campo (git, busca, renomear…): não dispara atalho de aba
   if (!loginForm.hidden || !renameForm.hidden || !downloadModal.hidden || !composerEl.hidden || !filesEl.hidden) return;
   if (!paletteEl.hidden) return; // a paleta cuida das próprias teclas
   const tabShortcut = tabShortcutFromKeyEvent(ev, allowMetaShortcuts);
@@ -5525,9 +5526,11 @@ function hidePushPanel() {
 }
 
 /** @param {string} text */
+/** @type {ReturnType<typeof setTimeout> | undefined} */ let flashTimer;
 function flashStatus(text, ms = 4000) {
   setStatus(text, true);
-  setTimeout(syncStatus, ms);
+  clearTimeout(flashTimer);
+  flashTimer = setTimeout(syncStatus, ms);
 }
 
 /** @param {string} path @param {string} method @param {unknown} [body] @param {AbortSignal} [signal] */
