@@ -245,6 +245,19 @@ export function isAllowedOrigin(origin: string | undefined, host: string | undef
   }
 }
 
+/**
+ * Endereço do pedido, ou null se não for um caminho comum. `//x:99999` e `http://[` fazem `new URL` lançar erro, e isso
+ * acontecia antes de conferir a chave: um pedido só, sem acesso nenhum, encerrava o servidor e fechava as abas.
+ */
+export function requestUrl(raw: string | undefined): URL | null {
+  if (!raw || raw[0] !== "/" || raw[1] === "/" || raw[1] === "\\") return null;
+  try {
+    return new URL(raw, "http://x");
+  } catch {
+    return null;
+  }
+}
+
 function isLoopbackAddress(addr: string | undefined): boolean {
   return addr === "127.0.0.1" || addr === "::1" || addr === "::ffff:127.0.0.1";
 }
@@ -553,12 +566,29 @@ export function createServer(opts: ServerOptions): TermpadServer {
     return isAllowedHost(req.headers.host, [...extraAllowedHosts, ...localAddresses()]);
   }
 
+  // Nenhum pedido pode encerrar o servidor: ele leva junto todas as abas abertas.
   const http = createHttpServer((req, res) => {
+    try {
+      handleRequest(req, res);
+    } catch (err) {
+      console.error("[termpad] erro ao atender um pedido:", err instanceof Error ? err.message : "desconhecido");
+      if (!res.headersSent) sendJson(res, 500, { error: "internal_error" });
+      else res.destroy();
+    }
+  });
+
+  function handleRequest(req: IncomingMessage, res: ServerResponse): void {
     if (!checkAllowedHost(req)) {
       res.writeHead(403, SECURITY_HEADERS).end("forbidden");
       return;
     }
-    const pathname = new URL(req.url ?? "/", "http://x").pathname;
+    const parsedUrl = requestUrl(req.url);
+    if (!parsedUrl) {
+      req.resume();
+      res.writeHead(400, SECURITY_HEADERS).end();
+      return;
+    }
+    const pathname = parsedUrl.pathname;
 
     // O app pergunta "meu token vale?" para distinguir token errado de Mac fora do ar.
     if (req.method === "POST" && pathname === "/auth") {
@@ -1294,7 +1324,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
     createReadStream(file.path)
       .on("error", () => res.destroy())
       .pipe(res);
-  });
+  }
 
   const findCwd = opts.processCwd ?? ((pid: number | undefined) => processCwd(pid));
 
@@ -1652,8 +1682,24 @@ export function createServer(opts: ServerOptions): TermpadServer {
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_INPUT_CHARS * 6 + 1024 });
 
   http.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    // Quem desliga no meio da resposta gera um erro no socket; sem ouvinte, ele encerraria o servidor.
+    const drop = () => socket.destroy();
+    socket.on("error", drop);
+    try {
+      handleUpgrade(req, socket, head);
+    } catch (err) {
+      console.error("[termpad] erro ao abrir uma conexão:", err instanceof Error ? err.message : "desconhecido");
+      drop();
+    }
+  });
+
+  function handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void {
     const ip = clientIp(req);
-    const url = new URL(req.url ?? "/", "http://x");
+    const url = requestUrl(req.url);
+    if (!url) {
+      socket.end("HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n");
+      return;
+    }
     if (url.pathname !== "/ws") {
       socket.end("HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
       return;
@@ -1678,7 +1724,7 @@ export function createServer(opts: ServerOptions): TermpadServer {
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => onConnection(ws, url));
-  });
+  }
 
   function onConnection(ws: WebSocket, url: URL): void {
     const requested = url.searchParams.get("session");
